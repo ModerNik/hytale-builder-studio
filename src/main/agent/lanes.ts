@@ -28,7 +28,7 @@ export function laneGuard(
     const cmd = String(input.command ?? '').replace(/\\/g, '/')
     if (GIT_WRITE.test(cmd)) return `variant ${lane} leaves git alone`
     // a build run writes out/<name>.*: every name must be this lane's
-    if (/(?:python[\w.]*["']?|["']?\$MCB_PYTHON["']?)\s+[^|;&]*builds\/[\w./-]+\.py/.test(cmd)) {
+    if (/(?:python[\w.]*["']?|["']?\$HYB_PYTHON["']?)\s+[^|;&]*builds\/[\w./-]+\.py/.test(cmd)) {
       const names = [...cmd.matchAll(/--name[= ]+["']?([\w.-]+)/g)].map((m) => m[1])
       if (!names.length || names.some((n) => !n.endsWith(`_${lane}`)))
         return `variant ${lane} runs builds with --name <name>_${lane}`

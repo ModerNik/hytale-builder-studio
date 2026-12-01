@@ -9,7 +9,11 @@ import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft
 import { toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
+const PREFAB_EXT_RE = /\.(?:prefab\.json|lpf)$/
 const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const
+
+export const isPrefabFile = (name: string): boolean => PREFAB_EXT_RE.test(name)
+export const prefabStem = (path: string): string => posix.basename(path).replace(PREFAB_EXT_RE, '')
 
 export function readProjectDisplayName(repo: string, name: string): string {
   try {
@@ -50,19 +54,19 @@ function minecraftVersionOf(content: string): string {
 
 export function projectMinecraftVersion(repo: string, name: string): string {
   buildDir(repo, name)
-  return readMinecraftVersion(toolPath(repo, `builds/${name}/minecraft.json`))
+  return readMinecraftVersion(toolPath(repo, `builds/${name}/hytale.json`))
 }
 
 export function draftMinecraftVersion(repo: string, path: string): string {
-  if (!path.endsWith('.litematic')) return DEFAULT_MINECRAFT_VERSION
-  return readMinecraftVersion(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')))
+  if (!isPrefabFile(path)) return DEFAULT_MINECRAFT_VERSION
+  return readMinecraftVersion(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')))
 }
 
-/** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.minecraft.json. */
+/** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.hytale.json. */
 export function draftOrigin(repo: string, path: string): [number, number, number] | undefined {
   try {
     return originOf(
-      readFileSync(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')), 'utf8')
+      readFileSync(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')), 'utf8')
     )
   } catch {
     return undefined
@@ -157,8 +161,8 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const plain = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   await Promise.all(
     files.map(async (f) => {
-      if (f.isFile() && f.name.endsWith('.litematic')) {
-        const sidecar = f.name.replace(/\.litematic$/, '.minecraft.json')
+      if (f.isFile() && isPrefabFile(f.name)) {
+        const sidecar = f.name.replace(PREFAB_EXT_RE, '.hytale.json')
         const [s, meta] = await Promise.all([
           stat(join(out, f.name)),
           outInside && plain.has(sidecar)
@@ -186,7 +190,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const renders = new Set(files.filter((f) => f.isDirectory()).map((f) => f.name))
   const tagged = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   for (const v of versions) {
-    const stem = posix.basename(v.path, '.litematic')
+    const stem = prefabStem(v.path)
     if (tagged.has(`${stem}.parts.npz`)) v.parts = true
     const dir = [`${stem}_3d`, `${stem}_ctx`].find(
       (d) => renders.has(d) && existsSync(join(out, d, 'sheet.png'))
@@ -197,7 +201,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const parsed = parseDesign(design)
   const previewCandidates = [
     ...[...parsed.shipped].reverse(),
-    ...versions.map((v) => posix.basename(v.path, '.litematic')),
+    ...versions.map((v) => prefabStem(v.path)),
     posix.basename(name),
     'full'
   ]
@@ -261,10 +265,10 @@ export function buildDir(repo: string, name: string): string {
   return dir
 }
 
-/** builds/<b>/out/<stem>.litematic, its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
+/** builds/<b>/out/<stem>.(prefab.json|lpf), its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
  *  .parts/<stem>/ files cut from them to the Recycle Bin. */
 export async function deleteVersion(repo: string, path: string, trash: Trash): Promise<void> {
-  const m = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/.exec(path)
+  const m = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/.exec(path)
   const file = m && under(repo, path)
   if (!file || !existsSync(file)) throw new Error(`no version ${path}`)
   await trash(file)
@@ -272,7 +276,7 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
     `${m[2]}_3d`,
     `${m[2]}_ctx`,
     `${m[2]}.parts.npz`,
-    `${m[2]}.minecraft.json`,
+    `${m[2]}.hytale.json`,
     `.parts/${m[2]}`
   ]
   for (const p of beside.map((s) => join(dirname(file), s))) if (existsSync(p)) await trash(p)

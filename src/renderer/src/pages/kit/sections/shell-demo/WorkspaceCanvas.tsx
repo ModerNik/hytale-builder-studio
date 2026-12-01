@@ -21,9 +21,8 @@ export function BridgeSketch({ clip = 99 }: { clip?: number }): ReactElement {
     const arch = x >= 4 && x <= 11
     const top = arch ? 4 - Math.round(Math.abs(x - 7.5) / 2) : 0
     for (let y = 0; y < 5; y++)
-      if (!arch || y >= top)
-        blocks.push([x, y, y === 4 ? 'fill-deepslate-500' : 'fill-deepslate-600'])
-    if (x % 4 === 0) blocks.push([x, 5, 'fill-deepslate-700'], [x, 6, 'fill-cat-4'])
+      if (!arch || y >= top) blocks.push([x, y, y === 4 ? 'fill-neutral-500' : 'fill-neutral-600'])
+    if (x % 4 === 0) blocks.push([x, 5, 'fill-neutral-700'], [x, 6, 'fill-cat-4'])
   }
   return (
     <svg

@@ -9,14 +9,14 @@ import { z } from 'zod'
 import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
 
 const HOSTS = new Set([`127.0.0.1:${MCP_PORT}`, `localhost:${MCP_PORT}`])
-const VERSION = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/[\w.-]+\.litematic$/
+const VERSION = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/[\w.-]+\.(?:prefab\.json|lpf)$/
 const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
 
 export interface McpDeps {
   show(path: string, build: string): void | Promise<void>
   sheet(path: string, build: string): void | Promise<void> // throws if the file is missing
   status(): unknown
-  versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
+  versions(build: string): Promise<string[]> // repo-relative .prefab.json or .lpf paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
   logRound(build: string, markdown: string): Promise<void>
 }
@@ -39,16 +39,16 @@ export const SHAPES = {
 }
 
 export const DESCRIPTIONS = {
-  show: 'Open a .litematic in Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.litematic.',
+  show: 'Open a Hytale prefab (.prefab.json or .lpf) in Hytale Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.prefab.json.',
   sheet:
-    'Show a render sheet PNG to the user in Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
+    'Show a render sheet PNG to the user in Hytale Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
   status:
-    'What the user has open in Builder Studio: build, version, tab, picked block, selected parts (op names from the Parts tab), ' +
+    'What the user has open in Hytale Builder Studio: build, version, tab, picked block, selected parts (op names from the Parts tab), ' +
     'the review in progress, running jobs and reviews waiting.',
   request_review:
-    'Ask the user to review variants in Builder Studio. Blocks until they press Save and send (returns the saved ' +
+    'Ask the user to review variants in Hytale Builder Studio. Blocks until they press Save and send (returns the saved ' +
     'builds/<build>/review/round_N.json: pick, approved parts, notes, pins on blocks and sheets) or Decline (returns "declined"). ' +
-    'variants: file stems in builds/<build>/out/ (tower_A) or repo-relative .litematic paths. parts: names offered as "approve" chips.',
+    'variants: file stems in builds/<build>/out/ (tower_A) or repo-relative .prefab.json / .lpf paths. parts: names offered as "approve" chips.',
   log_round:
     'Append a round gist to the end of the process log in builds/<build>/DESIGN.md. markdown starts with a "### " heading. ' +
     'Refused if it would change the Status block.'
@@ -88,7 +88,12 @@ export function handlers(d: McpDeps): {
     ): Promise<Result> {
       const have = await d.versions(build)
       const paths = variants.map((v) =>
-        v.includes('/') ? v : `builds/${build}/out/${v}.litematic`
+        v.includes('/')
+          ? v
+          : (have.find(
+              (p) =>
+                p === `builds/${build}/out/${v}.prefab.json` || p === `builds/${build}/out/${v}.lpf`
+            ) ?? `builds/${build}/out/${v}.prefab.json`)
       )
       const missing = paths.filter((p) => !have.includes(p))
       if (missing.length) throw new Error(`not in builds/${build}/out: ${missing.join(', ')}`)
@@ -105,8 +110,8 @@ export function handlers(d: McpDeps): {
 }
 
 const INSTRUCTIONS =
-  'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
-  'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
+  'Hytale Builder Studio is the desktop app where the user designs Hytale builds (Python drawings exported as ' +
+  'prefabs, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
   'see what they have open, and request_review to get their pick and notes on variants.'
 

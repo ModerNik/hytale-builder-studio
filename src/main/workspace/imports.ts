@@ -26,7 +26,7 @@ import { canonicalPath } from './paths'
 
 const PREFIX = '.builder-import-'
 const excluded = (name: string): boolean =>
-  /^(\.git|\.venv|venv|engine|node_modules|__pycache__|\.cache|\.claude|\.codex|\.agents|\.ssh|\.aws|\.azure|\.config|mcb\.toml|\.gitconfig|\.npmrc|auth\.json|settings\.local\.json)$/i.test(
+  /^(\.git|\.venv|venv|engine|node_modules|__pycache__|\.cache|\.claude|\.codex|\.agents|\.ssh|\.aws|\.azure|\.config|hyb\.toml|mcb\.toml|\.gitconfig|\.npmrc|auth\.json|settings\.local\.json)$/i.test(
     name
   ) ||
   /^(\.env(?:\.|$)|credentials(?:\.|$))/i.test(name) ||

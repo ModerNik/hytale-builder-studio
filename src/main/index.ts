@@ -238,11 +238,9 @@ const schematicImports = new SchematicImports({
   chooseFile: async () => {
     if (!state.win) return null
     const result = await dialog.showOpenDialog(state.win, {
-      title: 'Choose a schematic',
+      title: 'Choose a prefab',
       properties: ['openFile'],
-      filters: [
-        { name: 'Minecraft schematics', extensions: ['litematic', 'schem', 'nbt', 'schematic'] }
-      ]
+      filters: [{ name: 'Hytale prefabs (.prefab.json, .lpf)', extensions: ['json', 'lpf'] }]
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
@@ -550,7 +548,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: windowBg(),
     autoHideMenuBar: true,
-    title: 'Builder Studio',
+    title: 'Hytale Builder Studio',
     // One bar: the Shell header is the title bar. Non-macOS renders caption buttons in the DOM so modals,
     // scrims and tooltips layer above them; macOS keeps native traffic lights with titleBarOverlay for env insets.
     titleBarStyle: 'hidden',

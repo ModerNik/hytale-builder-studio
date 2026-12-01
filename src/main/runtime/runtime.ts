@@ -14,7 +14,7 @@ import type {
   RuntimeState,
   Settings
 } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
+import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { runtimeEnv } from '../app/locations'
 import enginePin from '../../../runtime/engine.json'
 import runtimeSources from '../../../runtime/sources.json'
@@ -186,14 +186,11 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     [
       '-s',
       '-c',
-      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
+      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb,schematica; from tools import new_build; ' +
         'assert sys.version_info[:3]==(3,14,7); ' +
-        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (mcb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
-        'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))',
-      JSON.stringify(MINECRAFT_VERSIONS)
+        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
+        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
+        'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))'
     ],
     { cwd: s.runtime, env, signal }
   )
@@ -201,7 +198,7 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
   const reply = await new Promise<string>((resolve, reject) => {
     const proc = execFile(
       s.python,
-      ['-s', '-m', 'mcb.bridge'],
+      ['-s', '-m', 'hyb.bridge'],
       { cwd: s.runtime, env, windowsHide: true, timeout: 30000, signal },
       (err, stdout) => (err ? reject(err) : resolve(stdout))
     )
@@ -430,11 +427,8 @@ export async function engineCheck(
     [
       '-s',
       '-c',
-      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]',
-      JSON.stringify(MINECRAFT_VERSIONS)
+      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb,schematica; from tools import new_build; ' +
+        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }
   )

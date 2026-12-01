@@ -171,7 +171,7 @@ export function codexMcp(workspace: string): {
         // shortcut: sse servers are handed to Codex as streamable HTTP, add a transport key if Codex grows one
         config[`${at}.url`] = server.url
         Object.entries(server.headers ?? {}).forEach(([header, v], i) => {
-          const name = `MCB_MCP_${n.toUpperCase().replace(/-/g, '_')}_${i}`
+          const name = `HYB_MCP_${n.toUpperCase().replace(/-/g, '_')}_${i}`
           put(name, v)
           config[`${at}.env_http_headers.${header}`] = name
         })

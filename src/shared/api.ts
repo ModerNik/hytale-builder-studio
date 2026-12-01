@@ -145,8 +145,8 @@ export const SettingsSchema = z.object({
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
   python: z.string(), // empty = <runtime>/python.exe; explicit development interpreter supported
-  schematics: z.string(), // the game's Litematica folder for finals (MCB_SCHEMATICS)
-  jar: z.string(), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
+  schematics: z.string(), // finalized prefabs destination folder (HYB_PREFABS)
+  jar: z.string(), // game asset archive override (replaced by Hytale patchline settings in Session 7)
   minecraftVersion: MinecraftVersionSchema.optional(),
   minecraftFiles: z
     .record(
@@ -363,7 +363,7 @@ export const AppStateSchema = z.object({
 })
 export type AppState = z.infer<typeof AppStateSchema>
 
-/** One `@mcb {json}` line from a build job (docs/tools/mcb.md, "Contract for other processes"). */
+/** One `@hyb {json}` line from a build job (docs/tools/hyb.md, "Contract for other processes"). */
 export type McbEvent =
   | { v: number; event: 'stage'; name: string }
   | { v: number; event: 'lint'; counts: Record<string, number> }
@@ -391,7 +391,7 @@ export interface Job {
   ended?: number
   code?: number | null
   stage?: string
-  staging?: string // ship jobs: the MCB_SCHEMATICS folder `full` finalized into
+  staging?: string // ship jobs: the HYB_PREFABS folder `full` finalized into
   events: McbEvent[]
   log: string[] // human lines, stdout and stderr
 }
@@ -416,7 +416,7 @@ export interface BuildSummary {
   preview?: string // repo-relative posix path of the final/latest build's full isometric render PNG
   previewMtime?: number // mtime of `preview` for cache busting
   sheet?: string // repo-relative posix path of the newest out/**/sheet.png
-  // out/*.litematic, newest first; sheet: its <stem>_3d (or _ctx) sheet.png; parts: a <stem>.parts.npz beside it
+  // out/*.prefab.json and out/*.lpf, newest first; sheet: its <stem>_3d (or _ctx) sheet.png; parts: a <stem>.parts.npz beside it
   versions: {
     path: string
     mtime: number
@@ -424,7 +424,7 @@ export interface BuildSummary {
     sheet?: string
     parts?: boolean
     minecraftVersion?: string
-    /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.minecraft.json; [0, 0, 0] when absent. */
+    /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.hytale.json; [0, 0, 0] when absent. */
     origin?: [number, number, number]
   }[]
   shipped: string[] // stems of exported versions, from the DESIGN.md "### Shipped <stem>" headings
@@ -536,7 +536,7 @@ export interface BridgeMethods {
   }
   styles: {
     params: Record<string, never>
-    // mcb.styles sheets: blocks are strings, mixes are [block, weight][]; swatch is a repo path or null
+    // hyb.styles sheets: blocks are strings, mixes are [block, weight][]; swatch is a repo path or null
     result: Record<
       string,
       Record<string, string | [string, number][] | string[] | null> & { swatch: string | null }
@@ -551,7 +551,7 @@ export interface PartInfo {
   box: [[number, number, number], [number, number, number]]
   sources: [string, number, string][] // [workspace-relative file, line, function]
 }
-/** mcb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
+/** hyb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
 export type PaletteCheck = {
   L: number[]
   range: number

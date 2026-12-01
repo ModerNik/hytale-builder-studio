@@ -23,7 +23,7 @@ const FORMAT_FILTER: Record<RenderImageFormat, { name: string; extensions: strin
   jpeg: { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] }
 }
 
-const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
+const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/
 
 function ensureExtension(name: string, format: RenderImageFormat): string {
   const ext = format === 'jpeg' ? '.jpg' : `.${format}`

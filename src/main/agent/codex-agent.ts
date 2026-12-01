@@ -189,7 +189,7 @@ export class CodexAgent {
       const mcp = codexMcp(s.workspace)
       if (mcp.error)
         this.emit({ type: 'note', id: `mcp:${Date.now()}`, text: mcp.error, error: true })
-      const env = { ...pythonEnv(s), ...mcp.env, CODEX_HOME: this.d.home, MCB_EVENTS: '1' }
+      const env = { ...pythonEnv(s), ...mcp.env, CODEX_HOME: this.d.home, HYB_EVENTS: '1' }
       // Authentication is owned by this app-server home, never inherited from a development shell.
       // shortcut: an MCP server env named like one of these keys reaches the server empty, map them if one needs it
       for (const key of [
@@ -447,7 +447,7 @@ export class CodexAgent {
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
         'Do not invoke the companion MCP server from shell commands.\n' +
-        'On Windows PowerShell, run Python with & $env:MCB_PYTHON (e.g. & $env:MCB_PYTHON -m tools.new_build <name>); Bash examples use "$MCB_PYTHON". Use your native editing and shell tools for workflow references to Write/Bash. Critique renders yourself.'
+        'On Windows PowerShell, run Python with & $env:HYB_PYTHON (e.g. & $env:HYB_PYTHON -m tools.new_build <name>); Bash examples use "$HYB_PYTHON". Use your native editing and shell tools for workflow references to Write/Bash. Critique renders yourself.'
     }
   }
 

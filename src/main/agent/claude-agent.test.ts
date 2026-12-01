@@ -84,7 +84,7 @@ it.each(['interrupt', 'close', 'failure'] as const)(
         sheet: vi.fn(),
         status: vi.fn(),
         logRound: vi.fn(),
-        versions: async () => ['builds/tower/out/a.litematic'],
+        versions: async () => ['builds/tower/out/a.prefab.json'],
         ask: (req, signal) => queue.ask(req, signal)
       }
     })

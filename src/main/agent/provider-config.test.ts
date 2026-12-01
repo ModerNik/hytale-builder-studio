@@ -131,10 +131,10 @@ it('turns .mcp.json into Codex overrides with env and header secrets kept off ar
     '-c',
     'mcp_servers.remote-1.url="https://mcp.example.com/mcp"',
     '-c',
-    'mcp_servers.remote-1.env_http_headers.X-Key="MCB_MCP_REMOTE_1_0"'
+    'mcp_servers.remote-1.env_http_headers.X-Key="HYB_MCP_REMOTE_1_0"'
   ])
   expect(args.join(' ')).not.toMatch(/secret/)
-  expect(env).toEqual({ TOKEN: 'stdio-secret', MCB_MCP_REMOTE_1_0: 'h-secret' })
+  expect(env).toEqual({ TOKEN: 'stdio-secret', HYB_MCP_REMOTE_1_0: 'h-secret' })
 })
 
 it('reports a broken .mcp.json instead of throwing', () => {

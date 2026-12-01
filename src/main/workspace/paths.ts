@@ -39,13 +39,15 @@ export function servedFile(url: string, roots: FileRoots): string | null {
       const posix = rel.split(sep).join('/')
       if (
         host === 'resource' &&
-        !['lib/mcb/data/block_colors.json', 'docs/catalog.md'].includes(posix)
+        !['lib/hyb/data/block_colors.json', 'docs/catalog.md'].includes(posix)
       )
         continue
       if (
         host === 'cache' &&
         !/^(site|swatches|catalog|renders)\/.+\.(png|heights|md)$/.test(posix) &&
-        !/^schematic-imports\/[a-f0-9-]{36}\/(blocks|base|verify)\.litematic$/.test(posix)
+        !/^schematic-imports\/[a-f0-9-]{36}\/(blocks|base|verify)\.(?:prefab\.json|lpf)$/.test(
+          posix
+        )
       )
         continue
       const real = realpathSync(file)

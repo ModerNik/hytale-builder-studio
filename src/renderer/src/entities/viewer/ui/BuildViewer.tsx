@@ -10,7 +10,7 @@ import {
   loadResources,
   releaseResources,
   type BlockColorMap,
-  type Resources
+  type HytaleResources
 } from '../lib/render'
 import {
   applyLook,
@@ -93,8 +93,8 @@ export interface ViewerOverlayFile {
 }
 
 interface Props {
-  src: string | null // build:// URL of a .litematic
-  pack: string // mcpack:// URL of the jar-built pack
+  src: string | null // build:// URL of a .prefab.json or .lpf
+  pack: string // hypack:// URL of the cached Hytale pack
   view: ViewName
   onViewChange?: (view: ViewName) => void
   /** Change it to turn the camera to `view` again, even when `view` did not change. */
@@ -184,7 +184,7 @@ function focusCell(renderer: Renderer, cell: Cell): void {
 /** Block colours for the colour-only fallback (no texture pack), from the engine's measured colours. */
 async function blockColors(): Promise<BlockColorMap | null> {
   try {
-    const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
+    const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
     return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
   } catch {
     return null
@@ -353,7 +353,7 @@ export function BuildViewer({
   const box = useRef<Box | null>(null)
   const originals = useRef(new Map<string, string>()) // the file's blocks under the hand edits
   const editing = useRef(Promise.resolve()) // one apply at a time
-  const main = (): ReturnType<Renderer['getSchematic']> => r.current?.getSchematic(mainId.current)
+  const main = (): ReturnType<Renderer['getPrefab']> => r.current?.getPrefab(mainId.current)
   // under a hand edit, the file's block is the one the edit replaced
   const reader = useRef<BlockReader>({
     at: (c) => originals.current.get(cellKey(c)) ?? main()?.blockAt(...c) ?? null,
@@ -376,7 +376,7 @@ export function BuildViewer({
     canvasEl.current = canvas
     let disposed = false
     let cleanup = (): void => {}
-    const load = async (): Promise<Resources> => {
+    const load = async (): Promise<HytaleResources> => {
       const res = await fetch(pack)
       if (!res.ok) throw new Error(`texture pack: ${res.status}`)
       return loadResources(await res.arrayBuffer())
@@ -392,7 +392,10 @@ export function BuildViewer({
         const colors = res ? null : await blockColors()
         if (!disposed) cleanup = create(res, colors)
       })
-    const create = (resources: Resources | null, colors: BlockColorMap | null): (() => void) => {
+    const create = (
+      resources: HytaleResources | null,
+      colors: BlockColorMap | null
+    ): (() => void) => {
       const renderer = new Renderer(canvas, { resources, colors })
       r.current = renderer
       setReady(true)
@@ -460,7 +463,7 @@ export function BuildViewer({
       if (!src) return
       const buf = await (await fetch(src)).arrayBuffer()
       if (stale) return
-      const obj = await renderer.loadSchematic(id, buf, {
+      const obj = await renderer.loadPrefab(id, buf, {
         onProgress: (frac) => !stale && setProgress({ label: 'Preparing preview…', frac }),
         stale: () => stale
       })
@@ -470,7 +473,7 @@ export function BuildViewer({
       box.current = obj.box
       setProgress(null)
       latest.current.onStats?.({
-        dims: obj.schematic.size,
+        dims: obj.volume.size,
         loadMs: Math.round(performance.now() - t0.current)
       })
       latest.current.onReader?.(reader.current)
@@ -499,7 +502,7 @@ export function BuildViewer({
       if (!res.ok) throw new Error(`incoming schematic: ${res.status}`)
       const data = await res.arrayBuffer()
       if (stale) return
-      const obj = await renderer.loadSchematic(id, data, { stale: () => stale })
+      const obj = await renderer.loadPrefab(id, data, { stale: () => stale })
       if (!obj || stale || !latestPlacement.current) return
 
       const target = new THREE.Group()
@@ -563,7 +566,7 @@ export function BuildViewer({
     return () => {
       stale = true
       dispose()
-      renderer.removeSchematic(id)
+      renderer.removePrefab(id)
     }
   }, [ready, placementSrc, src])
 
@@ -825,7 +828,7 @@ export function BuildViewer({
     // the top faces it keeps, or depth precision clips them in streaks
     const planes =
       clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), clipY + 0.501)] : []
-    for (const s of renderer.getAllSchematics()) s.clippingPlanes = planes
+    for (const s of renderer.getAllPrefabs()) s.clippingPlanes = planes
     renderer.invalidate()
   }, [clipY, loaded, overlaid])
 
@@ -845,7 +848,7 @@ export function BuildViewer({
     ;(async () => {
       for (const [i, url] of urls.entries()) {
         const existing = overlayFiles.current.get(url)
-        if (existing && renderer.getSchematic(existing)) {
+        if (existing && renderer.getPrefab(existing)) {
           next.set(url, existing)
           continue
         }
@@ -855,7 +858,7 @@ export function BuildViewer({
         if (stale) return
         const id = `overlay-${run}-${i}`
         created.push(id)
-        const o = await renderer.loadSchematic(id, buf, {
+        const o = await renderer.loadPrefab(id, buf, {
           stale: () => stale,
           onProgress: (fraction) => {
             if (!stale) notify({ stage: 'meshing', fraction })
@@ -867,7 +870,7 @@ export function BuildViewer({
       }
       if (stale) return
       renderer.setSelection([], 0)
-      for (const [url, id] of overlayFiles.current) if (!next.has(url)) renderer.removeSchematic(id)
+      for (const [url, id] of overlayFiles.current) if (!next.has(url)) renderer.removePrefab(id)
       overlayFiles.current = next
       overlayIds.current = [...next.values()]
       committedOverlayKey.current = overlayKey
@@ -875,7 +878,7 @@ export function BuildViewer({
       setOverlaid((n) => n + 1)
       notify(null)
     })().catch((e) => {
-      for (const id of created) renderer.removeSchematic(id)
+      for (const id of created) renderer.removePrefab(id)
       if (!stale) {
         notify(null)
         setStatus(`overlay failed: ${e}`)
@@ -885,7 +888,7 @@ export function BuildViewer({
       stale = true
       notify(null)
       for (const id of created)
-        if (![...overlayFiles.current.values()].includes(id)) renderer.removeSchematic(id)
+        if (![...overlayFiles.current.values()].includes(id)) renderer.removePrefab(id)
     }
   }, [overlayKey, loaded])
   const visibleKey = JSON.stringify(
@@ -897,7 +900,7 @@ export function BuildViewer({
     const selected: string[] = []
     for (const file of overlayLatest.current.overlays) {
       const id = overlayFiles.current.get(file.src)
-      const o = id && renderer.getSchematic(id)
+      const o = id && renderer.getPrefab(id)
       if (!o) continue
       o.visible = file.visible
       o.maskOnly = !!file.maskOnly
@@ -1065,7 +1068,7 @@ export function BuildViewer({
       ray.setFromCamera(ndc, renderer.cameras.active)
       // the build and the overlays share one coordinate space, so a hit on either is a cell of the build
       const meshes: THREE.Object3D[] = []
-      for (const s of [obj, ...overlayIds.current.map((id) => renderer.getSchematic(id))])
+      for (const s of [obj, ...overlayIds.current.map((id) => renderer.getPrefab(id))])
         if (s?.visible)
           s.group.traverse(
             (o) =>

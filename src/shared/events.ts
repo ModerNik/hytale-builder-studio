@@ -1,8 +1,8 @@
 import type { McbEvent } from './api'
 
-const PREFIX = '@mcb '
+const PREFIX = '@hyb '
 
-/** An `@mcb {json}` line as an event; null for human lines, or for event lines that don't parse. */
+/** An `@hyb {json}` line as an event; null for human lines, or for event lines that don't parse. */
 export function parseEvent(line: string): McbEvent | null {
   if (!line.startsWith(PREFIX)) return null
   try {

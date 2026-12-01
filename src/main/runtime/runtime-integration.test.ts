@@ -86,10 +86,10 @@ it.skipIf(process.env.BS_RUNTIME_CHECK !== '1')(
         const target = args[1]
         if (failure === 'receipt') await writeFile(join(target, 'runtime.json'), '{}')
         if (failure === 'incomplete')
-          await rm(join(target, 'Lib/site-packages/mcb'), { recursive: true })
+          await rm(join(target, 'Lib/site-packages/hyb'), { recursive: true })
         if (failure === 'smoke')
           await writeFile(
-            join(target, 'Lib/site-packages/mcb/__init__.py'),
+            join(target, 'Lib/site-packages/hyb/__init__.py'),
             'raise RuntimeError("failed smoke")'
           )
         if (failure === 'engine-version') {

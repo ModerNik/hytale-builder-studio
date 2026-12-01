@@ -24,7 +24,7 @@ vi.mock('./provider-config', async (original) => ({
 
 const ID = '019abcde-1234-7000-8000-000000000001'
 const ID2 = '019abcde-1234-7000-8000-000000000002'
-const VERSION = 'builds/tower/out/a.litematic'
+const VERSION = 'builds/tower/out/a.prefab.json'
 const SHEET = 'builds/tower/out/a_3d/sheet.png'
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -217,7 +217,7 @@ describe('Codex app-server provider', () => {
         type: 'commandExecution',
         id: 'shell-1',
         command: 'python builds/tower/build.py check',
-        aggregatedOutput: '@mcb {"v":1,"event":"done","seconds":1}',
+        aggregatedOutput: '@hyb {"v":1,"event":"done","seconds":1}',
         exitCode: 0,
         status: 'completed'
       }
@@ -509,9 +509,9 @@ describe('Codex app-server provider', () => {
     )
     await t.agent.send(t.send)
     const [, args, options] = vi.mocked(t.deps.connect!).mock.calls[0]
-    expect(args).toContain('mcp_servers.docs.env_http_headers.Auth="MCB_MCP_DOCS_0"')
+    expect(args).toContain('mcp_servers.docs.env_http_headers.Auth="HYB_MCP_DOCS_0"')
     expect(args.join(' ')).not.toContain('secret')
-    expect(options.env.MCB_MCP_DOCS_0).toBe('secret')
+    expect(options.env.HYB_MCP_DOCS_0).toBe('secret')
     expect(await t.agent.commands()).toEqual([{ name: 'castle', description: 'Castles', hint: '' }])
     expect(await t.agent.mcp()).toEqual([
       { name: 'docs', status: 'notStarted', scope: 'config', error: 'boom' }

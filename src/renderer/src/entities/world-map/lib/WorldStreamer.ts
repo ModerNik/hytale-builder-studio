@@ -9,7 +9,7 @@ import {
   LIQUID,
   OPAQUE,
   TRANSLUCENT,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render/resources'
 import {
   buildBlockAtlasMap,
@@ -213,7 +213,7 @@ export class WorldStreamer {
   })
 
   private hiresMaterials: THREE.MeshLambertMaterial[]
-  private resources: Resources | null = null
+  private resources: HytaleResources | null = null
   private colors: Record<string, Rgb> = { ...FALLBACK_COLORS }
   private atlas: BlockAtlasMap | null = null
   private generation = 0
@@ -388,7 +388,7 @@ export class WorldStreamer {
     return g
   }
 
-  private createHiresMaterials(res: Resources | null): THREE.MeshLambertMaterial[] {
+  private createHiresMaterials(res: HytaleResources | null): THREE.MeshLambertMaterial[] {
     const map = res?.texture ?? null
     return [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID, UNTEXTURED].map((k) => {
       const m = new THREE.MeshLambertMaterial({
@@ -453,7 +453,7 @@ export class WorldStreamer {
   }
 
   /** Attach or update Builder Studio's jar texture pack resources for textured 3D voxel chunks. */
-  setResources(res: Resources | null): void {
+  setResources(res: HytaleResources | null): void {
     const prevMats = this.hiresMaterials
     this.resources = res
     this.hiresMaterials = this.createHiresMaterials(res)

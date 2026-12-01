@@ -6,7 +6,7 @@ export type Xyz = [number, number, number]
 export interface Draft {
   requestId: string | null
   question: string
-  files: string[] // repo-relative .litematic paths
+  files: string[] // repo-relative .prefab.json or .lpf paths
   parts: string[]
   pick: string | null
   approved: string[]
@@ -49,4 +49,4 @@ export const stem = (path: string): string =>
   path
     .split('/')
     .pop()!
-    .replace(/\.litematic$/, '')
+    .replace(/\.(?:prefab\.json|lpf|litematic)$/, '')

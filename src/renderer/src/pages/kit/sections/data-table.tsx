@@ -5,13 +5,20 @@ import { Guidance, LONG, Specimen, Specimens } from '../specimen'
 
 export const meta = { group: 'Display', title: 'Data table' }
 
-type Check = { id: string; name: string; part: string; count: number; severity: 'error' | 'warning' | 'info' }
+type Check = {
+  id: string
+  name: string
+  part: string
+  count: number
+  severity: 'error' | 'warning' | 'info'
+}
 
 const severity = { error: 'danger', warning: 'warning', info: 'info' } as const
 
 const rows: Check[] = Array.from({ length: 24 }, (_, i) => ({
   id: `c${i}`,
-  name: i === 3 ? LONG : ['Floating block', 'Unsupported sand', 'Dark room', 'Unreachable door'][i % 4],
+  name:
+    i === 3 ? LONG : ['Floating block', 'Unsupported sand', 'Dark room', 'Unreachable door'][i % 4],
   part: ['roof', 'walls', 'stair', 'cellar', 'lantern_post'][i % 5],
   count: (i * 7) % 23,
   severity: (['error', 'warning', 'info'] as const)[i % 3]
@@ -19,7 +26,12 @@ const rows: Check[] = Array.from({ length: 24 }, (_, i) => ({
 
 const columns: Column<Check>[] = [
   { key: 'name', header: 'Check', sortValue: (r) => r.name, className: 'w-1/2' },
-  { key: 'part', header: 'Part', sortValue: (r) => r.part, cell: (r) => <span className="font-mono text-sm">{r.part}</span> },
+  {
+    key: 'part',
+    header: 'Part',
+    sortValue: (r) => r.part,
+    cell: (r) => <span className="font-mono text-sm">{r.part}</span>
+  },
   {
     key: 'severity',
     header: 'Severity',
@@ -47,7 +59,13 @@ export default function DataTableSection(): ReactElement {
           />
         </Specimen>
         <Specimen label="dense">
-          <DataTable label="Checks (dense)" columns={columns} rows={rows.slice(0, 5)} getRowId={(r) => r.id} dense />
+          <DataTable
+            label="Checks (dense)"
+            columns={columns}
+            rows={rows.slice(0, 5)}
+            getRowId={(r) => r.id}
+            dense
+          />
         </Specimen>
         <Specimen label="loading">
           <DataTable
@@ -61,13 +79,19 @@ export default function DataTableSection(): ReactElement {
           />
         </Specimen>
         <Specimen label="empty">
-          <DataTable label="Checks (empty)" columns={columns} rows={[]} getRowId={(r) => r.id} empty="No problems found. Run checks again after the next draft." />
+          <DataTable
+            label="Checks (empty)"
+            columns={columns}
+            rows={[]}
+            getRowId={(r) => r.id}
+            empty="No problems found. Run checks again after the next draft."
+          />
         </Specimen>
       </Specimens>
       <Guidance>
-        Click a sortable header to sort ascending, again for descending, a third time to clear; the header
-        carries aria-sort. Selected rows get the patina tint and aria-selected. Numbers line up with
-        tabular figures.
+        Click a sortable header to sort ascending, again for descending, a third time to clear; the
+        header carries aria-sort. Selected rows get the accent-subtle tint and aria-selected.
+        Numbers line up with tabular figures.
       </Guidance>
     </div>
   )

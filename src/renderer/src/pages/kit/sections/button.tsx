@@ -142,9 +142,9 @@ export default function ButtonSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        One primary button per view (the Verdigris Budget Rule). Press is colour-only; only primary scales to
-        0.97. Loading keeps the button focusable and its width, sets aria-busy and ignores clicks. Name the
-        action: “Generate draft”, not “OK”.
+        One primary button per view (the Accent Budget Rule). Press is colour-only; only primary
+        scales to 0.97. Loading keeps the button focusable and its width, sets aria-busy and ignores
+        clicks. Name the action: “Generate draft”, not “OK”.
       </Guidance>
     </div>
   )

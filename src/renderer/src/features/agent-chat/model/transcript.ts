@@ -29,7 +29,7 @@ export type Item =
       parent: string | null
       result?: string
       error?: boolean
-      events?: McbEvent[] // a Bash run of build.py: its @mcb lines
+      events?: McbEvent[] // a Bash run of build.py: its @hyb lines
     }
   | { kind: 'note'; id: string; text: string; error?: boolean }
 

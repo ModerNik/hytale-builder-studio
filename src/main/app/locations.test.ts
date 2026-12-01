@@ -20,7 +20,7 @@ const defaults = {
 }
 
 describe('resolved locations', () => {
-  it('uses only the selected release’s overrides and passes the target to Python', () => {
+  it('uses only the selected target overrides when resolving pack paths', () => {
     const s = resolveLocations(
       {
         ...settings(),
@@ -33,35 +33,35 @@ describe('resolved locations', () => {
     )
     expect(s.jar).toBe(join(s.workspace, 'chosen.jar'))
     expect(s.pack).toMatch(/vanilla-1\.12\.2-r3-\w+\.zip$/)
-    expect(runtimeEnv(s).SCHEMATICA_MC_VERSION).toBe('1.12.2')
   })
 
-  it('resolves a fresh profile and detected Minecraft into the engine environment, preserving overrides', () => {
+  it('resolves a fresh profile into HYB_* engine environment variables, preserving overrides', () => {
     const profile = resolve('profile')
     const automatic = {
       ...defaults,
       workspace: join(profile, 'workspace'),
-      schematics: join(profile, 'schematics'),
-      jar: join(profile, 'minecraft.jar')
+      schematics: join(profile, 'prefabs'),
+      jar: join(profile, 'Assets.zip')
     }
     const s = resolveLocations({ ...settings(), workspace: '' }, automatic)
     expect(s.workspace).toBe(automatic.workspace)
     expect(s.assets).toBe(join(s.workspace, 'assets'))
-    expect(runtimeEnv(s).MCB_MC_JAR).toBe(automatic.jar)
-    expect(runtimeEnv(s).MCB_SCHEMATICS).toBe(automatic.schematics)
+    expect(runtimeEnv(s).HYB_PREFABS).toBe(automatic.schematics)
+    expect(runtimeEnv(s).HYB_SCHEMATICS).toBe(automatic.schematics)
     const custom = resolveLocations(
       {
         ...settings(),
         runtimeHome: join(profile, 'tools'),
-        jar: 'chosen.jar',
+        jar: 'chosen.zip',
         schematics: 'exports'
       },
       automatic
     )
     expect(custom.runtime).toBe(join(profile, 'tools/current'))
-    expect(custom.jar).toBe(join(custom.workspace, 'chosen.jar'))
+    expect(custom.jar).toBe(join(custom.workspace, 'chosen.zip'))
     expect(custom.schematics).toBe(join(custom.workspace, 'exports'))
   })
+
   it('separates resources, runtime, cache and workspace without deriving code from user data', () => {
     const s = resolveLocations(settings(), defaults)
     expect(s.workspace).toBe(resolve('workspace проекты'))
@@ -71,21 +71,19 @@ describe('resolved locations', () => {
     expect(s.assets).toBe(join(s.workspace, 'assets'))
     expect(new Set([s.workspace, s.resources, s.runtime, s.cache]).size).toBe(4)
     const env = runtimeEnv(s)
-    expect(env.MCB_WORKSPACE).toBe(s.workspace)
-    expect(env.MCB_RESOURCES).toBe(s.resources)
-    expect(env.MCB_RUNTIME).toBe(s.runtime)
-    expect(env.MCB_CACHE).toBe(s.cache)
-    expect(env.MCB_ASSETS).toBe(s.assets)
-    expect(env.MCB_PYTHON).toBe(s.python)
-    expect(env.SCHEMATICA_MINECRAFT_DATA).toBe(
-      join(s.resources, '.claude/skills/schematica/minecraft_data')
-    )
+    expect(env.HYB_EVENTS).toBe('1')
+    expect(env.HYB_WORKSPACE).toBe(s.workspace)
+    expect(env.HYB_RESOURCES).toBe(s.resources)
+    expect(env.HYB_RUNTIME).toBe(s.runtime)
+    expect(env.HYB_CACHE).toBe(s.cache)
+    expect(env.HYB_ASSETS).toBe(s.assets)
+    expect(env.HYB_PYTHON).toBe(s.python)
   })
 
   it('honors explicit locations and drops inherited checkout paths and machine destinations', () => {
     vi.stubEnv('PYTHONPATH', 'old checkout/lib')
-    vi.stubEnv('MCB_SCHEMATICS', 'old finals')
-    vi.stubEnv('MCB_MC_JAR', 'old jar')
+    vi.stubEnv('HYB_PREFABS', 'old finals')
+    vi.stubEnv('HYB_SCHEMATICS', 'old finals')
     try {
       const s = resolveLocations(
         {
@@ -101,16 +99,11 @@ describe('resolved locations', () => {
       )
       const env = runtimeEnv(s)
       expect(env.PYTHONPATH).toBe(s.workspace)
-      expect(env.MCB_SCHEMATICS).toBe('')
-      expect(env.MCB_MC_JAR).toBe('')
+      expect(env.HYB_PREFABS).toBe('')
+      expect(env.HYB_SCHEMATICS).toBe('')
       expect(s.python).toBe('custom python.exe')
-      expect(env.MCB_PACK).toBe(join(s.workspace, 'custom pack.zip'))
+      expect(env.HYB_PACK).toBe(join(s.workspace, 'custom pack.zip'))
       expect(s.assets).toBe(resolve('external assets'))
-      vi.stubEnv('SCHEMATICA_MINECRAFT_DATA', resolve('custom block data'))
-      expect(runtimeEnv(s).SCHEMATICA_MINECRAFT_DATA).toBe(resolve('custom block data'))
-      expect(
-        runtimeEnv({ ...s, python: join(s.runtime, 'python.exe') }).SCHEMATICA_MINECRAFT_DATA
-      ).toBe(join(s.resources, '.claude/skills/schematica/minecraft_data'))
       expect(env.PYTHONUTF8).toBe('1')
     } finally {
       vi.unstubAllEnvs()

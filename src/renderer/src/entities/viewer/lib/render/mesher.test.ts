@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { chunksAround, Mesher } from './mesher'
-import type { Schematic } from './schematic'
+import { chunksAround, HytaleMesher } from './mesher'
+import { packFiller, type HytaleVolume } from './prefab'
 
 describe('chunksAround', () => {
   it('re-meshes only the chunk of a cell inside it', () => {
@@ -18,29 +18,42 @@ describe('chunksAround', () => {
   })
 })
 
-describe('Mesher cullData', () => {
-  it('culls buried emissive faces against the full schematic data', async () => {
-    // 3x3x3 cube of stone with a single sea_lantern buried in the center (1,1,1)
-    const palette = ['minecraft:air', 'minecraft:stone', 'minecraft:sea_lantern']
+describe('HytaleMesher', () => {
+  it('culls buried emissive faces against cullData and skips non-zero filler cells', async () => {
+    const palette = ['Empty', 'Rock_Stone', 'Furniture_Lantern']
     const full = new Uint16Array(27).fill(1)
     const center = (1 * 3 + 1) * 3 + 1
     full[center] = 2
     const onlyEmissive = new Uint16Array(27)
     onlyEmissive[center] = 2
 
-    const sub: Schematic = { min: [0, 0, 0], size: [3, 3, 3], palette, data: onlyEmissive }
+    const sub: HytaleVolume = {
+      min: [0, 0, 0],
+      size: [3, 3, 3],
+      anchor: [0, 0, 0],
+      palette,
+      blocks: onlyEmissive,
+      rotations: new Uint8Array(27),
+      fillers: new Uint16Array(27)
+    }
     const mats = [0, 1, 2, 3].map(() => new THREE.MeshBasicMaterial())
     const group = new THREE.Group()
 
-    await new Mesher(sub, null, null, full).build(group, mats)
+    await new HytaleMesher(sub, null, null, full).build(group, mats)
     expect(group.children).toHaveLength(0)
 
     // Uncover the top face: exactly 1 quad (4 vertices) should be emitted
     full[(2 * 3 + 1) * 3 + 1] = 0
-    await new Mesher(sub, null, null, full).build(group, mats)
+    await new HytaleMesher(sub, null, null, full).build(group, mats)
     expect(group.children).toHaveLength(1)
     const mesh = group.children[0] as THREE.Mesh
     expect(mesh.geometry.getAttribute('position').count).toBe(4)
+
+    // Mark the center cell as a filler cell: it must be skipped by the mesher
+    sub.fillers[center] = packFiller(0, 1, 0)
+    const fillerGroup = new THREE.Group()
+    await new HytaleMesher(sub, null, null, full).build(fillerGroup, mats)
+    expect(fillerGroup.children).toHaveLength(0)
 
     mats.forEach((m) => m.dispose())
     mesh.geometry.dispose()

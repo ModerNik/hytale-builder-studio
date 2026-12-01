@@ -13,7 +13,7 @@ describe('laneGuard', () => {
     expect(g('Write', { file_path: join(repo, 'builds/tower/walk_B.py') })).toMatch(/own files/)
     expect(g('Edit', { file_path: join(repo, 'builds/tower/build.py') })).toMatch(/own files/)
     expect(g('Edit', { file_path: join(repo, 'builds/other/walk_A.py') })).toMatch(/own files/)
-    expect(g('Write', { file_path: join(repo, 'lib/mcb/arch_A.py') })).toMatch(/own files/)
+    expect(g('Write', { file_path: join(repo, 'lib/hyb/arch_A.py') })).toMatch(/own files/)
     expect(g('Write', { file_path: join(repo, 'builds/tower/../other/x_A.py') })).toMatch(
       /own files/
     )
@@ -33,7 +33,7 @@ describe('laneGuard', () => {
     expect(g('Bash', { command: `${run} --name=walk_A --views iso_ne` })).toBeNull()
     expect(g('Bash', { command: run })).toMatch(/--name/)
     expect(g('Bash', { command: `${run} --name walk_B` })).toMatch(/--name/)
-    for (const python of ['"C:/Runtime среда/python.exe"', '"$MCB_PYTHON"']) {
+    for (const python of ['"C:/Runtime среда/python.exe"', '"$HYB_PYTHON"']) {
       expect(
         g('Bash', { command: `${python} builds/tower/walk_A.py proto --name walk_A` })
       ).toBeNull()

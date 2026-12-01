@@ -3,12 +3,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import {
   THREE,
+  EMPTY_BLOCK,
   acquireResources,
   loadResources,
   releaseResources,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render'
-import { BUCKETS, Mesher } from '@/entities/viewer/lib/render/mesher'
+import { BUCKETS, HytaleMesher } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
 const SIZE = 64 // pixels; tiles show them at 36 to 48
@@ -37,15 +38,23 @@ camera.position.multiplyScalar(4)
 camera.lookAt(0, 0, 0)
 
 /** Draw one icon as a PNG data URL; '' for a block that draws nothing. */
-function draw(res: Resources, materials: THREE.Material[], state: string): string {
+function draw(res: HytaleResources, materials: THREE.Material[], state: string): string {
   clearTimeout(idle)
   gl ??= new THREE.WebGLRenderer({ alpha: true, antialias: true })
   gl.setSize(SIZE, SIZE, false)
   gl.outputColorSpace = THREE.LinearSRGBColorSpace // the viewer's look: raw texels times the shade
   gl.setClearColor(0x000000, 0)
   const group = new THREE.Group()
-  new Mesher(
-    { min: [0, 0, 0], size: [1, 1, 1], palette: ['minecraft:air', state], data: Uint16Array.of(1) },
+  new HytaleMesher(
+    {
+      min: [0, 0, 0],
+      size: [1, 1, 1],
+      anchor: [0, 0, 0],
+      palette: [EMPTY_BLOCK, state],
+      blocks: Uint16Array.of(1),
+      rotations: Uint8Array.of(0),
+      fillers: Uint16Array.of(0)
+    },
     res,
     null
   ).rebuild(group, materials, [[0, 0, 0]])
@@ -72,14 +81,14 @@ class Painter {
   private urls = new Map<string, string>()
   private queue = new Set<string>()
   private listeners = new Set<() => void>()
-  private res: Resources | null = null
+  private res: HytaleResources | null = null
   private materials: THREE.Material[] = []
   private frame: number | null = null
   private users = 0
   /** The lookup hooks hand out: a new function after each drawn batch, so memoized callers ask again. */
   lookup = (state: string): string | undefined => this.get(state)
 
-  attach(res: Resources): void {
+  attach(res: HytaleResources): void {
     if (this.res === res) return
     this.res = res
     this.materials = BUCKETS.map(
@@ -150,7 +159,7 @@ class Painter {
 const painters = new Map<string, Painter>()
 const NONE = { subscribe: () => () => {}, lookup: (): undefined => undefined }
 
-/** A lookup of block icons drawn with the texture pack at `pack` (an mcpack:// URL); undefined while one is
+/** A lookup of block icons drawn with the texture pack at `pack` (a hypack:// URL); undefined while one is
  *  being drawn or without a pack, '' for a block that draws nothing. */
 export function useBlockIcons(
   pack: string | null | undefined

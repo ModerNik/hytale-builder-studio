@@ -283,9 +283,9 @@ export class AgentService {
     const resources = agentResources(s)
     const env: Record<string, string | undefined> = {
       ...pythonEnv(s),
-      MCB_EVENTS: '1', // build.py prints @mcb lines, so the transcript can show job cards
+      HYB_EVENTS: '1', // build.py prints @hyb lines, so the transcript can show job cards
       MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'builder-studio/0.3',
+      CLAUDE_AGENT_SDK_CLIENT_APP: 'hytale-builder-studio/0.1',
       ANTHROPIC_API_KEY: key
     }
     // only the user's key authenticates: no token, base URL (a host's subscription proxy), Bedrock/Vertex switch or

@@ -281,7 +281,7 @@ export default function AgentTranscript(): ReactElement {
               onShow={() => undefined}
               onSheet={() => undefined}
             >
-              <ToolResult text={'@mcb stage generate\n@mcb stage lint\n@mcb done 14.2 s'} />
+              <ToolResult text={'@hyb stage generate\n@hyb stage lint\n@hyb done 14.2 s'} />
             </JobCard>
           </Cell>
           <Cell label="Running, and stopped">

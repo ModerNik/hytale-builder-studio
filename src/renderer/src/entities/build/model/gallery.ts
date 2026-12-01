@@ -17,7 +17,7 @@ export const exportedVersion = (b: BuildSummary): string | null => {
   const newest = b.versions[0]?.path
     .split('/')
     .pop()
-    ?.replace(/\.litematic$/, '')
+    ?.replace(/\.(?:prefab\.json|lpf|litematic)$/, '')
   return newest && b.shipped.includes(newest) ? newest : null
 }
 

@@ -8,11 +8,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
-import { CameraManager, SchematicObject, type Projection } from '../render/renderer'
+import { CameraManager, PrefabObject, type Projection } from '../render/renderer'
 import { fitDirectionalShadow } from '../render/look'
-import { Mesher, type BlockColorMap } from '../render/mesher'
-import { LIQUID, TRANSLUCENT, type Resources } from '../render/resources'
-import { readSchematic, type Vec3 } from '../render/schematic'
+import { HytaleMesher, type BlockColorMap } from '../render/mesher'
+import { LIQUID, TRANSLUCENT, type HytaleResources } from '../render/resources'
+import { readPrefab, type Vec3 } from '../render/prefab'
 import { buildEmissiveLayer, type EmissiveLayer } from './emissive'
 import {
   CinematicGradeShader,
@@ -77,7 +77,7 @@ export class CinematicRenderer {
   private bloomPass: UnrealBloomPass
   private gradePass: ShaderPass
   private smaaPass: SMAAPass
-  private schematicObj: SchematicObject | null = null
+  private prefabObj: PrefabObject | null = null
   private baseWaterMaterial: THREE.MeshLambertMaterial | null = null
   private sheenWaterMaterial: THREE.MeshStandardMaterial | null = null
   private emissiveLayer: EmissiveLayer | null = null
@@ -89,12 +89,12 @@ export class CinematicRenderer {
   private dirty = true
   private paused = false
   private raf = 0
-  private resources: Resources | null
+  private resources: HytaleResources | null
   private colors: BlockColorMap | null
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    opts: { resources: Resources | null; colors?: BlockColorMap | null }
+    opts: { resources: HytaleResources | null; colors?: BlockColorMap | null }
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
@@ -176,7 +176,7 @@ export class CinematicRenderer {
   }
 
   get dims(): Vec3 | null {
-    return this.schematicObj ? [...this.schematicObj.schematic.size] : null
+    return this.prefabObj ? [...this.prefabObj.volume.size] : null
   }
 
   get emissiveCount(): number {
@@ -203,7 +203,7 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  async loadSchematic(
+  async loadPrefab(
     buf: ArrayBuffer | Uint8Array,
     opts: {
       edits?: [number, number, number, string][]
@@ -211,10 +211,10 @@ export class CinematicRenderer {
       stale?: () => boolean
     } = {}
   ): Promise<boolean> {
-    const schematic = await readSchematic(buf)
+    const volume = await readPrefab(buf)
     if (opts.stale?.()) return false
-    const obj = new SchematicObject('studio-build', schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
+    const obj = new PrefabObject('studio-build', volume, this.resources)
+    obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
     const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
     if (!ok || opts.stale?.()) {
       obj.dispose()
@@ -226,7 +226,7 @@ export class CinematicRenderer {
       return false
     }
 
-    const emissive = await buildEmissiveLayer(obj.schematic, this.resources, this.colors)
+    const emissive = await buildEmissiveLayer(obj.volume, this.resources, this.colors)
     if (opts.stale?.()) {
       obj.dispose()
       emissive.dispose()
@@ -234,7 +234,7 @@ export class CinematicRenderer {
     }
 
     this.clearBuild()
-    this.schematicObj = obj
+    this.prefabObj = obj
     this.baseWaterMaterial = obj.materials[LIQUID]
     this.sheenWaterMaterial = new THREE.MeshStandardMaterial({
       map: this.resources?.texture ?? null,
@@ -273,8 +273,8 @@ export class CinematicRenderer {
   }
 
   private clearBuild(): void {
-    this.schematicObj?.dispose()
-    this.schematicObj = null
+    this.prefabObj?.dispose()
+    this.prefabObj = null
     this.baseWaterMaterial = null
     this.sheenWaterMaterial?.dispose()
     this.sheenWaterMaterial = null
@@ -292,7 +292,7 @@ export class CinematicRenderer {
   private applyClip(): void {
     const planes =
       this.clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipY + 0.501)] : []
-    if (this.schematicObj) this.schematicObj.clippingPlanes = planes
+    if (this.prefabObj) this.prefabObj.clippingPlanes = planes
     if (this.sheenWaterMaterial) this.sheenWaterMaterial.clippingPlanes = planes
     if (this.emissiveLayer) {
       this.emissiveLayer.materials.forEach((m) => (m.clippingPlanes = planes))
@@ -488,8 +488,8 @@ export class CinematicRenderer {
   }
 
   private updateMaterials(look: LookPresetSettings): void {
-    if (!this.schematicObj) return
-    const glassMat = this.schematicObj.materials[TRANSLUCENT]
+    if (!this.prefabObj) return
+    const glassMat = this.prefabObj.materials[TRANSLUCENT]
     glassMat.transparent = glassMat.opacity < 1 || look.glass !== 'opaque'
     glassMat.depthWrite = !glassMat.transparent
     glassMat.needsUpdate = true
@@ -503,7 +503,7 @@ export class CinematicRenderer {
       this.sheenWaterMaterial.needsUpdate = true
     }
     const targetWater = useSheen ? this.sheenWaterMaterial! : this.baseWaterMaterial!
-    this.schematicObj.group.traverse((o) => {
+    this.prefabObj.group.traverse((o) => {
       if (
         o instanceof THREE.Mesh &&
         (o.material === this.baseWaterMaterial || o.material === this.sheenWaterMaterial)

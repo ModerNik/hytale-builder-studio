@@ -34,7 +34,7 @@ for (const file of [
 
 const packaged = path.resolve(root, process.env.BS_PACKAGE_ROOT || 'dist/win-unpacked')
 const resources = path.join(packaged, 'resources')
-const fuseWire = await fuses.getCurrentFuseWire(path.join(packaged, 'builder-studio.exe'))
+const fuseWire = await fuses.getCurrentFuseWire(path.join(packaged, 'hytale-builder-studio.exe'))
 for (const [option, enabled] of [
   [fuses.FuseV1Options.RunAsNode, false],
   [fuses.FuseV1Options.EnableNodeOptionsEnvironmentVariable, false],
@@ -132,12 +132,12 @@ for (const file of [
   'AGENTS.md',
   'CLAUDE.md',
   'docs/pipeline.md',
-  'lib/mcb/data/block_colors.json',
+  'lib/hyb/data/block_colors.json',
   'tools/render/viewer.html'
 ])
   assert(fs.existsSync(path.join(resources, 'engine', file)), file)
-for (const file of ['bs-renderer.js', 'LICENSES.txt', 'SOURCE.zip'])
-  assert(fs.existsSync(path.join(resources, 'engine/tools/render/vendor/bs-renderer', file)), file)
+for (const file of ['hy-renderer.js', 'LICENSES.txt', 'SOURCE.zip'])
+  assert(fs.existsSync(path.join(resources, 'engine/tools/render/vendor/hy-renderer', file)), file)
 for (const file of files(path.join(resources, 'engine')))
   assert(
     !/schematic-renderer|nucleation|litemapy/i.test(file),

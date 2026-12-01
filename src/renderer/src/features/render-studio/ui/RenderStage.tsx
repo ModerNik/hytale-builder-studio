@@ -15,7 +15,7 @@ import {
   loadResources,
   releaseResources,
   type BlockColorMap,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render'
 import { CinematicRenderer } from '@/entities/viewer/lib/cinematic/CinematicRenderer'
 import {
@@ -59,7 +59,7 @@ export interface RenderStageHandle {
 
 async function fetchBlockColors(): Promise<BlockColorMap | null> {
   try {
-    const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
+    const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
     return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
   } catch {
     return null
@@ -167,7 +167,7 @@ export const RenderStage = forwardRef<
     let disposed = false
     let cleanup = (): void => {}
 
-    const load = async (): Promise<Resources> => {
+    const load = async (): Promise<HytaleResources> => {
       const res = await fetch(packUrl)
       if (!res.ok) throw new Error(`texture pack: ${res.status}`)
       return loadResources(await res.arrayBuffer())
@@ -222,7 +222,7 @@ export const RenderStage = forwardRef<
       if (!res.ok) throw new Error(`Could not load schematic (${res.status})`)
       const buf = await res.arrayBuffer()
       if (stale) return
-      const ok = await renderer.loadSchematic(buf, {
+      const ok = await renderer.loadPrefab(buf, {
         edits: activeEdits,
         onProgress: (frac) =>
           !stale && setLoadingLabel(`Meshing build… ${Math.round(frac * 100)}%`),
@@ -500,11 +500,7 @@ export const RenderStage = forwardRef<
             })}
             <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
             <Tip
-              label={
-                settings.projection === 'perspective'
-                  ? 'Switch to isometric'
-                  : 'Switch to 3D'
-              }
+              label={settings.projection === 'perspective' ? 'Switch to isometric' : 'Switch to 3D'}
             >
               <Button
                 size="xs"

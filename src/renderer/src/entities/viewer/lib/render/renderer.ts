@@ -8,17 +8,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js'
 import { selectionPass } from './selection'
 import { N8AOPass } from 'n8ao'
-import { BUCKETS, Mesher, type BlockColorMap } from './mesher'
-import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
-import {
-  blockAt,
-  grow,
-  isAir,
-  readSchematic,
-  setBlock,
-  type Schematic,
-  type Vec3
-} from './schematic'
+import { BUCKETS, HytaleMesher, type BlockColorMap } from './mesher'
+import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type HytaleResources } from './resources'
+import { blockAt, grow, isAir, readPrefab, setBlock, type HytaleVolume, type Vec3 } from './prefab'
 
 export type Projection = 'perspective' | 'isometric'
 export interface SSAOPreset {
@@ -27,11 +19,11 @@ export interface SSAOPreset {
   intensity: number
 }
 
-/** One loaded file: its block grid and the group its meshes hang in (cell centres on integer coordinates). */
-export class SchematicObject {
+/** One loaded prefab: its block volume and the group its meshes hang in (cell centres on integer coordinates). */
+export class PrefabObject {
   readonly group = new THREE.Group()
   readonly materials: THREE.MeshLambertMaterial[]
-  mesher: Mesher | null = null // set once meshed: builds the clip cap
+  mesher: HytaleMesher | null = null // set once meshed: builds the clip cap
   private caps: THREE.Mesh[] = []
   private onlyMask = false
   private extent: { min: Vec3; max: Vec3 } // the file's cells and every block set since
@@ -52,10 +44,10 @@ export class SchematicObject {
 
   constructor(
     readonly id: string,
-    public schematic: Schematic,
-    res: Resources | null
+    public volume: HytaleVolume,
+    res: HytaleResources | null
   ) {
-    const { min, size } = schematic
+    const { min, size } = volume
     this.extent = { min: [...min], max: min.map((m, i) => m + size[i] - 1) as Vec3 }
     const map = res?.texture ?? null
     this.materials = BUCKETS.map(
@@ -76,28 +68,28 @@ export class SchematicObject {
   get box(): { min: Vec3; max: Vec3 } {
     return { min: [...this.extent.min], max: [...this.extent.max] }
   }
-  /** Set cells (schematic coordinates) to block states and re-mesh the chunks they touch. A cell outside the
+  /** Set cells (world coordinates) to block ids and re-mesh the chunks they touch. A cell outside the
    *  grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
   async apply(cells: [number, number, number, string][]): Promise<void> {
     if (!this.mesher || !cells.length) return
-    const outside = cells.filter(([x, y, z]) => blockAt(this.schematic, x, y, z) === null)
+    const outside = cells.filter(([x, y, z]) => blockAt(this.volume, x, y, z) === null)
     if (outside.length) {
-      this.schematic = grow(
-        this.schematic,
+      this.volume = grow(
+        this.volume,
         outside.map(([x, y, z]) => [x, y, z])
       )
-      this.mesher.reset(this.schematic)
+      this.mesher.reset(this.volume)
     }
     const { min, max } = this.extent
     for (const [x, y, z, state] of cells) {
-      setBlock(this.schematic, x, y, z, state)
+      setBlock(this.volume, x, y, z, state)
       if (isAir(state)) continue
       ;[x, y, z].forEach((v, i) => {
         min[i] = Math.min(min[i], v)
         max[i] = Math.max(max[i], v)
       })
     }
-    const at = this.schematic.min
+    const at = this.volume.min
     if (outside.length) await this.mesher.build(this.group, this.materials)
     else
       this.mesher.rebuild(
@@ -109,7 +101,7 @@ export class SchematicObject {
     this.clippingPlanes = this.materials[0].clippingPlanes ?? [] // the clip cap follows the cells
   }
   blockAt(x: number, y: number, z: number): string | null {
-    return blockAt(this.schematic, x, y, z)
+    return blockAt(this.volume, x, y, z)
   }
   get visible(): boolean {
     return this.group.visible
@@ -138,7 +130,7 @@ export class SchematicObject {
       capLayer !== undefined
         ? capLayer
         : top
-          ? Math.round(top.constant - 0.5) - this.schematic.min[1]
+          ? Math.round(top.constant - 0.5) - this.volume.min[1]
           : null
     this.caps = ly !== null && this.mesher ? this.mesher.cap(ly, this.materials) : []
     if (this.caps.length) this.group.add(...this.caps)
@@ -338,7 +330,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
 }
 
 export interface RendererOptions {
-  resources: Resources | null // null: colour-only cubes from `colors`
+  resources: HytaleResources | null // null: colour-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
 }
@@ -348,10 +340,10 @@ export class Renderer {
   readonly scene = new THREE.Scene()
   readonly cameras: CameraManager
   readonly lights = new THREE.Group() // the look's lights
-  resources: Resources | null
+  resources: HytaleResources | null
   colors: BlockColorMap | null
   fps = 0
-  private objects = new Map<string, SchematicObject>()
+  private objects = new Map<string, PrefabObject>()
   private dirty = true
   private raf = 0
   private frames: number[] = []
@@ -493,22 +485,22 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
-  /** Read a file and mesh it into the scene under `id` (replacing any object of that id). */
-  async loadSchematic(
+  /** Read a prefab file and mesh it into the scene under `id` (replacing any object of that id). */
+  async loadPrefab(
     id: string,
     buf: ArrayBuffer | Uint8Array,
     opts: { onProgress?: (frac: number) => void; stale?: () => boolean } = {}
-  ): Promise<SchematicObject | null> {
-    const schematic = await readSchematic(buf)
+  ): Promise<PrefabObject | null> {
+    const volume = await readPrefab(buf)
     if (opts.stale?.()) return null
-    const obj = new SchematicObject(id, schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
+    const obj = new PrefabObject(id, volume, this.resources)
+    obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
     const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
     if (!done || opts.stale?.()) {
       obj.dispose()
       return null
     }
-    this.removeSchematic(id)
+    this.removePrefab(id)
     this.objects.set(id, obj)
     this.scene.add(obj.group)
     this.syncCameraBounds()
@@ -520,20 +512,20 @@ export class Renderer {
     for (const o of this.objects.values()) box.expandByObject(o.group)
     this.cameras.setBounds(box)
   }
-  getSchematic(id: string): SchematicObject | undefined {
+  getPrefab(id: string): PrefabObject | undefined {
     return this.objects.get(id)
   }
-  getAllSchematics(): SchematicObject[] {
+  getAllPrefabs(): PrefabObject[] {
     return [...this.objects.values()]
   }
-  removeSchematic(id: string): void {
+  removePrefab(id: string): void {
     this.objects.get(id)?.dispose()
     this.objects.delete(id)
     this.syncCameraBounds()
     this.invalidate()
   }
   removeAll(): void {
-    for (const id of [...this.objects.keys()]) this.removeSchematic(id)
+    for (const id of [...this.objects.keys()]) this.removePrefab(id)
   }
 
   /** Render one frame at width x height and encode it (the on-screen size is restored after). */

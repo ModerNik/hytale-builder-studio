@@ -59,10 +59,10 @@ function repo(): { root: string; trashed: string[]; trash: (p: string) => Promis
   }
   put('builds/ring/build.py')
   put('builds/ring/DESIGN.md', '## Status')
-  put('builds/ring/out/v1.litematic', '12345')
+  put('builds/ring/out/v1.prefab.json', '12345')
   put('builds/ring/out/v1_3d/sheet.png')
   put('builds/ring/out/v1.parts.npz')
-  put('builds/ring/out/.parts/v1/abc.litematic')
+  put('builds/ring/out/.parts/v1/abc.prefab.json')
   put('builds/other/build.py')
   const trashed: string[] = []
   return { root, trashed, trash: async (p) => void trashed.push(p) }
@@ -71,38 +71,35 @@ function repo(): { root: string; trashed: string[]; trash: (p: string) => Promis
 describe('build file operations', () => {
   it('keeps draft versions independent of project upgrades and defaults older drafts to 26.3', async () => {
     const r = repo()
-    writeFileSync(join(r.root, 'builds/ring/minecraft.json'), '{"minecraftVersion":"1.20.1"}')
-    writeFileSync(
-      join(r.root, 'builds/ring/out/v1.minecraft.json'),
-      '{"minecraftVersion":"1.12.2"}'
-    )
-    writeFileSync(join(r.root, 'builds/ring/out/old.litematic'), 'x')
+    writeFileSync(join(r.root, 'builds/ring/hytale.json'), '{"minecraftVersion":"1.20.1"}')
+    writeFileSync(join(r.root, 'builds/ring/out/v1.hytale.json'), '{"minecraftVersion":"1.12.2"}')
+    writeFileSync(join(r.root, 'builds/ring/out/old.lpf'), 'x')
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(ring.minecraftVersion).toBe('1.20.1')
     expect(Object.fromEntries(ring.versions.map((v) => [v.path, v.minecraftVersion]))).toEqual({
-      'builds/ring/out/v1.litematic': '1.12.2',
-      'builds/ring/out/old.litematic': '26.3'
+      'builds/ring/out/v1.prefab.json': '1.12.2',
+      'builds/ring/out/old.lpf': '26.3'
     })
   })
 
   it('reads where a draft sits in the build from its sidecar', async () => {
     const r = repo()
     writeFileSync(
-      join(r.root, 'builds/ring/out/v1.minecraft.json'),
+      join(r.root, 'builds/ring/out/v1.hytale.json'),
       '{"minecraftVersion":"26.3","origin":[-4,60,12]}'
     )
-    writeFileSync(join(r.root, 'builds/ring/out/old.litematic'), 'x')
+    writeFileSync(join(r.root, 'builds/ring/out/old.prefab.json'), 'x')
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(Object.fromEntries(ring.versions.map((v) => [v.path, v.origin]))).toEqual({
-      'builds/ring/out/v1.litematic': [-4, 60, 12],
-      'builds/ring/out/old.litematic': undefined
+      'builds/ring/out/v1.prefab.json': [-4, 60, 12],
+      'builds/ring/out/old.prefab.json': undefined
     })
   })
 
   it('still lists every project when one has an unsupported or corrupt version file', async () => {
     const r = repo()
-    writeFileSync(join(r.root, 'builds/ring/minecraft.json'), '{"minecraftVersion":"99.0"}')
-    writeFileSync(join(r.root, 'builds/ring/out/v1.minecraft.json'), '{')
+    writeFileSync(join(r.root, 'builds/ring/hytale.json'), '{"minecraftVersion":"99.0"}')
+    writeFileSync(join(r.root, 'builds/ring/out/v1.hytale.json'), '{')
     const builds = await listBuilds(r.root)
     expect(builds.map((b) => b.name).sort()).toEqual(['other', 'ring'])
     const ring = builds.find((b) => b.name === 'ring')!
@@ -112,24 +109,24 @@ describe('build file operations', () => {
 
   it('flags only versions with a parts sidecar', async () => {
     const r = repo()
-    writeFileSync(join(r.root, 'builds/ring/out/legacy.litematic'), 'x')
+    writeFileSync(join(r.root, 'builds/ring/out/legacy.prefab.json'), 'x')
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(Object.fromEntries(ring.versions.map((v) => [v.path, !!v.parts]))).toEqual({
-      'builds/ring/out/v1.litematic': true,
-      'builds/ring/out/legacy.litematic': false
+      'builds/ring/out/v1.prefab.json': true,
+      'builds/ring/out/legacy.prefab.json': false
     })
   })
 
   it('trashes a version and its renders, and refuses paths outside out/', async () => {
     const r = repo()
-    await deleteVersion(r.root, 'builds/ring/out/v1.litematic', r.trash)
+    await deleteVersion(r.root, 'builds/ring/out/v1.prefab.json', r.trash)
     expect(r.trashed).toEqual(
-      ['v1.litematic', 'v1_3d', 'v1.parts.npz', '.parts/v1'].map((p) =>
+      ['v1.prefab.json', 'v1_3d', 'v1.parts.npz', '.parts/v1'].map((p) =>
         join(r.root, 'builds/ring/out', p)
       )
     )
     await expect(deleteVersion(r.root, 'builds/ring/build.py', r.trash)).rejects.toThrow()
-    await expect(deleteVersion(r.root, 'builds/../x/out/a.litematic', r.trash)).rejects.toThrow()
+    await expect(deleteVersion(r.root, 'builds/../x/out/a.prefab.json', r.trash)).rejects.toThrow()
   })
 
   it('updates displayName in project.json while keeping the folder stable, and refuses collisions/bad names', async () => {
@@ -167,16 +164,16 @@ describe('build file operations', () => {
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBeUndefined()
 
     // Fallback to newest version's isometric render when no exported build exists yet
-    utimesSync(join(r.root, 'builds/ring/out/v1.litematic'), 1000, 1000)
+    utimesSync(join(r.root, 'builds/ring/out/v1.prefab.json'), 1000, 1000)
     put('builds/ring/out/v1_3d/iso_sw.png', 1000)
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBe(
       'builds/ring/out/v1_3d/iso_sw.png'
     )
 
     // A newer draft beats an older version even if the older one shares the build folder name
-    put('builds/ring/out/ring.litematic', 1500)
+    put('builds/ring/out/ring.prefab.json', 1500)
     put('builds/ring/out/ring_3d/iso_se.png', 1500)
-    put('builds/ring/out/v2.litematic', 2500)
+    put('builds/ring/out/v2.lpf', 2500)
     put('builds/ring/out/v2_3d/iso_se.png', 2500)
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBe(
       'builds/ring/out/v2_3d/iso_se.png'
@@ -208,7 +205,7 @@ describe('build file operations', () => {
     const r = repo()
     writeFileSync(join(r.root, 'builds/other/project.json'), '{not-json')
     mkdirSync(join(r.root, 'builds/other/out/v1_ctx'), { recursive: true })
-    writeFileSync(join(r.root, 'builds/other/out/v1.litematic'), 'x')
+    writeFileSync(join(r.root, 'builds/other/out/v1.prefab.json'), 'x')
     writeFileSync(join(r.root, 'builds/other/out/v1_ctx/iso_custom.png'), 'png')
     const other = (await listBuilds(r.root)).find((b) => b.name === 'other')!
     expect(other.displayName).toBe('other')

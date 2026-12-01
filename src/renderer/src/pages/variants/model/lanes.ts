@@ -21,7 +21,7 @@ export function lanePrompt(
     `File rules (the app denies anything else):`,
     `- Write and edit only files in ${dir}/ whose name ends in _${lane}, such as ${dir}/${own}.py. Leave ${part}.py, DESIGN.md and the other variants' files alone.`,
     `- Start by copying ${dir}/${part}.py to ${dir}/${own}.py if that copy does not exist yet (Read, then Write), and change only the copy.`,
-    `- Run builds as \`"$MCB_PYTHON" ${dir}/${own}.py proto --name ${own}\`: every --name must end in _${lane}, so your out/ files are yours.`,
+    `- Run builds as \`"$HYB_PYTHON" ${dir}/${own}.py proto --name ${own}\`: every --name must end in _${lane}, so your out/ files are yours.`,
     `- Don't change git and don't log the round: the user compares the variants side by side and sends them to Review.`,
     `End with two or three lines on what your variant does differently.`
   ]
@@ -33,7 +33,9 @@ export function lanePrompt(
 export function laneFiles(versions: { path: string }[], lanes: string[]): string[] {
   // versions come newest first
   return lanes.flatMap((l) => {
-    const v = versions.find((x) => x.path.replace(/\.litematic$/, '').endsWith(`_${l}`))
+    const v = versions.find((x) =>
+      x.path.replace(/\.(?:prefab\.json|lpf|litematic)$/, '').endsWith(`_${l}`)
+    )
     return v ? [v.path] : []
   })
 }

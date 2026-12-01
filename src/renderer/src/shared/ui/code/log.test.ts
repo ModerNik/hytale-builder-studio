@@ -35,11 +35,11 @@ describe('log lines', () => {
     expect(lineTone('Traceback (most recent call last):')).toBe('error')
     expect(lineTone('lint: 3 problems, build failed')).toBe('error')
     expect(lineTone('WARNING: leaves may decay at 12 64 -3')).toBe('warning')
-    expect(lineTone('@mcb stage generate')).toBeNull()
+    expect(lineTone('@hyb stage generate')).toBeNull()
     expect(lineTone('terrorist')).toBeNull()
   })
   it('finds and splits matches without regard to case', () => {
-    const lines = ['@mcb stage lint', 'Lint: 0 problems', 'wrote out/v3.litematic']
+    const lines = ['@hyb stage lint', 'Lint: 0 problems', 'wrote out/v3.prefab.json']
     expect(findLines(lines, 'lint')).toEqual([0, 1])
     expect(findLines(lines, '  ')).toEqual([])
     expect(splitMatches('Lint ok, lint done', 'LINT')).toEqual([

@@ -1,5 +1,5 @@
 // Ship: the last steps of a build that touch things outside out/. A ship job's `full` finalizes into a staging
-// folder (MCB_SCHEMATICS), so nothing reaches the destination until verify passes and finalize copies it.
+// folder (HYB_PREFABS), so nothing reaches the destination until verify passes and finalize copies it.
 import { execFile } from 'child_process'
 import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
 import { access, readFile, stat } from 'fs/promises'

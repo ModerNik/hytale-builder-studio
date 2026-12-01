@@ -89,7 +89,7 @@ const REVIEWED_PYTHON: Record<string, string> = {
 export function pythonAllowed(name: string, version: string, license: string): boolean {
   if (allowed(license)) return true
   if (copyleft(license)) return false
-  if (name === 'mcb' && license === 'Proprietary') return true
+  if ((name === 'hyb' || name === 'mcb') && license === 'Proprietary') return true
   return REVIEWED_PYTHON[name.toLowerCase().replace(/_/g, '-')] === version
 }
 

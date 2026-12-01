@@ -13,9 +13,9 @@ import { pythonEnv, resolved } from '../app/settings'
 import { stagingDir } from '../workspace/ship'
 
 const LOG_BATCH_MS = 100 // one IPC message per batch: a chatty build sent thousands per second
-// build.py has no dump part: call mcb.dump the way the bridge does, in its own process
+// build.py has no dump part: call hyb.dump the way the bridge does, in its own process
 const DUMP =
-  "import sys; from mcb.bridge import dump; print(dump(sys.argv[1], sys.argv[2], int(sys.argv[3]))['text'])"
+  "import sys; from hyb.bridge import dump; print(dump(sys.argv[1], sys.argv[2], int(sys.argv[3]))['text'])"
 
 export function jobArgs(spec: JobSpec): string[] {
   if (spec.part === 'dump') return ['-c', DUMP, spec.path, spec.axis, String(spec.index)]
@@ -85,7 +85,7 @@ export class JobService {
     }
     const env = pythonEnv(s)
     if (spec.part === 'full' && spec.ship)
-      env.MCB_SCHEMATICS = job.staging = stagingDir(s.cache, spec.build)
+      env.HYB_PREFABS = env.HYB_SCHEMATICS = job.staging = stagingDir(s.cache, spec.build)
     const child = spawn(s.python, jobArgs(spec), { cwd: s.workspace, env, windowsHide: true })
     this.procs.set(job.id, child)
     const out = lineSplitter()

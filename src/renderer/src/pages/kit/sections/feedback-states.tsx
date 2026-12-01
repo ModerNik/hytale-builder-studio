@@ -14,7 +14,7 @@ const bridgeError = Object.assign(
   ),
   {
     stack:
-      "Error: the engine bridge exited with code 1\n    at PythonBridge.onExit (out/main/index.js:4120:17)\n    at ChildProcess.emit (node:events:518:28)\n  stderr: ModuleNotFoundError: No module named 'mcb'"
+      "Error: the engine bridge exited with code 1\n    at PythonBridge.onExit (out/main/index.js:4120:17)\n    at ChildProcess.emit (node:events:518:28)\n  stderr: ModuleNotFoundError: No module named 'hyb'"
   }
 )
 

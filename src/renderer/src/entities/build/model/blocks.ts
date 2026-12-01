@@ -7,7 +7,7 @@ export function useBlockColors(): UseQueryResult<Record<string, number[]>> {
     queryKey: ['block_colors'],
     queryFn: async () =>
       (
-        (await (await fetch(resourceUrl('lib/mcb/data/block_colors.json'))).json()) as {
+        (await (await fetch(resourceUrl('lib/hyb/data/block_colors.json'))).json()) as {
           colors: Record<string, number[]>
         }
       ).colors

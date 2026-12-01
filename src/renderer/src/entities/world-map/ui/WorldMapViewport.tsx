@@ -16,7 +16,7 @@ import {
   acquireResources,
   loadResources,
   releaseResources,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ViewerOverlay, ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
@@ -157,7 +157,7 @@ function sameGroundStats(a: GroundStats | null, b: GroundStats | null): boolean 
 
 interface Props {
   source: WorldDataSource | null
-  /** Optional mcpack:// URL for textured 3D voxel chunks and build preview. */
+  /** Optional hypack:// URL for textured 3D voxel chunks and build preview. */
   pack?: string | null
   cameraMode: CameraMode
   onCameraModeChange?: (mode: CameraMode) => void
@@ -380,7 +380,7 @@ export function WorldMapViewport({
     void (async () => {
       const colors = await loadWorldColors()
       if (!active) return
-      let res: Resources | null = null
+      let res: HytaleResources | null = null
       if (pack) {
         try {
           // same key as the build viewer, Render Studio and block icons: one parsed pack for all of them

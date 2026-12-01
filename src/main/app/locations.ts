@@ -4,9 +4,9 @@ import { delimiter, dirname, join, resolve } from 'path'
 import type { Settings } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 
-/** The Minecraft version the engine targets (mcb.config.MC_VERSION). */
+/** Default target version placeholder (replaced by Hytale patchline settings in Session 7). */
 export const MC_VERSION = DEFAULT_MINECRAFT_VERSION
-/** The engine's default pack under the cache (mcb.locations.PACK); r2 flattens sprite objects. */
+/** The engine's default pack under the cache (hyb.locations.PACK). */
 export const DEFAULT_PACK = join('packs', `vanilla-${MC_VERSION}-r2.zip`)
 
 export function fileRevision(path: string): string {
@@ -89,19 +89,15 @@ export function runtimeEnv(s: Settings): NodeJS.ProcessEnv {
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     PYTHONDONTWRITEBYTECODE: '1',
-    MCB_EVENTS: '1',
-    MCB_WORKSPACE: s.workspace,
-    MCB_RESOURCES: s.resources,
-    MCB_RUNTIME: s.runtime,
-    MCB_CACHE: s.cache,
-    MCB_ASSETS: s.assets,
-    MCB_PACK: s.pack,
-    MCB_PYTHON: s.python,
-    MCB_SCHEMATICS: s.schematics,
-    MCB_MC_JAR: s.jar,
-    SCHEMATICA_MC_VERSION: s.minecraftVersion ?? MC_VERSION,
-    SCHEMATICA_MINECRAFT_DATA:
-      (s.python !== join(s.runtime, 'python.exe') && process.env.SCHEMATICA_MINECRAFT_DATA) ||
-      join(s.resources, '.claude/skills/schematica/minecraft_data')
+    HYB_EVENTS: '1',
+    HYB_WORKSPACE: s.workspace,
+    HYB_RESOURCES: s.resources,
+    HYB_RUNTIME: s.runtime,
+    HYB_CACHE: s.cache,
+    HYB_ASSETS: s.assets,
+    HYB_PACK: s.pack,
+    HYB_PYTHON: s.python,
+    HYB_PREFABS: s.schematics,
+    HYB_SCHEMATICS: s.schematics
   }
 }

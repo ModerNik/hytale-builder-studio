@@ -65,7 +65,7 @@ export interface TranscriptProps {
   onRevisePlan?: (feedback: string) => void
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
-  /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
+  /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
   /** A thumbnail URL for an attached image. */
   fileUrl?: (path: string) => string

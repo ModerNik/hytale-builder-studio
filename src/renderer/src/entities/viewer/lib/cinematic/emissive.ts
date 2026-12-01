@@ -1,8 +1,8 @@
 // Classifies Minecraft light-emitting block states for selective HDR emissive bloom and warm block-light fill.
 import * as THREE from 'three'
-import { Mesher, type BlockColorMap } from '../render/mesher'
-import { CUTOUT, OPAQUE, type Resources } from '../render/resources'
-import type { Schematic } from '../render/schematic'
+import { HytaleMesher, type BlockColorMap } from '../render/mesher'
+import { CUTOUT, OPAQUE, type HytaleResources } from '../render/resources'
+import type { HytaleVolume } from '../render/prefab'
 
 export interface EmissiveSpec {
   color: number
@@ -107,14 +107,14 @@ export interface EmissiveLayer {
   dispose: () => void
 }
 
-/** Build a lightweight HDR emissive overlay mesh + spatial light clusters from a loaded schematic. */
+/** Build a lightweight HDR emissive overlay mesh + spatial light clusters from a loaded volume. */
 export async function buildEmissiveLayer(
-  schematic: Schematic,
-  resources: Resources | null,
+  volume: HytaleVolume,
+  resources: HytaleResources | null,
   colors: BlockColorMap | null,
   maxClusters = 6
 ): Promise<EmissiveLayer> {
-  const paletteSpecs = schematic.palette.map((state) => emissiveInfo(state))
+  const paletteSpecs = volume.palette.map((state) => emissiveInfo(state))
   const hasAny = paletteSpecs.some(Boolean)
   const group = new THREE.Group()
   group.name = 'cinematic-emissive'
@@ -144,9 +144,9 @@ export async function buildEmissiveLayer(
     }
   }
 
-  const [sx, sy, sz] = schematic.size
-  const [mx, my, mz] = schematic.min
-  const filtered = new Uint16Array(schematic.data.length)
+  const [sx, sy, sz] = volume.size
+  const [mx, my, mz] = volume.min
+  const filtered = new Uint16Array(volume.blocks.length)
   // Cluster light sources into coarse 8-block cells so we pick representative warm/cool bounce lights
   const bucketMap = new Map<
     string,
@@ -168,8 +168,8 @@ export async function buildEmissiveLayer(
       const row = (y * sz + z) * sx
       for (let x = 0; x < sx; x++) {
         const idx = row + x
-        const p = schematic.data[idx]
-        const spec = p > 0 ? paletteSpecs[p] : null
+        const p = volume.blocks[idx]
+        const spec = p > 0 && volume.fillers[idx] === 0 ? paletteSpecs[p] : null
         if (!spec) continue
         filtered[idx] = p
         blockCount++
@@ -202,14 +202,17 @@ export async function buildEmissiveLayer(
   }
 
   if (blockCount > 0) {
-    const subSchematic: Schematic = {
-      size: [...schematic.size],
-      min: [...schematic.min],
-      palette: schematic.palette,
-      data: filtered
+    const subVolume: HytaleVolume = {
+      size: [...volume.size],
+      min: [...volume.min],
+      anchor: [...volume.anchor],
+      palette: volume.palette,
+      blocks: filtered,
+      rotations: volume.rotations,
+      fillers: volume.fillers
     }
-    // Cull emissive faces against the full schematic so buried glow faces never bleed through solid walls.
-    const mesher = new Mesher(subSchematic, resources, colors, schematic.data)
+    // Cull emissive faces against the full volume so buried glow faces never bleed through solid walls.
+    const mesher = new HytaleMesher(subVolume, resources, colors, volume.blocks)
     await mesher.build(group, materials)
     group.traverse((o) => {
       if (o instanceof THREE.Mesh) {

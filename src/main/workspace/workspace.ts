@@ -115,7 +115,7 @@ export async function createBuild(
   await noLinks(join(s.workspace, 'builds', slug))
   await bootstrapWorkspace(s.workspace, s.git)
   try {
-    await command(s.python, ['-c', 'import mcb, schematica, tools.new_build'], {
+    await command(s.python, ['-c', 'import hyb, schematica, tools.new_build'], {
       cwd: s.workspace,
       env
     })

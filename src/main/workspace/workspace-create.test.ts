@@ -38,7 +38,7 @@ function settings(): Settings {
 
 it('uses the engine module with the resolved workspace environment and no duplicate template', async () => {
   const s = settings()
-  const env = { MCB_WORKSPACE: s.workspace, MCB_RESOURCES: 'installed resources' }
+  const env = { HYB_WORKSPACE: s.workspace, HYB_RESOURCES: 'installed resources' }
   expect(await createBuild(s, 'starter', env)).toBe('starter')
   expect(mocks.command).toHaveBeenCalledWith(
     'runtime-python.exe',
@@ -49,7 +49,7 @@ it('uses the engine module with the resolved workspace environment and no duplic
 
 it('maps flexible display names with spaces and symbols to safe slugs and writes project.json', async () => {
   const s = settings()
-  const env = { MCB_WORKSPACE: s.workspace, MCB_RESOURCES: 'installed resources' }
+  const env = { HYB_WORKSPACE: s.workspace, HYB_RESOURCES: 'installed resources' }
   mocks.command.mockImplementation(async (_file: string, args: string[]) => {
     if (args[0] === 'rev-parse') return '.git/info/exclude'
     if (args[0] === '-m' && args[1] === 'tools.new_build') {
@@ -92,7 +92,7 @@ it('rejects empty/control-char/overlong names and absent workspaces', async () =
 it('reports unavailable engine requirements before invoking the scaffold', async () => {
   const s = settings()
   mocks.command.mockImplementation(async (_file: string, args: string[]) => {
-    if (args[0] === '-c') throw new Error('No module named mcb')
+    if (args[0] === '-c') throw new Error('No module named hyb')
     return args[0] === 'rev-parse' ? '.git/info/exclude' : ''
   })
   await expect(createBuild(s, 'starter', {})).rejects.toThrow('Build runtime unavailable')

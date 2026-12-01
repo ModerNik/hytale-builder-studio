@@ -50,11 +50,14 @@ jobs:
           GH_TOKEN: ${{ secrets.BS_ENGINE_TOKEN }}
       # one draft up front: electron-builder uploads the exe and the blockmap in parallel, and with no release yet
       # each upload created its own (v1.0.1 and v1.0.2 came out twice, files split between them)
+      # Any v0.* tag is marked as a pre-release until 1.0.0.
       - name: Draft release
         shell: bash
         run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == v0.* ]]; then prerelease=(--prerelease); fi
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}"
+            gh release create "$GITHUB_REF_NAME" --draft "${prerelease[@]}" --verify-tag --title "${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm test

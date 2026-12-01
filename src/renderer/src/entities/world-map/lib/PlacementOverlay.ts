@@ -1,15 +1,15 @@
 // Interactive 3D placement overlay for both Scout Terrain (area box + corner handles + margin)
-// and Place Build (live 3D .litematic schematic + 90-degree rotation + 3D X/Y/Z TransformControls).
+// and Place Build (live 3D Hytale prefab + 90-degree rotation + 3D X/Y/Z TransformControls).
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import {
-  readSchematic,
-  SchematicObject,
+  readPrefab,
+  PrefabObject,
   type BlockColorMap,
-  type Resources,
-  type Schematic
+  type HytaleResources,
+  type HytaleVolume
 } from '@/entities/viewer/lib/render'
-import { Mesher } from '@/entities/viewer/lib/render/mesher'
+import { HytaleMesher } from '@/entities/viewer/lib/render/mesher'
 import { cssColor } from '@/shared/lib/theme'
 import {
   boxWithMargin,
@@ -74,9 +74,9 @@ export class PlacementOverlay {
   private clipY: number | null = null
 
   private loadedSrc: string | null = null
-  private loadedSchematic: Schematic | null = null
-  private buildObj: SchematicObject | null = null
-  private resources: Resources | null = null
+  private loadedVolume: HytaleVolume | null = null
+  private buildObj: PrefabObject | null = null
+  private resources: HytaleResources | null = null
   private colors: BlockColorMap | null = null
   private remeshGen = 0
   private draggingHandle = false
@@ -152,30 +152,21 @@ export class PlacementOverlay {
     )
   }
 
-  setResources(res: Resources | null, colors: BlockColorMap | null): void {
+  setResources(res: HytaleResources | null, colors: BlockColorMap | null): void {
     this.resources = res
-    if (colors) {
-      const prefixed: BlockColorMap = {}
-      for (const [k, v] of Object.entries(colors)) {
-        prefixed[k] = v
-        if (!k.includes(':')) prefixed[`minecraft:${k}`] = v
-      }
-      this.colors = prefixed
-    } else {
-      this.colors = null
-    }
-    if (this.loadedSchematic) {
-      void this.remeshBuild(this.loadedSchematic)
+    this.colors = colors ? { ...colors } : null
+    if (this.loadedVolume) {
+      void this.remeshBuild(this.loadedVolume)
     }
   }
 
-  /** Load a build's .litematic schematic to render live on top of the 3D terrain. */
+  /** Load a build's Hytale prefab to render live on top of the 3D terrain. */
   async setBuildSrc(src: string | null): Promise<void> {
     if (src === this.loadedSrc) return
     this.loadedSrc = src
     this.remeshGen++
     this.disposeBuildMesh()
-    this.loadedSchematic = null
+    this.loadedVolume = null
     this.onBuildLoaded?.(null)
     if (!src) {
       this.rebuildOutlines()
@@ -185,12 +176,12 @@ export class PlacementOverlay {
     try {
       const res = await fetch(src)
       if (!res.ok || this.loadedSrc !== src) return
-      const schem = await readSchematic(await res.arrayBuffer())
+      const volume = await readPrefab(await res.arrayBuffer())
       if (this.loadedSrc !== src) return
-      this.loadedSchematic = schem
-      this.buildSize = [...schem.size]
-      this.onBuildLoaded?.([...schem.size])
-      await this.remeshBuild(schem)
+      this.loadedVolume = volume
+      this.buildSize = [...volume.size]
+      this.onBuildLoaded?.([...volume.size])
+      await this.remeshBuild(volume)
       this.rebuildOutlines()
       this.worldScene.invalidate()
     } catch {
@@ -198,24 +189,24 @@ export class PlacementOverlay {
     }
   }
 
-  private async remeshBuild(schem: Schematic): Promise<void> {
+  private async remeshBuild(volume: HytaleVolume): Promise<void> {
     const gen = ++this.remeshGen
     this.disposeBuildMesh()
-    const obj = new SchematicObject('placed-build', schem, this.resources)
-    const mesher = new Mesher(schem, this.resources, this.colors)
+    const obj = new PrefabObject('placed-build', volume, this.resources)
+    const mesher = new HytaleMesher(volume, this.resources, this.colors)
     obj.mesher = mesher
     const ok = await mesher.build(
       obj.group,
       obj.materials,
       undefined,
-      () => gen !== this.remeshGen || this.loadedSchematic !== schem
+      () => gen !== this.remeshGen || this.loadedVolume !== volume
     )
-    if (!ok || gen !== this.remeshGen || this.loadedSchematic !== schem) {
+    if (!ok || gen !== this.remeshGen || this.loadedVolume !== volume) {
       obj.dispose()
       return
     }
-    // Shift schematic local min to (0, 0, 0) so buildGroup sits cleanly on its corner
-    obj.group.position.set(-schem.min[0] + 0.5, -schem.min[1] + 0.5, -schem.min[2] + 0.5)
+    // Shift volume local min to (0, 0, 0) so buildGroup sits cleanly on its corner
+    obj.group.position.set(-volume.min[0] + 0.5, -volume.min[1] + 0.5, -volume.min[2] + 0.5)
     this.buildObj = obj
     this.buildGroup.add(obj.group)
     this.positionBuildGroup()
@@ -421,7 +412,7 @@ export class PlacementOverlay {
   dispose(): void {
     this.remeshGen++
     this.loadedSrc = null
-    this.loadedSchematic = null
+    this.loadedVolume = null
     this.transform.detach()
     this.transform.dispose()
     this.transformHelper.removeFromParent()

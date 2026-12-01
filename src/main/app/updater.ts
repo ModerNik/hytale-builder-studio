@@ -62,7 +62,7 @@ function checkWith(autoUpdater: AppUpdater): void {
     autoUpdater.setFeedURL({
       provider: 'github',
       owner: 'ModerNik',
-      repo: 'builder-studio'
+      repo: 'hytale-builder-studio'
       // Never private:true: electron-updater would then prefer GH_TOKEN or GITHUB_TOKEN from the environment.
     })
     void autoUpdater.checkForUpdates().then((result) => result?.downloadPromise?.catch(fail), fail)

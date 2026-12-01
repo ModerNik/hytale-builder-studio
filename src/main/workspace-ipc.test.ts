@@ -118,14 +118,14 @@ vi.mock('./app/settings', () => ({
   resolved: (s = state.settings) => s,
   projectSettings: () => state.settings,
   setSettings: (s: Settings) => (state.settings = s),
-  pythonEnv: () => ({ MCB_WORKSPACE: state.settings!.workspace })
+  pythonEnv: () => ({ HYB_WORKSPACE: state.settings!.workspace })
 }))
 vi.mock('./workspace/projects', () => ({
   buildDir: (workspace: string, name: string) => join(workspace, 'builds', name),
   projectMinecraftVersion: () => state.minecraftVersion,
   draftMinecraftVersion: () => '26.3',
   listBuilds: async () => [
-    { name: 'starter', versions: [{ path: 'builds/starter/out/draft.litematic' }] }
+    { name: 'starter', versions: [{ path: 'builds/starter/out/draft.prefab.json' }] }
   ],
   ProjectService: class {
     watch = state.watch
@@ -293,7 +293,7 @@ it('upgrades only after the generator validates and rejects the same or an older
   )
   state.checkOutput = ''
   await expect(invoke('builds:upgrade', { name: 'starter', version: '1.13' })).rejects.toThrow(
-    'mcb.cli.run'
+    'hyb.cli.run'
   )
   expect(state.writeAtomic).not.toHaveBeenCalled()
   state.checkOutput = 'Minecraft target validated'
@@ -301,7 +301,7 @@ it('upgrades only after the generator validates and rejects the same or an older
     invoke('builds:upgrade', { name: 'starter', version: '1.13' })
   ).resolves.toBeUndefined()
   expect(state.writeAtomic).toHaveBeenCalledWith(
-    join(state.settings!.workspace, 'builds', 'starter', 'minecraft.json'),
+    join(state.settings!.workspace, 'builds', 'starter', 'hytale.json'),
     '{"minecraftVersion":"1.13"}\n'
   )
 })
@@ -594,7 +594,7 @@ it('gates companion and application viewer tools while keeping existing sheets a
     mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
     const h = handlers(state.tools!)
-    await expect(h.show({ path: 'builds/starter/out/draft.litematic' })).rejects.toThrow(
+    await expect(h.show({ path: 'builds/starter/out/draft.prefab.json' })).rejects.toThrow(
       'texture pack'
     )
     await expect(

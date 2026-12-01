@@ -24,6 +24,7 @@ import {
 } from '../workspace/projects'
 import { writeAtomic } from '../workspace/review'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
+import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { listWorlds, savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
@@ -120,7 +121,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         if (MINECRAFT_VERSIONS.indexOf(version) <= MINECRAFT_VERSIONS.indexOf(previous))
           throw new Error(`Choose a Minecraft version newer than ${previous}`)
         const dir = buildDir(workspace, name)
-        const file = join(dir, 'minecraft.json')
+        const file = join(dir, 'hytale.json')
         await noLinks(file)
         const s = resolved(getSettings(), version)
         const result = await command(
@@ -134,7 +135,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         )
         if (!result.includes('Minecraft target validated'))
           throw new Error(
-            'This project needs the standard mcb.cli.run build entry point to upgrade'
+            'This project needs the standard hyb.cli.run build entry point to upgrade'
           )
         if (projectMinecraftVersion(workspace, name) !== previous)
           throw new Error('The project target changed during validation. Try again.')
@@ -208,23 +209,30 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
   handle('site:worlds', none, () =>
-    listWorlds([
-      ...new Set(
-        [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
-          Boolean
-        )
-      )
-    ])
+    ENABLE_HYTALE_WORLD_SITE
+      ? listWorlds([
+          ...new Set(
+            [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
+              Boolean
+            )
+          )
+        ])
+      : []
   )
   handle('site:pick', none, async () => {
+    if (!ENABLE_HYTALE_WORLD_SITE) return null
     const r = await dialog.showOpenDialog(state.win!, {
-      title: 'Choose a Minecraft world save folder',
+      title: 'Choose a Hytale world save folder',
       defaultPath: savesDirs(resolved().schematics, app.getPath('appData'))[0],
       properties: ['openDirectory']
     })
     return r.canceled ? null : r.filePaths[0]
   })
-  handle('site:inspect', z.string().min(1), (worldPath) => inspectWorld(worldPath))
+  handle('site:inspect', z.string().min(1), (worldPath) => {
+    if (!ENABLE_HYTALE_WORLD_SITE)
+      throw new Error('World map support for Hytale saves is disabled until Session 10')
+    return inspectWorld(worldPath)
+  })
   handle('site:readMeta', z.string().min(1), (build) => readSiteMeta(resolved().workspace, build))
   handle(
     'site:saveMeta',

@@ -1,10 +1,11 @@
-// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files; mcpack://pack/ serves the jar-built pack.
+// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files; hypack://pack/ serves the cached Hytale render pack and hypack://icon/ serves item icons.
 // Nothing else on disk is reachable from the renderer.
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { net, protocol } from 'electron'
 import { pathToFileURL } from 'url'
 import { WorldDimensionSchema } from '@shared/api'
+import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
 import { servedFile } from '../workspace/paths'
 import createWorldWorker from '../world/world-worker?nodeWorker'
 import { WorldWorkerPool } from '../world/world-worker-pool'
@@ -41,7 +42,7 @@ const PRIVILEGES = {
 export function registerSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: 'build', privileges: PRIVILEGES },
-    { scheme: 'mcpack', privileges: PRIVILEGES },
+    { scheme: 'hypack', privileges: PRIVILEGES },
     { scheme: 'world', privileges: PRIVILEGES }
   ])
 }
@@ -94,10 +95,14 @@ export function handleProtocols(): void {
   protocol.handle('build', (req) => {
     return serve(servedFile(req.url, resolved()))
   })
-  protocol.handle('mcpack', (req) => {
+  protocol.handle('hypack', (req) => {
     const url = new URL(req.url)
-    const version = /^\/([\d.]+)\.zip$/.exec(url.pathname)?.[1]
+    if (url.host === 'icon') {
+      // Native Hytale item icon streaming from Assets.zip is implemented in Session 7.
+      return new Response('icon streaming not implemented yet', { status: 501 })
+    }
     if (url.host !== 'pack') return serve(null)
+    const version = /^\/([\w.-]+)\.zip$/.exec(url.pathname)?.[1]
     if (!version || !isMinecraftVersion(version)) return serve(null)
     const { pack } = resolved(undefined, version)
     if (!pack || fileRevision(pack) !== url.searchParams.get('v')) return serve(null)
@@ -107,6 +112,12 @@ export function handleProtocols(): void {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-cache'
+    }
+    if (!ENABLE_HYTALE_WORLD_SITE) {
+      return new Response('world map disabled until Hytale .region.bin support', {
+        status: 503,
+        headers: cors
+      })
     }
     try {
       const url = new URL(req.url)

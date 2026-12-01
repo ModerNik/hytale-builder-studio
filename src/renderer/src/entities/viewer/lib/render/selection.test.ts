@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import * as THREE from 'three'
 import { selectionPass } from './selection'
-import { SchematicObject } from './renderer'
+import { PrefabObject } from './renderer'
 
 it('keeps exact packed depth, hides occluded edges and clips the selection mask', () => {
   const pass = selectionPass(new THREE.Scene(), new THREE.OrthographicCamera())
@@ -16,13 +16,16 @@ it('keeps exact packed depth, hides occluded edges and clips the selection mask'
 })
 
 it('reuses the same geometry for selection and isolation without writing selection depth or shadows', () => {
-  const object = new SchematicObject(
+  const object = new PrefabObject(
     'part',
     {
       min: [20, 5, 30],
       size: [1, 1, 1],
-      palette: ['minecraft:air', 'minecraft:stone'],
-      data: new Uint16Array([1])
+      anchor: [0, 0, 0],
+      palette: ['Empty', 'Rock_Stone'],
+      blocks: new Uint16Array([1]),
+      rotations: new Uint8Array([0]),
+      fillers: new Uint16Array([0])
     },
     null
   )

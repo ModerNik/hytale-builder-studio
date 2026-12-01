@@ -87,11 +87,7 @@ export function fitDirectionalShadow(
         i & 2 ? box.max.z : box.min.z
       )
       points.push(
-        new THREE.Vector3(
-          topCorner.x - dir.x * step,
-          box.min.y,
-          topCorner.z - dir.z * step
-        )
+        new THREE.Vector3(topCorner.x - dir.x * step, box.min.y, topCorner.z - dir.z * step)
       )
     }
   }
@@ -137,7 +133,7 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   const scene = r.scene
   const gl = r.gl
   const box = new THREE.Box3()
-  for (const o of r.getAllSchematics()) box.expandByObject(o.group)
+  for (const o of r.getAllPrefabs()) box.expandByObject(o.group)
   if (box.isEmpty()) box.set(new THREE.Vector3(), new THREE.Vector3())
   const centre = box.getCenter(new THREE.Vector3())
   const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
@@ -175,7 +171,13 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
       Math.sin(el),
       -Math.cos(az) * Math.cos(el)
     )
-    const sun = dirLight(0.6, d.clone().multiplyScalar(2 * radius).toArray())
+    const sun = dirLight(
+      0.6,
+      d
+        .clone()
+        .multiplyScalar(2 * radius)
+        .toArray()
+    )
     sun.castShadow = true
     const mapSize = Math.min(LOOK.shadow, gl.capabilities.maxTextureSize)
     fitDirectionalShadow(sun, box, d, mapSize, false)
@@ -186,7 +188,7 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   for (const l of [...r.lights.children] as THREE.DirectionalLight[])
     if (l.target) r.lights.add(l.target)
 
-  for (const o of r.getAllSchematics()) {
+  for (const o of r.getAllPrefabs()) {
     const m = o.materials[TRANSLUCENT]
     // opaque glass: alpha-0 texels still cut out
     m.transparent = m.opacity < 1 || LOOK.glass !== 'opaque'

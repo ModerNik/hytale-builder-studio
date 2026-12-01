@@ -184,7 +184,7 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
     const s = resolved(getSettings(), version)
     await availability.requireFor(s, 'viewer')
     return {
-      url: `mcpack://pack/${s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}.zip?v=${fileRevision(s.pack)}`
+      url: `hypack://pack/${s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}.zip?v=${fileRevision(s.pack)}`
     }
   })
   handle('settings:checkPaths', none, () => checkPaths())

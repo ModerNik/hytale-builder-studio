@@ -42,7 +42,7 @@ function fixture(
   roots.push(root)
   const workspace = join(root, 'workspace')
   const cache = join(root, 'cache')
-  const source = join(root, 'castle.schem')
+  const source = join(root, 'castle.prefab.json')
   mkdirSync(workspace)
   mkdirSync(join(workspace, 'builds', 'castle'), { recursive: true })
   writeFileSync(join(workspace, 'builds', 'castle', 'build.py'), '')
@@ -61,23 +61,23 @@ function fixture(
   let snapshots = 0
   const run = vi.fn<typeof command>(async (_file, args) => {
     calls.push(args)
-    if (args[0] === '-m' && args[1] === 'mcb.schematic_import' && args[2] === 'prepare') {
+    if (args[0] === '-m' && args[1] === 'hyb.schematic_import' && args[2] === 'prepare') {
       const stage = args[4]
       if (options.failAt === 'prepare') throw new Error('prepare write failed')
       if (options.failAt === 'invalid')
         throw new Error('python.exe: Invalid schematic: Truncated NBT\r\n')
-      writeFileSync(join(stage, 'source.schem'), 'staged source')
-      writeFileSync(join(stage, 'blocks.litematic'), 'normalized blocks')
+      writeFileSync(join(stage, 'source.prefab.json'), 'staged source')
+      writeFileSync(join(stage, 'blocks.prefab.json'), 'normalized blocks')
       return JSON.stringify({ size: [2, 3, 2], blocks: 12, warnings: [] })
     }
     if (args[0]?.startsWith('builds/') && args.includes('--placement-snapshot')) {
       if (options.failAt === 'snapshot') throw new Error('snapshot write failed')
       const prefix = args[args.indexOf('--placement-snapshot') + 1]
-      writeFileSync(`${prefix}.litematic`, 'placement snapshot')
+      writeFileSync(`${prefix}.prefab.json`, 'placement snapshot')
       snapshots++
       return ''
     }
-    if (args[0] === '-m' && args[1] === 'mcb.schematic_import' && args[2] === 'inspect') {
+    if (args[0] === '-m' && args[1] === 'hyb.schematic_import' && args[2] === 'inspect') {
       const revision = args.slice(-3).join(',') + (options.changed ? '/' + snapshots : '')
       return JSON.stringify({ revision, overlaps: [], blocks: 12 })
     }
@@ -89,7 +89,7 @@ function fixture(
   })
   const service = new SchematicImports({
     settings: () => settings,
-    env: () => ({ MCB_WORKSPACE: workspace }),
+    env: () => ({ HYB_WORKSPACE: workspace }),
     chooseFile: options.chooseFile ?? (async () => source),
     command: run
   })
@@ -151,7 +151,7 @@ it('publishes independent numbered parts and cleans a cancelled staged source', 
       position,
       replace: []
     })
-    expect(readFileSync(join(folder, 'source.schem'), 'utf8')).toBe('staged source')
+    expect(readFileSync(join(folder, 'source.prefab.json'), 'utf8')).toBe('staged source')
   }
   const session = (await f.service.choose('castle'))!
   await f.service.cancel(session.id)
@@ -176,12 +176,12 @@ it('rejects a schematic reached through a link before invoking the engine', asyn
   const sourceDir = join(f.root, 'source folder')
   const linkedDir = join(f.root, 'linked folder')
   mkdirSync(sourceDir)
-  writeFileSync(join(sourceDir, 'castle.schem'), 'fixture schematic')
+  writeFileSync(join(sourceDir, 'castle.prefab.json'), 'fixture prefab')
   symlinkSync(sourceDir, linkedDir, process.platform === 'win32' ? 'junction' : 'dir')
   const linkedService = new SchematicImports({
     settings: () => f.settings,
-    env: () => ({ MCB_WORKSPACE: f.workspace }),
-    chooseFile: async () => join(linkedDir, 'castle.schem'),
+    env: () => ({ HYB_WORKSPACE: f.workspace }),
+    chooseFile: async () => join(linkedDir, 'castle.prefab.json'),
     command: f.run
   })
 

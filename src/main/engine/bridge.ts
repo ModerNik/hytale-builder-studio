@@ -1,4 +1,4 @@
-// PythonBridge: one long-lived `python -u -m mcb.bridge` speaking NDJSON. Stops when idle; respawns on the next call after that or a crash.
+// PythonBridge: one long-lived `python -u -m hyb.bridge` speaking NDJSON. Stops when idle; respawns on the next call after that or a crash.
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { lineSplitter } from '@shared/events'
 import { killTree } from './jobs'
@@ -50,7 +50,7 @@ export class PythonBridge {
 
   private start(): ChildProcessWithoutNullStreams {
     const s = this.settings()
-    const proc = spawn(s.python, ['-u', '-m', 'mcb.bridge'], {
+    const proc = spawn(s.python, ['-u', '-m', 'hyb.bridge'], {
       cwd: s.workspace,
       // Parts uses array operations, not BLAS; extra BLAS threads reserve ~1 GB on large CPUs.
       env: { ...pythonEnv(s), ...(this.singleThreaded ? { OPENBLAS_NUM_THREADS: '1' } : {}) },

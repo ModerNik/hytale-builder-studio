@@ -1,19 +1,9 @@
-// Schematic -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket. Faces against opaque
-// neighbours are dropped; each block state's mesh is built once per neighbour pattern and copied into place.
+// HytaleVolume -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket.
+// Session 2 scaffold: deepslate-free colored-cube fallback preserving 16^3 chunking, neighbor culling,
+// filler skipping, and incremental rebuilds. Session 5 adds full .blockymodel, RotationTuple, UV atlas, and fluids.
 import * as THREE from 'three'
-import { mat4 } from 'gl-matrix'
-import {
-  BlockColors,
-  type Color,
-  BlockState,
-  Cull,
-  Identifier,
-  Mesh,
-  SpecialRenderers,
-  type BlockModel
-} from 'deepslate'
-import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
-import { isAir, type Schematic, type Vec3 } from './schematic'
+import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type HytaleResources } from './resources'
+import { isAir, type HytaleVolume, type Vec3 } from './prefab'
 
 export const BUCKETS = [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID]
 const CHUNK = 16
@@ -28,12 +18,19 @@ const DIRS = [
   ['east', 1, 0, 0]
 ] as const
 
+const CUBE_FACES: Record<(typeof DIRS)[number][0], number[]> = {
+  up: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0],
+  down: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+  north: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
+  south: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+  west: [0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0],
+  east: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1]
+}
+
 interface Info {
-  state: BlockState
+  id: string
   air: boolean
-  opaque: boolean // a full cube of opaque texels: hides its neighbours' faces
-  selfCull: boolean // hides faces against the same block (glass, water)
-  wet: boolean
+  opaque: boolean
 }
 type Template = Float32Array[] // per bucket, quads of 4 vertices
 
@@ -80,216 +77,85 @@ function geometry(buf: Buf): THREE.BufferGeometry {
   return g
 }
 
-/** Flatten deepslate quads into per-bucket vertex arrays (block units, 0..1). */
-function flatten(mesh: Mesh, res: Resources | null): Template {
-  const out: number[][] = BUCKETS.map(() => [])
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    const kind =
-      res && lim ? res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).kind : OPAQUE
-    for (const v of q.vertices()) {
-      const t = v.texture ?? [0, 0]
-      out[kind].push(v.pos.x, v.pos.y, v.pos.z, n.x, n.y, n.z, t[0], t[1], ...v.color)
-    }
-  }
-  return out.map((a) => new Float32Array(a))
-}
-
-// The game's default uvs for a face, from where its vertex sits (block pixels): uvlock keeps these after a turn.
-function uvlock(mesh: Mesh, res: Resources): void {
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    if (!lim) continue
-    const [u0, v0, u1, v1] = res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).uv
-    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)]
-    for (const v of q.vertices()) {
-      const { x, y, z } = v.pos
-      const [s, t] =
-        ay >= ax && ay >= az
-          ? n.y > 0
-            ? [x, z]
-            : [x, 16 - z]
-          : az >= ax
-            ? n.z < 0
-              ? [16 - x, 16 - y]
-              : [x, 16 - y]
-            : n.x < 0
-              ? [z, 16 - y]
-              : [16 - z, 16 - y]
-      v.texture = [u0 + ((u1 - u0) * s) / 16, v0 + ((v1 - v0) * t) / 16]
-    }
-  }
-}
-
-/** Every face of a quad lies on the unit cube's surface and the six cover it: a full cube. */
-function fullCube(t: Template): boolean {
-  const all = t.flatMap((a) => [...a])
-  if (all.length !== 6 * 4 * STRIDE) return false
-  const faces = new Set<string>()
-  for (let q = 0; q < 6; q++) {
-    const vs = [0, 1, 2, 3].map((k) => all.slice((q * 4 + k) * STRIDE, (q * 4 + k) * STRIDE + 3))
-    const axis = [0, 1, 2].find((a) =>
-      vs.every((v) => v[a] === vs[0][a] && (v[a] === 0 || v[a] === 1))
-    )
-    if (axis === undefined) return false
-    const others = [0, 1, 2].filter((a) => a !== axis)
-    if (!others.every((a) => vs.some((v) => v[a] === 0) && vs.some((v) => v[a] === 1))) return false
-    faces.add(`${axis}${vs[0][axis]}`)
-  }
-  return faces.size === 6
-}
-
-// deepslate's tint table, with grass and foliage in the plains biome's colours (the engine sheets' sky too)
-const DS_GRASS = BlockColors.grass_block?.({})
-const DS_FOLIAGE = BlockColors.oak_leaves?.({})
-const rgb = (c: number): Color => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
-const [GRASS, FOLIAGE] = [rgb(0x91bd59), rgb(0x77ab2f)]
-function tintOf(path: string, props: Record<string, string>): Color | undefined {
-  const t = BlockColors[path]?.(props)
-  return t === DS_GRASS ? GRASS : t === DS_FOLIAGE ? FOLIAGE : t
-}
-
-const WATER = new BlockState('minecraft:water', { level: '0' })
-const HERE = [['here', 0, 0, 0] as const, ...DIRS]
-
-/** The chunks a change to `cells` (local coordinates) re-meshes: theirs and the ones beside them, whose faces
- *  against the cells may change. Chunk ids count x fastest, then z, then y. */
+/** Chunk ids (x fastest, then z, then y) whose mesh changes when any of `cells` (local coords) does:
+ *  each cell's own chunk plus the adjacent chunk when the cell sits on a face, because culling crosses faces. */
 export function chunksAround(size: Vec3, cells: Vec3[]): Set<number> {
-  const [nx, , nz] = size.map((n) => Math.ceil(n / CHUNK))
+  const [sx, sy, sz] = size
+  const [nx, ny, nz] = size.map((n) => Math.ceil(n / CHUNK))
   const out = new Set<number>()
-  for (const [x, y, z] of cells)
-    for (const [, dx, dy, dz] of HERE) {
-      const [a, b, c] = [x + dx, y + dy, z + dz]
-      if (a < 0 || b < 0 || c < 0 || a >= size[0] || b >= size[1] || c >= size[2]) continue
-      out.add((Math.floor(b / CHUNK) * nz + Math.floor(c / CHUNK)) * nx + Math.floor(a / CHUNK))
-    }
+  const add = (cx: number, cy: number, cz: number): void => {
+    if (cx >= 0 && cy >= 0 && cz >= 0 && cx < nx && cy < ny && cz < nz)
+      out.add((cy * nz + cz) * nx + cx)
+  }
+  for (const [x, y, z] of cells) {
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue
+    const [cx, cy, cz] = [x, y, z].map((c) => Math.floor(c / CHUNK))
+    add(cx, cy, cz)
+    if (x % CHUNK === 0) add(cx - 1, cy, cz)
+    if (x % CHUNK === CHUNK - 1) add(cx + 1, cy, cz)
+    if (y % CHUNK === 0) add(cx, cy - 1, cz)
+    if (y % CHUNK === CHUNK - 1) add(cx, cy + 1, cz)
+    if (z % CHUNK === 0) add(cx, cy, cz - 1)
+    if (z % CHUNK === CHUNK - 1) add(cx, cy, cz + 1)
+  }
   return out
 }
 
-export class Mesher {
-  private infos: Info[] = [] // per palette entry, made as the palette grows
+export class HytaleMesher {
+  private infos: Info[] = []
   private templates = new Map<number, Template>()
   private chunks = new Map<number, THREE.Mesh[]>()
 
   constructor(
-    private s: Schematic,
-    private res: Resources | null,
+    public volume: HytaleVolume,
+    private res: HytaleResources | null,
     private colors: BlockColorMap | null,
-    private cullData: Uint16Array | null = null
+    /** Optional full-grid block ids for neighbour face culling (used by partial/emissive sub-volumes). */
+    private cullData?: Uint16Array
   ) {}
 
   private info(p: number): Info {
-    while (this.infos.length <= p) {
-      const name = this.s.palette[this.infos.length]
-      const state = BlockState.parse(name)
-      const info: Info = {
-        state,
-        air: isAir(name),
-        opaque: false,
-        selfCull: false,
-        wet: state.isWaterlogged()
-      }
-      if (!info.air && !this.res) info.opaque = true
-      else if (!info.air) {
-        const t = this.template(info, 0)
-        const cube = fullCube(t)
-        info.opaque = cube && t[OPAQUE].length === 6 * 4 * STRIDE
-        info.selfCull = state.isFluid() || (cube && !state.getName().path.endsWith('leaves'))
-      }
-      this.infos.push(info)
+    if (!this.infos[p]) {
+      const id = this.volume.palette[p] ?? ''
+      const air = isAir(id)
+      const def = !air && this.res ? this.res.getBlockDef(id) : null
+      const opaque = !air && (!def || (def.drawType === 'Cube' && def.opacity === 'Solid'))
+      this.infos[p] = { id, air, opaque }
     }
     return this.infos[p]
   }
 
   private template(info: Info, mask: number): Template {
-    const cull: Cull = {}
-    DIRS.forEach(([d], i) => (cull[d] = !!(mask & (1 << i))))
-    if (!this.res) return this.cube(info, cull)
-    const res = this.res
-    const name = info.state.getName()
-    const props = info.state.getProperties()
-    const mesh = new Mesh()
-    let empty = true
-    try {
-      const def = res.getBlockDefinition(name)
-      const tint = tintOf(name.path, props)
-      for (const v of def?.getModelVariants(props) ?? []) {
-        const model: BlockModel | null = res.getBlockModel(Identifier.parse(v.model))
-        if (!model) continue
-        const m = model.getMesh(res, Cull.rotate(cull, v.x ?? 0, v.y ?? 0), tint)
-        if (v.x || v.y) {
-          const t = mat4.create()
-          mat4.translate(t, t, [8, 8, 8])
-          mat4.rotateY(t, t, (-(v.y ?? 0) * Math.PI) / 180)
-          mat4.rotateX(t, t, (-(v.x ?? 0) * Math.PI) / 180)
-          mat4.translate(t, t, [-8, -8, -8])
-          m.transform(t)
-          if (v.uvlock) uvlock(m, res)
-        }
-        if (!m.isEmpty()) empty = false
-        mesh.merge(m)
-      }
-    } catch (e) {
-      console.warn(`render: ${info.state}`, e)
-    }
-    mesh.transform(mat4.fromScaling(mat4.create(), [1 / 16, 1 / 16, 1 / 16]))
-    // blocks the pack draws no model for (chests, skulls, banners, shulkers, liquids): deepslate's box models,
-    // textured from the pack's entity textures; a model-drawn waterlogged block only adds its water
-    const special = empty || info.state.is('bell')
-    const extra = special ? info.state : info.wet && !info.state.isFluid() ? WATER : null
-    if (extra) {
-      try {
-        mesh.merge(SpecialRenderers.getBlockMesh(extra, undefined, res, cull))
-      } catch (e) {
-        console.warn(`render: ${info.state}`, e)
-      }
-    }
-    return flatten(mesh, res)
-  }
-
-  /** The fallback: a cube in the block's measured colour. */
-  private cube(info: Info, cull: Cull): Template {
-    const c = this.colors?.[info.state.getName().toString()] ?? [0.6, 0.6, 0.6]
-    const faces: Record<string, number[]> = {
-      up: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0],
-      down: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
-      north: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
-      south: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
-      west: [0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0],
-      east: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1]
-    }
+    const c = this.colors?.[info.id] ?? [0.65, 0.65, 0.65]
     const out: number[] = []
-    for (const [d, dx, dy, dz] of DIRS) {
-      if (cull[d]) continue
-      const p = faces[d]
+    DIRS.forEach(([d, dx, dy, dz], i) => {
+      if (mask & (1 << i)) return
+      const p = CUBE_FACES[d]
       for (let k = 0; k < 4; k++)
-        out.push(p[3 * k], p[3 * k + 1], p[3 * k + 2], dx, dy, dz, 0, 0, ...c)
-    }
+        out.push(p[3 * k], p[3 * k + 1], p[3 * k + 2], dx, dy, dz, 0, 0, c[0], c[1], c[2])
+    })
     return [new Float32Array(out), new Float32Array(), new Float32Array(), new Float32Array()]
   }
 
-  private needsCull(a: Info, q: number, dir: number): boolean {
+  private needsCull(q: number): boolean {
     if (q <= 0) return false
     const b = this.info(q)
-    if (b.air) return false
-    if (b.selfCull && a.state.getName().equals(b.state.getName())) return true
-    if (b.opaque) return !(dir === 0 && a.wet)
-    return a.wet && b.wet
+    return !b.air && b.opaque
   }
 
   /** The up faces of layer `ly` (local) that a block above hid: drawn while a clip plane cuts the layers above. */
   cap(ly: number, materials: THREE.Material[]): THREE.Mesh[] {
-    const { size, min, data } = this.s
+    const { size, min, blocks, fillers } = this.volume
     const [sx, sy, sz] = size
     if (ly < 0 || ly >= sy - 1) return []
-    const bufs = [new Buf(), new Buf()] // opaque, cutout: translucent faces are never culled by a different block
+    const bufs = [new Buf(), new Buf()]
     for (let z = 0; z < sz; z++)
       for (let x = 0; x < sx; x++) {
-        const p = data[(ly * sz + z) * sx + x]
+        const idx = (ly * sz + z) * sx + x
+        const p = blocks[idx]
+        if (!p || fillers[idx] !== 0) continue
         const info = this.info(p)
-        if (!p || info.air || !this.needsCull(info, data[((ly + 1) * sz + z) * sx + x], 0)) continue
+        if (info.air || !this.needsCull(blocks[((ly + 1) * sz + z) * sx + x])) continue
         const key = p * 64 + 62 // every side culled but up
         let t = this.templates.get(key)
         if (!t) this.templates.set(key, (t = this.template(info, 62)))
@@ -301,13 +167,13 @@ export class Mesher {
 
   /** One chunk's meshes, by chunk id (see chunksAround). */
   private chunk(id: number, materials: THREE.Material[]): THREE.Mesh[] {
-    const { size, min, data } = this.s
+    const { size, min, blocks, fillers } = this.volume
     const [sx, sy, sz] = size
     const [nx, , nz] = size.map((n) => Math.ceil(n / CHUNK))
     const [cx, cz, cy] = [id % nx, Math.floor(id / nx) % nz, Math.floor(id / nx / nz)].map(
       (c) => c * CHUNK
     )
-    const neighbors = this.cullData ?? data
+    const neighbors = this.cullData ?? blocks
     const at = (x: number, y: number, z: number): number =>
       x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz
         ? -1
@@ -316,17 +182,18 @@ export class Mesher {
     for (let y = cy; y < Math.min(cy + CHUNK, sy); y++)
       for (let z = cz; z < Math.min(cz + CHUNK, sz); z++)
         for (let x = cx; x < Math.min(cx + CHUNK, sx); x++) {
-          const p = data[(y * sz + z) * sx + x]
+          const idx = (y * sz + z) * sx + x
+          const p = blocks[idx]
+          if (!p || fillers[idx] !== 0) continue
           const info = this.info(p)
-          if (!p || info.air) continue
+          if (info.air) continue
           let mask = 0
           DIRS.forEach(([, dx, dy, dz], d) => {
-            if (this.needsCull(info, at(x + dx, y + dy, z + dz), d)) mask |= 1 << d
+            if (this.needsCull(at(x + dx, y + dy, z + dz))) mask |= 1 << d
           })
           const key = p * 64 + mask
           let t = this.templates.get(key)
           if (!t) this.templates.set(key, (t = this.template(info, mask)))
-          // cells are centred on integer coordinates: cell y spans [y - 0.5, y + 0.5]
           const [ox, oy, oz] = [x + min[0] - 0.5, y + min[1] - 0.5, z + min[2] - 0.5]
           t.forEach((a, b) => a.length && bufs[b].push(a, ox, oy, oz))
         }
@@ -334,7 +201,7 @@ export class Mesher {
       if (!b.n) return []
       const m = new THREE.Mesh(geometry(b), materials[k])
       m.castShadow = m.receiveShadow = true
-      m.renderOrder = k // translucent after cutout after opaque
+      m.renderOrder = k
       return [m]
     })
   }
@@ -349,15 +216,14 @@ export class Mesher {
     if (meshes.length) group?.add(...meshes)
   }
 
-  /** Mesh every chunk into `group` (cell centres on integer schematic coordinates). Yields to the event loop
-   *  now and then; stops early (returning false) once `stale` says so. */
+  /** Mesh every chunk into `group` (cell centres on integer world coordinates). */
   async build(
     group: THREE.Group,
     materials: THREE.Material[],
     onProgress?: (frac: number) => void,
     stale?: () => boolean
   ): Promise<boolean> {
-    const [nx, ny, nz] = this.s.size.map((n) => Math.ceil(n / CHUNK))
+    const [nx, ny, nz] = this.volume.size.map((n) => Math.ceil(n / CHUNK))
     const count = nx * ny * nz
     let last = performance.now()
     for (let id = 0; id < count; id++) {
@@ -374,14 +240,14 @@ export class Mesher {
 
   /** Re-mesh after `cells` (local coordinates) changed in the grid. */
   rebuild(group: THREE.Group, materials: THREE.Material[], cells: Vec3[]): void {
-    for (const id of chunksAround(this.s.size, cells))
+    for (const id of chunksAround(this.volume.size, cells))
       this.place(group, id, this.chunk(id, materials))
   }
 
-  /** Swap in a resized grid with the same palette (schematic `grow`); build() meshes it again. */
-  reset(s: Schematic): void {
+  /** Swap in a resized grid with the same palette (volume `grow`); build() meshes it again. */
+  reset(volume: HytaleVolume): void {
     for (const id of this.chunks.keys()) this.place(null, id, [])
     this.chunks.clear()
-    this.s = s
+    this.volume = volume
   }
 }

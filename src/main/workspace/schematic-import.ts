@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'fs/promises'
-import { basename, dirname, extname, join, parse } from 'path'
+import { basename, dirname, join } from 'path'
 import {
   NewBuildNameSchema,
   SchematicInfoSchema,
@@ -17,10 +17,16 @@ import { command } from '../runtime/runtime'
 import { createBuild, noLinks } from './workspace'
 
 const MAX_FILE = 32 * 1024 * 1024
-const SUFFIXES = new Set(['.litematic', '.schem', '.nbt', '.schematic'])
 const PARTS = ['data', 'schematics']
-const UPGRADE = 'Install an engine with schematic import support in Settings → Build tools.'
-const STANDARD = 'This build needs the standard mcb.cli.run entry point for schematic placement.'
+const UPGRADE = 'Install an engine with prefab import support in Settings → Build tools.'
+const STANDARD = 'This build needs the standard hyb.cli.run entry point for prefab placement.'
+
+function prefabSuffix(file: string): '.prefab.json' | '.lpf' | null {
+  const lower = file.toLowerCase()
+  if (lower.endsWith('.prefab.json')) return '.prefab.json'
+  if (lower.endsWith('.lpf')) return '.lpf'
+  return null
+}
 
 interface Staged {
   info: SchematicSession
@@ -40,7 +46,7 @@ export async function requireSchematicEngine(s: Settings, env: NodeJS.ProcessEnv
   try {
     await command(
       s.python,
-      ['-c', 'from importlib.util import find_spec; assert find_spec("mcb.schematic_import")'],
+      ['-c', 'from importlib.util import find_spec; assert find_spec("hyb.schematic_import")'],
       {
         cwd: s.workspace,
         env
@@ -77,7 +83,7 @@ export class SchematicImports {
   ) {}
 
   private url(id: string, file: string, version = 0): string {
-    return `build://cache/schematic-imports/${id}/${file}.litematic?v=${version}`
+    return `build://cache/schematic-imports/${id}/${file}.prefab.json?v=${version}`
   }
 
   private async run(args: string[], s: Settings, signal?: AbortSignal): Promise<string> {
@@ -102,9 +108,8 @@ export class SchematicImports {
     try {
       const file = await this.options.chooseFile()
       if (!file) return null
-      const suffix = extname(file).toLowerCase()
-      if (!SUFFIXES.has(suffix))
-        throw new Error('Choose a .litematic, .schem, .nbt or .schematic file')
+      const suffix = prefabSuffix(file)
+      if (!suffix) throw new Error('Choose a .prefab.json or .lpf file')
       await noLinks(file).catch((error) => {
         throw new Error('Choose a file outside links and junctions', { cause: error })
       })
@@ -128,7 +133,7 @@ export class SchematicImports {
       const stage = join(root, id)
       await mkdir(stage)
       try {
-        const stdout = await this.run(['-m', 'mcb.schematic_import', 'prepare', file, stage], s)
+        const stdout = await this.run(['-m', 'hyb.schematic_import', 'prepare', file, stage], s)
         const info = SchematicInfoSchema.parse(JSON.parse(stdout))
         if (this.session) await this.cancel(this.session.info.id)
         const result = {
@@ -150,7 +155,7 @@ export class SchematicImports {
         return result
       } catch (error) {
         await rm(stage, { recursive: true, force: true })
-        if (String(error).includes('No module named mcb.schematic_import'))
+        if (String(error).includes('No module named hyb.schematic_import'))
           throw new Error(UPGRADE, { cause: error })
         if (error instanceof Error && error.message.includes(file))
           throw new Error(error.message.replaceAll(file, 'the selected file'), { cause: error })
@@ -192,7 +197,9 @@ export class SchematicImports {
     await noLinks(join(buildDir(stage.settings.workspace, build), 'build.py'))
     const prefix = join(stage.stage, file)
     // An earlier snapshot must not pass the existence check below if this run writes nothing.
-    await Promise.all(['.litematic', '.npz'].map((ext) => rm(prefix + ext, { force: true })))
+    await Promise.all(
+      ['.prefab.json', '.lpf', '.npz'].map((ext) => rm(prefix + ext, { force: true }))
+    )
     try {
       await this.run(
         [`builds/${build}/build.py`, 'check', '--placement-snapshot', prefix],
@@ -207,7 +214,8 @@ export class SchematicImports {
         throw new Error(STANDARD, { cause: error })
       throw error
     }
-    if (!(await lstat(prefix + '.litematic').catch(() => null))?.isFile()) throw new Error(STANDARD)
+    if (!(await lstat(prefix + '.prefab.json').catch(() => null))?.isFile())
+      throw new Error(STANDARD)
   }
 
   private async inspectAt(
@@ -218,7 +226,7 @@ export class SchematicImports {
     const stdout = await this.run(
       [
         '-m',
-        'mcb.schematic_import',
+        'hyb.schematic_import',
         'inspect',
         stage.stage,
         join(stage.stage, file),
@@ -262,7 +270,7 @@ export class SchematicImports {
       const result = await this.operate(stage, async () => {
         const meta = {
           version: 1,
-          name: parse(stage.info.name).name,
+          name: stage.info.name.replace(/\.(?:prefab\.json|lpf)$/i, ''),
           source: stage.source,
           minecraftVersion: stage.info.minecraftVersion,
           sourceDataVersion: stage.info.sourceDataVersion,
@@ -349,7 +357,7 @@ export class SchematicImports {
       const leaf = hasDir ? staged : hasData ? join(staged, part) : join(staged, 'schematics', part)
       await mkdir(leaf, { recursive: true })
       await copyFile(join(stage.stage, stage.source), join(leaf, stage.source))
-      await copyFile(join(stage.stage, 'blocks.litematic'), join(leaf, 'blocks.litematic'))
+      await copyFile(join(stage.stage, 'blocks.prefab.json'), join(leaf, 'blocks.prefab.json'))
       await writeFile(join(leaf, 'part.json'), JSON.stringify(meta))
       await rename(staged, target)
     } finally {

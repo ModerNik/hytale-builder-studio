@@ -6,7 +6,7 @@ export function fixtureResources(root: string): string {
   const resources = join(root, 'resources')
   for (const [file, text] of Object.entries({
     'CLAUDE.md': 'Fixture workflow: docs/pipeline.md',
-    '.claude/skills/mc-build/SKILL.md': 'Fixture build checklist.',
+    '.claude/skills/hy-build/SKILL.md': 'Fixture build checklist.',
     '.claude/agents/render-critic.md': '---\nname: fixture\n---\nverdict: ready to show | fix first'
   })) {
     const target = join(resources, file)

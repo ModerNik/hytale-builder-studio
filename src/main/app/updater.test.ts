@@ -17,7 +17,7 @@ vi.mock('electron', () => ({ app: mocks.app }))
 vi.mock('electron-updater', () => ({
   default: { autoUpdater: Object.assign(mocks.updater, { on: events.on.bind(events) }) }
 }))
-const feed = { provider: 'github', owner: 'ModerNik', repo: 'builder-studio' }
+const feed = { provider: 'github', owner: 'ModerNik', repo: 'hytale-builder-studio' }
 const httpError = (statusCode: number): Error => Object.assign(new Error('HTTP'), { statusCode })
 beforeEach(() => {
   vi.resetModules()

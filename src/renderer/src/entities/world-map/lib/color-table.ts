@@ -1,11 +1,10 @@
 // Block color loader and lightweight texture-atlas UV table builder for Web Worker chunk meshing.
-import { Identifier } from 'deepslate'
 import {
   CUTOUT,
   LIQUID,
   OPAQUE,
   TRANSLUCENT,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render/resources'
 import { resourceUrl } from '@/shared/lib/urls'
 import { FALLBACK_COLORS, type BlockAtlasMap, type Rgb } from '../model/colors'
@@ -26,7 +25,7 @@ export function loadWorldColors(): Promise<Record<string, Rgb>> {
     cachedColors = (async () => {
       const merged: Record<string, Rgb> = { ...FALLBACK_COLORS }
       try {
-        const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
+        const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
         if (r.ok) {
           const json = (await r.json()) as {
             colors?: Record<string, number[]>
@@ -132,17 +131,17 @@ const LEAF_TINTS: Record<string, Rgb> = {
   mangrove_leaves: [0.44, 0.62, 0.23]
 }
 
-/** Extract a serializable block->UV lookup table from Builder Studio's loaded jar texture pack. */
+/** Extract a serializable block->UV lookup table from Hytale Builder Studio's loaded render pack. */
 export function buildBlockAtlasMap(
-  res: Resources | null,
+  res: HytaleResources | null,
   knownBlocks: string[]
 ): BlockAtlasMap | null {
   if (!res) return null
-  const missingUv = res.getTextureUV(Identifier.parse('minecraft:block/__missing__'))
+  const missingUv = res.getTextureUV('__missing__')
   const lookup = (
     sprite: string
   ): { uv: [number, number, number, number]; bucket: number } | null => {
-    const uv = res.getTextureUV(Identifier.parse(`minecraft:block/${sprite}`))
+    const uv = res.getTextureUV(sprite)
     if (
       uv[0] === missingUv[0] &&
       uv[1] === missingUv[1] &&

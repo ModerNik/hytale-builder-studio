@@ -30,7 +30,7 @@ it.skipIf(!process.env.BS_ENGINE_PYTHON)(
       expect(await createBuild(s, 'starter', env)).toBe('starter')
       const file = join(s.workspace, 'builds/starter/build.py')
       const before = readFileSync(file, 'utf8')
-      expect(before).toContain('from mcb import cli')
+      expect(before).toContain('from hyb import cli')
       expect(before).toContain(s.python.replaceAll('\\', '/'))
       expect((await listBuilds(s.workspace)).map((b) => b.name)).toEqual(['starter'])
       await expect(createBuild(s, 'starter', env)).rejects.toThrow('already exists')
@@ -75,10 +75,10 @@ it.skipIf(!process.env.BS_ENGINE_PYTHON)(
       )
       const events = output
         .split(/\r?\n/)
-        .filter((line) => line.startsWith('@mcb '))
+        .filter((line) => line.startsWith('@hyb '))
         .map((line) => JSON.parse(line.slice(5)))
       expect(events.at(-1)).toMatchObject({ v: 1, event: 'done' })
-      expect(output).toContain('builds/starter/out/proto.litematic')
+      expect(output).toContain('builds/starter/out/proto.prefab.json')
       const older = { ...s, minecraftVersion: '1.12.2' }
       await createBuild(older, 'legacy', runtimeEnv(older))
       const legacyDraft = await command(

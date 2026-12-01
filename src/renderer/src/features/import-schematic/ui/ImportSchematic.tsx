@@ -50,7 +50,7 @@ export function SchematicFileField({
         hint={
           source
             ? `${source.size.join(' × ')} blocks. ${source.blocks.toLocaleString()} occupied.`
-            : '.litematic, .schem, .nbt or .schematic'
+            : '.prefab.json or .lpf'
         }
         error={failure || undefined}
       >

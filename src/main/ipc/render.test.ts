@@ -151,7 +151,7 @@ describe('render IPC handlers', () => {
     const savePreview = handlers.get('render:saveBuildPreview')!
     const relThumb = await savePreview({
       build: 'castle',
-      versionPath: 'builds/castle/out/v2.litematic',
+      versionPath: 'builds/castle/out/v2.prefab.json',
       kind: 'thumbnail',
       data: new Uint8Array([5, 6, 7])
     })
@@ -161,7 +161,7 @@ describe('render IPC handlers', () => {
 
     const relSheet = await savePreview({
       build: 'castle',
-      versionPath: 'builds/castle/out/v2.litematic',
+      versionPath: 'builds/castle/out/v2.lpf',
       kind: 'sheet',
       data: new Uint8Array([8, 9])
     })
@@ -173,7 +173,7 @@ describe('render IPC handlers', () => {
     await expect(
       savePreview({
         build: 'castle',
-        versionPath: 'builds/other/out/v2.litematic',
+        versionPath: 'builds/other/out/v2.prefab.json',
         kind: 'thumbnail',
         data: new Uint8Array([1])
       })

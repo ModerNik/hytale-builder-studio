@@ -5,7 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Builder Studio design tokens: direction A · Deepslate & Copper (docs/DESIGN.md is the reference).
+/* Hytale Builder Studio design tokens: Neutral Surface & Primary Accent (docs/DESIGN.md is the reference).
    Light values on :root, dark on .dark (the default: index.html ships class="dark").
    Contrast pairs are pinned by tokens.test.ts. */
 
@@ -182,7 +182,7 @@
   }
 }
 
-/* Kit interaction helpers. focus-ring: the 2px verdigris ring at 2px offset, keyboard focus only.
+/* Kit interaction helpers. focus-ring: the 2px primary accent ring at 2px offset, keyboard focus only.
    can-hover / can-press: hover and press styles that skip disabled, aria-disabled and Radix data-disabled controls. */
 @utility focus-ring {
   &:focus-visible {
@@ -320,7 +320,7 @@
   --border-subtle: oklch(0.925 0.003 265);
   --border-default: oklch(0.893 0.004 265);
   --border-strong: oklch(0.6 0.01 265);
-  /* Accent (verdigris): solid fills, subtle tints, text on surfaces; focus ring and text selection */
+  /* Primary accent: solid fills, subtle tints, text on surfaces; focus ring and text selection */
   --accent-solid: oklch(0.506 0.087 175);
   --accent-solid-hover: oklch(0.456 0.085 175);
   --accent-solid-active: oklch(0.416 0.077 175);
@@ -443,7 +443,7 @@
   --border-subtle: oklch(0.262 0.007 265);
   --border-default: oklch(0.31 0.007 265);
   --border-strong: oklch(0.57 0.01 265);
-  /* Accent (verdigris): solid fills, subtle tints, text on surfaces; focus ring and text selection */
+  /* Primary accent: solid fills, subtle tints, text on surfaces; focus ring and text selection */
   --accent-solid: oklch(0.743 0.114 175);
   --accent-solid-hover: oklch(0.788 0.114 175);
   --accent-solid-active: oklch(0.703 0.114 175);
@@ -544,24 +544,24 @@
   --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%);
 }
 :root {
-  /* Deepslate neutral ramp (absolute; roles above pick from it) */
-  --deepslate-0: oklch(1 0 265);
-  --deepslate-50: oklch(0.982 0.001 265);
-  --deepslate-100: oklch(0.962 0.001 265);
-  --deepslate-150: oklch(0.94 0.002 265);
-  --deepslate-200: oklch(0.905 0.003 265);
-  --deepslate-300: oklch(0.82 0.006 265);
-  --deepslate-400: oklch(0.7 0.007 265);
-  --deepslate-500: oklch(0.6 0.007 265);
-  --deepslate-600: oklch(0.5 0.007 265);
-  --deepslate-700: oklch(0.4 0.007 265);
-  --deepslate-750: oklch(0.33 0.007 265);
-  --deepslate-800: oklch(0.295 0.007 265);
-  --deepslate-850: oklch(0.262 0.007 265);
-  --deepslate-900: oklch(0.23 0.007 265);
-  --deepslate-925: oklch(0.205 0.006 265);
-  --deepslate-950: oklch(0.182 0.006 265);
-  --deepslate-975: oklch(0.158 0.005 265);
+  /* Neutral ramp (absolute; semantic surface and foreground roles above pick from it) */
+  --neutral-0: oklch(1 0 265);
+  --neutral-50: oklch(0.982 0.001 265);
+  --neutral-100: oklch(0.962 0.001 265);
+  --neutral-150: oklch(0.94 0.002 265);
+  --neutral-200: oklch(0.905 0.003 265);
+  --neutral-300: oklch(0.82 0.006 265);
+  --neutral-400: oklch(0.7 0.007 265);
+  --neutral-500: oklch(0.6 0.007 265);
+  --neutral-600: oklch(0.5 0.007 265);
+  --neutral-700: oklch(0.4 0.007 265);
+  --neutral-750: oklch(0.33 0.007 265);
+  --neutral-800: oklch(0.295 0.007 265);
+  --neutral-850: oklch(0.262 0.007 265);
+  --neutral-900: oklch(0.23 0.007 265);
+  --neutral-925: oklch(0.205 0.006 265);
+  --neutral-950: oklch(0.182 0.006 265);
+  --neutral-975: oklch(0.158 0.005 265);
 }
 :root {
   /* shadcn names, mapped onto the roles so the kit follows both themes */
@@ -715,23 +715,23 @@
   --color-cat-6: var(--cat-6);
   --color-cat-7: var(--cat-7);
   --color-cat-8: var(--cat-8);
-  --color-deepslate-0: var(--deepslate-0);
-  --color-deepslate-50: var(--deepslate-50);
-  --color-deepslate-100: var(--deepslate-100);
-  --color-deepslate-150: var(--deepslate-150);
-  --color-deepslate-200: var(--deepslate-200);
-  --color-deepslate-300: var(--deepslate-300);
-  --color-deepslate-400: var(--deepslate-400);
-  --color-deepslate-500: var(--deepslate-500);
-  --color-deepslate-600: var(--deepslate-600);
-  --color-deepslate-700: var(--deepslate-700);
-  --color-deepslate-750: var(--deepslate-750);
-  --color-deepslate-800: var(--deepslate-800);
-  --color-deepslate-850: var(--deepslate-850);
-  --color-deepslate-900: var(--deepslate-900);
-  --color-deepslate-925: var(--deepslate-925);
-  --color-deepslate-950: var(--deepslate-950);
-  --color-deepslate-975: var(--deepslate-975);
+  --color-neutral-0: var(--neutral-0);
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-150: var(--neutral-150);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-750: var(--neutral-750);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-850: var(--neutral-850);
+  --color-neutral-900: var(--neutral-900);
+  --color-neutral-925: var(--neutral-925);
+  --color-neutral-950: var(--neutral-950);
+  --color-neutral-975: var(--neutral-975);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

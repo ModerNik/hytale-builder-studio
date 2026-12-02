@@ -423,11 +423,12 @@ export class CinematicRenderer {
       if (child instanceof THREE.DirectionalLight) this.lights.add(child.target)
     }
 
-    // Localized warm/cool point lights around glowing block clusters
+    // Localized RGB point lights around glowing block & fluid clusters
     this.emissiveLights.clear()
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
-      const dist = Math.max(14, this.radius * 0.65)
+      const baseDist = Math.max(14, this.radius * 0.65)
       for (const c of this.emissiveLayer.clusters) {
+        const dist = Math.max(c.radius * 1.4, baseDist)
         const pt = new THREE.PointLight(c.color, c.intensity * look.emissiveGlow * 1.8, dist, 1.4)
         pt.position.copy(c.position)
         this.emissiveLights.add(pt)

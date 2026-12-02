@@ -230,7 +230,9 @@ export class HytaleMesher {
     private res: HytaleResources | null,
     private colors: BlockColorMap | null,
     /** Optional full-grid block ids for neighbour face culling (used by partial/emissive sub-volumes). */
-    private cullData?: Uint16Array
+    private cullData?: Uint16Array,
+    /** Optional per-block/fluid RGB vertex colour multiplier (used by HDR emissive overlays). */
+    private colorScale?: (id: string, isFluid: boolean) => readonly [number, number, number] | null
   ) {}
 
   private info(p: number): BlockInfo {
@@ -450,6 +452,18 @@ export class HytaleMesher {
       this.emitColorFallbackCube(buckets, info, rot, mask)
     }
 
+    const scale = this.colorScale?.(info.id, false)
+    if (scale) {
+      const [sr, sg, sb] = scale
+      for (const arr of buckets) {
+        for (let i = 8; i < arr.length; i += STRIDE) {
+          arr[i] *= sr
+          arr[i + 1] *= sg
+          arr[i + 2] *= sb
+        }
+      }
+    }
+
     return buckets.map((arr) => new Float32Array(arr))
   }
 
@@ -534,7 +548,11 @@ export class HytaleMesher {
           const texPath = fdef?.textures?.[0] ? cubeFaceTexturePath(fdef.textures[0], 'up') : null
           const hasTex = Boolean(this.res && texPath)
           const [u0, v0, u1, v1] = hasTex ? this.res!.getTextureUV(texPath!) : ([0, 0, 0, 0] as UV)
-          const [r, g, b] = hasTex ? [1, 1, 1] : fallbackFluidColor(fname)
+          const [br, bg, bb] = hasTex ? [1, 1, 1] : fallbackFluidColor(fname)
+          const fScale = this.colorScale?.(fname, true)
+          const r = fScale ? br * fScale[0] : br
+          const g = fScale ? bg * fScale[1] : bg
+          const b = fScale ? bb * fScale[2] : bb
           const vTopSide = v0 + (1 - h) * (v1 - v0)
 
           const ox = x + min[0] - 0.5

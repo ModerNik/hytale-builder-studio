@@ -6,6 +6,9 @@ export {
   loadResources,
   acquireResources,
   releaseResources,
+  parseHexRgb,
+  resolveFaceTint,
+  type AtlasSprite,
   type HytaleBlockDef,
   type HytaleCatalog,
   type HytaleColorLight,
@@ -16,10 +19,31 @@ export {
   type UV
 } from './resources'
 export {
+  compileBlockyModel,
+  type BlockyFaceUV,
+  type BlockyModel,
+  type BlockyNode,
+  type BlockyShadingMode,
+  type BlockyShape,
+  type BlockyShapeSettings,
+  type CompileBlockyModelOptions,
+  type CompiledBlockyModel
+} from './blockymodel'
+export {
+  rotationIndex,
+  unpackRotation,
+  rotationMatrix,
+  applyRotationVec,
+  applyRotationPoint,
+  cardinalDirIndex,
+  type Mat3
+} from './rotations'
+export {
   EMPTY_BLOCK,
   readPrefab,
   createVolume,
   blockAt,
+  fluidAt,
   setBlock,
   grow,
   isAir,

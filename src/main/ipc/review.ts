@@ -2,13 +2,20 @@ import { shell } from 'electron'
 import { existsSync } from 'fs'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { z } from 'zod'
-import { ReviewRoundSchema } from '@shared/api'
+import { HytaleExportDestinationSchema, ReviewRoundSchema } from '@shared/api'
 import { buildDir } from '../workspace/projects'
 import { readFile } from 'fs/promises'
 import { listRounds, saveRound, writeDesign } from '../workspace/review'
 import { projectSettings, resolved } from '../app/settings'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
-import { appendResults, commitBuild, finalizeStaged, validateExportDir } from '../workspace/ship'
+import { configuredExportDestination, resolveActiveExportDir } from '../app/locations'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
+import {
+  appendResults,
+  commitBuild,
+  finalizeStaged,
+  resolveExportDestination,
+  validateExportDir
+} from '../workspace/ship'
 import { under } from '../workspace/paths'
 import { installedGit } from '../runtime/runtime'
 import type { IpcContext } from '../index'
@@ -45,18 +52,28 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
   })
   handle(
     'ship:finalize',
-    z.object({ job: z.number().int(), targetDir: z.string().min(1).optional() }),
-    async ({ job, targetDir }) => {
+    z.object({
+      job: z.number().int(),
+      targetDir: z.string().min(1).optional(),
+      destination: HytaleExportDestinationSchema.optional()
+    }),
+    async ({ job, targetDir, destination }) => {
       const j = jobs.list().find((j) => j.id === job)
       const copied = j?.events.find((e) => e.event === 'copied')
       if (!j?.staging || j.state !== 'done' || copied?.event !== 'copied')
         throw new Error(`job ${job} is not a finished ship build`)
-      if (
-        (j.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION) !==
-        projectSettings(j.spec.build).minecraftVersion
-      )
-        throw new Error('Build again for the project’s current Minecraft version before exporting')
-      const target = await validateExportDir(targetDir || resolved().schematics)
+      if ((j.patchline ?? DEFAULT_HYTALE_PATCHLINE) !== projectSettings(j.spec.build).patchline)
+        throw new Error('Build again for the project’s current Hytale patchline before exporting')
+      let target: string
+      if (destination) {
+        target = (await resolveExportDestination(destination)).targetRoot
+      } else if (targetDir) {
+        target = await validateExportDir(targetDir)
+      } else {
+        const configured = configuredExportDestination(resolved())
+        if (!configured) throw new Error('Choose an export destination in Settings → Hytale')
+        target = (await resolveExportDestination(configured)).targetRoot
+      }
       const staged = isAbsolute(copied.path) ? copied.path : join(resolved().workspace, copied.path)
       const dest = finalizeStaged(staged, j.staging, target)
       exportedPaths.add(resolve(dest))
@@ -85,10 +102,10 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
   handle('ship:reveal', z.string().min(1), (path) => {
     if (!isAbsolute(path)) throw new Error('Reveal path must be absolute')
     const full = resolve(path)
-    const schematics = resolved().schematics
-    const inSchematics = !!schematics && !!under(schematics, relative(resolve(schematics), full))
-    if (!exportedPaths.has(full) && !inSchematics)
-      throw new Error('Only exported schematic files can be revealed')
+    const activeExport = resolveActiveExportDir(resolved())
+    const inExport = !!activeExport && !!under(activeExport, relative(resolve(activeExport), full))
+    if (!exportedPaths.has(full) && !inExport)
+      throw new Error('Only exported prefab files can be revealed')
     if (!existsSync(full)) throw new Error(`File not found: ${path}`)
     shell.showItemInFolder(full)
   })

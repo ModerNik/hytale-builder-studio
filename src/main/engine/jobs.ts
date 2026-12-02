@@ -57,7 +57,7 @@ export class JobService {
 
   run(spec: JobSpec, s: Settings = resolved()): number {
     const job: Job = {
-      minecraftVersion: s.minecraftVersion,
+      patchline: s.patchline,
       id: this.next++,
       spec,
       state: 'running',

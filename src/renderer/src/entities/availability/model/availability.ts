@@ -1,6 +1,6 @@
 // What the app can do right now, and engine bridge calls, which wait for the feature they need.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import type { Availability, BridgeMethod, BridgeMethods } from '@shared/api'
+import type { Availability, BridgeMethod, BridgeMethods, HytalePatchline } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 
 studio.availability.onChanged(
@@ -21,12 +21,12 @@ export const useAvailability = (): UseQueryResult<Availability> =>
 export function useBridge<M extends BridgeMethod>(
   method: M,
   params: BridgeMethods[M]['params'] | null,
-  minecraftVersion?: string
+  patchline?: HytalePatchline
 ): UseQueryResult<BridgeMethods[M]['result']> {
   const availability = useAvailability().data
   return useQuery({
-    queryKey: ['bridge', method, params, minecraftVersion],
-    queryFn: () => studio.bridge.call(method, params!, undefined, minecraftVersion),
+    queryKey: ['bridge', method, params, patchline],
+    queryFn: () => studio.bridge.call(method, params!, undefined, patchline),
     enabled:
       params !== null &&
       !!availability?.features[['render', 'compare'].includes(method) ? 'render' : 'engine'].ok

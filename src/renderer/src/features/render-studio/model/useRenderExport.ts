@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { queryClient, studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useBuild } from '@/entities/build/model/builds'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { useEdits } from '@/entities/block-edit/model/store'
 import { AIR } from '@/entities/viewer/model/edits'
@@ -69,12 +69,10 @@ export function useRenderTarget(): RenderTargetData {
   const version = versions.find((v) => v.path === launch?.versionPath) ?? versions[0] ?? null
   const isNewest = !!version && version.path === versions[0]?.path
 
-  const minecraftVersion =
-    version?.minecraftVersion ??
-    build?.minecraftVersion ??
-    settings?.minecraftVersion ??
-    DEFAULT_MINECRAFT_VERSION
-  const pack = useMinecraftPack(open && build ? minecraftVersion : undefined)
+  const patchline =
+    version?.patchline ?? build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const pack = useHytalePack(open && build ? patchline : undefined)
+  const minecraftVersion = patchline
 
   // Read live unsaved hand edits from the block-editor store when viewing this build, else fall back to disk
   const liveEditsBuild = useEdits((s) => s.build)

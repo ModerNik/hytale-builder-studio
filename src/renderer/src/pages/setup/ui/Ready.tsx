@@ -9,7 +9,7 @@ import { StepHeader } from './parts'
 import { STEPS } from '../model/steps'
 import { useFreshAvailability } from '../model/setup'
 
-const SUMMARY = ['workspace', 'runtime', 'minecraft', 'ai'] as const
+const SUMMARY = ['workspace', 'runtime', 'hytale', 'ai'] as const
 
 export function Ready({
   skipped
@@ -30,7 +30,7 @@ export function Ready({
       </span>
       <StepHeader title={ready ? 'You’re ready to build' : 'Let’s finish getting ready'}>
         {ready
-          ? 'Your folders and tools are ready. You can create and export builds; add Minecraft game files whenever you want the 3D view. AI can be connected later in Settings.'
+          ? 'Your folders and tools are ready. You can create and export prefabs; connect Hytale Assets.zip whenever you want the 3D view. AI can be connected later in Settings.'
           : 'Return to any step that needs attention. We check everything required before opening Builder Studio.'}
       </StepHeader>
       <SettingsPanel>

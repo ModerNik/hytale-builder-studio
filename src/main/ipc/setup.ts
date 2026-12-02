@@ -1,16 +1,21 @@
 import { app, dialog, shell } from 'electron'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { z } from 'zod'
 import {
   AppStateSchema,
+  HytalePatchlineSchema,
   SettingsSchema,
-  MinecraftVersionSchema,
   SetupProgressSchema,
   type Settings
 } from '@shared/api'
 import { checkPaths, getSettings, resolved, setSettings } from '../app/settings'
-import { detected, minecraftInstallations } from '../runtime/detect'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import {
+  detected,
+  hytaleInstallations,
+  listHytaleModPacks,
+  listHytaleWorlds
+} from '../runtime/detect'
+import { findCachedPack } from '../runtime/blocks'
 import { fileRevision } from '../app/locations'
 import { checkForUpdate, installUpdate, updateState } from '../app/updater'
 import { browserCheck, command, diagnose, engineCheck, installedGit } from '../runtime/runtime'
@@ -178,17 +183,27 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
       throw new Error('Choose a writable workspace before completing setup')
     return saveSettings(s)
   })
-  handle('minecraft:installations', none, () => minecraftInstallations(app.getPath('appData')))
-  handle('minecraft:pack', MinecraftVersionSchema.optional(), async (version) => {
+  handle('hytale:installations', none, () => hytaleInstallations(resolved().hytaleHome || null))
+  handle('hytale:pack', HytalePatchlineSchema.optional(), async (patchline) => {
     if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
-    const s = resolved(getSettings(), version)
+    const s = resolved(getSettings(), patchline ?? getSettings().patchline)
     await availability.requireFor(s, 'viewer')
+    const packPath = s.pack || findCachedPack(s.cache, s.patchline)
+    if (!packPath) throw new Error(`No cached Hytale ${s.patchline} render pack found`)
     return {
-      url: `hypack://pack/${s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}.zip?v=${fileRevision(s.pack)}`
+      url: `hypack://pack/${basename(packPath)}?v=${fileRevision(packPath)}`
     }
   })
+  handle('hytale:worlds', none, () => {
+    const s = resolved()
+    return listHytaleWorlds(s.hytaleHome || null, s.patchline, s.saves)
+  })
+  handle('hytale:mods', none, () => {
+    const s = resolved()
+    return listHytaleModPacks(s.hytaleHome || null, s.patchline, s.exportModsDir)
+  })
   handle('settings:checkPaths', none, () => checkPaths())
-  handle('settings:detected', none, () => detected(getSettings(), resolved, app.getPath('appData')))
+  handle('settings:detected', none, () => detected(getSettings(), resolved))
   handle('updater:get', none, () => ({ version: app.getVersion(), state: updateState() }))
   handle('updater:check', none, () => checkForUpdate())
   handle('updater:install', none, () => installUpdate())

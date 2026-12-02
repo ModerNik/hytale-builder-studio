@@ -15,7 +15,7 @@ import { useSetup } from '../model/setup'
 import { Welcome } from './Welcome'
 import { Workspace } from './Workspace'
 import { BuildTools } from './BuildTools'
-import { Minecraft } from './Minecraft'
+import { Hytale } from './Hytale'
 import { Assistant } from './Assistant'
 import { Ready } from './Ready'
 
@@ -124,7 +124,7 @@ export function Setup(): ReactElement {
                   prepare={prepare}
                 />
               )}
-              {step === 'minecraft' && <Minecraft {...props} />}
+              {step === 'hytale' && <Hytale {...props} />}
               {step === 'ai' && <Assistant {...props} />}
               {step === 'verify' && <Ready skipped={skipped} />}
               {error && <InlineNotice tone="danger">{error}</InlineNotice>}

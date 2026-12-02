@@ -2,15 +2,22 @@ import { app, BrowserWindow, dialog, nativeTheme, net, safeStorage, shell } from
 import { delimiter, join, relative, resolve } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared/api'
+import {
+  type Settings,
+  type AppState,
+  type HytalePatchline,
+  type JobUpdate,
+  UI_SCALES
+} from '@shared/api'
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
-import { buildDir, draftMinecraftVersion, listBuilds, ProjectService } from './workspace/projects'
+import { buildDir, draftPatchline, listBuilds, ProjectService } from './workspace/projects'
 import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, constants, readFileSync, statSync, writeFileSync } from 'fs'
 import { access, readFile, stat } from 'fs/promises'
 import { appendGist, ReviewQueue, writeAtomic } from './workspace/review'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
+import { configuredExportDestination } from './app/locations'
 import { loadDevEnv } from './app/dev-env'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
@@ -70,10 +77,10 @@ const bridge = new PythonBridge()
 const partsBridge = new PythonBridge(true)
 const versionBridges = new Map<string, PythonBridge>()
 
-function bridgeFor(method: string, version?: string): PythonBridge {
+function bridgeFor(method: string, patchline?: HytalePatchline): PythonBridge {
   const parts = ['parts', 'part_file', 'part_colors'].includes(method)
-  if (!version) return parts ? partsBridge : bridge
-  const key = `${version}:${parts}`
+  if (!patchline) return parts ? partsBridge : bridge
+  const key = `${patchline}:${parts}`
   const existing = versionBridges.get(key)
   if (existing) {
     versionBridges.delete(key)
@@ -87,8 +94,8 @@ function bridgeFor(method: string, version?: string): PythonBridge {
       versionBridges.delete(id)
     }
   }
-  if (versionBridges.size >= 4) throw new Error('Wait for a Minecraft version worker to finish')
-  const worker = new PythonBridge(parts, () => resolved(getSettings(), version))
+  if (versionBridges.size >= 4) throw new Error('Wait for a Hytale patchline worker to finish')
+  const worker = new PythonBridge(parts, () => resolved(getSettings(), patchline))
   versionBridges.set(key, worker)
   return worker
 }
@@ -117,7 +124,7 @@ const toolDeps: McpDeps = {
   show: async (path, build) => {
     workspaceReady()
     await availability.requireFor(
-      resolved(getSettings(), draftMinecraftVersion(resolved().workspace, path)),
+      resolved(getSettings(), draftPatchline(resolved().workspace, path)),
       'viewer'
     )
     workspaceReady()
@@ -234,7 +241,8 @@ const imports = new ImportService(
 const schematicImports = new SchematicImports({
   settings: resolved,
   env: pythonEnv,
-  target: (build, version) => (build ? projectSettings(build) : resolved(getSettings(), version)),
+  target: (build, patchline) =>
+    build ? projectSettings(build) : resolved(getSettings(), patchline ?? getSettings().patchline),
   chooseFile: async () => {
     if (!state.win) return null
     const result = await dialog.showOpenDialog(state.win, {
@@ -345,13 +353,26 @@ const availability = new AvailabilityService({
       case 'browser':
         return browserCheck(s, undefined, false, diagnosticEnv(s))
       case 'pack':
-        return packCheck(s, diagnosticEnv(s))
-      case 'export':
-        if (!s.schematics) throw new Error('Choose a schematics export folder')
-        if (!(await stat(s.schematics)).isDirectory())
+        return packCheck(s, diagnosticEnv(s), !!getSettings().pack)
+      case 'export': {
+        const dest = configuredExportDestination(s)
+        if (!dest) {
+          if (s.exportMode === 'world') throw new Error('Choose a Hytale world save for export')
+          if (s.exportMode === 'asset-pack')
+            throw new Error('Choose a Mods folder and asset pack name for export')
+          throw new Error('Choose a prefabs export folder')
+        }
+        const dirToCheck =
+          dest.mode === 'world'
+            ? dest.worldPath
+            : dest.mode === 'asset-pack'
+              ? dest.modsDir
+              : dest.dir
+        if (!(await stat(dirToCheck)).isDirectory())
           throw new Error('Export destination must be a folder')
-        await access(s.schematics, constants.W_OK)
-        return s.schematics
+        await access(dirToCheck, constants.W_OK)
+        return dirToCheck
+      }
       case 'ai': {
         const [check] = await agent.diagnose(s.provider)
         if (!check.ok) throw new Error(check.detail)
@@ -403,15 +424,20 @@ const saveSettings = (s: Settings, checked = false): Settings => {
         'cache',
         'assets',
         'python',
+        'hytaleHome',
+        'patchline',
+        'assetsZip',
         'pack',
-        'jar',
-        'schematics',
+        'exportMode',
+        'exportWorld',
+        'exportAssetPack',
+        'exportModsDir',
+        'prefabs',
         'saves',
         'claude'
       ] as const
     ).some((key) => old[key] !== next[key]) ||
-    old.minecraftVersion !== next.minecraftVersion ||
-    JSON.stringify(old.minecraftFiles) !== JSON.stringify(next.minecraftFiles)
+    JSON.stringify(old.extraPacks) !== JSON.stringify(next.extraPacks)
   if (changed && !checked) servicesIdle()
   const providerChanged = (
     ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const

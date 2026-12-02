@@ -324,8 +324,8 @@ export class AgentService {
           preset: 'claude_code',
           append:
             resources.instructions +
-            (s.minecraftVersion
-              ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
+            (s.patchline
+              ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
               : '')
         },
         agents: {

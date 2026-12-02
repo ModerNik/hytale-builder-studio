@@ -3,9 +3,15 @@ import { watch, type FSWatcher } from 'chokidar'
 import { existsSync, readFileSync } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
 import { dirname, join, posix } from 'path'
-import { ProjectMetaSchema, ProjectNameSchema, type BuildSummary, type Round } from '@shared/api'
+import {
+  ProjectMetaSchema,
+  ProjectNameSchema,
+  type BuildSummary,
+  type HytalePatchline,
+  type Round
+} from '@shared/api'
 import { normalizeProjectName } from '@shared/project-name'
-import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, isHytalePatchline } from '@shared/hytale'
 import { toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
@@ -34,32 +40,34 @@ export function writeProjectDisplayName(repo: string, name: string, displayName:
   return clean
 }
 
-export function readMinecraftVersion(path: string): string {
+export function readHytalePatchline(path: string): HytalePatchline {
   let content: string
   try {
     content = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_MINECRAFT_VERSION
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_HYTALE_PATCHLINE
     throw error
   }
-  return minecraftVersionOf(content)
+  return patchlineOf(content)
 }
 
-function minecraftVersionOf(content: string): string {
-  const value = JSON.parse(content)?.minecraftVersion
-  if (typeof value !== 'string' || !isMinecraftVersion(value))
-    throw new Error('This project or draft uses an unsupported Minecraft version')
+function patchlineOf(content: string): HytalePatchline {
+  const parsed = JSON.parse(content) as Record<string, unknown>
+  const value = parsed?.patchline
+  if (value === undefined || value === null || value === '') return DEFAULT_HYTALE_PATCHLINE
+  if (typeof value !== 'string' || !isHytalePatchline(value))
+    throw new Error(`This project or draft uses an unsupported Hytale patchline: ${String(value)}`)
   return value
 }
 
-export function projectMinecraftVersion(repo: string, name: string): string {
+export function projectPatchline(repo: string, name: string): HytalePatchline {
   buildDir(repo, name)
-  return readMinecraftVersion(toolPath(repo, `builds/${name}/hytale.json`))
+  return readHytalePatchline(toolPath(repo, `builds/${name}/hytale.json`))
 }
 
-export function draftMinecraftVersion(repo: string, path: string): string {
-  if (!isPrefabFile(path)) return DEFAULT_MINECRAFT_VERSION
-  return readMinecraftVersion(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')))
+export function draftPatchline(repo: string, path: string): HytalePatchline {
+  if (!isPrefabFile(path)) return DEFAULT_HYTALE_PATCHLINE
+  return readHytalePatchline(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')))
 }
 
 /** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.hytale.json. */
@@ -112,7 +120,7 @@ async function dirs(p: string): Promise<string[]> {
 }
 
 /** One unreadable or newer version file must not hide every project; running it still fails in projectSettings. */
-function listedVersion(read: () => string): string | undefined {
+function listedPatchline(read: () => HytalePatchline): HytalePatchline | undefined {
   try {
     return read()
   } catch {
@@ -149,7 +157,7 @@ async function findIsoRender(
 async function summary(repo: string, name: string): Promise<BuildSummary> {
   const dir = join(repo, 'builds', name)
   const displayName = readProjectDisplayName(repo, name)
-  const minecraftVersion = listedVersion(() => projectMinecraftVersion(repo, name))
+  const patchline = listedPatchline(() => projectPatchline(repo, name))
   const design = await readFile(join(dir, 'DESIGN.md'), 'utf8').catch(() => '')
   const out = join(dir, 'out')
   const rel = (...p: string[]): string => posix.join('builds', name, ...p)
@@ -157,7 +165,13 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const versions: BuildSummary['versions'] = []
   let sheet: { path: string; mtime: number } | undefined
   // one link check for out/; a sidecar is read only when readdir lists it as a plain file (never a link)
-  const outInside = listedVersion(() => toolPath(repo, rel('out'))) !== undefined
+  let outInside = false
+  try {
+    toolPath(repo, rel('out'))
+    outInside = true
+  } catch {
+    outInside = false
+  }
   const plain = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   await Promise.all(
     files.map(async (f) => {
@@ -173,11 +187,11 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
           path: rel('out', f.name),
           mtime: s.mtimeMs,
           size: s.size,
-          minecraftVersion: !outInside
+          patchline: !outInside
             ? undefined
             : meta === null
-              ? DEFAULT_MINECRAFT_VERSION
-              : listedVersion(() => minecraftVersionOf(meta ?? '')),
+              ? DEFAULT_HYTALE_PATCHLINE
+              : listedPatchline(() => patchlineOf(meta ?? '')),
           origin: meta ? originOf(meta) : undefined
         })
       } else if (f.isDirectory() && !f.name.startsWith('.')) {
@@ -226,7 +240,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   return {
     name,
     displayName,
-    minecraftVersion,
+    patchline,
     ...parsed,
     preview: preview?.path,
     previewMtime: preview?.mtime,

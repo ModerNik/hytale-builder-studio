@@ -69,16 +69,22 @@ function repo(): { root: string; trashed: string[]; trash: (p: string) => Promis
 }
 
 describe('build file operations', () => {
-  it('keeps draft versions independent of project upgrades and defaults older drafts to 26.3', async () => {
+  it('reads Hytale patchline from project and draft hytale.json, defaulting missing sidecars to release', async () => {
     const r = repo()
-    writeFileSync(join(r.root, 'builds/ring/hytale.json'), '{"minecraftVersion":"1.20.1"}')
-    writeFileSync(join(r.root, 'builds/ring/out/v1.hytale.json'), '{"minecraftVersion":"1.12.2"}')
+    writeFileSync(
+      join(r.root, 'builds/ring/hytale.json'),
+      '{"patchline":"pre-release","version":"0.7.7","blockIdVersion":11,"assetPacks":[]}'
+    )
+    writeFileSync(
+      join(r.root, 'builds/ring/out/v1.hytale.json'),
+      '{"schemaVersion":1,"patchline":"release","hytaleVersion":"0.7.7","blockIdVersion":11}'
+    )
     writeFileSync(join(r.root, 'builds/ring/out/old.lpf'), 'x')
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
-    expect(ring.minecraftVersion).toBe('1.20.1')
-    expect(Object.fromEntries(ring.versions.map((v) => [v.path, v.minecraftVersion]))).toEqual({
-      'builds/ring/out/v1.prefab.json': '1.12.2',
-      'builds/ring/out/old.lpf': '26.3'
+    expect(ring.patchline).toBe('pre-release')
+    expect(Object.fromEntries(ring.versions.map((v) => [v.path, v.patchline]))).toEqual({
+      'builds/ring/out/v1.prefab.json': 'release',
+      'builds/ring/out/old.lpf': 'release'
     })
   })
 
@@ -86,7 +92,7 @@ describe('build file operations', () => {
     const r = repo()
     writeFileSync(
       join(r.root, 'builds/ring/out/v1.hytale.json'),
-      '{"minecraftVersion":"26.3","origin":[-4,60,12]}'
+      '{"patchline":"release","origin":[-4,60,12]}'
     )
     writeFileSync(join(r.root, 'builds/ring/out/old.prefab.json'), 'x')
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
@@ -96,15 +102,15 @@ describe('build file operations', () => {
     })
   })
 
-  it('still lists every project when one has an unsupported or corrupt version file', async () => {
+  it('still lists every project when one has an unsupported or corrupt hytale.json', async () => {
     const r = repo()
-    writeFileSync(join(r.root, 'builds/ring/hytale.json'), '{"minecraftVersion":"99.0"}')
+    writeFileSync(join(r.root, 'builds/ring/hytale.json'), '{"patchline":"nightly"}')
     writeFileSync(join(r.root, 'builds/ring/out/v1.hytale.json'), '{')
     const builds = await listBuilds(r.root)
     expect(builds.map((b) => b.name).sort()).toEqual(['other', 'ring'])
     const ring = builds.find((b) => b.name === 'ring')!
-    expect(ring.minecraftVersion).toBeUndefined()
-    expect(ring.versions[0].minecraftVersion).toBeUndefined()
+    expect(ring.patchline).toBeUndefined()
+    expect(ring.versions[0].patchline).toBeUndefined()
   })
 
   it('flags only versions with a parts sidecar', async () => {

@@ -1,6 +1,6 @@
 // The one contract between main, preload and renderer. Main checks every input with these zod schemas.
 import { z } from 'zod'
-import { EXPORT_FORMATS, isMinecraftVersion } from './minecraft'
+import { EXPORT_FORMATS, HYTALE_EXPORT_MODES, HYTALE_PATCHLINES } from './hytale'
 import { buildFolderIssue, projectNameIssue } from './project-name'
 import {
   CAPABILITIES,
@@ -88,7 +88,7 @@ export type Feature =
   | 'variants'
   | 'newBuild'
   | 'commit'
-export type Repair = 'workspace' | 'runtime' | 'minecraft' | 'ai'
+export type Repair = 'workspace' | 'runtime' | 'hytale' | 'ai'
 export interface RequirementDiagnostic {
   ok: boolean
   detail: string
@@ -126,15 +126,47 @@ export const LinterSettingsSchema = z.object({
 })
 export type LinterSettings = z.infer<typeof LinterSettingsSchema>
 
-export const MinecraftVersionSchema = z
-  .string()
-  .refine(isMinecraftVersion, 'Unsupported Minecraft version')
+export const HytalePatchlineSchema = z.enum(HYTALE_PATCHLINES)
+export type HytalePatchline = z.infer<typeof HytalePatchlineSchema>
+
+export const HytaleExportModeSchema = z.enum(HYTALE_EXPORT_MODES)
+export type HytaleExportMode = z.infer<typeof HytaleExportModeSchema>
+
+export const HytaleExportDestinationSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('world'), worldPath: z.string().min(1) }),
+  z.object({
+    mode: z.literal('asset-pack'),
+    modsDir: z.string().min(1),
+    packName: z.string().min(1)
+  }),
+  z.object({ mode: z.literal('folder'), dir: z.string().min(1) })
+])
+export type HytaleExportDestination = z.infer<typeof HytaleExportDestinationSchema>
+
+export interface HytaleInstallation {
+  patchline: HytalePatchline
+  assetsZip: string
+  version: string | null
+}
+
+export interface HytaleWorldTarget {
+  name: string
+  path: string
+  patchline: HytalePatchline | 'custom'
+}
+
+export interface HytaleModPackTarget {
+  name: string
+  path: string
+  hasManifest: boolean
+  modsDir: string
+}
 
 export const SettingsSchema = z.object({
   version: z.literal(2).default(2),
   workspace: z.string(), // user builds, references and review records
   setup: SetupProgressSchema.default({ step: 'welcome', completed: false }),
-  saves: z.string().default(''), // optional world saves directory
+  saves: z.string().default(''), // optional Hytale Saves folder override
   resources: z.string().default(''), // installed workflow, catalogs and renderer resources
   runtime: z.string().default(''), // activated runtime directory
   runtimeHome: z.string().default(''), // managed version directories; empty = userData/runtime
@@ -145,22 +177,22 @@ export const SettingsSchema = z.object({
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
   python: z.string(), // empty = <runtime>/python.exe; explicit development interpreter supported
-  schematics: z.string(), // finalized prefabs destination folder (HYB_PREFABS)
-  jar: z.string(), // game asset archive override (replaced by Hytale patchline settings in Session 7)
-  minecraftVersion: MinecraftVersionSchema.optional(),
-  minecraftFiles: z
-    .record(
-      MinecraftVersionSchema,
-      z.object({ jar: z.string().optional(), pack: z.string().optional() })
-    )
-    .optional(),
+  hytaleHome: z.string().default(''), // Hytale installation root; empty = auto-detected
+  patchline: HytalePatchlineSchema.default('release'),
+  assetsZip: z.string().default(''), // optional direct override for Assets.zip
+  extraPacks: z.array(z.string()).default([]), // optional layered mod Asset Pack zips/folders
+  pack: z.string().default(''), // optional override for cached slim render pack zip
+  exportMode: HytaleExportModeSchema.default('folder'), // default Ship export destination mode
+  exportWorld: z.string().default(''), // selected World Save path when exportMode === 'world'
+  exportAssetPack: z.string().default(''), // selected Asset Pack name when exportMode === 'asset-pack'
+  exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
+  prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
   ollamaEndpoint: z.string().default('http://127.0.0.1:11434'),
   ollamaModel: z.string().trim().default(''), // already installed; never downloaded by the app
-  pack: z.string(), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
   // the embedded agent's "Always" rules per build: `Tool` or `Tool(prefix)` (main/permissions.ts)
   agentAllow: z.record(z.string(), z.array(z.string())).default({}),
   variantCap: z.number().int().min(2).max(6).default(3), // parallel variant sessions at once
@@ -222,7 +254,7 @@ const BlockCoordinatesSchema = z.tuple([z.int32(), z.int32(), z.int32()])
 export type BlockCoordinates = z.infer<typeof BlockCoordinatesSchema>
 export const SchematicChooseSchema = z.object({
   build: z.string().optional(),
-  minecraftVersion: MinecraftVersionSchema.optional()
+  patchline: HytalePatchlineSchema.optional()
 })
 export const SchematicInspectSchema = z.object({ id: z.uuid(), position: BlockCoordinatesSchema })
 export const SchematicCommitSchema = SchematicInspectSchema.partial({ position: true }).extend({
@@ -241,7 +273,7 @@ export type SchematicSession = z.infer<typeof SchematicInfoSchema> & {
   id: string
   name: string
   sourceUrl: string
-  minecraftVersion?: string
+  patchline?: HytalePatchline
 }
 export const SchematicInspectionSchema = z.object({
   revision: z.string(),
@@ -383,7 +415,7 @@ export type McbEvent =
 export type JobState = 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface Job {
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   id: number
   spec: JobSpec
   state: JobState
@@ -410,7 +442,7 @@ export interface Round {
 export interface BuildSummary {
   name: string // relative to builds/, posix (e.g. castle, _examples/showcase)
   displayName: string // user-facing project name from project.json, or `name` when absent
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   status: string[] // bullet lines of the DESIGN.md "## Status" block
   rounds: Round[]
   preview?: string // repo-relative posix path of the final/latest build's full isometric render PNG
@@ -423,7 +455,7 @@ export interface BuildSummary {
     size: number
     sheet?: string
     parts?: boolean
-    minecraftVersion?: string
+    patchline?: HytalePatchline
     /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.hytale.json; [0, 0, 0] when absent. */
     origin?: [number, number, number]
   }[]
@@ -577,7 +609,7 @@ export type BridgeProgress = z.infer<typeof BridgeProgressSchema>
 
 export const BridgeCallSchema = z.object({
   requestId: z.string().uuid().optional(),
-  minecraftVersion: MinecraftVersionSchema.optional(),
+  patchline: HytalePatchlineSchema.optional(),
   method: z.enum([
     'ping',
     'check_setup',
@@ -624,12 +656,26 @@ export interface BlockProp {
   type: 'enum' | 'bool' | 'int'
   values: string[]
 }
-/** A block of a Minecraft version, from the engine's catalog (main/runtime/blocks.ts). */
+/** A block from the Hytale catalog (main/runtime/blocks.ts), with optional Hytale metadata for Session 8. */
 export interface BlockInfo {
-  id: string // minecraft:oak_stairs
-  label: string // Oak Stairs
+  id: string // e.g. Rock_Stone, Wood_Oak_Stairs
+  label: string // Rock Stone
   props: BlockProp[]
   defaults: Record<string, string>
+  baseId?: string
+  stateName?: string | null
+  drawType?: string
+  opacity?: string
+  material?: string
+  variantRotation?: string
+  flipType?: string
+  hitboxType?: string
+  categories?: string[]
+  set?: string | null
+  group?: string | null
+  icon?: string | null
+  states?: string[]
+  light?: { red: number; green: number; blue: number; radius: number } | null
 }
 
 /** builds/<name>/refs/index.json: the build's reference board (main/refs.ts). */
@@ -886,9 +932,12 @@ export type Detected = {
   claude: string | null
   codex: string | null
   gitBash: string | null
-  jar: string | null
+  hytaleHome: string | null
+  patchline: HytalePatchline
+  assetsZip: string | null
   saves: string | null
-  schematics: string | null
+  mods: string | null
+  prefabs: string | null
   python: string | null
   runtimeHome: string | null
   cache: string | null
@@ -896,7 +945,19 @@ export type Detected = {
 }
 
 export interface PathCheck {
-  name: Exclude<keyof Settings, 'agentAllow' | 'variantCap' | 'version' | 'importSource' | 'setup'>
+  name: Exclude<
+    keyof Settings,
+    | 'agentAllow'
+    | 'variantCap'
+    | 'version'
+    | 'importSource'
+    | 'setup'
+    | 'appearance'
+    | 'linter'
+    | 'extraPacks'
+    | 'patchline'
+    | 'exportMode'
+  >
   path: string
   ok: boolean
 }
@@ -1007,21 +1068,22 @@ export interface StudioApi {
     onChanged(cb: (s: Settings) => void): () => void // saved outside the renderer (UI scale keys)
   }
   builds: {
-    create(name: string, minecraftVersion?: string): Promise<string>
-    upgrade(name: string, version: string): Promise<void>
+    create(name: string, patchline?: HytalePatchline): Promise<string>
     list(): Promise<BuildSummary[]>
     onChanged(cb: () => void): () => void
-    deleteVersion(path: string): Promise<void> // the .litematic and its _3d/ renders, to the Recycle Bin
+    deleteVersion(path: string): Promise<void> // the prefab and its _3d/ renders, to the Recycle Bin
     rename(name: string, to: string): Promise<string> // the new build name
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
     outSize(name: string): Promise<number>
   }
-  minecraft: {
-    installations(): Promise<{ version: string; jar: string }[]>
-    pack(version?: string): Promise<{ url: string }>
+  hytale: {
+    installations(): Promise<HytaleInstallation[]>
+    pack(patchline?: HytalePatchline): Promise<{ url: string }>
+    worlds(): Promise<HytaleWorldTarget[]>
+    mods(): Promise<HytaleModPackTarget[]>
   }
   schematic: {
-    choose(build?: string, minecraftVersion?: string): Promise<SchematicSession | null>
+    choose(build?: string, patchline?: HytalePatchline): Promise<SchematicSession | null>
     inspect(id: string, position: BlockCoordinates): Promise<SchematicInspection>
     commit(input: SchematicCommit): Promise<{ build: string; part?: string }>
     cancel(id: string): Promise<void>
@@ -1046,7 +1108,11 @@ export interface StudioApi {
     reveal(build: string): Promise<void> // reveals DESIGN.md (or the build folder) in the OS file manager
   }
   ship: {
-    finalize(job: number, targetDir?: string): Promise<string> // copies the ship job's staged final into targetDir or the schematics folder
+    finalize(
+      job: number,
+      targetDir?: string,
+      destination?: HytaleExportDestination
+    ): Promise<string> // copies the ship job's staged final into targetDir, destination, or the default export target
     results(build: string, title: string, rows: [string, string][]): Promise<void> // a table in the DESIGN.md log
     commit(build: string, message: string): Promise<ShipCommitResult> // git, builds/<name> only; succeeds cleanly if nothing changed
     reveal(path: string): Promise<void> // reveals an exported file in the OS file manager
@@ -1137,8 +1203,8 @@ export interface StudioApi {
     remove(build: string, id: string): Promise<void> // its image to the Recycle Bin
   }
   blocks: {
-    /** Every block of a Minecraft version; null without build tools or for a version they do not know. */
-    list(minecraftVersion: string): Promise<BlockInfo[] | null>
+    /** Every base block of a Hytale patchline; null until the cached Hytale pack is built. */
+    list(patchline: string): Promise<BlockInfo[] | null>
   }
   edits: {
     read(build: string): Promise<EditsFile | null> // null: no hand edits
@@ -1160,7 +1226,7 @@ export interface StudioApi {
       method: M,
       params?: BridgeMethods[M]['params'],
       onProgress?: (progress: BridgeProgress) => void,
-      minecraftVersion?: string
+      patchline?: HytalePatchline
     ): Promise<BridgeMethods[M]['result']>
     log(): Promise<string[]>
   }
@@ -1213,9 +1279,10 @@ export const CHANNELS = [
   'workspace:recover',
   'workspace:state',
   'builds:create',
-  'builds:upgrade',
-  'minecraft:installations',
-  'minecraft:pack',
+  'hytale:installations',
+  'hytale:pack',
+  'hytale:worlds',
+  'hytale:mods',
   'schematic:choose',
   'schematic:inspect',
   'schematic:commit',

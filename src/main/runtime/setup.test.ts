@@ -26,12 +26,12 @@ it('starts fresh, resumes saved setup after reload and reopens without losing se
     importSource: 'old checkout',
     provider: 'ollama',
     ollamaModel: 'existing model',
-    setup: { step: 'minecraft', completed: false }
+    setup: { step: 'hytale', completed: false }
   })
   vi.resetModules()
   settings = await import('../app/settings')
   const resumed = settings.getSettings()
-  expect(resumed.setup).toEqual({ step: 'minecraft', completed: false })
+  expect(resumed.setup).toEqual({ step: 'hytale', completed: false })
   settings.setSettings({ ...resumed, setup: { step: 'verify', completed: true } })
   settings.setSettings({ ...settings.getSettings(), setup: { step: 'welcome', completed: false } })
   expect(settings.getSettings()).toMatchObject({

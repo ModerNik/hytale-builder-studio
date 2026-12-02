@@ -50,6 +50,9 @@ export type PathKey = Exclude<
   | 'previousRuntime'
   | 'browser'
   | 'git'
+  | 'extraPacks'
+  | 'patchline'
+  | 'exportMode'
 >
 
 /** What the app uses when a field is empty: shown as the grey placeholder. Detected first, else the resolved path. */

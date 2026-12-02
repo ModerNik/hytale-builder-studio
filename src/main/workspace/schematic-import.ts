@@ -6,6 +6,7 @@ import {
   SchematicInfoSchema,
   SchematicInspectionSchema,
   type BlockCoordinates,
+  type HytalePatchline,
   type SchematicCommit,
   type SchematicInspection,
   type SchematicSession,
@@ -76,7 +77,7 @@ export class SchematicImports {
     private options: {
       settings: () => Settings
       env: (settings: Settings) => NodeJS.ProcessEnv
-      target?: (build?: string, version?: string) => Settings
+      target?: (build?: string, patchline?: HytalePatchline) => Settings
       chooseFile: () => Promise<string | null>
       command?: typeof command
     }
@@ -102,7 +103,7 @@ export class SchematicImports {
     }
   }
 
-  async choose(build?: string, version?: string): Promise<SchematicSession | null> {
+  async choose(build?: string, patchline?: HytalePatchline): Promise<SchematicSession | null> {
     if (this.choosing || this.session?.publishing) throw new Error('An import is already open')
     this.choosing = true
     try {
@@ -118,7 +119,7 @@ export class SchematicImports {
       })
       if (!source.isFile() || source.size > MAX_FILE)
         throw new Error('Choose a schematic file up to 32 MiB')
-      const s = this.options.target?.(build, version) ?? this.options.settings()
+      const s = this.options.target?.(build, patchline) ?? this.options.settings()
       if (build) await noLinks(join(buildDir(s.workspace, build), 'build.py'))
       const id = randomUUID()
       const root = join(s.cache, 'schematic-imports')
@@ -141,7 +142,7 @@ export class SchematicImports {
           id,
           name: basename(file),
           sourceUrl: this.url(id, 'blocks'),
-          minecraftVersion: s.minecraftVersion
+          patchline: s.patchline
         }
         this.session = {
           info: result,
@@ -169,13 +170,12 @@ export class SchematicImports {
   private get(id: string): Staged {
     const stage = this.session
     if (!stage || stage.info.id !== id) throw new Error('Choose the schematic again')
-    const s =
-      this.options.target?.(stage.build, stage.info.minecraftVersion) ?? this.options.settings()
+    const s = this.options.target?.(stage.build, stage.info.patchline) ?? this.options.settings()
     if (
       s.workspace !== stage.settings.workspace ||
       s.cache !== stage.settings.cache ||
       s.python !== stage.settings.python ||
-      s.minecraftVersion !== stage.settings.minecraftVersion
+      s.patchline !== stage.settings.patchline
     )
       throw new Error('Settings changed. Choose the schematic again.')
     if (stage.running || this.choosing) throw new Error('Wait for the current import operation')
@@ -272,7 +272,7 @@ export class SchematicImports {
           version: 1,
           name: stage.info.name.replace(/\.(?:prefab\.json|lpf)$/i, ''),
           source: stage.source,
-          minecraftVersion: stage.info.minecraftVersion,
+          patchline: stage.info.patchline,
           sourceDataVersion: stage.info.sourceDataVersion,
           size: stage.info.size,
           position: input.position ?? [0, 0, 0],

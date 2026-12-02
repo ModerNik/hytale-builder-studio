@@ -24,10 +24,22 @@ export const STEPS: Record<
     keys: [],
     needs: ['engine', 'browser', 'git', 'identity']
   },
-  minecraft: {
-    label: 'Minecraft',
+  hytale: {
+    label: 'Hytale',
     optional: false,
-    keys: ['jar', 'pack', 'schematics', 'saves', 'minecraftVersion', 'minecraftFiles'],
+    keys: [
+      'hytaleHome',
+      'patchline',
+      'assetsZip',
+      'extraPacks',
+      'pack',
+      'exportMode',
+      'exportWorld',
+      'exportAssetPack',
+      'exportModsDir',
+      'prefabs',
+      'saves'
+    ],
     needs: ['export']
   },
   ai: {

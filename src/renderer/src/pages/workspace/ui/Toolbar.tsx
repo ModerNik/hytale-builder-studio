@@ -108,8 +108,6 @@ function VersionSelect({
 export function WorkspaceToolbar({
   buildId,
   name,
-  onUpgradeTarget,
-  canUpgradeTarget,
   versions,
   version,
   onVersion,
@@ -133,8 +131,6 @@ export function WorkspaceToolbar({
 }: {
   buildId: string
   name: string
-  onUpgradeTarget: () => void
-  canUpgradeTarget: boolean
   versions: BuildVersion[]
   version: BuildVersion | null
   onVersion: (path: string) => void
@@ -253,10 +249,6 @@ export function WorkspaceToolbar({
               if (onMenuCloseFocus()) event.preventDefault()
             }}
           >
-            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
-              Upgrade target…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
               <DropdownMenuShortcut>Ctrl Enter</DropdownMenuShortcut>

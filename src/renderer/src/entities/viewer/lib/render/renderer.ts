@@ -70,7 +70,7 @@ export class PrefabObject {
   }
   /** Set cells (world coordinates) to block ids and re-mesh the chunks they touch. A cell outside the
    *  grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
-  async apply(cells: [number, number, number, string][]): Promise<void> {
+  async apply(cells: [number, number, number, string, number?, number?][]): Promise<void> {
     if (!this.mesher || !cells.length) return
     const outside = cells.filter(([x, y, z]) => blockAt(this.volume, x, y, z) === null)
     if (outside.length) {
@@ -81,8 +81,8 @@ export class PrefabObject {
       this.mesher.reset(this.volume)
     }
     const { min, max } = this.extent
-    for (const [x, y, z, state] of cells) {
-      setBlock(this.volume, x, y, z, state)
+    for (const [x, y, z, state, rotation = 0, filler = 0] of cells) {
+      setBlock(this.volume, x, y, z, state, rotation, filler)
       if (isAir(state)) continue
       ;[x, y, z].forEach((v, i) => {
         min[i] = Math.min(min[i], v)

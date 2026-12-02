@@ -46,7 +46,7 @@ export function SchematicFileField({
   return (
     <div className="grid gap-3">
       <Field
-        label={optional ? 'Start from a schematic' : 'Schematic file'}
+        label={optional ? 'Start from a prefab' : 'Prefab file'}
         hint={
           source
             ? `${source.size.join(' × ')} blocks. ${source.blocks.toLocaleString()} occupied.`
@@ -62,7 +62,7 @@ export function SchematicFileField({
             disabled={choosing || disabled}
             onClick={() => void choose()}
           >
-            {choosing ? 'Reading schematic…' : source ? 'Choose another file' : 'Choose schematic…'}
+            {choosing ? 'Reading prefab…' : source ? 'Choose another file' : 'Choose prefab…'}
           </Button>
           {optional && source && (
             <Button type="button" variant="ghost" disabled={choosing || disabled} onClick={clear}>
@@ -136,11 +136,11 @@ export function ImportSchematicDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Import schematic</DialogTitle>
+          <DialogTitle>Import prefab</DialogTitle>
           <DialogDescription>
-            {buildInfo
-              ? `Place the schematic as a part of this build using Minecraft Java ${target}.`
-              : 'Loading this build’s Minecraft target…'}
+            {buildInfo && target
+              ? `Place the prefab as a part of this build using Hytale (${HYTALE_PATCHLINE_LABELS[target]}).`
+              : 'Loading this build’s Hytale patchline…'}
           </DialogDescription>
         </DialogHeader>
         {file.source ? (

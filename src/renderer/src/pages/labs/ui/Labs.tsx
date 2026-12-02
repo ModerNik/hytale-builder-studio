@@ -45,7 +45,7 @@ import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { assetUrl, buildUrl } from '@/shared/lib/urls'
 import { useAvailability, useBridge } from '@/entities/availability/model/availability'
-import { useBlockColors } from '@/entities/build/model/blocks'
+import { blockColor, useBlockColors } from '@/entities/build/model/blocks'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useSpriteCell } from '@/pages/labs/model/sprites'
 import { useCatalogDoc, useLabsTab, usePrefabIndex, type Piece } from '../model/labs'
@@ -127,15 +127,13 @@ function Strip({
   summary?: ReactNode
   size?: 'sm' | 'md' | 'lg'
 }): ReactElement {
-  const colors = useBlockColors().data
-  const list: PaletteBlock[] = blocks.map((b, i) => {
-    const c = colors?.[`minecraft:${short(b)}`]
-    return {
-      id: short(b),
-      color: c ? `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})` : null,
-      l: L?.[i]
-    }
-  })
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const colors = useBlockColors(patchline).data
+  const list: PaletteBlock[] = blocks.map((b, i) => ({
+    id: short(b),
+    color: blockColor(colors, b),
+    l: L?.[i]
+  }))
   return (
     <PaletteStrip
       blocks={list}
@@ -198,21 +196,21 @@ function Palette(): ReactElement {
   const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
   const pool = useBridge('palette_blocks', {}, patchline)
   const [ramp, setRamp] = useState(
-    'stone cobblestone andesite tuff deepslate polished_andesite calcite'
+    'Rock_Basalt Rock_Slate Rock_Shale Rock_Stone Rock_Stone_Cobble Rock_Chalk'
   )
   const [lightFirst, setLightFirst] = useState(false)
   const [rampQ, setRampQ] = useState<{ blocks: string[]; light_first: boolean } | null>(null)
   const [hex, setHex] = useState('#8a6a4a')
   const [block, setBlock] = useState('')
   const [near, setNear] = useState<{ target: string | number[]; k: number } | null>(null)
-  const [blend, setBlend] = useState({ a: 'stone_bricks', b: 'mossy_cobblestone', n: 5 })
+  const [blend, setBlend] = useState({ a: 'Rock_Stone_Brick', b: 'Rock_Stone_Cobble_Mossy', n: 5 })
   const [blendQ, setBlendQ] = useState<typeof blend | null>(null)
   const [stylesOpen, setStylesOpen] = useState(false)
   const r = useBridge('palette_ramp', rampQ, patchline)
   const nr = useBridge('palette_nearest', near, patchline)
   const bl = useBridge('palette_blend', blendQ, patchline)
   const styles = useBridge('styles', {}, patchline)
-  const colors = useBlockColors().data
+  const colors = useBlockColors(patchline).data
   const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
   const nearest = (): void =>
     setNear(block.trim() ? { target: short(block.trim()), k: 10 } : { target: rgb(hex), k: 10 })
@@ -356,7 +354,7 @@ function Palette(): ReactElement {
             />
             Styles
             <span className="text-sm font-normal text-fg-muted">
-              {sheets.length} sheets from mcb.styles
+              {sheets.length} sheets from hyb.styles
             </span>
           </button>
         </CollapsibleTrigger>
@@ -390,7 +388,7 @@ function Palette(): ReactElement {
                               label={`${name} ${k}`}
                               size="sm"
                             />
-                          ) : colors?.[`minecraft:${v}`] ? (
+                          ) : blockColor(colors, String(v)) ? (
                             <Strip blocks={[String(v)]} label={`${name} ${k}`} size="sm" />
                           ) : (
                             <span className="text-sm">{String(v)}</span>

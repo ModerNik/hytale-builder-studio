@@ -5,10 +5,12 @@ import { deflateSync } from 'zlib'
 import { zipSync } from 'fflate'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  blockCatalogFromCatalog,
   blocksFromCatalog,
   catalogSidecarPath,
   catalogSourcePath,
   findCachedPack,
+  readBlockColorsFromPack,
   readHytaleCatalog,
   type HytaleCatalog
 } from './blocks'
@@ -77,6 +79,15 @@ const SAMPLE_CATALOG: HytaleCatalog = {
       material: 'Solid',
       states: []
     }
+  },
+  fluids: {
+    Empty: { id: 'Empty', maxLevel: 0 },
+    Water_Source: { id: 'Water_Source', maxLevel: 1 },
+    Water: { id: 'Water', maxLevel: 8 }
+  },
+  hitboxes: {
+    Full: [[0, 0, 0, 1, 1, 1]],
+    Door_1x2: [[0, 0, 0, 1, 2, 0.25]]
   }
 }
 
@@ -114,6 +125,34 @@ describe('Hytale block catalog loader', () => {
     expect(stairs.categories).toEqual(['Blocks.Wood'])
     expect(stairs.set).toBe('Wood_Oak')
     expect(stairs.light).toEqual({ red: 12, green: 10, blue: 6, radius: 8 })
+
+    const full = blockCatalogFromCatalog(catalog)
+    expect(full.fluids).toEqual([
+      { id: 'Water', label: 'Water', maxLevel: 8 },
+      { id: 'Water_Source', label: 'Water Source', maxLevel: 1 }
+    ])
+    expect(full.hitboxes).toEqual({
+      Full: [[0, 0, 0, 1, 1, 1]],
+      Door_1x2: [[0, 0, 0, 1, 2, 0.25]]
+    })
+  })
+
+  it('reads block_colors.json directly from the cached slim pack zip', () => {
+    const cacheDir = tempDir()
+    const packsDir = join(cacheDir, 'packs')
+    mkdirSync(packsDir, { recursive: true })
+    const packZip = join(packsDir, 'vanilla-release-a1b2c3d4e5f6.zip')
+    const colorsPayload = JSON.stringify({ colors: { Rock_Stone: [0.5, 0.5, 0.5] } })
+    writeFileSync(
+      packZip,
+      zipSync({
+        'catalog.json': Buffer.from(JSON.stringify(SAMPLE_CATALOG)),
+        'block_colors.json': Buffer.from(colorsPayload)
+      })
+    )
+    const raw = readBlockColorsFromPack(cacheDir, 'release')
+    expect(raw).not.toBeNull()
+    expect(JSON.parse(raw!.toString('utf8'))).toEqual({ colors: { Rock_Stone: [0.5, 0.5, 0.5] } })
   })
 
   it('falls back to reading catalog.json directly inside the slim pack zip when sidecar is absent', () => {

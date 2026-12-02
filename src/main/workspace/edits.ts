@@ -27,7 +27,7 @@ export function saveEdits(repo: string, build: string, edits: EditsFile): void {
   if (n > MAX_EDIT_CELLS)
     throw new Error(`Too many hand edits (${n}); the limit is ${MAX_EDIT_CELLS}`)
   for (let i = 3; i < edits.cells.length; i += 4)
-    if (edits.cells[i] < 0 || edits.cells[i] > edits.states.length)
+    if (edits.cells[i] < 0 || edits.cells[i] >= edits.states.length)
       throw new Error(`Hand edit ${(i - 3) / 4} names no state`)
   const path = file(repo, build)
   if (!n) return void rmSync(path, { force: true })

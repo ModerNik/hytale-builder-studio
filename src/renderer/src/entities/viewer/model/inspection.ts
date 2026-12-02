@@ -1,3 +1,5 @@
+import { isAirCell } from '@shared/hytale-edits'
+
 export type Cell = [number, number, number]
 
 export interface CellBounds {
@@ -18,6 +20,6 @@ export function readBlock(
   const state = read(...cell) ?? undefined
   return {
     cell,
-    state: state && !/^(?:minecraft:)?(?:air|cave_air|void_air)$/.test(state) ? state : undefined
+    state: state && !isAirCell(state) ? state : undefined
   }
 }

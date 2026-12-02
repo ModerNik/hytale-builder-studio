@@ -139,7 +139,7 @@ The embedded assistant gets an in-process MCP server named `studio`:
 
 | Tool                         | Does                                                                 |
 | ---------------------------- | -------------------------------------------------------------------- |
-| `show_in_viewer(path)`       | Opens a `.litematic` version in the workspace view                   |
+| `show_in_viewer(path)`       | Opens a `.prefab.json` or `.lpf` version in the workspace view       |
 | `show_sheet(path)`           | Shows a render sheet                                                 |
 | `status()`                   | What's open: build, version, tab, picked block, review; running jobs |
 | `request_review(...)`        | Opens Review and waits; returns the saved round when you send it     |

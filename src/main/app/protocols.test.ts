@@ -7,6 +7,7 @@ import { DEFAULT_LINTER_SETTINGS, type Settings } from '@shared/api'
 import { fileRevision } from './locations'
 import {
   clearIconCache,
+  handleColorsRequest,
   handleIconRequest,
   normalizeIconEntry,
   resolvePackRequest
@@ -148,5 +149,25 @@ describe('hypack:// protocol helpers', () => {
     expect(res.status).toBe(200)
     const bytes = Buffer.from(await res.arrayBuffer())
     expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+  })
+
+  it('serves hypack://colors/<patchline>.json from the cached slim pack zip', async () => {
+    const dir = tempDir()
+    const packsDir = join(dir, 'packs')
+    mkdirSync(packsDir, { recursive: true })
+    const packZip = join(packsDir, 'vanilla-release-deadbeef1234.zip')
+    const payload = { colors: { Rock_Stone: [0.4, 0.4, 0.42] } }
+    writeFileSync(
+      packZip,
+      zipSync({ 'block_colors.json': Buffer.from(JSON.stringify(payload)) })
+    )
+    const s = baseSettings({ cache: dir })
+    const ok = handleColorsRequest(new URL('hypack://colors/release.json'), s)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('application/json')
+    expect(await ok.json()).toEqual(payload)
+
+    const bad = handleColorsRequest(new URL('hypack://colors/../secret.json'), s)
+    expect(bad.status).toBe(403)
   })
 })

@@ -1,6 +1,7 @@
-// The block picker: search, one category, any shapes, then the blocks as tiles in one grid.
+// The Hytale block picker: search, namespace chips, dynamic subcategory dropdown, shape chips, then tiles.
 import {
   memo,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -12,12 +13,19 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { Chip } from '@/shared/ui/primitives/chip'
 import { Input } from '@/shared/ui/primitives/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/shared/ui/primitives/select'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import {
-  CATEGORIES,
+  NAMESPACES,
   SHAPES,
   filterBlocks,
-  fullState,
+  subcategoriesFor,
   type BlockInfo,
   type Shape
 } from '@/entities/block/model/registry'
@@ -37,7 +45,7 @@ export function BlockPicker({
   className
 }: {
   blocks: BlockInfo[]
-  /** Block ids for the Recent category, in order. */
+  /** Block ids for the Recent tab, in order. */
   recent: string[]
   /** The selected block's id. */
   value: string | null
@@ -47,9 +55,26 @@ export function BlockPicker({
   className?: string
 }): ReactElement {
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState<string>(recent.length ? 'recent' : 'building')
+  const [namespace, setNamespace] = useState<string>(recent.length ? 'recent' : 'blocks')
+  const [subcategory, setSubcategory] = useState<string>('all')
   const [shapes, setShapes] = useState<Shape[]>([])
-  const shown = filterBlocks(blocks, { category, shapes, search, recent })
+
+  const subcategories = useMemo(() => subcategoriesFor(blocks, namespace), [blocks, namespace])
+  const activeSubcategory =
+    subcategory !== 'all' && subcategories.some((s) => s.id === subcategory) ? subcategory : 'all'
+
+  const shown = useMemo(
+    () =>
+      filterBlocks(blocks, {
+        namespace,
+        subcategory: activeSubcategory,
+        shapes,
+        search,
+        recent
+      }),
+    [blocks, namespace, activeSubcategory, shapes, search, recent]
+  )
+
   const grid = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   const at = Math.min(focus, Math.max(shown.length - 1, 0))
@@ -81,6 +106,9 @@ export function BlockPicker({
     return tile && e.currentTarget.contains(tile) ? Number(tile.dataset.index) : -1
   }
 
+  const activeNsLabel = NAMESPACES.find((n) => n.id === namespace)?.label ?? 'Blocks'
+  const searching = !!search.trim()
+
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', className)}>
       <Input
@@ -88,21 +116,39 @@ export function BlockPicker({
         onChange={(e) => setSearch(e.target.value)}
         onClear={() => setSearch('')}
         leading={<Search aria-hidden="true" className="size-4 text-fg-muted" />}
-        placeholder="Search blocks"
+        placeholder="Search blocks, sets, categories"
         aria-label="Search blocks"
       />
       <div role="group" aria-label="Category" className="flex flex-wrap gap-1">
-        {CATEGORIES.map((c) => (
+        {NAMESPACES.map((ns) => (
           <Chip
-            key={c.id}
-            selected={category === c.id}
-            disabled={!!search.trim()}
-            onClick={() => setCategory(c.id)}
+            key={ns.id}
+            selected={namespace === ns.id}
+            disabled={searching}
+            onClick={() => {
+              setNamespace(ns.id)
+              setSubcategory('all')
+            }}
           >
-            {c.label}
+            {ns.label}
           </Chip>
         ))}
       </div>
+      {!searching && subcategories.length > 1 && (
+        <Select value={activeSubcategory} onValueChange={setSubcategory}>
+          <SelectTrigger size="sm" aria-label="Subcategory" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All {activeNsLabel}</SelectItem>
+            {subcategories.map((sub) => (
+              <SelectItem key={sub.id} value={sub.id}>
+                {sub.label} ({sub.count})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <div role="group" aria-label="Shape" className="flex flex-wrap gap-1">
         {SHAPES.map((s) => (
           <Chip
@@ -139,7 +185,7 @@ export function BlockPicker({
               key={b.id}
               data-index={i}
               label={b.label}
-              icon={icon(fullState(b))}
+              icon={icon(b.id)}
               color={color(b.id)}
               selected={b.id === value}
               tabIndex={i === at ? 0 : -1}
@@ -152,18 +198,19 @@ export function BlockPicker({
           icon={SearchX}
           variant="no-results"
           title={
-            category === 'recent' && !search && !shapes.length
+            namespace === 'recent' && !search && !shapes.length
               ? 'No recent blocks'
               : 'No blocks match'
           }
           action={
-            (search || shapes.length > 0) && (
+            (search || shapes.length > 0 || activeSubcategory !== 'all') && (
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => {
                   setSearch('')
                   setShapes([])
+                  setSubcategory('all')
                 }}
               >
                 Clear filters
@@ -171,7 +218,7 @@ export function BlockPicker({
             )
           }
         >
-          {category === 'recent' && !search && !shapes.length
+          {namespace === 'recent' && !search && !shapes.length
             ? 'Blocks you place and star show here.'
             : undefined}
         </EmptyState>

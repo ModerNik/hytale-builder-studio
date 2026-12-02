@@ -2,7 +2,12 @@
 // changes. Flips come first, then the quarter turns about the box's centre, then the offset. Air in the box is
 // left out, so the blocks land among what is already there.
 import type { Cell } from '@/entities/viewer/model/inspection'
-import { flipState, turnState, type FlipAxis } from '@/entities/block/model/turn'
+import {
+  flipState,
+  turnState,
+  type BlockMetaLookup,
+  type FlipAxis
+} from '@/entities/block/model/turn'
 import type { Box, Change, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
 
@@ -73,7 +78,12 @@ export function landing(box: Box, m: Moves): Box {
 }
 
 /** The box's blocks where they land, their states turned and flipped with them. */
-export function transformed(box: Box, m: Moves, read: Read): Change[] {
+export function transformed(
+  box: Box,
+  m: Moves,
+  read: Read,
+  meta?: BlockMetaLookup
+): Change[] {
   const size = sizeOf(box)
   const k = quarter(m.turns)
   const at = landing(box, m).min
@@ -93,8 +103,9 @@ export function transformed(box: Box, m: Moves, read: Read): Change[] {
           states.set(
             s,
             turnState(
-              ([0, 1, 2] as FlipAxis[]).reduce((t, a) => (m.flip[a] ? flipState(t, a) : t), s),
-              k
+              ([0, 1, 2] as FlipAxis[]).reduce((t, a) => (m.flip[a] ? flipState(t, a, meta) : t), s),
+              k,
+              meta
             )
           )
         out.push([l.map((v, i) => v + at[i]) as Cell, states.get(s)!])
@@ -103,8 +114,14 @@ export function transformed(box: Box, m: Moves, read: Read): Change[] {
 }
 
 /** The whole edit: Copy adds the blocks where they land; Move also clears where they were and none lands. */
-export function transformEdit(box: Box, m: Moves, read: Read, copy: boolean): Change[] {
-  const placed = transformed(box, m, read)
+export function transformEdit(
+  box: Box,
+  m: Moves,
+  read: Read,
+  copy: boolean,
+  meta?: BlockMetaLookup
+): Change[] {
+  const placed = transformed(box, m, read, meta)
   if (copy) return placed
   const landed = new Set(placed.map(([c]) => cellKey(c)))
   const cleared: Change[] = []

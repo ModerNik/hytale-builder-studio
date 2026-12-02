@@ -95,7 +95,7 @@ describe('loading settings', () => {
     expect(readFileSync(file, 'utf8')).toBe(raw)
   })
 
-  it('fills linter defaults on legacy and partial settings and saves rule toggles', async () => {
+  it('fills Hytale linter defaults on legacy and partial settings and saves rule toggles', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio settings linter '))
     const file = join(state.dir, 'settings.json')
@@ -104,7 +104,8 @@ describe('loading settings', () => {
       JSON.stringify({
         version: 2,
         workspace: 'workspace',
-        linter: { enabled: false, rules: { dark: false, floating: true } }
+        // Includes legacy Minecraft keys (`floating`, `gravity`) which must be ignored cleanly
+        linter: { enabled: false, rules: { dark: false, floating: true, gravity: false } }
       })
     )
     const { getSettings, setSettings } = await import('./settings')
@@ -112,23 +113,20 @@ describe('loading settings', () => {
     expect(s.linter).toEqual({
       enabled: false,
       rules: {
-        floating: true,
-        unattached: true,
-        gravity: true,
-        halves: true,
-        fire: true,
-        leaves: true,
         invalid: true,
+        filler_broken: true,
+        filler_overlap: true,
+        support: true,
         dark: false,
-        see_through: true,
-        groove: true
+        gap: true,
+        clip: true
       }
     })
     setSettings({
       ...s,
-      linter: { enabled: true, rules: { ...s.linter.rules, gravity: false } }
+      linter: { enabled: true, rules: { ...s.linter.rules, support: false } }
     })
-    expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.gravity).toBe(false)
+    expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.support).toBe(false)
   })
 
   it('applies BS_* env overrides in development and ignores them when packaged', async () => {

@@ -206,7 +206,15 @@ export class CinematicRenderer {
   async loadPrefab(
     buf: ArrayBuffer | Uint8Array,
     opts: {
-      edits?: [number, number, number, string][]
+      edits?: [
+        number,
+        number,
+        number,
+        string,
+        number?,
+        number?,
+        ({ name: string; level: number } | null)?
+      ][]
       onProgress?: (frac: number) => void
       stale?: () => boolean
     } = {}

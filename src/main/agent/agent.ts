@@ -330,7 +330,7 @@ export class AgentService {
         },
         agents: {
           'render-critic': {
-            description: 'Critique Minecraft render sheets against the bundled design checklist.',
+            description: 'Critique Hytale render sheets against the bundled design checklist.',
             prompt: resources.critic,
             tools: ['Read', 'Grep', 'Bash'],
             model: 'opus'

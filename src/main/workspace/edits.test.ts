@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
+import type { EditsFile } from '@shared/api'
 import { readEdits, saveEdits } from './edits'
 
 const repo = (): string => {
@@ -10,13 +11,18 @@ const repo = (): string => {
   writeFileSync(join(root, 'builds', 'tower', 'build.py'), '')
   return root
 }
-const EDITS = {
-  version: 1 as const,
-  states: ['minecraft:oak_stairs[facing=east,half=bottom]', 'minecraft:stone'],
+
+const EDITS: EditsFile = {
+  version: 1,
+  states: [
+    { name: 'Empty' },
+    { name: 'Wood_Oak_Stairs', rot: 2 },
+    { name: 'Rock_Stone', fluid: { name: 'Water_Source', level: 1 } }
+  ],
   cells: [0, 64, 0, 1, 1, 64, 0, 2, 2, 64, 0, 0]
 }
 
-describe('hand edits', () => {
+describe('hand edits (Section 2.3 edits.json v1)', () => {
   it('round-trips through data/edits.json and removes it when empty', async () => {
     const root = repo()
     expect(await readEdits(root, 'tower')).toBeNull()
@@ -24,7 +30,7 @@ describe('hand edits', () => {
     const path = join(root, 'builds', 'tower', 'data', 'edits.json')
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(EDITS)
     expect(await readEdits(root, 'tower')).toEqual(EDITS)
-    saveEdits(root, 'tower', { version: 1, states: [], cells: [] })
+    saveEdits(root, 'tower', { version: 1, states: [{ name: 'Empty' }], cells: [] })
     expect(existsSync(path)).toBe(false)
   })
 
@@ -32,6 +38,9 @@ describe('hand edits', () => {
     const root = repo()
     expect(() => saveEdits(root, '../tower', EDITS)).toThrow()
     expect(() => saveEdits(root, 'tower', { ...EDITS, cells: [0, 0, 0, 3] })).toThrow(
+      /names no state/
+    )
+    expect(() => saveEdits(root, 'tower', { ...EDITS, cells: [0, 0, 0, -1] })).toThrow(
       /names no state/
     )
   })

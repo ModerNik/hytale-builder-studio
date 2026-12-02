@@ -1,5 +1,6 @@
 // What every block tool works with: the tool ids, a cell read against the build as it is at that moment, the
 // changes a tool makes and the limits on them.
+import { isAirCell } from '@shared/hytale-edits'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { BlockReader } from '@/entities/viewer/ui/BuildViewer'
 import { cellKey } from './geometry'
@@ -18,12 +19,12 @@ export type ToolId =
   | 'transform'
   | 'ruler'
 
-/** A cell's block, or null for air. */
+/** A cell's encoded Hytale state, or null for empty/air. */
 export type Read = (c: Cell) => string | null
-/** A cell and its new block; null removes it. */
+/** A cell and its new encoded Hytale state; null removes it. */
 export type Change = [Cell, string | null]
 
-/** The chosen block: its state, and how it replaces another block keeping that one's shape and facing. */
+/** The chosen block: its encoded state, and how it replaces another block keeping that one's rotation/fluid. */
 export interface Block {
   state: string
   swap: (from: string) => string
@@ -50,8 +51,6 @@ export const SIDES: Cell[] = [
   [0, 0, -1]
 ]
 
-const AIR = /^minecraft:(?:cave_|void_)?air$/
-
 /** The block at a file cell: the stroke's own changes first, then the hand edits (build cells, `origin` away),
  *  then the file. */
 export function readOf(
@@ -66,6 +65,6 @@ export function readOf(
     const b = cellKey(c.map((v, i) => v + origin[i]))
     if (layer.has(b)) return layer.get(b)!
     const s = reader?.at(c)
-    return s && !AIR.test(s) ? s : null
+    return s && !isAirCell(s) ? s : null
   }
 }

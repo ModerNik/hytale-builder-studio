@@ -26,6 +26,7 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
+import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { RenderStage, type RenderStageHandle } from './RenderStage'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
@@ -76,7 +77,7 @@ export function RenderStudioLightbox({
   packLoading: boolean
   packError: unknown
   minecraftVersion: string
-  edits: [number, number, number, string][]
+  edits: AppliedCell[]
   settings: StudioSettings
   onPreset: (preset: Exclude<StudioSettings['preset'], 'custom'>) => void
   onPatch: (partial: Partial<StudioSettings>, markCustom?: boolean) => void

@@ -1,8 +1,9 @@
-// A block as a square button: its isometric icon from the game's textures, or its colour without them.
+// A block as a square button: its native Hytale item icon (or WebGL snapshot), or its colour without them.
 import type { ComponentProps, ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
+import { reportFailedIcon } from '@/entities/block/model/icons'
 
 /** The block's icon or swatch alone, for headers and rows. */
 export function BlockIcon({
@@ -20,6 +21,7 @@ export function BlockIcon({
       src={icon}
       alt=""
       draggable={false}
+      onError={() => reportFailedIcon(icon)}
       className={cn('size-full object-contain [image-rendering:pixelated]', className)}
     />
   ) : (

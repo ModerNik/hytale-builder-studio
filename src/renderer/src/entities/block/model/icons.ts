@@ -1,6 +1,10 @@
-// Block icons: each block state drawn once, isometric, from the game's textures with the game's face shading,
-// into a cached image URL. A few draw per frame, so a picker grid fills in without a stall.
+// Block icons: native Hytale item icons served immediately via `hypack://icon/<path>`,
+// falling back to offscreen `hy-renderer` WebGL snapshots for custom states, non-zero rotations,
+// or blocks whose native icon is unavailable.
 import { useEffect, useSyncExternalStore } from 'react'
+import type { BlockInfo } from '@shared/api'
+import { parseCellState } from '@shared/hytale-edits'
+import { splitStateBlockId } from '@shared/hytale-math'
 import {
   THREE,
   EMPTY_BLOCK,
@@ -31,18 +35,54 @@ function releaseSoon(): void {
   }, IDLE_MS)
 }
 const scene = new THREE.Scene()
-// the game's inventory angle: 30° down, from the south-east, so south shows left and east right
+// inventory angle: 30° down from the south-east
 const camera = new THREE.OrthographicCamera(-0.85, 0.85, 0.85, -0.85, 0.1, 10)
 camera.position.set(Math.SQRT1_2 * Math.cos(Math.PI / 6), 0.5, Math.SQRT1_2 * Math.cos(Math.PI / 6))
 camera.position.multiplyScalar(4)
 camera.lookAt(0, 0, 0)
 
+/** Build a `hypack://icon/...` URL for a default-orientation base block, or null if it needs WebGL rendering. */
+export function nativeIconUrl(
+  encodedState: string,
+  byId?: ReadonlyMap<string, BlockInfo>
+): string | null {
+  const cell = parseCellState(encodedState)
+  if (!cell.name || cell.name === EMPTY_BLOCK) return null
+  // Custom rotations or synthesized states render in WebGL so the user sees the real orientation/state.
+  if (cell.rot || splitStateBlockId(cell.name).stateName !== null) return null
+  const info = byId?.get(cell.name)
+  if (info?.icon) {
+    const clean = info.icon.replace(/^\/+/, '')
+    return `hypack://icon/${encodeURI(clean)}`
+  }
+  return `hypack://icon/${encodeURIComponent(cell.name)}.png`
+}
+
+/** Track native `hypack://icon/` URLs that returned 404 so tiles fall back to WebGL snapshots immediately. */
+const failedNativeIcons = new Set<string>()
+const failedListeners = new Set<() => void>()
+let failedVersion = 0
+
+export function reportFailedIcon(url: string): void {
+  if (!url.startsWith('hypack://icon/') || failedNativeIcons.has(url)) return
+  failedNativeIcons.add(url)
+  failedVersion++
+  failedListeners.forEach((cb) => cb())
+}
+
+const subscribeFailed = (cb: () => void): (() => void) => {
+  failedListeners.add(cb)
+  return () => failedListeners.delete(cb)
+}
+
 /** Draw one icon as a PNG data URL; '' for a block that draws nothing. */
-function draw(res: HytaleResources, materials: THREE.Material[], state: string): string {
+function draw(res: HytaleResources, materials: THREE.Material[], encodedState: string): string {
   clearTimeout(idle)
+  const cell = parseCellState(encodedState)
+  if (!cell.name || cell.name === EMPTY_BLOCK) return ''
   gl ??= new THREE.WebGLRenderer({ alpha: true, antialias: true })
   gl.setSize(SIZE, SIZE, false)
-  gl.outputColorSpace = THREE.LinearSRGBColorSpace // the viewer's look: raw texels times the shade
+  gl.outputColorSpace = THREE.LinearSRGBColorSpace
   gl.setClearColor(0x000000, 0)
   const group = new THREE.Group()
   new HytaleMesher(
@@ -50,15 +90,15 @@ function draw(res: HytaleResources, materials: THREE.Material[], state: string):
       min: [0, 0, 0],
       size: [1, 1, 1],
       anchor: [0, 0, 0],
-      palette: [EMPTY_BLOCK, state],
+      palette: [EMPTY_BLOCK, cell.name],
       blocks: Uint16Array.of(1),
-      rotations: Uint8Array.of(0),
+      rotations: Uint8Array.of((cell.rot ?? 0) & 63),
       fillers: Uint16Array.of(0)
     },
     res,
     null
   ).rebuild(group, materials, [[0, 0, 0]])
-  if (!group.children.length) return '' // nothing to draw (air, light, barrier)
+  if (!group.children.length) return ''
   for (const m of group.children as THREE.Mesh[]) {
     const d = (m.geometry.getAttribute('color') as THREE.InterleavedBufferAttribute).data
       .array as Float32Array
@@ -73,7 +113,6 @@ function draw(res: HytaleResources, materials: THREE.Material[], state: string):
   gl.render(scene, camera)
   scene.remove(group)
   for (const m of group.children as THREE.Mesh[]) m.geometry.dispose()
-  // read in the same task as the render, so the drawing buffer needs no preserving
   return gl.domElement.toDataURL('image/png')
 }
 
@@ -148,7 +187,6 @@ class Painter {
       this.schedule()
     })
   }
-  // once per drawn batch: each update re-renders the pickers
   private notify(): void {
     this.lookup = (state) => this.get(state)
     this.listeners.forEach((cb) => cb())
@@ -159,10 +197,11 @@ class Painter {
 const painters = new Map<string, Painter>()
 const NONE = { subscribe: () => () => {}, lookup: (): undefined => undefined }
 
-/** A lookup of block icons drawn with the texture pack at `pack` (a hypack:// URL); undefined while one is
- *  being drawn or without a pack, '' for a block that draws nothing. */
+/** A lookup of block icons: instant native `hypack://icon/` for default base blocks, falling back to
+ *  offscreen `hy-renderer` WebGL snapshots for rotated/state variants or missing icons. */
 export function useBlockIcons(
-  pack: string | null | undefined
+  pack: string | null | undefined,
+  byId?: ReadonlyMap<string, BlockInfo>
 ): (state: string) => string | undefined {
   let painter = pack ? painters.get(pack) : undefined
   if (pack && !painter) painters.set(pack, (painter = new Painter()))
@@ -185,6 +224,17 @@ export function useBlockIcons(
       painter.release()
     }
   }, [pack, painter])
+
   const p = painter ?? NONE
-  return useSyncExternalStore(p.subscribe, () => p.lookup)
+  const webglLookup = useSyncExternalStore(p.subscribe, () => p.lookup)
+  const failedVer = useSyncExternalStore(subscribeFailed, () => failedVersion)
+
+  return (state: string): string | undefined => {
+    void failedVer
+    if (pack) {
+      const native = nativeIconUrl(state, byId)
+      if (native && !failedNativeIcons.has(native)) return native
+    }
+    return webglLookup(state)
+  }
 }

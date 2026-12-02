@@ -22,7 +22,8 @@ import {
 } from '../model/look'
 import { readBlock, type Cell, type CellBounds } from '../model/inspection'
 import type { Orientation } from '../model/axis-gizmo'
-import { AIR, cellKey, layerCells, type EditLayer } from '../model/edits'
+import { cellKey, layerCells, type EditLayer } from '../model/edits'
+import { formatCellState } from '@shared/hytale-edits'
 import { useProjection, type Projection } from '../model/projection'
 import { distanceOf, legs, type Measure } from '../model/ruler'
 import { drive, type CamState, type ViewSync } from '../model/view-sync'
@@ -47,6 +48,8 @@ export interface ViewerHit {
   normal: Cell
   adjacent: Cell
   state: string | undefined
+  /** Resolved multi-block origin cell when `cell` is a filler cell. */
+  origin?: Cell
 }
 export interface ViewerPick extends ViewerHit {
   add: boolean // shift was held
@@ -181,14 +184,27 @@ function focusCell(renderer: Renderer, cell: Cell): void {
   cm.lookAt(target.clone().addScaledVector(dir, 24), target)
 }
 
-/** Block colours for the colour-only fallback (no texture pack), from the engine's measured colours. */
+/** Block colours for the colour-only fallback (no texture pack), from the cached pack or installed resource. */
 async function blockColors(): Promise<BlockColorMap | null> {
-  try {
-    const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
-    return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
-  } catch {
-    return null
+  for (const url of ['hypack://colors/release.json', resourceUrl('lib/hyb/data/block_colors.json')]) {
+    try {
+      const r = await fetch(url)
+      if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
+    } catch {
+      // try fallback
+    }
   }
+  return null
+}
+
+function encodeObjCell(
+  obj: ReturnType<Renderer['getPrefab']> | undefined,
+  x: number,
+  y: number,
+  z: number
+): string | null {
+  const cell = obj?.cellAt(x, y, z)
+  return cell ? formatCellState(cell) : null
 }
 
 /** Light-gray lines `step` blocks apart under the build, through the corner of cell `origin`. */
@@ -351,12 +367,15 @@ export function BuildViewer({
   const [status, setStatus] = useState('') // a load failure
   const [progress, setProgress] = useState<{ label: string; frac?: number } | null>(null)
   const box = useRef<Box | null>(null)
-  const originals = useRef(new Map<string, string>()) // the file's blocks under the hand edits
+  const originals = useRef(new Map<string, string | null>()) // the file's encoded cells under hand edits
   const editing = useRef(Promise.resolve()) // one apply at a time
   const main = (): ReturnType<Renderer['getPrefab']> => r.current?.getPrefab(mainId.current)
-  // under a hand edit, the file's block is the one the edit replaced
+  // under a hand edit, the file's cell is the one the edit replaced
   const reader = useRef<BlockReader>({
-    at: (c) => originals.current.get(cellKey(c)) ?? main()?.blockAt(...c) ?? null,
+    at: (c) => {
+      const k = cellKey(c)
+      return originals.current.has(k) ? (originals.current.get(k) ?? null) : encodeObjCell(main(), ...c)
+    },
     box: () => main()?.box ?? null
   })
   const frameBounds = (): THREE.Box3 | null => {
@@ -994,7 +1013,9 @@ export function BuildViewer({
     )
       return
     inspected.current = pending.request
-    const picked = readBlock(pending.request.cell, box.current, (...cell) => obj.blockAt(...cell))
+    const picked = readBlock(pending.request.cell, box.current, (...cell) =>
+      encodeObjCell(obj, ...cell)
+    )
     if (!picked) return
     const adjacent = [picked.cell[0], picked.cell[1] + 1, picked.cell[2]] as Cell
     latest.current.onPick?.({
@@ -1087,7 +1108,14 @@ export function BuildViewer({
       const normal = [0, 0, 0] as Cell
       normal[axis] = Math.sign([n.x, n.y, n.z][axis])
       const adjacent = cell.map((c, i) => c + normal[i]) as Cell
-      return { cell, normal, adjacent, state: obj.blockAt(...cell) ?? undefined }
+      const state = encodeObjCell(obj, ...cell) ?? undefined
+      const resolved = obj.resolveOrigin(...cell)
+      const origin =
+        resolved &&
+        (resolved[0] !== cell[0] || resolved[1] !== cell[1] || resolved[2] !== cell[2])
+          ? resolved
+          : undefined
+      return { cell, normal, adjacent, state, origin }
     }
     // a drawing drag: the pointer that started it on the build; orbit waits until it ends
     let stroke: number | null = null
@@ -1167,7 +1195,7 @@ export function BuildViewer({
     editing.current = editing.current.then(async () => {
       const layer = latest.current.edits
       if (main() !== obj || !layer) return
-      const cells = layerCells(layer, originals.current, (c) => obj.blockAt(...c) ?? AIR)
+      const cells = layerCells(layer, originals.current, (c) => encodeObjCell(obj, ...c))
       if (!cells.length) return
       await obj.apply(cells)
       if (main() !== obj) return

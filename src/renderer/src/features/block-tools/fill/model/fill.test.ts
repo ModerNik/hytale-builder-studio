@@ -4,9 +4,9 @@ import type { Block, Box, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
 import { MAX_SCAN, fillAt } from './fill'
 
-const STONE = 'minecraft:stone'
-const DIRT = 'minecraft:dirt'
-const GLASS = 'minecraft:glass'
+const STONE = 'Rock_Stone'
+const DIRT = 'Soil_Dirt'
+const GLASS = 'Glass_Clear'
 const glass: Block = { state: GLASS, swap: () => GLASS }
 const box = (min: Cell, max: Cell): Box => ({ min, max })
 const world =
@@ -27,27 +27,27 @@ describe('fillAt', () => {
     ])
   })
 
-  it('Replace takes every block of the kind inside the limit, keeping states', () => {
+  it('Replace takes every block of the Hytale base kind inside the limit, keeping rotation', () => {
     const read = world({
-      '0,0,0': 'minecraft:oak_stairs[facing=east]',
-      '5,0,0': 'minecraft:oak_stairs'
+      '0,0,0': 'Wood_Oak_Stairs@r=3',
+      '5,0,0': '*Wood_Oak_Stairs_State_Definitions_Corner_Left@r=1'
     })
-    const spruce: Block = {
-      state: 'minecraft:spruce_stairs',
-      swap: (s) => s.replace('oak', 'spruce')
+    const softwood: Block = {
+      state: 'Wood_Softwood_Stairs',
+      swap: (s) => s.replace(/^\*Wood_Oak_Stairs_State_Definitions_\w+/, 'Wood_Softwood_Stairs').replace('Wood_Oak_Stairs', 'Wood_Softwood_Stairs')
     }
     expect(
       fillAt(
         { ...opts, mode: 'replace', keep: true },
         [0, 0, 0],
         read,
-        spruce,
+        softwood,
         box([0, 0, 0], [9, 0, 0]),
         100
       )
     ).toEqual([
-      [[0, 0, 0], 'minecraft:spruce_stairs[facing=east]'],
-      [[5, 0, 0], 'minecraft:spruce_stairs']
+      [[0, 0, 0], 'Wood_Softwood_Stairs@r=3'],
+      [[5, 0, 0], 'Wood_Softwood_Stairs@r=1']
     ])
   })
 
@@ -78,8 +78,9 @@ describe('fillAt', () => {
 
   it('gives up past the cap and on a limit too big to scan', () => {
     const solid: Read = () => STONE
-    expect(fillAt(opts, [0, 0, 0], solid, glass, box([0, 0, 0], [9, 9, 9]), 100)).toBeNull()
-    const huge = box([0, 0, 0], [MAX_SCAN, 0, 0])
-    expect(fillAt({ ...opts, mode: 'replace' }, [0, 0, 0], solid, glass, huge, 100)).toBeNull()
+    expect(fillAt(opts, [0, 0, 0], solid, glass, box([0, 0, 0], [4, 4, 4]), 10)).toBeNull()
+    expect(
+      fillAt({ ...opts, mode: 'replace' }, [0, 0, 0], solid, glass, box([0, 0, 0], [200, 200, 200]), MAX_SCAN)
+    ).toBeNull()
   })
 })

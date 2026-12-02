@@ -10,7 +10,19 @@ import { selectionPass } from './selection'
 import { N8AOPass } from 'n8ao'
 import { BUCKETS, HytaleMesher, type BlockColorMap } from './mesher'
 import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type HytaleResources } from './resources'
-import { blockAt, grow, isAir, readPrefab, setBlock, type HytaleVolume, type Vec3 } from './prefab'
+import {
+  blockAt,
+  cellAt,
+  grow,
+  isAir,
+  readPrefab,
+  resolveOrigin,
+  setBlock,
+  setFluid,
+  type HytaleVolume,
+  type Vec3,
+  type VolumeCell
+} from './prefab'
 
 export type Projection = 'perspective' | 'isometric'
 export interface SSAOPreset {
@@ -68,9 +80,19 @@ export class PrefabObject {
   get box(): { min: Vec3; max: Vec3 } {
     return { min: [...this.extent.min], max: [...this.extent.max] }
   }
-  /** Set cells (world coordinates) to block ids and re-mesh the chunks they touch. A cell outside the
-   *  grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
-  async apply(cells: [number, number, number, string, number?, number?][]): Promise<void> {
+  /** Set cells (world coordinates) to block ids (+ optional rot, filler, fluid) and re-mesh touched chunks.
+   *  A cell outside the grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
+  async apply(
+    cells: [
+      number,
+      number,
+      number,
+      string,
+      number?,
+      number?,
+      ({ name: string; level: number } | null)?
+    ][]
+  ): Promise<void> {
     if (!this.mesher || !cells.length) return
     const outside = cells.filter(([x, y, z]) => blockAt(this.volume, x, y, z) === null)
     if (outside.length) {
@@ -81,9 +103,13 @@ export class PrefabObject {
       this.mesher.reset(this.volume)
     }
     const { min, max } = this.extent
-    for (const [x, y, z, state, rotation = 0, filler = 0] of cells) {
+    for (const [x, y, z, state, rotation = 0, filler = 0, fluid] of cells) {
       setBlock(this.volume, x, y, z, state, rotation, filler)
-      if (isAir(state)) continue
+      if (fluid !== undefined) {
+        setFluid(this.volume, x, y, z, fluid ? fluid.name : null, fluid ? fluid.level : 0)
+      }
+      const hasFluid = Boolean(fluid && !isAir(fluid.name) && fluid.level > 0)
+      if (isAir(state) && !hasFluid) continue
       ;[x, y, z].forEach((v, i) => {
         min[i] = Math.min(min[i], v)
         max[i] = Math.max(max[i], v)
@@ -102,6 +128,12 @@ export class PrefabObject {
   }
   blockAt(x: number, y: number, z: number): string | null {
     return blockAt(this.volume, x, y, z)
+  }
+  cellAt(x: number, y: number, z: number): VolumeCell | null {
+    return cellAt(this.volume, x, y, z)
+  }
+  resolveOrigin(x: number, y: number, z: number): Vec3 | null {
+    return resolveOrigin(this.volume, x, y, z)
   }
   get visible(): boolean {
     return this.group.visible

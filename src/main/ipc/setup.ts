@@ -25,7 +25,7 @@ import type { IpcContext } from '../index'
 import type { Handle } from './guard'
 import { perfEnabled, perfSample } from '../app/perf'
 
-/** First-run setup, the managed runtime, settings, updates and Minecraft game files. */
+/** First-run setup, the managed runtime, settings, updates and Hytale game files. */
 export function registerSetup(ctx: IpcContext, handle: Handle): void {
   const {
     state,

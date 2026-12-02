@@ -17,7 +17,7 @@ import { versionName } from '@/entities/build/model/workspace'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { VoxelDiff } from './VoxelDiff'
 import { ViewerGrid } from './ViewerGrid'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, HYTALE_PATCHLINE_LABELS } from '@shared/hytale'
 
 export type ComparisonMode = 'side-by-side' | 'changes'
 
@@ -48,7 +48,7 @@ function VersionPicker({
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="font-mono break-all">{versionName(item.path)}</span>
                   <span className="text-xs text-fg-muted">
-                    Java {item.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}
+                    Hytale {HYTALE_PATCHLINE_LABELS[item.patchline ?? DEFAULT_HYTALE_PATCHLINE]}
                   </span>
                 </span>
               }

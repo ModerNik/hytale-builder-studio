@@ -5,11 +5,11 @@ import { errorMessage } from '@/shared/ui/feedback/errors'
 import { queryClient, studio } from '@/shared/api/studio'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useSettings } from '@/entities/settings/model/settings'
-import { useInstallations } from '@/entities/settings/model/detected'
+import { useDetected } from '@/entities/settings/model/detected'
 import { type Availability, type RuntimeState, type Settings } from '@shared/api'
 import { SETUP_STEPS } from '@shared/constants'
 import { SETUP_REQUIREMENTS } from '@shared/availability'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { STEPS, absolute } from './steps'
 
 type Step = Settings['setup']['step']
@@ -37,7 +37,7 @@ export function useSetup() {
     queryKey: ['workspace-suggestion'],
     queryFn: studio.setup.suggestion
   })
-  const installations = useInstallations(settings.data?.setup.step === 'minecraft')
+  const detected = useDetected()
   const [draft, setDraft] = useState<Partial<Settings>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -76,14 +76,14 @@ export function useSetup() {
     step === 'workspace' && !saved.workspace && draft.workspace === undefined
       ? suggestion.data
       : undefined
-  const suggestedVersion =
-    step === 'minecraft' && !saved.minecraftVersion && !draft.minecraftVersion
-      ? (installations.data?.[0]?.version ?? DEFAULT_MINECRAFT_VERSION)
+  const suggestedPatchline =
+    step === 'hytale' && !saved.patchline && !draft.patchline
+      ? (detected.data?.patchline ?? DEFAULT_HYTALE_PATCHLINE)
       : undefined
   const changes = prefill
     ? { ...draft, workspace: prefill }
-    : suggestedVersion
-      ? { ...draft, minecraftVersion: suggestedVersion }
+    : suggestedPatchline
+      ? { ...draft, patchline: suggestedPatchline }
       : draft
   const form = { ...saved, ...changes }
   const blocked = busy || runtime.busy || preparation.isPending

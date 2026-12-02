@@ -68,7 +68,7 @@ import { plain } from '@/shared/lib/format'
 import { ImportDialog } from '@/features/import-projects/ui/ImportProjects'
 import { SchematicFileField } from '@/features/import-schematic/ui/ImportSchematic'
 import { useFixIssue } from '@/entities/availability/model/setupFix'
-import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
+import { HytalePatchlineSelect } from '@/entities/settings/ui/HytalePatchlineSelect'
 import { openSetup, useDeleteBuild, useNewBuild, useRenameBuild } from '../model/buildActions'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
@@ -516,8 +516,8 @@ function NewBuildDialog({
     setName,
     busy,
     failure,
-    minecraftVersion,
-    setSelectedVersion,
+    patchline,
+    setSelectedPatchline,
     file,
     folder,
     rule,
@@ -568,15 +568,15 @@ function NewBuildDialog({
             />
           </Field>
           <Field
-            label="Minecraft target"
-            hint="New versions from this build use this game version."
+            label="Hytale patchline"
+            hint="New versions from this build use this Hytale patchline."
           >
-            <MinecraftVersionSelect
-              value={minecraftVersion}
+            <HytalePatchlineSelect
+              value={patchline}
               disabled={busy || file.choosing}
               onChange={(next) => {
                 file.clear()
-                setSelectedVersion(next)
+                setSelectedPatchline(next)
               }}
             />
           </Field>

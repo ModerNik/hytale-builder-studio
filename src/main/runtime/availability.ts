@@ -100,13 +100,23 @@ export class AvailabilityService {
       requirement === 'ai'
         ? JSON.stringify(AI_SETTINGS.map((name) => s[name]))
         : requirement === 'pack'
-          ? JSON.stringify([s.minecraftVersion, s.runtime, s.python, s.resources, s.pack, s.jar])
+          ? JSON.stringify([
+              s.hytaleHome,
+              s.patchline,
+              s.assetsZip,
+              s.extraPacks,
+              s.runtime,
+              s.python,
+              s.resources,
+              s.pack
+            ])
           : this.signature({
               ...s,
-              minecraftVersion: undefined,
-              minecraftFiles: undefined,
-              pack: '',
-              jar: ''
+              hytaleHome: '',
+              patchline: 'release',
+              assetsZip: '',
+              extraPacks: [],
+              pack: ''
             })
     const key = `${requirement}:${signature}`
     const cached = this.cache.get(key)

@@ -24,9 +24,9 @@ export const FEATURE_REQUIREMENTS: Record<Feature, Requirement[]> = {
 export const REQUIREMENT_REPAIR: Record<Requirement, Repair> = {
   workspace: 'workspace',
   engine: 'runtime',
-  pack: 'minecraft',
+  pack: 'hytale',
   browser: 'runtime',
-  export: 'minecraft',
+  export: 'hytale',
   ai: 'ai',
   git: 'runtime',
   identity: 'runtime'

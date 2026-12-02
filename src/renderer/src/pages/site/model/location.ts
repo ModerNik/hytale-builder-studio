@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import type { SitePlacement, WorldDimension } from '@shared/api'
+import type { HytalePatchline, SitePlacement, WorldDimension } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import { errorText, type BuildVersion } from '@/entities/build/model/workspace'
 import {
@@ -39,7 +39,7 @@ interface PlacementOverride {
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- screen reads full view model
-export function useSiteLocation(name: string, target: string, versions: BuildVersion[]) {
+export function useSiteLocation(name: string, target: HytalePatchline, versions: BuildVersion[]) {
   const qc = useQueryClient()
   const [initialStored] = useState(() => readSiteState(name))
 

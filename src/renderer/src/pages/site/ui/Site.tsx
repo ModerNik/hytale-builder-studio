@@ -16,10 +16,10 @@ import {
   User
 } from 'lucide-react'
 import type { WorldDimension } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { useBuild } from '@/entities/build/model/builds'
 import { errorText, versionName } from '@/entities/build/model/workspace'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { ClipHeightControl } from '@/entities/viewer/ui/ViewerControls'
 import { ViewerToolbar, ViewerToolbarSeparator } from '@/entities/viewer/ui/ViewerOverlay'
 import { boxDimensions, formatOriginLine, normalizeBox } from '@/entities/world-map/model/placement'
@@ -72,8 +72,8 @@ function Location({ name }: { name: string }): ReactElement {
   const navigate = useNavigate()
   const build = useBuild(name).data
   const settings = useSettings().data
-  const target = build?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pack = useMinecraftPack(target)
+  const target = build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const pack = useHytalePack(target)
   const versions = build?.versions ?? []
 
   const loc = useSiteLocation(name, target, versions)
@@ -367,7 +367,7 @@ function Location({ name }: { name: string }): ReactElement {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => void navigate({ to: '/settings', search: { section: 'minecraft' } })}
+                onClick={() => void navigate({ to: '/settings', search: { section: 'hytale' } })}
               >
                 Settings
               </Button>

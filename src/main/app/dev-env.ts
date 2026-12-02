@@ -3,14 +3,14 @@ import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { parseEnv } from 'util'
 import {
-  MinecraftVersionSchema,
+  HytaleExportModeSchema,
+  HytalePatchlineSchema,
   ProviderSchema,
   SETUP_STEPS,
   SettingsSchema,
   UI_SCALES,
   type Settings
 } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 
 /** Highest-to-lowest precedence, matching Vite's development env lookup. */
 export const DEV_ENV_FILES = [
@@ -36,10 +36,15 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_BROWSER', 'browser'],
   ['BS_GIT', 'git'],
   ['BS_IMPORT_SOURCE', 'importSource'],
-  ['BS_SCHEMATICS', 'schematics'],
-  ['BS_SAVES', 'saves'],
-  ['BS_JAR', 'jar'],
+  ['BS_HYTALE_HOME', 'hytaleHome'],
+  ['BS_ASSETS_ZIP', 'assetsZip'],
   ['BS_PACK', 'pack'],
+  ['BS_SAVES', 'saves'],
+  ['BS_PREFABS', 'prefabs'],
+  ['BS_SCHEMATICS', 'prefabs'],
+  ['BS_EXPORT_WORLD', 'exportWorld'],
+  ['BS_EXPORT_ASSET_PACK', 'exportAssetPack'],
+  ['BS_EXPORT_MODS_DIR', 'exportModsDir'],
   ['BS_CLAUDE', 'claude'],
   ['BS_CODEX', 'codex'],
   ['BS_GIT_BASH', 'gitBash'],
@@ -97,27 +102,35 @@ export function applyDevEnvSettings(
     const value = readValue(env, envKey)
     if (value !== undefined) next[settingKey] = value
   }
+  // BS_PREFABS takes precedence over legacy BS_SCHEMATICS when both are present
+  const prefabs = readValue(env, 'BS_PREFABS')
+  if (prefabs !== undefined) next.prefabs = prefabs
 
-  const mcVersionRaw = readValue(env, 'BS_MINECRAFT_VERSION')
-  if (mcVersionRaw !== undefined) {
-    const parsed = MinecraftVersionSchema.safeParse(mcVersionRaw)
-    if (parsed.success) {
-      next.minecraftVersion = parsed.data
-      const jar = readValue(env, 'BS_JAR')
-      const pack = readValue(env, 'BS_PACK')
-      if (parsed.data !== DEFAULT_MINECRAFT_VERSION && (jar !== undefined || pack !== undefined)) {
-        const existingFiles = isRecord(next.minecraftFiles) ? next.minecraftFiles : {}
-        const entry = existingFiles[parsed.data]
-        const existingVersion: Record<string, unknown> = isRecord(entry) ? entry : {}
-        next.minecraftFiles = {
-          ...existingFiles,
-          [parsed.data]: {
-            ...existingVersion,
-            ...(jar !== undefined ? { jar } : {}),
-            ...(pack !== undefined ? { pack } : {})
-          }
-        }
+  const patchlineRaw = readValue(env, 'BS_PATCHLINE')
+  if (patchlineRaw !== undefined) {
+    const parsed = HytalePatchlineSchema.safeParse(patchlineRaw)
+    if (parsed.success) next.patchline = parsed.data
+  }
+
+  const exportModeRaw = readValue(env, 'BS_EXPORT_MODE')
+  if (exportModeRaw !== undefined) {
+    const parsed = HytaleExportModeSchema.safeParse(exportModeRaw)
+    if (parsed.success) next.exportMode = parsed.data
+  }
+
+  const extraPacksRaw = readValue(env, 'BS_EXTRA_PACKS')
+  if (extraPacksRaw !== undefined) {
+    try {
+      const parsed = JSON.parse(extraPacksRaw)
+      if (Array.isArray(parsed) && parsed.every((p) => typeof p === 'string')) {
+        next.extraPacks = parsed.map((p) => p.trim()).filter(Boolean)
       }
+    } catch {
+      const parts = extraPacksRaw
+        .split(';')
+        .map((p) => p.trim())
+        .filter(Boolean)
+      if (parts.length) next.extraPacks = parts
     }
   }
 

@@ -26,14 +26,11 @@ import {
 import { Field, Fieldset } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { NumberField } from '@/shared/ui/primitives/number-field'
-import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { stem } from '@/entities/review/model/review'
 import { CAMERA_LABELS } from '@/entities/build/model/workspace'
 import { VIEWS, type ViewName } from '@/entities/viewer/model/look'
-import { useUpgradeTarget } from '../model/actions'
 import type { RunOptions } from '@/entities/job/model/run'
-import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 
 const AREA = [
   ['x0', 'West edge (X)'],
@@ -232,67 +229,5 @@ export function StopJob({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-export function UpgradeTarget({
-  name,
-  current,
-  open,
-  onOpenChange,
-  onClosed
-}: {
-  name: string
-  current: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onClosed: () => void
-}): ReactElement {
-  const { version, setSelectedVersion, busy, close, upgrade } = useUpgradeTarget(
-    name,
-    current,
-    onOpenChange
-  )
-  return (
-    <Dialog open={open} onOpenChange={(next) => !busy && (next ? onOpenChange(true) : close())}>
-      <DialogContent
-        phone="sheet"
-        showCloseButton={!busy}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          onClosed()
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Upgrade Minecraft target</DialogTitle>
-          <DialogDescription>
-            New drafts and exports will use Minecraft Java {version}. Existing drafts keep their
-            Minecraft version.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <Field label="New target">
-            <MinecraftVersionSelect
-              value={version}
-              onChange={setSelectedVersion}
-              versions={MINECRAFT_VERSIONS.slice(MINECRAFT_VERSIONS.indexOf(current))}
-              disabled={busy}
-            />
-          </Field>
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={busy || version === current}
-            onClick={() => void upgrade()}
-          >
-            {busy ? 'Upgrading…' : 'Upgrade target'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

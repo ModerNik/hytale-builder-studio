@@ -1,88 +1,130 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { deflateSync } from 'zlib'
-import { describe, expect, it } from 'vitest'
-import { blocksOf, catalogPath, readCatalog, type Catalog } from './blocks'
+import { zipSync } from 'fflate'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  blocksFromCatalog,
+  catalogSidecarPath,
+  catalogSourcePath,
+  findCachedPack,
+  readHytaleCatalog,
+  type HytaleCatalog
+} from './blocks'
+import { clearZipCache } from './zip-reader'
 
-// definitions as the engine's catalog holds them (1.21.4)
-const catalog: Catalog = {
-  versions: { '1.21.4': { registry: 'r' } },
-  registries: { r: [0, 1, 2, 3] },
-  definitions: [
-    { name: 'stone', displayName: 'Stone', defaultState: 1, minStateId: 1, states: [] },
-    {
-      name: 'oak_stairs',
-      displayName: 'Oak Stairs',
-      defaultState: 2940,
-      minStateId: 2929,
-      states: [
-        { name: 'facing', type: 'enum', values: ['north', 'south', 'west', 'east'] },
-        { name: 'half', type: 'enum', values: ['top', 'bottom'] },
-        {
-          name: 'shape',
-          type: 'enum',
-          values: ['straight', 'inner_left', 'inner_right', 'outer_left', 'outer_right']
-        },
-        { name: 'waterlogged', type: 'bool', num_values: 2 }
-      ]
-    },
-    {
-      name: 'water',
-      displayName: 'Water',
-      defaultState: 86,
-      minStateId: 86,
-      states: [{ name: 'level', type: 'int', num_values: 16 }]
-    },
-    {
-      name: 'oak_leaves',
-      displayName: 'Oak Leaves',
-      defaultState: 279,
-      minStateId: 252,
-      states: [
-        { name: 'distance', type: 'int', values: ['1', '2', '3', '4', '5', '6', '7'] },
-        { name: 'persistent', type: 'bool', num_values: 2 },
-        { name: 'waterlogged', type: 'bool', num_values: 2 }
-      ]
-    }
-  ]
+const temps: string[] = []
+function tempDir(): string {
+  const d = mkdtempSync(join(tmpdir(), 'hy-blocks-'))
+  temps.push(d)
+  return d
 }
 
-describe('blocksOf', () => {
-  it('reads default states as the game numbers them', () => {
-    const blocks = blocksOf(catalog, '1.21.4')!
-    const stairs = blocks.find((b) => b.id === 'minecraft:oak_stairs')!
-    expect(stairs.defaults).toEqual({
-      facing: 'north',
-      half: 'bottom',
-      shape: 'straight',
-      waterlogged: 'false'
-    })
-    expect(stairs.props.map((p) => p.type)).toEqual(['enum', 'enum', 'enum', 'bool'])
-    expect(blocks[0]).toEqual({ id: 'minecraft:stone', label: 'Stone', props: [], defaults: {} })
-    const water = blocks.find((b) => b.id === 'minecraft:water')!
-    expect(water.props[0].values).toHaveLength(16)
-    expect(water.defaults).toEqual({ level: '0' })
-    // distance=7 persistent=false waterlogged=false by number; the engine keeps leaves persistent
-    expect(blocks.find((b) => b.id === 'minecraft:oak_leaves')!.defaults).toEqual({
-      distance: '7',
-      persistent: 'true',
-      waterlogged: 'false'
-    })
+const SAMPLE_CATALOG: HytaleCatalog = {
+  schemaVersion: 1,
+  hytaleVersion: '0.7.7',
+  patchline: 'release',
+  blockIdVersion: 11,
+  blocks: {
+    Empty: {
+      id: 'Empty',
+      baseId: 'Empty',
+      stateName: null,
+      drawType: 'Empty',
+      opacity: 'Transparent',
+      material: 'Empty'
+    },
+    Rock_Stone: {
+      id: 'Rock_Stone',
+      baseId: 'Rock_Stone',
+      stateName: null,
+      drawType: 'Cube',
+      opacity: 'Solid',
+      material: 'Solid',
+      variantRotation: 'None',
+      flipType: 'Symmetric',
+      hitboxType: 'Full',
+      categories: ['Blocks.Rocks'],
+      set: 'Rock_Stone',
+      group: 'Stone',
+      icon: 'Icons/ItemsGenerated/Rock_Stone.png',
+      states: []
+    },
+    Wood_Oak_Stairs: {
+      id: 'Wood_Oak_Stairs',
+      baseId: 'Wood_Oak_Stairs',
+      stateName: null,
+      drawType: 'Model',
+      opacity: 'Transparent',
+      material: 'Solid',
+      variantRotation: 'UpDownNESW',
+      flipType: 'Orthogonal',
+      hitboxType: 'Stairs',
+      categories: ['Blocks.Wood'],
+      set: 'Wood_Oak',
+      group: 'Wood',
+      icon: 'Icons/ItemsGenerated/Wood_Oak_Stairs.png',
+      states: ['Corner_Left', 'Corner_Right'],
+      light: { red: 12, green: 10, blue: 6, radius: 8 }
+    },
+    '*Wood_Oak_Stairs_State_Definitions_Corner_Left': {
+      id: '*Wood_Oak_Stairs_State_Definitions_Corner_Left',
+      baseId: 'Wood_Oak_Stairs',
+      stateName: 'Corner_Left',
+      drawType: 'Model',
+      opacity: 'Transparent',
+      material: 'Solid',
+      states: []
+    }
+  }
+}
+
+afterEach(() => {
+  clearZipCache()
+  while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true })
+})
+
+describe('Hytale block catalog loader', () => {
+  it('reads Session 3 .catalog.json.z sidecars and converts base blocks with Hytale metadata', () => {
+    const cacheDir = tempDir()
+    const packsDir = join(cacheDir, 'packs')
+    mkdirSync(packsDir, { recursive: true })
+    const packZip = join(packsDir, 'vanilla-release-a1b2c3d4e5f6.zip')
+    const sidecar = catalogSidecarPath(packZip)
+    writeFileSync(packZip, zipSync({ 'catalog.json': Buffer.from(JSON.stringify(SAMPLE_CATALOG)) }))
+    writeFileSync(sidecar, deflateSync(Buffer.from(JSON.stringify(SAMPLE_CATALOG))))
+
+    expect(findCachedPack(cacheDir, 'release')).toBe(packZip)
+    expect(catalogSourcePath(cacheDir, 'release')).toBe(sidecar)
+
+    const catalog = readHytaleCatalog(sidecar)
+    expect(catalog.blockIdVersion).toBe(11)
+    const blocks = blocksFromCatalog(catalog)
+    // Excludes Empty and synthesized *..._State_Definitions_* entries
+    expect(blocks.map((b) => b.id)).toEqual(['Rock_Stone', 'Wood_Oak_Stairs'])
+
+    const stairs = blocks.find((b) => b.id === 'Wood_Oak_Stairs')!
+    expect(stairs.label).toBe('Wood Oak Stairs')
+    expect(stairs.props).toEqual([
+      { name: 'state', type: 'enum', values: ['default', 'Corner_Left', 'Corner_Right'] }
+    ])
+    expect(stairs.defaults).toEqual({ state: 'default' })
+    expect(stairs.variantRotation).toBe('UpDownNESW')
+    expect(stairs.categories).toEqual(['Blocks.Wood'])
+    expect(stairs.set).toBe('Wood_Oak')
+    expect(stairs.light).toEqual({ red: 12, green: 10, blue: 6, radius: 8 })
   })
 
-  it('knows only the versions in the catalog', () => {
-    expect(blocksOf(catalog, '1.7.10')).toBeNull()
-  })
+  it('falls back to reading catalog.json directly inside the slim pack zip when sidecar is absent', () => {
+    const cacheDir = tempDir()
+    const packsDir = join(cacheDir, 'packs')
+    mkdirSync(packsDir, { recursive: true })
+    const packZip = join(packsDir, 'custom-pre-release-112233445566.zip')
+    writeFileSync(packZip, zipSync({ 'catalog.json': Buffer.from(JSON.stringify(SAMPLE_CATALOG)) }))
 
-  it('finds and reads the catalog beside an installed runtime or a venv', () => {
-    const root = mkdtempSync(join(tmpdir(), 'bs-blocks-'))
-    const data = join(root, 'Lib/site-packages/schematica/blocks/data')
-    mkdirSync(data, { recursive: true })
-    writeFileSync(join(data, 'release_catalog.json.z'), deflateSync(JSON.stringify(catalog)))
-    const path = catalogPath(join(root, 'python.exe'))!
-    expect(catalogPath(join(root, 'Scripts', 'python.exe'))).toBe(path)
-    expect(readCatalog(path).versions['1.21.4']).toBeTruthy()
-    expect(catalogPath(join(tmpdir(), 'nowhere', 'python.exe'))).toBeNull()
+    expect(catalogSourcePath(cacheDir, 'pre-release')).toBe(packZip)
+    const blocks = blocksFromCatalog(readHytaleCatalog(packZip))
+    expect(blocks.map((b) => b.id)).toEqual(['Rock_Stone', 'Wood_Oak_Stairs'])
   })
 })

@@ -5,7 +5,7 @@ import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/a
 
 export const SECTIONS = [
   'general',
-  'minecraft',
+  'hytale',
   'linter',
   'ai',
   'agents',
@@ -16,7 +16,7 @@ export type Section = (typeof SECTIONS)[number]
 export const REPAIR_SECTION: Record<Repair, Section> = {
   workspace: 'general',
   runtime: 'tools',
-  minecraft: 'minecraft',
+  hytale: 'hytale',
   ai: 'ai'
 }
 
@@ -49,10 +49,10 @@ export const ISSUES: Record<
   },
   pack: {
     name: '3D view textures (optional)',
-    why: 'Add game files to see blocks textured in the 3D view. Builds still work without them.',
+    why: 'Connect Hytale Assets.zip to see blocks textured in the 3D view. Builds still work without them.',
     effect: 'The 3D view has no textures',
     action: 'Set up',
-    section: 'minecraft'
+    section: 'hytale'
   },
   browser: {
     name: 'Preview browser',
@@ -63,11 +63,11 @@ export const ISSUES: Record<
     install: 'browser'
   },
   export: {
-    name: 'Exported schematics folder',
-    why: 'Choose where Export copies finished builds.',
+    name: 'Export destination',
+    why: 'Choose a Hytale world save, custom Asset Pack, or folder for finished prefabs.',
     effect: 'Export has no destination',
     action: 'Set up',
-    section: 'minecraft'
+    section: 'hytale'
   },
   ai: {
     name: 'AI assistant',

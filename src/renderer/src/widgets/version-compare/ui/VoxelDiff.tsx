@@ -11,11 +11,11 @@ import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerC
 import { cn } from '@/shared/lib/utils'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
-import { useMinecraftPack } from '@/entities/settings/model/settings'
+import { useHytalePack } from '@/entities/settings/model/settings'
 import { errorText } from '@/entities/build/model/workspace'
 import { BuildViewer } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, HYTALE_PATCHLINE_LABELS } from '@shared/hytale'
 import type { ComparedVersion } from '@/widgets/version-compare/model/comparison'
 import { useVoxelDiff } from '../model/diff'
 
@@ -46,9 +46,10 @@ export function VoxelDiff({
 }): ReactElement {
   const availability = useAvailability()
   const engine = !!availability.data?.features.engine.ok
-  const minecraftVersion = b.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pack = useMinecraftPack(minecraftVersion)
-  const diff = useVoxelDiff(a, b, minecraftVersion, active && engine)
+  const patchline = b.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
+  const pack = useHytalePack(patchline)
+  const diff = useVoxelDiff(a, b, patchline, active && engine)
   const [shown, setShown] = useState<Record<Kind, boolean>>({
     added: true,
     removed: true,
@@ -75,16 +76,16 @@ export function VoxelDiff({
   if (!pack.data)
     return pack.isLoading ? (
       <ViewerStage>
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
+        <ViewerLoadingCard label={`Preparing Hytale ${patchlineLabel} assets…`} />
       </ViewerStage>
     ) : (
       <ViewerStage>
         <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
+          title={`Hytale ${patchlineLabel} assets could not be prepared`}
           details={String(pack.error ?? '')}
           actions={
             <Button variant="outline" asChild>
-              <Link to="/settings" search={{ section: 'minecraft' }}>
+              <Link to="/settings" search={{ section: 'hytale' }}>
                 Open Settings
               </Link>
             </Button>

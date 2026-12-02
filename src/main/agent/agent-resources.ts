@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Settings } from '@shared/api'
+import { resolveActiveExportDir } from '../app/locations'
 
 /** Load app-owned instructions without copying or overwriting workspace instructions. */
 export function agentResources(s: Settings): { instructions: string; critic: string } {
@@ -18,7 +19,7 @@ Python command in Bash: "${s.python.replace(/\\/g, '/')}"
 Environment: HYB_WORKSPACE, HYB_RESOURCES, HYB_RUNTIME, HYB_CACHE, HYB_ASSETS, HYB_PYTHON, HYB_PACK.
 Run Python from the workspace with the resolved interpreter; imports are provided by the runtime.
 Use Python module commands, e.g. "$HYB_PYTHON" -m tools.new_build <name>.
-Finals destination: ${s.schematics || 'not configured; set HYB_PREFABS before finalizing'}.
+Finals destination: ${resolveActiveExportDir(s) || 'not configured; set HYB_PREFABS before finalizing'}.
 Workspace instructions still apply. Bundled workflow docs belong to the resource directory.
 Hand edits: builds/<name>/data/edits.json holds blocks the user placed, changed or erased in the Editor. Every draft applies it last, over build.py and imports. Never edit or delete it and never work around it in build.py; ask the user to change those blocks.
 `

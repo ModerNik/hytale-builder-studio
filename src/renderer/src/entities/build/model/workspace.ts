@@ -1,6 +1,7 @@
 // The Workspace's labels and pure helpers. The bridge data and parts overlays are in lib/analysis.ts;
 // UI lives in app/workspace/*.
 import {
+  type HytalePatchline,
   type Job,
   type LintRule,
   type LintRuleToggles,
@@ -22,7 +23,7 @@ export type BuildVersion = {
   size: number
   sheet?: string
   parts?: boolean
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   origin?: [number, number, number] // where the file's (0, 0, 0) sits in build coordinates
 }
 

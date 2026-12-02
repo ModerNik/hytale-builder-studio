@@ -76,12 +76,12 @@ it('runs jobs in the workspace with the shared environment and stages shipping i
   })
   jobs.clear()
   expect(jobs.list()).toEqual([])
-  jobs.run({ build: 'starter', part: 'full', ship: true, format: 'schem' })
+  jobs.run({ build: 'starter', part: 'full', ship: true, format: 'lpf' })
   expect(mock.spawn.mock.calls[1][1]).toEqual([
     'builds/starter/build.py',
     'full',
     '--format',
-    'schem'
+    'lpf'
   ])
 })
 

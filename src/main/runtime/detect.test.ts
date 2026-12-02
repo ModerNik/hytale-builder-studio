@@ -1,9 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
-import { detected, findClaude, findCodex, findJar, shimPackage } from './detect'
+import {
+  detected,
+  findAssetsZip,
+  findClaude,
+  findCodex,
+  findHytaleHome,
+  hytaleInstallations,
+  listHytaleModPacks,
+  listHytaleWorlds,
+  readGradleHytaleHome,
+  readPatchlineConfig,
+  shimPackage
+} from './detect'
 import { resolveLocations } from '../app/locations'
 
 let root = ''
@@ -12,7 +24,6 @@ const file = (p: string, size = 0): string => {
   writeFileSync(p, Buffer.alloc(size))
   return p
 }
-// Shims as npm and pnpm write them on Windows (checked against this PC's global installs).
 const npmShim = (target: string): string =>
   `@ECHO off\r\nGOTO start\r\n:start\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*\r\n`
 const pnpmShim = (target: string): string =>
@@ -30,7 +41,8 @@ beforeEach(() => {
     ['USERPROFILE', 'home'],
     ['HOME', 'home'],
     ['ProgramFiles', 'programs'],
-    ['CLAUDE_CODE_GIT_BASH_PATH', '']
+    ['CLAUDE_CODE_GIT_BASH_PATH', ''],
+    ['HYB_HYTALE_HOME', '']
   ])
     vi.stubEnv(key, dir && join(root, dir))
 })
@@ -60,7 +72,7 @@ it('resolves an npm claude.cmd on PATH to the native binary, skipping the instal
     npmShim('node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe')
   )
   const pkg = join(prefix, 'node_modules', '@anthropic-ai', 'claude-code')
-  file(join(pkg, 'bin', exe('claude')), 500) // postinstall never ran
+  file(join(pkg, 'bin', exe('claude')), 500)
   const native = file(
     join(pkg, 'node_modules', '@anthropic-ai', `claude-code-${platform}`, exe('claude')),
     1_000_001
@@ -79,7 +91,7 @@ it('finds Codex through an npm shim, then the newest Codex app install', () => {
   const bin = join(root, 'local', 'OpenAI', 'Codex', 'bin')
   const older = file(join(bin, 'a', exe('codex')))
   const newer = file(join(bin, 'b', exe('codex')))
-  file(join(bin, 'c', 'rg.exe')) // helper-only folder, newest of all
+  file(join(bin, 'c', 'rg.exe'))
   utimesSync(older, new Date(2026, 0, 1), new Date(2026, 0, 1))
   expect(findCodex()).toBe(newer)
   const prefix = join(root, 'path')
@@ -93,44 +105,99 @@ it('finds Codex through an npm shim, then the newest Codex app install', () => {
   expect(findCodex()).toBe(vendored)
 })
 
-it('picks the client jar the engine would, and reports only what empty fields resolve to', () => {
-  const appData = join(root, 'roaming')
-  expect(findJar(appData)).toBeNull()
-  const vanilla = file(join(appData, '.minecraft', 'versions', '26.3', '26.3.jar'))
-  expect(findJar(appData)).toBe(vanilla)
-  file(join(appData, 'ModrinthApp', 'meta', 'versions', '26.3-0.19.5', '26.3-0.19.5.jar'))
-  const modrinth = file(
-    join(appData, 'ModrinthApp', 'meta', 'versions', '26.3-0.20.1', '26.3-0.20.1.jar')
+it('discovers Hytale home, patchline.json, Assets.zip, Saves worlds, Mods packs, and Gradle properties', () => {
+  const hyHome = join(root, 'Hytale')
+  const relZip = file(join(hyHome, 'install', 'release', 'package', 'game', 'latest', 'Assets.zip'))
+  const preZip = file(
+    join(hyHome, 'install', 'pre-release', 'package', 'game', 'latest', 'Assets.zip')
   )
-  file(join(appData, 'ModrinthApp', 'meta', 'versions', '26.2-0.19.5', '26.2-0.19.5.jar'))
-  expect(findJar(appData)).toBe(modrinth)
+  writeFileSync(
+    join(hyHome, 'install', 'release', 'package', 'game', 'latest', 'version.txt'),
+    '0.7.7\n'
+  )
+  const userData = join(hyHome, 'UserData')
+  writeFileSync(
+    join(hyHome, 'patchline.json'),
+    JSON.stringify({ patchline: 'pre-release', user_data: userData })
+  )
+  file(join(userData, 'Saves', 'OrbisWorld', 'config.json'))
+  file(join(hyHome, 'data', 'pre-release', 'Saves', 'PreWorld', 'config.json'))
+  file(join(userData, 'Mods', 'CustomPrefabs', 'manifest.json'))
+  mkdirSync(join(userData, 'Mods', 'LoosePack'), { recursive: true })
 
-  const saves = file(join(appData, '.minecraft', 'saves', 'world', 'level.dat'))
+  // Gradle hytale_home parsing with Java-escaped backslashes & drive colon
+  const escaped = hyHome.replace(/\\/g, '\\\\').replace(':', '\\:')
+  writeFileSync(
+    file(join(root, 'home', '.gradle', 'gradle.properties')),
+    `# comment\nhytale_home=${escaped}\n`
+  )
+  expect(readGradleHytaleHome(join(root, 'home'))).toBe(hyHome)
+  expect(findHytaleHome('', {}, join(root, 'home'))).toBe(hyHome)
+
+  expect(readPatchlineConfig(hyHome)).toEqual({ patchline: 'pre-release', userData })
+  expect(hytaleInstallations(hyHome)).toEqual([
+    { patchline: 'release', assetsZip: relZip, version: '0.7.7' },
+    { patchline: 'pre-release', assetsZip: preZip, version: null }
+  ])
+  expect(findAssetsZip(hyHome, 'release')).toBe(relZip)
+  expect(findAssetsZip(hyHome, 'pre-release')).toBe(preZip)
+
+  const worlds = listHytaleWorlds(hyHome, 'pre-release')
+  expect(worlds.map((w) => w.name)).toEqual(['OrbisWorld', 'PreWorld'])
+  expect(worlds.find((w) => w.name === 'PreWorld')?.patchline).toBe('pre-release')
+
+  const mods = listHytaleModPacks(hyHome, 'pre-release')
+  expect(mods).toEqual([
+    {
+      name: 'CustomPrefabs',
+      path: join(userData, 'Mods', 'CustomPrefabs'),
+      hasManifest: true,
+      modsDir: join(userData, 'Mods')
+    },
+    {
+      name: 'LoosePack',
+      path: join(userData, 'Mods', 'LoosePack'),
+      hasManifest: false,
+      modsDir: join(userData, 'Mods')
+    }
+  ])
+
   const defaults = {
     resources: join(root, 'res'),
     runtime: join(root, 'rt', 'current'),
     cache: join(root, 'cache'),
+    prefabs: join(root, 'prefabs'),
     claude: ''
   }
   const s = SettingsSchema.parse({
     workspace: join(root, 'ws'),
     python: 'C:/custom/python.exe',
-    pack: '',
-    jar: '',
-    schematics: '',
+    hytaleHome: hyHome,
+    patchline: 'release',
     claude: ''
   })
   const python = file(join(defaults.runtime, 'python.exe'))
-  expect(detected(s, (x) => resolveLocations(x, defaults), appData)).toEqual({
+  expect(detected(s, (x) => resolveLocations(x, defaults))).toEqual({
     claude: null,
     codex: null,
     gitBash: null,
-    jar: modrinth,
-    saves: dirname(dirname(saves)),
-    schematics: null,
+    hytaleHome: hyHome,
+    patchline: 'pre-release',
+    assetsZip: relZip,
+    saves: join(userData, 'Saves'),
+    mods: join(userData, 'Mods'),
+    prefabs: defaults.prefabs,
     python,
     runtimeHome: join(root, 'rt'),
     cache: defaults.cache,
     assets: join(root, 'ws', 'assets')
   })
+})
+
+it('detects the real local Hytale install when present on disk', () => {
+  const realHome = 'D:\\Games\\Hytale'
+  if (!existsSync(join(realHome, 'patchline.json'))) return
+  const installs = hytaleInstallations(realHome)
+  expect(installs.some((i) => i.patchline === 'release')).toBe(true)
+  expect(listHytaleWorlds(realHome, 'release').length).toBeGreaterThan(0)
 })

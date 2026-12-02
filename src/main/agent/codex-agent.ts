@@ -84,7 +84,7 @@ export interface CodexDeps extends AgentDeps {
 export class CodexAgent {
   state: AgentState
   private rpc: CodexConnection | null = null
-  private minecraftVersion: string | undefined
+  private patchline: string | undefined
   private connecting: Promise<CodexConnection> | null = null
   private epoch = 0
   private turn: string | null = null
@@ -314,8 +314,8 @@ export class CodexAgent {
     if (a.resume) this.owned(a.resume.id, tag)
     if (this.provider === 'ollama' && a.effort)
       throw new Error('Reasoning effort is unavailable with Ollama.')
-    if (this.rpc && this.minecraftVersion !== s.minecraftVersion) this.close()
-    this.minecraftVersion = s.minecraftVersion
+    if (this.rpc && this.patchline !== s.patchline) this.close()
+    this.patchline = s.patchline
     const epoch = this.epoch
     this.set({ status: 'starting', error: null })
     try {
@@ -440,8 +440,8 @@ export class CodexAgent {
       ),
       developerInstructions:
         agentResources(s).instructions +
-        (s.minecraftVersion
-          ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
+        (s.patchline
+          ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
           : '') +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
@@ -948,9 +948,9 @@ export class CodexAgent {
     else this.disabled.add(name)
     const wasPlan = this.threadPlanMode
     this.close()
-    // reopen with the project's target, as send() does, so the thread keeps its Minecraft version
+    // reopen with the project's target, as send() does, so the thread keeps its Hytale patchline
     const s = this.d.projectSettings?.(build) ?? this.d.settings()
-    this.minecraftVersion = s.minecraftVersion
+    this.patchline = s.patchline
     const epoch = this.epoch
     this.set({ status: 'starting' })
     try {

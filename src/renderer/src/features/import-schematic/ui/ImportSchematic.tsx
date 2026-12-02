@@ -22,8 +22,8 @@ import {
   type SchematicFile
 } from '@/features/import-schematic/model/schematic'
 import { useBuild } from '@/entities/build/model/builds'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
+import { DEFAULT_HYTALE_PATCHLINE, HYTALE_PATCHLINE_LABELS } from '@shared/hytale'
 import { errorText } from '@/entities/build/model/workspace'
 import type { ViewName } from '@/entities/viewer/model/look'
 import type { BlockCoordinates, SchematicSession } from '@shared/api'
@@ -99,10 +99,10 @@ export function ImportSchematicDialog({
   const buildInfo = useBuild(build).data
   const settings = useSettings().data
   const target = buildInfo
-    ? (buildInfo.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION)
+    ? (buildInfo.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE)
     : undefined
   const file = useSchematicFile(build, target)
-  const pack = useMinecraftPack(open ? (file.source?.minecraftVersion ?? target) : undefined)
+  const pack = useHytalePack(open ? (file.source?.patchline ?? target) : undefined)
   const [busy, setBusy] = useState(false)
   const close = (): void => {
     file.clear()
@@ -254,15 +254,15 @@ function Placement({
               </Suspense>
             ) : packLoading ? (
               <ViewerLoadingCard
-                label={`Preparing Minecraft ${source.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION} textures…`}
+                label={`Preparing Hytale ${HYTALE_PATCHLINE_LABELS[source.patchline ?? DEFAULT_HYTALE_PATCHLINE]} assets…`}
               />
             ) : (
               <ViewerErrorCard
-                title="Minecraft textures could not be prepared"
+                title="Hytale assets could not be prepared"
                 details={String(packError ?? '')}
                 actions={
                   <Button variant="outline" asChild>
-                    <Link to="/settings" search={{ section: 'minecraft' }}>
+                    <Link to="/settings" search={{ section: 'hytale' }}>
                       Open Settings
                     </Link>
                   </Button>

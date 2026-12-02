@@ -13,7 +13,6 @@ const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
   'variants:start': 'variants',
   'variants:send': 'variants',
   'builds:create': 'newBuild',
-  'builds:upgrade': 'engine',
   'schematic:choose': 'engine',
   'schematic:inspect': 'engine',
   'schematic:commit': 'engine',
@@ -57,8 +56,7 @@ const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
   'workspace:recover',
   'workspace:bootstrap',
   'builds:create',
-  'builds:upgrade',
-  'minecraft:pack',
+  'hytale:pack',
   'schematic:choose',
   'schematic:inspect',
   'schematic:commit'
@@ -116,14 +114,18 @@ export function createHandle(ctx: IpcContext): Handle {
       const bridgeSpec = channel === 'bridge:call' ? BridgeCallSchema.parse(parsed) : null
       if (bridgeSpec)
         feature = ['render', 'compare'].includes(bridgeSpec.method) ? 'render' : 'engine'
-      if (channel === 'ship:finalize' && (parsed as { targetDir?: string }).targetDir)
+      if (
+        channel === 'ship:finalize' &&
+        ((parsed as { targetDir?: string; destination?: unknown }).targetDir ||
+          (parsed as { targetDir?: string; destination?: unknown }).destination)
+      )
         feature = 'browse'
       if (feature) {
         const scoped =
           jobSpec && feature === 'render'
             ? projectSettings(jobSpec.build)
-            : bridgeSpec?.minecraftVersion
-              ? resolved(getSettings(), bridgeSpec.minecraftVersion)
+            : bridgeSpec?.patchline
+              ? resolved(getSettings(), bridgeSpec.patchline)
               : undefined
         await availability.requireFor(
           scoped,

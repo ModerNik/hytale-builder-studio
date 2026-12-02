@@ -1,7 +1,9 @@
+import type { HytalePatchline } from '@shared/api'
+
 export interface ComparedVersion {
   path: string
   mtime: number
-  minecraftVersion?: string
+  patchline?: HytalePatchline
 }
 
 export function toggleComparedVersion(selected: string[], path: string): string[] {

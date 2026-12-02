@@ -51,7 +51,7 @@ import { useSpriteCell } from '@/pages/labs/model/sprites'
 import { useCatalogDoc, useLabsTab, usePrefabIndex, type Piece } from '../model/labs'
 import { errorText } from '@/entities/build/model/workspace'
 import { short } from '@/shared/lib/format'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 
 export function Labs(): ReactElement {
   const { tab, pick } = useLabsTab()
@@ -195,8 +195,8 @@ const pending = (on: boolean): ReactNode =>
   ) : null
 
 function Palette(): ReactElement {
-  const minecraftVersion = useSettings().data?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pool = useBridge('palette_blocks', {}, minecraftVersion)
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const pool = useBridge('palette_blocks', {}, patchline)
   const [ramp, setRamp] = useState(
     'stone cobblestone andesite tuff deepslate polished_andesite calcite'
   )
@@ -208,10 +208,10 @@ function Palette(): ReactElement {
   const [blend, setBlend] = useState({ a: 'stone_bricks', b: 'mossy_cobblestone', n: 5 })
   const [blendQ, setBlendQ] = useState<typeof blend | null>(null)
   const [stylesOpen, setStylesOpen] = useState(false)
-  const r = useBridge('palette_ramp', rampQ, minecraftVersion)
-  const nr = useBridge('palette_nearest', near, minecraftVersion)
-  const bl = useBridge('palette_blend', blendQ, minecraftVersion)
-  const styles = useBridge('styles', {}, minecraftVersion)
+  const r = useBridge('palette_ramp', rampQ, patchline)
+  const nr = useBridge('palette_nearest', near, patchline)
+  const bl = useBridge('palette_blend', blendQ, patchline)
+  const styles = useBridge('styles', {}, patchline)
   const colors = useBlockColors().data
   const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
   const nearest = (): void =>
@@ -411,8 +411,8 @@ function Palette(): ReactElement {
 const CATALOG_CMD = 'python -m tools.catalog'
 
 function Catalog(): ReactElement {
-  const minecraftVersion = useSettings().data?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const cat = useBridge('catalog', {}, minecraftVersion)
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const cat = useBridge('catalog', {}, patchline)
   const md = useCatalogDoc(cat.data)
   if (cat.error)
     return (

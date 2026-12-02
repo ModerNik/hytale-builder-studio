@@ -37,28 +37,22 @@ export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'hytale', 'ai', '
 export const UI_SCALES = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 
 export const LINT_RULES = [
-  'floating',
-  'unattached',
-  'gravity',
-  'halves',
-  'fire',
-  'leaves',
   'invalid',
+  'filler_broken',
+  'filler_overlap',
+  'support',
   'dark',
-  'see_through',
-  'groove'
+  'gap',
+  'clip'
 ] as const
 export const DEFAULT_LINT_RULES: LintRuleToggles = {
-  floating: false,
-  unattached: true,
-  gravity: true,
-  halves: true,
-  fire: true,
-  leaves: true,
   invalid: true,
+  filler_broken: true,
+  filler_overlap: true,
+  support: true,
   dark: true,
-  see_through: true,
-  groove: true
+  gap: true,
+  clip: true
 }
 export const DEFAULT_LINTER_SETTINGS: LinterSettings = {
   enabled: true,

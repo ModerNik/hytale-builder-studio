@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
+import { EMPTY_BLOCK, parseCellState } from '@shared/hytale-edits'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { queryClient, studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
@@ -9,7 +10,7 @@ import { useBuild } from '@/entities/build/model/builds'
 import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { useEdits } from '@/entities/block-edit/model/store'
-import { AIR } from '@/entities/viewer/model/edits'
+import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { encodeCanvas } from '@/entities/viewer/lib/cinematic/compose'
 import type { PresetId, StudioSettings } from '@/entities/viewer/lib/cinematic/presets'
 import {
@@ -23,20 +24,28 @@ import {
 function decodeEditsFile(
   file: EditsFile,
   origin?: readonly [number, number, number]
-): [number, number, number, string][] {
+): AppliedCell[] {
   const [ox = 0, oy = 0, oz = 0] = origin ?? []
-  const out: [number, number, number, string][] = []
+  const out: AppliedCell[] = []
   for (let i = 0; i < file.cells.length; i += 4) {
     const x = file.cells[i] - ox
     const y = file.cells[i + 1] - oy
     const z = file.cells[i + 2] - oz
-    const s = file.cells[i + 3]
-    out.push([x, y, z, s > 0 ? (file.states[s - 1] ?? AIR) : AIR])
+    const entry = file.states[file.cells[i + 3]]
+    out.push([
+      x,
+      y,
+      z,
+      entry?.name ?? EMPTY_BLOCK,
+      entry?.rot ?? 0,
+      entry?.filler ?? 0,
+      entry?.fluid ?? null
+    ])
   }
   return out
 }
 
-const EMPTY_EDITS: [number, number, number, string][] = []
+const EMPTY_EDITS: AppliedCell[] = []
 
 export interface RenderTargetData {
   launch: RenderStudioLaunch | null
@@ -52,7 +61,7 @@ export interface RenderTargetData {
   packLoading: boolean
   packError: unknown
   minecraftVersion: string
-  edits: [number, number, number, string][]
+  edits: AppliedCell[]
 }
 
 export function useRenderTarget(): RenderTargetData {
@@ -79,7 +88,7 @@ export function useRenderTarget(): RenderTargetData {
   const liveLayer = useEdits((s) => s.history.layer)
   const [diskEdits, setDiskEdits] = useState<{
     build: string
-    cells: [number, number, number, string][]
+    cells: AppliedCell[]
   }>({ build: '', cells: [] })
 
   const origin = version?.origin
@@ -100,19 +109,29 @@ export function useRenderTarget(): RenderTargetData {
     }
   }, [open, buildName, isNewest, liveEditsBuild, origin])
 
-  const edits = useMemo<[number, number, number, string][]>(() => {
+  const edits = useMemo<AppliedCell[]>(() => {
     if (!isNewest) return EMPTY_EDITS
     if (liveEditsBuild === buildName) {
       if (liveLayer.size === 0) return EMPTY_EDITS
+      const [ox = 0, oy = 0, oz = 0] = origin ?? []
       return [...liveLayer.entries()].map(([key, state]) => {
         const [x, y, z] = key.split(',').map(Number)
-        return [x, y, z, state ?? AIR]
+        const parsed = parseCellState(state)
+        return [
+          x - ox,
+          y - oy,
+          z - oz,
+          parsed.name,
+          parsed.rot ?? 0,
+          parsed.filler ?? 0,
+          parsed.fluid ?? null
+        ]
       })
     }
     return diskEdits.build === buildName && diskEdits.cells.length > 0
       ? diskEdits.cells
       : EMPTY_EDITS
-  }, [isNewest, liveEditsBuild, buildName, liveLayer, diskEdits])
+  }, [isNewest, liveEditsBuild, buildName, liveLayer, diskEdits, origin])
 
   const sourceUrl = version ? buildUrl(version.path, Math.round(version.mtime)) : null
 

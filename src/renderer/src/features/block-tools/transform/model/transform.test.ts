@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { BlockInfo } from '@shared/api'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Read } from '@/entities/block-edit/model/edit'
+import type { BlockMetaLookup } from '@/entities/block/model/turn'
 import {
   STILL,
   flipped,
@@ -12,11 +14,34 @@ import {
   type Moves
 } from './transform'
 
-// a 3 × 1 × 2 box: a stair at its north-west corner, stone at its south-east corner, air between
+const STAIRS_INFO: BlockInfo = {
+  id: 'Wood_Oak_Stairs',
+  label: 'Wood Oak Stairs',
+  props: [],
+  defaults: {},
+  variantRotation: 'UpDownNESW',
+  flipType: 'Symmetric'
+}
+const STONE_INFO: BlockInfo = {
+  id: 'Rock_Stone',
+  label: 'Rock Stone',
+  props: [],
+  defaults: {},
+  variantRotation: 'None',
+  flipType: 'Symmetric'
+}
+const META: BlockMetaLookup = {
+  byId: new Map([
+    [STAIRS_INFO.id, STAIRS_INFO],
+    [STONE_INFO.id, STONE_INFO]
+  ])
+}
+
+// a 3 × 1 × 2 box: a stair (yaw=0, North/-Z) at north-west corner, stone at south-east corner
 const box = { min: [10, 5, 20] as Cell, max: [12, 5, 21] as Cell }
 const world = new Map<string, string>([
-  ['10,5,20', 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight]'],
-  ['12,5,21', 'minecraft:stone']
+  ['10,5,20', 'Wood_Oak_Stairs'],
+  ['12,5,21', 'Rock_Stone']
 ])
 const read: Read = (c) => world.get(c.join(',')) ?? null
 const at = (m: Partial<Moves>): Moves => ({ ...STILL, ...m })
@@ -35,42 +60,40 @@ describe('transform', () => {
   })
 
   it('moves blocks and leaves air out', () => {
-    expect(transformed(box, at({ offset: [0, 1, 0] }), read)).toEqual([
-      [[10, 6, 20], 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight]'],
-      [[12, 6, 21], 'minecraft:stone']
+    expect(transformed(box, at({ offset: [0, 1, 0] }), read, META)).toEqual([
+      [[10, 6, 20], 'Wood_Oak_Stairs'],
+      [[12, 6, 21], 'Rock_Stone']
     ])
   })
 
-  it('turns cells and states clockwise seen from above', () => {
-    // the north-west corner goes north-east, the south-east corner south-west
-    expect(transformed(box, at({ turns: 1 }), read)).toEqual([
-      [[11, 5, 19], 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight]'],
-      [[10, 5, 21], 'minecraft:stone']
+  it('turns cells and Hytale rotations clockwise seen from above', () => {
+    // 1 CW turn seen from +Y = Hytale yaw 3 (TwoSeventy, East/+X); Rock_Stone (None) stays rot=0
+    expect(transformed(box, at({ turns: 1 }), read, META)).toEqual([
+      [[11, 5, 19], 'Wood_Oak_Stairs@r=3'],
+      [[10, 5, 21], 'Rock_Stone']
     ])
   })
 
-  it('flips cells and states', () => {
-    expect(transformed(box, at({ flip: [false, false, true] }), read)).toEqual([
-      [[10, 5, 21], 'minecraft:oak_stairs[facing=south,half=bottom,shape=straight]'],
-      [[12, 5, 20], 'minecraft:stone']
+  it('flips cells and Hytale rotations across Z', () => {
+    // Flipping North(-Z, yaw=0) across Z yields South(+Z, yaw=2); Rock_Stone (None) stays rot=0
+    expect(transformed(box, at({ flip: [false, false, true] }), read, META)).toEqual([
+      [[10, 5, 21], 'Wood_Oak_Stairs@r=2'],
+      [[12, 5, 20], 'Rock_Stone']
     ])
   })
 
   it('clears what Move leaves behind, and Copy does not', () => {
     const m = at({ offset: [1, 0, 0] })
-    expect(transformEdit(box, m, read, false)).toEqual([
+    expect(transformEdit(box, m, read, false, META)).toEqual([
       [[10, 5, 20], null],
       [[12, 5, 21], null],
-      ...transformed(box, m, read)
+      ...transformed(box, m, read, META)
     ])
     // the stair lands where the stone was: that cell is not cleared
-    const over = transformEdit(box, at({ offset: [2, 0, 1] }), read, false)
-    expect(over).toContainEqual([
-      [12, 5, 21],
-      'minecraft:oak_stairs[facing=north,half=bottom,shape=straight]'
-    ])
+    const over = transformEdit(box, at({ offset: [2, 0, 1] }), read, false, META)
+    expect(over).toContainEqual([[12, 5, 21], 'Wood_Oak_Stairs'])
     expect(over).not.toContainEqual([[12, 5, 21], null])
-    expect(transformEdit(box, m, read, true)).toEqual(transformed(box, m, read))
+    expect(transformEdit(box, m, read, true, META)).toEqual(transformed(box, m, read, META))
   })
 
   it('flips across the axes of the view after a turn', () => {
@@ -80,15 +103,10 @@ describe('transform', () => {
     expect(flipped(at({ turns: 1 }), 1).flip).toEqual([false, true, false])
   })
 
-  it('sums it up for the HUD', () => {
-    expect(transformSummary('move', null, STILL)).toBe('Select a box first')
-    expect(transformSummary('move', [3, 1, 2], STILL)).toBe('Move 3×1×2')
-    expect(
-      transformSummary(
-        'copy',
-        [3, 1, 2],
-        at({ offset: [2, 0, -1], turns: -1, flip: [true, false, false] })
-      )
-    ).toBe('Copy 3×1×2 · offset 2 0 -1 · 270° · flipped')
+  it('summarises the move for the tool HUD', () => {
+    expect(transformSummary('move', null, STILL)).toMatch(/Select a box/)
+    expect(transformSummary('copy', [3, 1, 2], at({ offset: [1, 0, -2], turns: -1 }))).toBe(
+      'Copy 3×1×2 · offset 1 0 -2 · 270°'
+    )
   })
 })

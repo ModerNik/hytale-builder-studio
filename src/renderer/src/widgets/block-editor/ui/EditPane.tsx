@@ -1,9 +1,9 @@
-// The Editor's Edit tab (DESIGN › Edit tab): the tool and its options, the block to place with its state, the
-// block picker and History, in one scrolling pane. Select has no section: the tool HUD shows what it selected.
+// The Editor's Edit tab (DESIGN › Edit tab): the tool and its options, the block to place with its Hytale
+// inspector (State, Rotation, Fluid), the block picker and History, in one scrolling pane.
 import type { ReactElement } from 'react'
 import { BlockPicker } from '@/entities/block/ui/BlockPicker'
 import { BlockStateEditor } from '@/entities/block/ui/BlockStateEditor'
-import { fullState } from '@/entities/block/model/registry'
+import { formatHytaleSelection } from '@/entities/block/model/registry'
 import { RulerReadout } from '@/features/block-tools/ruler/ui/RulerReadout'
 import type { BlockEditor } from '../model/editor'
 import { toolOf } from '../model/tools'
@@ -41,9 +41,24 @@ export function EditPane({
             {block ? (
               <BlockStateEditor
                 block={block.info}
-                props={block.props}
-                onChange={(props) => e.setPlace({ info: block.info, props })}
-                icon={e.icon(fullState(block.info, block.props))}
+                value={{ state: block.state, rot: block.rot, fluid: block.fluid }}
+                onChange={(next) =>
+                  e.setPlace({
+                    info: block.info,
+                    state: next.state,
+                    rot: next.rot,
+                    fluid: next.fluid
+                  })
+                }
+                fluids={e.fluids}
+                hitboxes={e.hitboxes}
+                icon={e.icon(
+                  formatHytaleSelection(block.info, {
+                    state: block.state,
+                    rot: block.rot,
+                    fluid: block.fluid
+                  })
+                )}
                 color={e.color(block.info.id)}
                 favourite={e.favourites.includes(block.info.id)}
                 onFavourite={() => e.toggleFavourite(block.info.id)}
@@ -63,7 +78,7 @@ export function EditPane({
           recent={e.recent}
           value={e.place?.info.id ?? null}
           onChange={(info) => {
-            e.setPlace({ info, props: {} })
+            e.setPlace({ info, state: 'default', rot: 0, fluid: null })
             if (!tool.block) e.setTool('place')
           }}
           icon={e.icon}

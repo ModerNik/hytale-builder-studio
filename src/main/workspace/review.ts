@@ -9,6 +9,7 @@ import {
   type ReviewRound,
   type SavedRound
 } from '@shared/api'
+import { cellDisplayLabel } from '@shared/hytale-edits'
 import { writeAtomic } from './paths'
 import { buildDir, parseDesign } from './projects'
 
@@ -38,8 +39,6 @@ export function appendGist(md: string, gist: string): string {
   return out.endsWith(nl) ? out : out + nl
 }
 
-const short = (s: string): string => s.replace(/^minecraft:/, '')
-
 /** The few lines a DESIGN.md reader needs; the round file has the rest. */
 export function gist(r: ReviewRound): string {
   const names = r.files.map((f) => f.name)
@@ -54,7 +53,9 @@ export function gist(r: ReviewRound): string {
   const MAX = 12
   for (const p of r.pins.slice(0, MAX)) {
     const where =
-      'block' in p ? `(${p.block.join(', ')}) ${short(p.state)}` : `sheet px (${p.px.join(', ')})`
+      'block' in p
+        ? `(${p.block.join(', ')}) ${cellDisplayLabel(p.state.replace(/^minecraft:/, ''))}`
+        : `sheet px (${p.px.join(', ')})`
     lines.push(`- Pin ${p.n}, ${p.file} ${where}${p.text.trim() ? `: ${p.text.trim()}` : ''}`)
   }
   if (r.pins.length > MAX) lines.push(`- ${r.pins.length - MAX} more pins in the round file.`)

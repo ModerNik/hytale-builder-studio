@@ -104,6 +104,69 @@ export function fluidAt(
   return { name: v.fluidPalette[fid] ?? EMPTY_BLOCK, level }
 }
 
+/** Full Hytale cell data at a single voxel coordinate. */
+export interface VolumeCell {
+  name: string
+  rot: number
+  filler: number
+  fluid: { name: string; level: number } | null
+}
+
+/** The full block + rotation + filler + fluid data at a world-coordinate cell, or null outside the grid. */
+export function cellAt(v: HytaleVolume, x: number, y: number, z: number): VolumeCell | null {
+  const [lx, ly, lz] = [x - v.min[0], y - v.min[1], z - v.min[2]]
+  if (lx < 0 || ly < 0 || lz < 0 || lx >= v.size[0] || ly >= v.size[1] || lz >= v.size[2])
+    return null
+  const idx = (ly * v.size[2] + lz) * v.size[0] + lx
+  const pid = v.blocks[idx]
+  const name = v.palette[pid] ?? EMPTY_BLOCK
+  const rot = pid === 0 ? 0 : v.rotations[idx] & 63
+  const filler = pid === 0 ? 0 : v.fillers[idx] & 0x7fff
+  let fluid: { name: string; level: number } | null = null
+  if (v.fluidPalette && v.fluidIds && v.fluidLevels) {
+    const fid = v.fluidIds[idx]
+    const level = v.fluidLevels[idx]
+    if (fid && level) {
+      fluid = { name: v.fluidPalette[fid] ?? EMPTY_BLOCK, level }
+    }
+  }
+  return { name, rot, filler, fluid }
+}
+
+/** Set or clear the fluid at a world-coordinate cell; false outside the grid. */
+export function setFluid(
+  v: HytaleVolume,
+  x: number,
+  y: number,
+  z: number,
+  fluidName: string | null,
+  level = 0
+): boolean {
+  const [lx, ly, lz] = [x - v.min[0], y - v.min[1], z - v.min[2]]
+  if (lx < 0 || ly < 0 || lz < 0 || lx >= v.size[0] || ly >= v.size[1] || lz >= v.size[2])
+    return false
+  const idx = (ly * v.size[2] + lz) * v.size[0] + lx
+  const empty = !fluidName || isAir(fluidName) || level <= 0
+  if (empty) {
+    if (v.fluidIds && v.fluidLevels) {
+      v.fluidIds[idx] = 0
+      v.fluidLevels[idx] = 0
+    }
+    return true
+  }
+  if (!v.fluidPalette || !v.fluidIds || !v.fluidLevels) {
+    const len = v.size[0] * v.size[1] * v.size[2]
+    v.fluidPalette = [EMPTY_BLOCK]
+    v.fluidIds = new Uint8Array(len)
+    v.fluidLevels = new Uint8Array(len)
+  }
+  let fid = v.fluidPalette.indexOf(fluidName)
+  if (fid < 0) fid = v.fluidPalette.push(fluidName) - 1
+  v.fluidIds[idx] = fid & 0xff
+  v.fluidLevels[idx] = Math.max(1, Math.min(8, Math.trunc(level))) & 0xff
+  return true
+}
+
 /** Set a cell (world coordinates) to `state` (with optional rotation/filler); false outside the grid. */
 export function setBlock(
   v: HytaleVolume,

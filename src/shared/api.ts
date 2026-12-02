@@ -111,16 +111,13 @@ export const LinterSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   rules: z
     .object({
-      floating: z.boolean().default(false),
-      unattached: z.boolean().default(true),
-      gravity: z.boolean().default(true),
-      halves: z.boolean().default(true),
-      fire: z.boolean().default(true),
-      leaves: z.boolean().default(true),
       invalid: z.boolean().default(true),
+      filler_broken: z.boolean().default(true),
+      filler_overlap: z.boolean().default(true),
+      support: z.boolean().default(true),
       dark: z.boolean().default(true),
-      see_through: z.boolean().default(true),
-      groove: z.boolean().default(true)
+      gap: z.boolean().default(true),
+      clip: z.boolean().default(true)
     })
     .default(DEFAULT_LINT_RULES)
 })
@@ -636,19 +633,46 @@ export const BridgeCallSchema = z.object({
   params: z.record(z.string(), z.unknown()).default({})
 })
 
-/** builds/<b>/data/edits.json: blocks set by hand in the Editor, in build coordinates. The engine sets them
- *  last on every draft and export. `cells` holds x, y, z, s for each cell: s is 1 + an index into `states`,
- *  or 0 where the block was removed. */
+/** builds/<b>/data/edits.json: blocks set by hand in the Editor, in build coordinates (Section 2.3).
+ *  The engine sets them last on every draft and export. `states[0]` is always `{ name: 'Empty' }`;
+ *  `cells` holds x, y, z, sidx (0-based index into `states`). */
+export const EditFluidSchema = z.object({
+  name: z.string().min(1),
+  level: z.number().int().min(0).max(8)
+})
+export const EditStateSchema = z.object({
+  name: z.string().min(1),
+  rot: z.number().int().min(0).max(63).optional(),
+  filler: z.number().int().min(0).max(0xffff).optional(),
+  support: z.number().int().min(0).max(15).optional(),
+  fluid: EditFluidSchema.nullable().optional()
+})
 export const EditsFileSchema = z.object({
   version: z.literal(1),
-  states: z.array(
-    z
-      .string()
-      .regex(/^[a-z0-9_.-]+:[a-z0-9_/.-]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/)
-  ),
+  states: z
+    .array(EditStateSchema)
+    .min(1)
+    .refine((s) => s[0].name === 'Empty', 'states[0] must be Empty'),
   cells: z.array(z.number().int()).refine((c) => c.length % 4 === 0, 'cells come in fours')
 })
 export type EditsFile = z.infer<typeof EditsFileSchema>
+
+/** One fluid entry from the Hytale catalog. */
+export interface FluidInfo {
+  id: string
+  label: string
+  maxLevel: number
+}
+
+/** Axis-aligned hitbox box `[x0, y0, z0, x1, y1, z1]` in block units. */
+export type HitboxBox = [number, number, number, number, number, number]
+
+/** Full Hytale block editor catalog payload (`blocks:catalog`). */
+export interface BlockCatalog {
+  blocks: BlockInfo[]
+  fluids: FluidInfo[]
+  hitboxes: Record<string, HitboxBox[]>
+}
 
 /** One property of a block: its values in the game's order. */
 export interface BlockProp {
@@ -1205,6 +1229,8 @@ export interface StudioApi {
   blocks: {
     /** Every base block of a Hytale patchline; null until the cached Hytale pack is built. */
     list(patchline: string): Promise<BlockInfo[] | null>
+    /** Full Hytale block editor catalog (blocks, fluids, hitboxes); null until the cached pack is built. */
+    catalog(patchline: string): Promise<BlockCatalog | null>
   }
   edits: {
     read(build: string): Promise<EditsFile | null> // null: no hand edits
@@ -1331,6 +1357,7 @@ export const CHANNELS = [
   'refs:update',
   'refs:remove',
   'blocks:list',
+  'blocks:catalog',
   'edits:read',
   'edits:save',
   'site:worlds',

@@ -1,5 +1,7 @@
 // Fill (DESIGN › Tool options): what one click changes. Connected and Air spread from the clicked cell through
 // its six sides; Replace takes every block of the clicked kind. All stay inside the limit box.
+import { cellBlockId } from '@shared/hytale-edits'
+import { splitStateBlockId } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import {
   SIDES,
@@ -20,8 +22,8 @@ export interface FillOptions {
 export const MAX_SCAN = 128 ** 3
 
 const inside = (c: Cell, b: Box): boolean => c.every((v, i) => v >= b.min[i] && v <= b.max[i])
-/** The block's id without its states, so stairs facing any way are one kind. */
-const kind = (s: string): string => s.split('[')[0]
+/** The block's base id without state definitions or rotation, so variants of one block are one kind. */
+const kind = (s: string): string => splitStateBlockId(cellBlockId(s)).baseId
 
 /** The cells one click changes from `at` (the clicked block, or for Air the cell in front of the clicked face),
  *  or null when it would reach more than `cap` cells. */

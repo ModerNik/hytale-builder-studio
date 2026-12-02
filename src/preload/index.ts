@@ -176,7 +176,8 @@ const studio: StudioApi = {
     remove: (build, id) => invoke('refs:remove', { build, id })
   },
   blocks: {
-    list: (patchline) => invoke('blocks:list', patchline)
+    list: (patchline) => invoke('blocks:list', patchline),
+    catalog: (patchline) => invoke('blocks:catalog', patchline)
   },
   edits: {
     read: (build) => invoke('edits:read', build),

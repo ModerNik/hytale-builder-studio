@@ -1,113 +1,139 @@
 import { describe, expect, it } from 'vitest'
 import {
-  categoryOf,
   filterBlocks,
-  formatState,
-  fullState,
-  parseState,
+  formatHytaleSelection,
+  namespaceOf,
+  parseHytaleSelection,
   shapeOf,
+  subcategoriesFor,
   type BlockInfo
 } from './registry'
 import { recentIds } from './recent'
 
-const block = (id: string, label: string, props: BlockInfo['props'] = []): BlockInfo => ({
-  id: `minecraft:${id}`,
-  label,
-  props,
-  defaults: Object.fromEntries(props.map((p) => [p.name, p.values[0]]))
-})
-const STAIRS = block('oak_stairs', 'Oak Stairs', [
-  { name: 'facing', type: 'enum', values: ['north', 'south', 'west', 'east'] },
-  { name: 'waterlogged', type: 'bool', values: ['true', 'false'] }
-])
-STAIRS.defaults.waterlogged = 'false'
-
-describe('categories and shapes', () => {
-  it.each([
-    ['stone_bricks', 'building'],
-    ['oak_planks', 'building'],
-    ['oak_stairs', 'building'],
-    ['red_wool', 'colored'],
-    ['light_blue_stained_glass', 'colored'],
-    ['glass', 'building'],
-    ['oak_log', 'natural'],
-    ['iron_ore', 'natural'],
-    ['short_grass', 'natural'],
-    ['chest', 'functional'],
-    ['oak_sign', 'functional'],
-    ['lantern', 'functional'],
-    ['redstone_wire', 'redstone'],
-    ['stone_button', 'redstone'],
-    ['sticky_piston', 'redstone'],
-    ['rail', 'redstone']
-  ])('%s is %s', (id, category) => expect(categoryOf(`minecraft:${id}`)).toBe(category))
-
-  it.each([
-    ['stone', 'full'],
-    ['oak_leaves', 'full'],
-    ['oak_stairs', 'stairs'],
-    ['smooth_stone_slab', 'slab'],
-    ['cobblestone_wall', 'wall'],
-    ['oak_fence_gate', 'fence'],
-    ['iron_trapdoor', 'door'],
-    ['white_carpet', 'other'],
-    ['torch', 'other'],
-    ['oak_wall_sign', 'other']
-  ])('%s is %s', (id, shape) => expect(shapeOf(`minecraft:${id}`)).toBe(shape))
+const mk = (id: string, extra: Partial<BlockInfo> = {}): BlockInfo => ({
+  id,
+  label: id.replace(/_/g, ' '),
+  props: [],
+  defaults: {},
+  baseId: id,
+  stateName: null,
+  drawType: 'Cube',
+  opacity: 'Solid',
+  variantRotation: 'None',
+  flipType: 'Symmetric',
+  categories: ['Blocks.Rocks'],
+  states: [],
+  ...extra
 })
 
-describe('block states', () => {
-  it('parses and formats states with sorted properties', () => {
-    expect(parseState('oak_stairs[half=top,facing=east]')).toEqual({
-      id: 'minecraft:oak_stairs',
-      props: { half: 'top', facing: 'east' }
-    })
-    expect(parseState('minecraft:stone')).toEqual({ id: 'minecraft:stone', props: {} })
-    expect(formatState('minecraft:oak_stairs', { half: 'top', facing: 'east' })).toBe(
-      'minecraft:oak_stairs[facing=east,half=top]'
-    )
+describe('Hytale namespaces, subcategories and shapes', () => {
+  it('classifies blocks into top-level Hytale namespaces', () => {
+    expect(namespaceOf(mk('Rock_Stone', { categories: ['Blocks.Rocks'] }))).toBe('blocks')
+    expect(namespaceOf(mk('Furniture_Tavern_Door', { categories: ['Furniture.Doors'] }))).toBe('furniture')
+    expect(namespaceOf(mk('Food_Bread', { categories: ['Items.Foods'] }))).toBe('items')
+    expect(namespaceOf(mk('Editor_Marker', { categories: ['Tool.TechnicalBlocks'] }))).toBe('tools')
   })
 
-  it('fills every property, keeping only the values the block has', () => {
-    expect(fullState(STAIRS, { facing: 'east', shape: 'inner_left' })).toBe(
-      'minecraft:oak_stairs[facing=east,waterlogged=false]'
-    )
-    expect(fullState(STAIRS, { facing: 'up' })).toBe(
-      'minecraft:oak_stairs[facing=north,waterlogged=false]'
-    )
+  it('derives dynamic subcategories per namespace', () => {
+    const blocks = [
+      mk('Rock_Stone', { categories: ['Blocks.Rocks'] }),
+      mk('Rock_Slate', { categories: ['Blocks.Rocks'] }),
+      mk('Wood_Oak_Planks', { categories: ['Blocks.Wood'] }),
+      mk('Furniture_Tavern_Door', { categories: ['Furniture.Doors'] }),
+      mk('Furniture_Tavern_Lamp', { categories: ['Furniture.Lighting'] })
+    ]
+    expect(subcategoriesFor(blocks, 'blocks')).toEqual([
+      { id: 'Blocks.Rocks', label: 'Rocks', count: 2 },
+      { id: 'Blocks.Wood', label: 'Wood', count: 1 }
+    ])
+    expect(subcategoriesFor(blocks, 'furniture')).toEqual([
+      { id: 'Furniture.Doors', label: 'Doors', count: 1 },
+      { id: 'Furniture.Lighting', label: 'Lighting', count: 1 }
+    ])
+    expect(subcategoriesFor(blocks, 'recent')).toEqual([])
+  })
+
+  it('classifies Hytale architectural shapes accurately', () => {
+    expect(shapeOf(mk('Rock_Stone', { drawType: 'Cube' }))).toBe('full')
+    expect(shapeOf(mk('Wood_Oak_Stairs', { drawType: 'Model' }))).toBe('stairs')
+    expect(shapeOf(mk('Wood_Oak_Roof_Steep', { drawType: 'Model' }))).toBe('roof')
+    expect(shapeOf(mk('Wood_Oak_Half', { drawType: 'Model' }))).toBe('half')
+    expect(shapeOf(mk('Rock_Stone_Wall', { drawType: 'Model' }))).toBe('wall')
+    expect(shapeOf(mk('Wood_Oak_Fence', { drawType: 'Model' }))).toBe('fence')
+    expect(shapeOf(mk('Wood_Oak_Beam', { drawType: 'Model' }))).toBe('beam')
+    expect(shapeOf(mk('Furniture_Tavern_Door', { drawType: 'Model', categories: ['Furniture.Doors'] }))).toBe('door')
+    expect(shapeOf(mk('Furniture_Tavern_Chair', { drawType: 'Model', categories: ['Furniture.Furniture'] }))).toBe('model')
+  })
+})
+
+describe('Hytale block selection formatting', () => {
+  const stairs = mk('Wood_Oak_Stairs', {
+    drawType: 'Model',
+    variantRotation: 'UpDownNESW',
+    states: ['Corner_Left', 'Corner_Right']
+  })
+
+  it('formats and parses state, verified rotation and fluid overlay', () => {
+    const encoded = formatHytaleSelection(stairs, {
+      state: 'Corner_Left',
+      rot: 2,
+      fluid: { name: 'Water_Source', level: 1 }
+    })
+    expect(encoded).toBe('*Wood_Oak_Stairs_State_Definitions_Corner_Left@r=2,fl=Water_Source:1')
+    expect(parseHytaleSelection(encoded)).toEqual({
+      baseId: 'Wood_Oak_Stairs',
+      state: 'Corner_Left',
+      rot: 2,
+      fluid: { name: 'Water_Source', level: 1 }
+    })
+  })
+
+  it('clamps invalid rotation via VariantRotation.verify', () => {
+    const cube = mk('Rock_Stone', { variantRotation: 'None' })
+    expect(formatHytaleSelection(cube, { rot: 3 })).toBe('Rock_Stone')
   })
 })
 
 describe('filterBlocks', () => {
   const blocks = [
-    block('stone', 'Stone'),
-    STAIRS,
-    block('red_wool', 'Red Wool'),
-    block('torch', 'Torch')
+    mk('Rock_Stone', { categories: ['Blocks.Rocks'], set: 'Rock_Stone' }),
+    mk('Wood_Oak_Stairs', { drawType: 'Model', categories: ['Blocks.Wood'], set: 'Wood_Oak' }),
+    mk('Furniture_Tavern_Door', { drawType: 'Model', categories: ['Furniture.Doors'], set: 'Furniture_Tavern' }),
+    mk('Furniture_Tavern_Lamp', { drawType: 'Model', categories: ['Furniture.Lighting'], set: 'Furniture_Tavern' })
   ]
-  const none = { category: 'building', shapes: [], search: '', recent: [] }
 
-  it('shows a category, narrowed to the shapes picked', () => {
-    expect(filterBlocks(blocks, none).map((b) => b.label)).toEqual(['Stone', 'Oak Stairs'])
-    expect(filterBlocks(blocks, { ...none, shapes: ['stairs'] }).map((b) => b.label)).toEqual([
-      'Oak Stairs'
+  it('filters by namespace, subcategory and shape', () => {
+    const ids = (q: Parameters<typeof filterBlocks>[1]): string[] =>
+      filterBlocks(blocks, q).map((b) => b.id)
+
+    expect(ids({ namespace: 'blocks', subcategory: 'all', shapes: [], search: '', recent: [] })).toEqual([
+      'Rock_Stone',
+      'Wood_Oak_Stairs'
     ])
+    expect(
+      ids({ namespace: 'blocks', subcategory: 'Blocks.Wood', shapes: ['stairs'], search: '', recent: [] })
+    ).toEqual(['Wood_Oak_Stairs'])
+    expect(
+      ids({ namespace: 'furniture', subcategory: 'Furniture.Doors', shapes: [], search: '', recent: [] })
+    ).toEqual(['Furniture_Tavern_Door'])
   })
 
-  it('searches every category by id and name words', () => {
-    expect(filterBlocks(blocks, { ...none, search: 'red w' }).map((b) => b.label)).toEqual([
-      'Red Wool'
-    ])
-    expect(filterBlocks(blocks, { ...none, search: 'oak stairs' })).toEqual([STAIRS])
+  it('searches across id, set, and categories regardless of namespace', () => {
+    const ids = (search: string): string[] =>
+      filterBlocks(blocks, { namespace: 'furniture', shapes: [], search, recent: [] }).map((b) => b.id)
+    expect(ids('oak stairs')).toEqual(['Wood_Oak_Stairs'])
+    expect(ids('tavern')).toEqual(['Furniture_Tavern_Door', 'Furniture_Tavern_Lamp'])
+    expect(ids('lighting')).toEqual(['Furniture_Tavern_Lamp'])
   })
 
   it('lists Recent with starred blocks first', () => {
     const recent = recentIds({
-      recent: ['minecraft:torch', 'minecraft:stone'],
-      favourites: ['minecraft:stone']
+      recent: ['Furniture_Tavern_Lamp', 'Rock_Stone'],
+      favourites: ['Rock_Stone']
     })
+    expect(recent).toEqual(['Rock_Stone', 'Furniture_Tavern_Lamp'])
     expect(
-      filterBlocks(blocks, { ...none, category: 'recent', recent }).map((b) => b.label)
-    ).toEqual(['Stone', 'Torch'])
+      filterBlocks(blocks, { namespace: 'recent', shapes: [], search: '', recent }).map((b) => b.id)
+    ).toEqual(['Rock_Stone', 'Furniture_Tavern_Lamp'])
   })
 })

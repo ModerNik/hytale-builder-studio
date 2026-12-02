@@ -1,6 +1,13 @@
-// Hand edits and their undo history. The layer maps build cells ("x,y,z") to a block state, or null where a
-// block was removed; each edit keeps every cell's layer entry before and after, so undo and redo are exact.
+// Hand edits and their undo history. The layer maps build cells ("x,y,z") to a canonical Hytale cell-state
+// string, or null where a cell was removed; each edit keeps every cell's layer entry before and after,
+// so undo and redo are exact. Serializes to Section 2.3 `edits.json` v1 (`states[0] = { name: 'Empty' }`).
 import type { EditsFile } from '@shared/api'
+import {
+  EMPTY_BLOCK,
+  compactEditState,
+  formatCellState,
+  parseCellState
+} from '@shared/hytale-edits'
 import type { ToolId } from './edit'
 
 export type Layer = ReadonlyMap<string, string | null>
@@ -55,16 +62,23 @@ export function moveTo(h: History, cursor: number): History {
   return { ...h, layer, cursor: to }
 }
 
-/** The layer as data/edits.json holds it. */
+/** The layer as Section 2.3 `data/edits.json` v1 holds it (`states[0]` is always `{ name: 'Empty' }`). */
 export function encodeLayer(layer: Layer): EditsFile {
-  const states: string[] = []
+  const states: EditsFile['states'] = [{ name: EMPTY_BLOCK }]
   const index = new Map<string, number>()
   const cells: number[] = []
-  for (const [key, state] of layer) {
+  for (const [key, encoded] of layer) {
     let s = 0
-    if (state !== null) {
-      if (!index.has(state)) index.set(state, states.push(state))
-      s = index.get(state)!
+    if (encoded !== null) {
+      const canonical = formatCellState(parseCellState(encoded))
+      if (canonical !== null) {
+        let existing = index.get(canonical)
+        if (existing === undefined) {
+          existing = states.push(compactEditState(parseCellState(canonical))) - 1
+          index.set(canonical, existing)
+        }
+        s = existing
+      }
     }
     cells.push(...key.split(',').map(Number), s)
   }
@@ -76,7 +90,8 @@ export function decodeLayer(file: EditsFile | null): Map<string, string | null> 
   if (!file) return layer
   for (let i = 0; i < file.cells.length; i += 4) {
     const [x, y, z, s] = file.cells.slice(i, i + 4)
-    layer.set(`${x},${y},${z}`, s ? file.states[s - 1] : null)
+    const entry = file.states[s]
+    layer.set(`${x},${y},${z}`, entry ? formatCellState(entry) : null)
   }
   return layer
 }

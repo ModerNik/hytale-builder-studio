@@ -29,6 +29,7 @@ import { resourceUrl } from '@/shared/lib/urls'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { Tip } from '@/shared/ui/common/Tip'
+import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
 import './render-studio.css'
@@ -58,16 +59,19 @@ export interface RenderStageHandle {
 }
 
 async function fetchBlockColors(): Promise<BlockColorMap | null> {
-  try {
-    const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
-    return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
-  } catch {
-    return null
+  for (const url of ['hypack://colors/release.json', resourceUrl('lib/hyb/data/block_colors.json')]) {
+    try {
+      const r = await fetch(url)
+      if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
+    } catch {
+      // try fallback
+    }
   }
+  return null
 }
 
 const QUICK_VIEWS: StudioCameraPreset[] = ['iso_se', 'iso_ne', 'iso_nw', 'iso_sw', 'top', 'eye_s']
-const EMPTY_EDITS: [number, number, number, string][] = []
+const EMPTY_EDITS: AppliedCell[] = []
 
 function aspectNumber(aspect: AspectRatio): number | null {
   if (aspect === 'free') return null
@@ -83,7 +87,7 @@ export const RenderStage = forwardRef<
     packLoading: boolean
     packError: unknown
     minecraftVersion: string
-    edits: [number, number, number, string][]
+    edits: AppliedCell[]
     settings: StudioSettings
     clipY: number | null
     initialView?: StudioCameraPreset

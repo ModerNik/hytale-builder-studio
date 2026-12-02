@@ -13,6 +13,8 @@ import { WorldWorkerPool } from '../world/world-worker-pool'
 import { cacheDir, resolved } from './settings'
 import { fileRevision } from './locations'
 import { readZipEntry } from '../runtime/zip-reader'
+import { readBlockColorsFromPack } from '../runtime/blocks'
+import { isHytalePatchline } from '@shared/hytale'
 
 let worldPool: WorldWorkerPool | null = null
 
@@ -166,6 +168,35 @@ export function handleIconRequest(url: URL, s: Settings): Response {
   })
 }
 
+const SAFE_COLORS_RE = /^\/([a-z0-9-]+)\.json$/i
+
+/** Serves `hypack://colors/<patchline>.json` from the cached slim pack zip (with resource fallback). */
+export function handleColorsRequest(url: URL, s: Settings): Response {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-cache'
+  }
+  const m = SAFE_COLORS_RE.exec(url.pathname)
+  if (!m || !isHytalePatchline(m[1])) return new Response('forbidden', { status: 403, headers: cors })
+  const pl = m[1]
+  let bytes = readBlockColorsFromPack(s.cache, pl, s.pack)
+  if (!bytes && s.resources) {
+    const fallback = under(s.resources, 'lib/hyb/data/block_colors.json')
+    if (fallback && existsSync(fallback)) {
+      try {
+        bytes = readFileSync(fallback)
+      } catch {
+        bytes = null
+      }
+    }
+  }
+  if (!bytes) return new Response('not found', { status: 404, headers: cors })
+  return new Response(toResponseBody(bytes), {
+    status: 200,
+    headers: { ...cors, 'Content-Type': 'application/json' }
+  })
+}
+
 const INT_PARAM_RE = /^-?\d+$/
 const WORLD_VALID_TTL_MS = 10_000
 const validWorldCache = new Map<string, number>()
@@ -209,6 +240,9 @@ export function handleProtocols(): void {
     const s = resolved()
     if (url.host === 'icon') {
       return handleIconRequest(url, s)
+    }
+    if (url.host === 'colors') {
+      return handleColorsRequest(url, s)
     }
     if (url.host === 'pack') {
       return serve(resolvePackRequest(url, s))

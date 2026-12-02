@@ -9,57 +9,57 @@ const { groupMaterials, locatableChecks, partCentre, shiftedChecks, versionName 
   await import('./workspace')
 
 describe('workspace helpers', () => {
-  it('groups block states under their id, biggest first', () => {
+  it('groups Hytale block states under their base id, biggest first', () => {
     expect(
       groupMaterials([
-        ['minecraft:stone', 5],
-        ['minecraft:oak_stairs[facing=east,half=top]', 2],
-        ['minecraft:oak_stairs[facing=west,half=top]', 4]
+        ['Rock_Stone', 5],
+        ['*Wood_Oak_Stairs_State_Definitions_Corner_Left', 2],
+        ['*Wood_Oak_Stairs_State_Definitions_Corner_Right', 4]
       ])
     ).toEqual([
       [
-        'oak_stairs',
+        'Wood_Oak_Stairs',
         {
           n: 6,
           states: [
-            ['facing=east, half=top', 2],
-            ['facing=west, half=top', 4]
+            ['Corner_Left', 2],
+            ['Corner_Right', 4]
           ]
         }
       ],
-      ['stone', { n: 5, states: [] }]
+      ['Rock_Stone', { n: 5, states: [] }]
     ])
   })
 
-  it('locates only checks the saved file agrees with and respects rule toggles', () => {
-    const where = { floating: [], dark: [], gravity: [], palette: [] }
-    expect(locatableChecks(where, { floating: 1, dark: 2, gravity: 1 }).map(([k]) => k)).toEqual([
-      'dark',
-      'gravity'
-    ])
+  it('locates only checks the saved file agrees with and respects Hytale rule toggles', () => {
+    const where = { filler_broken: [], dark: [], support: [], palette: [] }
     expect(
-      locatableChecks(where, { floating: 1, dark: 2, gravity: 1 }, undefined, {
-        floating: true,
+      locatableChecks(where, { filler_broken: 1, dark: 2, support: 1 }).map(([k]) => k)
+    ).toEqual(['filler_broken', 'dark', 'support'])
+    expect(
+      locatableChecks(where, { filler_broken: 1, dark: 2, support: 1 }, undefined, {
+        filler_broken: true,
         dark: false
       }).map(([k]) => k)
-    ).toEqual(['floating', 'gravity'])
+    ).toEqual(['filler_broken', 'support'])
     expect(
-      locatableChecks(where, { dark: 2, gravity: 1 }, { dark: 2, gravity: 3 }).map(([k]) => k)
+      locatableChecks(where, { dark: 2, support: 1 }, { dark: 2, support: 3 }).map(([k]) => k)
     ).toEqual(['dark'])
-    expect(shiftedChecks({ dark: 2, gravity: 1 }, { dark: 2, gravity: 3, palette: 9 })).toEqual([
-      'gravity'
+    expect(shiftedChecks({ dark: 2, support: 1 }, { dark: 2, support: 3, palette: 9 })).toEqual([
+      'support'
     ])
     expect(
       shiftedChecks(
-        { dark: 2, gravity: 1 },
-        { dark: 2, gravity: 3, palette: 9 },
-        { gravity: false }
+        { dark: 2, support: 1 },
+        { dark: 2, support: 3, palette: 9 },
+        { support: false }
       )
     ).toEqual([])
   })
 
-  it('names versions and centres parts', () => {
-    expect(versionName('builds/a/out/v4_arch.litematic')).toBe('v4_arch')
+  it('names Hytale prefab versions and centres parts', () => {
+    expect(versionName('builds/a/out/v4_arch.prefab.json')).toBe('v4_arch')
+    expect(versionName('builds/a/out/v4_arch.lpf')).toBe('v4_arch')
     expect(
       partCentre({
         name: 'deck',

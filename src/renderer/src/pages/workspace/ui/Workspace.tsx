@@ -199,7 +199,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     origin: version?.origin,
     hasVersion: !!version,
     newest: !!version && version.path === build?.versions[0]?.path,
-    minecraftVersion: a.patchline ?? patchline,
+    patchline: a.patchline ?? patchline,
     pack: a.pack,
     onSelect: a.onPick,
     selectParts: a.partsView

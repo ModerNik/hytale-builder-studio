@@ -3,8 +3,23 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { inflateSync } from 'zlib'
-import type { BlockInfo, BlockProp, HytalePatchline } from '@shared/api'
+import type {
+  BlockCatalog,
+  BlockInfo,
+  BlockProp,
+  FluidInfo,
+  HitboxBox,
+  HytalePatchline
+} from '@shared/api'
 import { readZipEntry } from './zip-reader'
+
+export interface RawHytaleFluid {
+  id?: string
+  maxLevel?: number
+  opacity?: string
+  drawType?: string
+  requiresAlphaBlending?: boolean
+}
 
 export interface RawHytaleLight {
   red: number
@@ -38,8 +53,8 @@ export interface HytaleCatalog {
   patchline: string
   blockIdVersion: number
   blocks: Record<string, RawHytaleBlock>
-  fluids?: Record<string, unknown>
-  hitboxes?: Record<string, unknown>
+  fluids?: Record<string, RawHytaleFluid>
+  hitboxes?: Record<string, HitboxBox[]>
   connectedTemplates?: Record<string, unknown>
 }
 
@@ -160,4 +175,59 @@ export function blocksFromCatalog(catalog: HytaleCatalog): BlockInfo[] {
     })
   }
   return out.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** Converts a Session 3 `HytaleCatalog`'s fluids table into sorted `FluidInfo[]` (excluding `Empty`). */
+export function fluidsFromCatalog(catalog: HytaleCatalog): FluidInfo[] {
+  const out: FluidInfo[] = []
+  for (const [key, raw] of Object.entries(catalog.fluids ?? {})) {
+    const id = raw?.id || key
+    if (!id || id === 'Empty') continue
+    const maxLevel =
+      typeof raw?.maxLevel === 'number' && Number.isInteger(raw.maxLevel) && raw.maxLevel >= 1
+        ? Math.min(8, raw.maxLevel)
+        : 8
+    out.push({ id, label: displayLabel(id), maxLevel })
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** Normalizes a Session 3 `HytaleCatalog`'s hitbox table into `Record<string, HitboxBox[]>`. */
+export function hitboxesFromCatalog(catalog: HytaleCatalog): Record<string, HitboxBox[]> {
+  const out: Record<string, HitboxBox[]> = {}
+  for (const [name, raw] of Object.entries(catalog.hitboxes ?? {})) {
+    if (!Array.isArray(raw)) continue
+    const boxes: HitboxBox[] = []
+    for (const item of raw) {
+      if (Array.isArray(item) && item.length === 6 && item.every((n) => typeof n === 'number')) {
+        boxes.push([item[0], item[1], item[2], item[3], item[4], item[5]])
+      }
+    }
+    if (boxes.length) out[name] = boxes
+  }
+  return out
+}
+
+/** Converts a Session 3 `HytaleCatalog` into the full editor payload (`blocks`, `fluids`, `hitboxes`). */
+export function blockCatalogFromCatalog(catalog: HytaleCatalog): BlockCatalog {
+  return {
+    blocks: blocksFromCatalog(catalog),
+    fluids: fluidsFromCatalog(catalog),
+    hitboxes: hitboxesFromCatalog(catalog)
+  }
+}
+
+/** Reads `block_colors.json` bytes directly from the active cached slim pack zip, or null if absent. */
+export function readBlockColorsFromPack(
+  cacheDir: string,
+  patchline: HytalePatchline | string,
+  explicitPack = ''
+): Buffer | null {
+  const pack = findCachedPack(cacheDir, patchline, explicitPack)
+  if (!pack) return null
+  try {
+    return readZipEntry(pack, 'block_colors.json')
+  } catch {
+    return null
+  }
 }

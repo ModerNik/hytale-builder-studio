@@ -32,7 +32,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
           '--normal-bg': 'var(--surface-overlay)',
           '--normal-text': 'var(--fg)',
           '--normal-border': 'var(--border-default)',
-          '--border-radius': 'var(--radius-lg)',
+          '--border-radius': 'var(--radius-2xl)',
           '--width': 'min(22.5rem, calc(100vw - 2rem))'
         } as React.CSSProperties
       }

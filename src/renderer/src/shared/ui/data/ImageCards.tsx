@@ -152,7 +152,7 @@ export function BuildCard({
     return (
       <article
         className={cn(
-          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-lg border border-border-default bg-surface-raised p-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-2xl border border-border-default/80 bg-surface-raised p-2 pe-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
           cardFocus,
           className
         )}
@@ -196,7 +196,7 @@ export function BuildCard({
   return (
     <article
       className={cn(
-        'relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
+        'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
         cardFocus,
         className
       )}
@@ -270,7 +270,7 @@ export function PrefabTile({
       onClick={() => copy(copyText)}
       aria-label={`${name}${blocks != null ? `, ${blocks} blocks` : ''}${warnings ? `, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}, click to copy its id`}
       className={cn(
-        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
         className
       )}
     >
@@ -352,7 +352,7 @@ export function RefTile({
       <div
         aria-busy="true"
         className={cn(
-          'flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised',
+          'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised',
           className
         )}
       >
@@ -365,7 +365,7 @@ export function RefTile({
   return (
     <article
       className={cn(
-        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-raised transition-[border-color] duration-fast ease-standard',
+        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-surface-raised transition-[border-color] duration-fast ease-standard',
         attached
           ? 'border-accent-solid ring-1 ring-accent-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong',
@@ -400,7 +400,7 @@ export function RefTile({
           </Badge>
         )}
         {hasActions && (
-          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-md border border-border-subtle bg-surface-overlay/95 p-0.5 opacity-0 shadow-sm backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100">
+          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-overlay/95 p-0.5 opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100 [&_button]:rounded-md">
             {onToggleAttach && (
               <IconAction
                 label={attached ? `Remove ${name} from chat` : `Attach ${name} to chat`}

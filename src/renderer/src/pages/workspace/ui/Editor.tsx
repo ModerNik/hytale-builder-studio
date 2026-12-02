@@ -147,7 +147,7 @@ export function Editor({
             </Button>
           )}
         </PaneHead>
-        <div className="mb-3 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface-raised">
+        <div className="mb-3 divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-raised">
           <div className="flex min-h-(--density-row) items-center justify-between gap-2 px-2.5 text-sm">
             <label htmlFor="checks-linter-enabled" className="cursor-pointer font-medium text-fg">
               Linter

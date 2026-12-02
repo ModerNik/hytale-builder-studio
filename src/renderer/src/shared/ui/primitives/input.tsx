@@ -5,7 +5,7 @@ import { useFieldControl } from '@/shared/ui/primitives/field'
 
 // The well every text control shares: sunken fill, strong border (3:1), danger border when invalid.
 const inputSurface =
-  'rounded-md border border-border-strong bg-surface-sunken text-(length:--density-text) text-fg transition-[border-color,background-color] duration-fast ease-standard aria-invalid:border-danger-solid'
+  'rounded-lg border border-border-strong bg-surface-sunken text-(length:--density-text) text-fg transition-[border-color,background-color] duration-fast ease-standard aria-invalid:border-danger-solid'
 const inputText =
   'min-w-0 cursor-text bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed selection:bg-selection file:me-2 file:h-full file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-fg'
 

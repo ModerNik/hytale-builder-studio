@@ -57,7 +57,7 @@ function ColourField({
           disabled={disabled}
           value={normaliseHex(value) ?? '#000000'}
           onChange={(e) => onChange(e.target.value)}
-          className="focus-ring -ms-1 size-(--density-control-xs) shrink-0 cursor-pointer rounded-xs border border-fg/20 bg-transparent p-0 disabled:cursor-not-allowed [&::-webkit-color-swatch]:rounded-xs [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+          className="focus-ring -ms-1 size-(--density-control-xs) shrink-0 cursor-pointer rounded-sm border border-fg/20 bg-transparent p-0 disabled:cursor-not-allowed [&::-webkit-color-swatch]:rounded-xs [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
         />
       }
     />

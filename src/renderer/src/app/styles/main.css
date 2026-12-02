@@ -51,12 +51,15 @@
   --text-3xl--line-height: 1.2;
   --text-3xl--font-weight: 600;
   --text-3xl--letter-spacing: -0.025em;
-  /* Radius: md = controls, lg = panels/menus/dialogs, xl = touch sheets, full = status chips and switches only */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  /* Radius (Balanced Workbench): concentric scale where R_inner = max(xs, R_outer - padding) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-3xl: 22px;
+  --radius-4xl: 24px;
   /* Easing (M1 Calm): standard and enter share one ease-out; exit accelerates away */
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -97,8 +100,8 @@
   --space-16: 4rem;
   --space-20: 5rem;
   --space-24: 6rem;
-  /* Radius kept for the kit and older rules (= radius-md) */
-  --radius: 6px;
+  /* Radius kept for the kit and older rules (= radius-lg, standard controls) */
+  --radius: var(--radius-lg);
   /* Border widths: hairline everywhere, strong for selected outlines, focus ring width and offset */
   --border-hairline: 1px;
   --border-strong-width: 1.5px;
@@ -183,12 +186,16 @@
 }
 
 /* Kit interaction helpers. focus-ring: the 2px primary accent ring at 2px offset, keyboard focus only.
+   rounded-concentric: derives inner corner radius from parent --r-outer minus --r-pad, clamped to --radius-xs.
    can-hover / can-press: hover and press styles that skip disabled, aria-disabled and Radix data-disabled controls. */
 @utility focus-ring {
   &:focus-visible {
     outline: var(--focus-width) solid var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
+}
+@utility rounded-concentric {
+  border-radius: max(var(--radius-xs), calc(var(--r-outer) - var(--r-pad)));
 }
 @custom-variant can-hover {
   @media (hover: hover) {
@@ -414,11 +421,12 @@
   --cat-6: oklch(0.529 0.18 142.5);
   --cat-7: oklch(0.527 0.197 283.4);
   --cat-8: oklch(0.623 0.191 24.9);
-  /* Elevation: shadow + 1px border-subtle ring on menus, popovers, dialogs, toasts */
+  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
+  --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 80%);
   --elevation-sm: 0 1px 2px oklch(0.2 0.01 265 / 8%);
-  --elevation-md: 0 4px 12px -2px oklch(0.2 0.01 265 / 12%);
-  --elevation-lg: 0 12px 28px -6px oklch(0.2 0.01 265 / 16%);
-  --elevation-xl: 0 24px 48px -12px oklch(0.2 0.01 265 / 22%);
+  --elevation-md: 0 4px 12px -2px oklch(0.2 0.01 265 / 12%), var(--surface-bevel-top);
+  --elevation-lg: 0 12px 28px -6px oklch(0.2 0.01 265 / 16%), var(--surface-bevel-top);
+  --elevation-xl: 0 24px 48px -12px oklch(0.2 0.01 265 / 22%), var(--surface-bevel-top);
 }
 .dark {
   color-scheme: dark;
@@ -537,11 +545,12 @@
   --cat-6: oklch(0.529 0.18 142.5);
   --cat-7: oklch(0.67 0.145 286.8);
   --cat-8: oklch(0.669 0.159 22.3);
-  /* Elevation: shadow + 1px border-subtle ring on menus, popovers, dialogs, toasts */
+  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
+  --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 6%);
   --elevation-sm: 0 1px 2px oklch(0 0 0 / 40%);
-  --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%);
-  --elevation-lg: 0 12px 32px -6px oklch(0 0 0 / 55%);
-  --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%);
+  --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%), var(--surface-bevel-top);
+  --elevation-lg: 0 12px 32px -6px oklch(0 0 0 / 55%), var(--surface-bevel-top);
+  --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%), var(--surface-bevel-top);
 }
 :root {
   /* Neutral ramp (absolute; semantic surface and foreground roles above pick from it) */
@@ -910,7 +919,7 @@
   .viewer-overlay {
     background: var(--overlay);
     border: 1px solid var(--overlay-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-overlay);
   }
 }
@@ -994,10 +1003,10 @@
     @apply mb-0.5;
   }
   & code {
-    @apply rounded bg-muted px-1 font-mono text-[0.85em];
+    @apply rounded-xs bg-muted px-1 font-mono text-[0.85em];
   }
   & pre {
-    @apply overflow-x-auto rounded bg-muted p-3;
+    @apply overflow-x-auto rounded-lg bg-muted p-3;
   }
   & pre code {
     @apply bg-transparent p-0;
@@ -1013,7 +1022,7 @@
     @apply text-primary underline;
   }
   & img {
-    @apply max-w-full rounded;
+    @apply max-w-full rounded-md;
   }
   & blockquote {
     @apply border-l-2 pl-3 text-muted-foreground;

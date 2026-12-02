@@ -114,7 +114,7 @@ export function ToolCallRow({
       {children && open && (
         <div
           id={id}
-          className="mt-1 ml-5 flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-surface-raised p-2"
+          className="mt-1 ml-5 flex min-w-0 flex-col gap-2 rounded-2xl border border-border-subtle bg-surface-raised p-2"
         >
           {children}
         </div>
@@ -174,7 +174,7 @@ export function JobCard({
   return (
     <div
       aria-busy={status === 'running' || undefined}
-      className="min-w-0 rounded-lg border border-accent-subtle-border bg-accent-subtle/40 p-1"
+      className="min-w-0 rounded-2xl border border-accent-subtle-border bg-accent-subtle/40 p-1.5"
     >
       <ToolCallRow name="Bash" input={{ command }} status={status}>
         {children}

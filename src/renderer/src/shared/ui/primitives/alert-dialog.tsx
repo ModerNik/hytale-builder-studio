@@ -55,7 +55,7 @@ function AlertDialogContent({
         aria-modal="true"
         data-size={size}
         className={cn(
-          'group/alert-dialog-content motion-dialog fixed start-1/2 top-1/2 z-modal grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border border-border-default bg-surface-overlay p-5 text-fg shadow-lg outline-none data-[size=default]:sm:max-w-dialog data-[size=sm]:max-w-sm rtl:translate-x-1/2',
+          'group/alert-dialog-content motion-dialog fixed start-1/2 top-1/2 z-modal grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-3xl border border-border-default bg-surface-overlay p-3 text-fg shadow-lg outline-none data-[size=default]:sm:max-w-dialog data-[size=sm]:max-w-sm rtl:translate-x-1/2',
           className
         )}
         {...props}
@@ -73,7 +73,7 @@ function AlertDialogHeader({
     <div
       data-slot="alert-dialog-header"
       className={cn(
-        'grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-start *:not-data-[slot=alert-dialog-media]:col-start-2 not-has-data-[slot=alert-dialog-media]:grid-cols-1 not-has-data-[slot=alert-dialog-media]:*:col-start-1',
+        'grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-1 pt-1 text-start *:not-data-[slot=alert-dialog-media]:col-start-2 not-has-data-[slot=alert-dialog-media]:grid-cols-1 not-has-data-[slot=alert-dialog-media]:*:col-start-1',
         className
       )}
       {...props}
@@ -132,7 +132,7 @@ function AlertDialogMedia({
     <div
       data-slot="alert-dialog-media"
       className={cn(
-        "row-span-2 inline-flex size-9 items-center justify-center rounded-md bg-surface-hover *:[svg:not([class*='size-'])]:size-5",
+        "row-span-2 inline-flex size-9 items-center justify-center rounded-lg bg-surface-hover *:[svg:not([class*='size-'])]:size-5",
         className
       )}
       {...props}

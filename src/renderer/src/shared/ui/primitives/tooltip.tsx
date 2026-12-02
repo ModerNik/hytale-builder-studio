@@ -87,7 +87,7 @@ function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          'motion-pop z-tooltip flex max-w-64 items-center gap-2 rounded-sm bg-surface-inverse px-2 py-1 text-sm text-balance text-fg-inverse shadow-md [&_[data-slot=kbd]]:border-transparent [&_[data-slot=kbd]]:bg-fg-inverse/15 [&_[data-slot=kbd]]:text-fg-inverse',
+          'motion-pop z-tooltip flex max-w-64 items-center gap-2 rounded-md bg-surface-inverse px-2 py-1 text-sm text-balance text-fg-inverse shadow-md [&_[data-slot=kbd]]:border-transparent [&_[data-slot=kbd]]:bg-fg-inverse/15 [&_[data-slot=kbd]]:text-fg-inverse',
           className
         )}
         {...props}

@@ -323,7 +323,7 @@ export function Composer({
             id={`${id}-list`}
             role="listbox"
             aria-label={local ? 'Chat commands' : 'Skills'}
-            className="absolute inset-x-0 bottom-full z-(--z-dropdown) mb-1.5 max-h-64 overflow-auto rounded-lg border border-border-default bg-surface-overlay p-1.5 shadow-lg"
+            className="absolute inset-x-0 bottom-full z-(--z-dropdown) mb-1.5 max-h-64 overflow-auto rounded-xl border border-border-default bg-surface-overlay p-1.5 shadow-lg"
           >
             {matches.map((c, i) => (
               <li
@@ -452,8 +452,10 @@ export function Composer({
                   `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
           }
           className={cn(
-            'block w-full resize-none rounded-lg border border-border-default bg-surface-sunken px-3 text-base text-fg transition-[border-color] duration-fast ease-standard [field-sizing:content] placeholder:text-fg-muted can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus',
-            compact ? 'max-h-32 min-h-(--density-control) py-1.5' : 'max-h-60 min-h-24 py-2.5'
+            'block w-full resize-none border border-border-default bg-surface-sunken px-3 text-base text-fg transition-[border-color] duration-fast ease-standard [field-sizing:content] placeholder:text-fg-muted can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus',
+            compact
+              ? 'max-h-32 min-h-(--density-control) rounded-lg py-1.5'
+              : 'max-h-60 min-h-24 rounded-xl py-2.5'
           )}
         />
       </div>

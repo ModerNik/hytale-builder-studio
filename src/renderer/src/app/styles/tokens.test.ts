@@ -108,6 +108,41 @@ on(['sidebar-foreground'], ['sidebar', 'sidebar-accent'], 4.5)
 on(['ring', 'input'], ['background', 'card', 'popover'], 3)
 on(['ok', 'warn'], ['background', 'card'], 4.5)
 
+describe('radius scale and concentric geometry', () => {
+  const themeStatic = props('@theme static')
+  const px = (name: string): number => {
+    const raw = themeStatic[name]
+    expect(raw, `missing --${name} in @theme static`).toBeDefined()
+    const match = /^(\d+)px$/.exec(raw)
+    expect(match, `--${name} must be a px literal, got ${raw}`).not.toBeNull()
+    return Number(match![1])
+  }
+
+  it('defines a strictly monotonic radius scale from xs to 4xl', () => {
+    const steps = ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', '4xl'].map((s) => px(`radius-${s}`))
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i], `radius step ${i} must exceed previous`).toBeGreaterThan(steps[i - 1])
+    }
+  })
+
+  it('satisfies concentric outer − padding = inner equations', () => {
+    // Segmented / pill tabs: lg (10) − p-0.5 (2) = md (8)
+    expect(px('radius-lg') - 2).toBe(px('radius-md'))
+    // Input / chip inner controls: lg (10) − 4 = sm (6)
+    expect(px('radius-lg') - 4).toBe(px('radius-sm'))
+    // Menus / select popups: xl (14) − p-1.5 (6) = md (8)
+    expect(px('radius-xl') - 6).toBe(px('radius-md'))
+    // Viewer toolbars: xl (14) − p-1 (4) = lg (10)
+    expect(px('radius-xl') - 4).toBe(px('radius-lg'))
+    // Cards with inset thumbnails/wells & command list: 2xl (16) − p-2 (8) = md (8)
+    expect(px('radius-2xl') - 8).toBe(px('radius-md'))
+    // Palette tile swatches: md (8) − p-1 (4) = xs (4)
+    expect(px('radius-md') - 4).toBe(px('radius-xs'))
+    // Modals: 3xl (22) − p-3 (12) = lg (10)
+    expect(px('radius-3xl') - 12).toBe(px('radius-lg'))
+  })
+})
+
 describe.each(Object.entries(themes))('%s theme', (_, roles) => {
   const get = (name: string): string => {
     let v = roles[name]

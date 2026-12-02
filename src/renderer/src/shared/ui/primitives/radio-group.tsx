@@ -65,7 +65,7 @@ function RadioCard({
     <div
       data-slot="radio-card"
       className={cn(
-        'group/radio-card flex min-w-0 flex-col rounded-lg border border-border-default bg-surface-raised transition-[border-color,background-color] duration-fast ease-standard can-hover:has-[[data-slot=radio-card-item]:enabled:hover]:border-border-strong has-[[data-state=checked]]:border-accent-solid has-[[data-state=checked]]:bg-accent-subtle has-[:disabled]:opacity-50',
+        'group/radio-card flex min-w-0 flex-col rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color,background-color] duration-fast ease-standard can-hover:has-[[data-slot=radio-card-item]:enabled:hover]:border-border-strong has-[[data-state=checked]]:border-accent-solid has-[[data-state=checked]]:bg-accent-subtle has-[:disabled]:opacity-50',
         className
       )}
     >
@@ -73,7 +73,7 @@ function RadioCard({
         value={value}
         disabled={disabled}
         data-slot="radio-card-item"
-        className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-start gap-3 rounded-lg p-3 text-start disabled:cursor-not-allowed"
+        className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-start gap-3 rounded-[inherit] p-3 text-start disabled:cursor-not-allowed"
       >
         <span
           aria-hidden

@@ -98,7 +98,7 @@ export function ViewerSegmented<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(v) => v && onChange(v as T)}
-      className="flex rounded-md bg-surface-sunken p-0.5"
+      className="flex rounded-lg bg-surface-sunken p-0.5"
     >
       {options.map((o) => (
         <Toolbar.ToggleItem
@@ -107,7 +107,7 @@ export function ViewerSegmented<T extends string>({
           title={o.keys ? `${o.label} (${o.keys})` : o.label}
           className={cn(
             viewerToolButton,
-            'h-[calc(var(--density-control-sm)-0.25rem)] data-[state=on]:bg-surface-active data-[state=on]:text-fg'
+            'h-[calc(var(--density-control-sm)-0.25rem)] rounded-md data-[state=on]:bg-surface-active data-[state=on]:text-fg'
           )}
         >
           {o.label}

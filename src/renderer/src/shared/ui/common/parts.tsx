@@ -104,7 +104,7 @@ export function Kbd({ keys, className }: { keys: string; className?: string }): 
       {formatKeys(keys).map((k) => (
         <kbd
           key={k}
-          className="rounded-xs border border-border-default bg-surface-sunken px-1 font-mono text-2xs text-fg-muted"
+          className="rounded-sm border border-border-default bg-surface-sunken px-1 font-mono text-2xs text-fg-muted"
         >
           {k}
         </kbd>

@@ -35,9 +35,9 @@ export function ShortcutsDialog({
             e.preventDefault()
             ;(e.currentTarget as HTMLElement).focus()
           }}
-          className="workbench-sheet fixed top-1/2 left-1/2 z-modal flex max-h-[min(40rem,calc(100%-2rem))] w-[min(var(--container-dialog),calc(100%-2rem))] -translate-1/2 flex-col rounded-lg border border-border-subtle bg-surface-overlay shadow-lg outline-none"
+          className="workbench-sheet fixed top-1/2 left-1/2 z-modal flex max-h-[min(40rem,calc(100%-2rem))] w-[min(var(--container-dialog),calc(100%-2rem))] -translate-1/2 flex-col rounded-3xl border border-border-default bg-surface-overlay shadow-lg outline-none"
         >
-          <div className="flex items-center justify-between border-b border-border-subtle py-2 pr-2 pl-4">
+          <div className="flex items-center justify-between border-b border-border-subtle py-3 pr-3 pl-5">
             <Dialog.Title className="text-lg">Keyboard shortcuts</Dialog.Title>
             <Dialog.Close asChild>
               <IconButton icon={X} label="Close" />

@@ -17,7 +17,7 @@ function Table({
   return (
     <div
       data-slot="table-container"
-      className={cn('relative w-full overflow-auto rounded-md', containerClassName)}
+      className={cn('relative w-full overflow-auto rounded-lg', containerClassName)}
     >
       <table
         data-slot="table"

@@ -24,7 +24,7 @@ export function PresetGrid({
               aria-checked={active}
               onClick={() => onChange(preset.id)}
               className={cn(
-                'focus-ring group relative flex flex-col overflow-hidden rounded-md border text-start transition-colors duration-fast ease-standard',
+                'focus-ring group relative flex flex-col overflow-hidden rounded-lg border text-start transition-colors duration-fast ease-standard',
                 active
                   ? 'border-accent-solid bg-accent-subtle text-fg'
                   : 'border-border-default bg-surface-raised text-fg-secondary can-hover:border-border-strong can-hover:text-fg'

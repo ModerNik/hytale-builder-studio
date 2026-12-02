@@ -50,7 +50,7 @@ export function Alert({
         'flex items-baseline gap-2.5 text-fg',
         t.bg,
         variant === 'callout'
-          ? cn('rounded-lg border px-3 py-2.5', t.border)
+          ? cn('rounded-2xl border px-3 py-2.5', t.border)
           : cn('border-b px-4 py-2', t.border),
         className
       )}

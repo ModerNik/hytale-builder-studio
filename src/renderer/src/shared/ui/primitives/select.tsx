@@ -59,7 +59,7 @@ function SelectTrigger({
       data-variant={variant}
       className={cn(
         TRIGGER_VARIANTS[variant],
-        "focus-ring flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-start text-(length:--density-text) whitespace-nowrap text-fg transition-[border-color,background-color,color] duration-fast ease-standard aria-invalid:border-danger-solid aria-invalid:focus-visible:outline-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fg-muted data-[size=default]:h-(--density-control) data-[size=sm]:h-(--density-control-sm) data-[size=sm]:px-2 **:data-[slot=select-value]:block **:data-[slot=select-value]:min-w-0 **:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&[data-state=open]_[data-slot=select-chevron]]:rotate-180",
+        "focus-ring flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2.5 text-start text-(length:--density-text) whitespace-nowrap text-fg transition-[border-color,background-color,color] duration-fast ease-standard aria-invalid:border-danger-solid aria-invalid:focus-visible:outline-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fg-muted data-[size=default]:h-(--density-control) data-[size=sm]:h-(--density-control-sm) data-[size=sm]:px-2 **:data-[slot=select-value]:block **:data-[slot=select-value]:min-w-0 **:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&[data-state=open]_[data-slot=select-chevron]]:rotate-180",
         className
       )}
       {...props}

@@ -48,7 +48,7 @@ export function BuildTools({
       </StepHeader>
       <Checklist
         label="Build tools"
-        className="rounded-lg border border-border-default bg-surface-raised px-4"
+        className="rounded-2xl border border-border-default/80 bg-surface-raised px-4"
       >
         {TOOLS.map(({ key, title, text }) => {
           const item = checks.data?.requirements[key]

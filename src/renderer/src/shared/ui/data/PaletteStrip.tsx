@@ -51,13 +51,13 @@ export function PaletteTile({
         onSelect?.()
       }}
       className={cn(
-        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1.5 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-accent-solid aria-pressed:bg-surface-overlay',
+        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-accent-solid aria-pressed:bg-surface-overlay',
         SIZES[size]
       )}
     >
       <span
         className={cn(
-          'relative aspect-square w-full rounded-sm',
+          'relative aspect-square w-full rounded-xs',
           block.color
             ? 'shadow-[inset_0_0_0_1px_var(--color-border-strong)]'
             : 'border border-dashed border-fg-muted'
@@ -114,7 +114,7 @@ export function PaletteStrip({
 }): ReactElement {
   const steps = check ? shadeSteps(blocks.map((b) => b.l ?? 0)) : []
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2 rounded-lg bg-surface-viewer p-2', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-viewer p-2', className)}>
       <ul aria-label={label} className="flex flex-wrap gap-1">
         {blocks.map((b, i) => {
           const step = i > 0 ? steps[i - 1] : undefined

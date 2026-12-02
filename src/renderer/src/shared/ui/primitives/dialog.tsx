@@ -87,7 +87,7 @@ function DialogContent({
         aria-modal="true"
         data-size={size}
         className={cn(
-          'motion-dialog fixed start-1/2 top-1/2 z-modal flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-lg border border-border-default bg-surface-overlay p-5 text-fg shadow-lg outline-none rtl:translate-x-1/2',
+          'motion-dialog fixed start-1/2 top-1/2 z-modal flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-3xl border border-border-default bg-surface-overlay p-3 text-fg shadow-lg outline-none rtl:translate-x-1/2',
           dialogSizes[size],
           phone === 'sheet' &&
             'max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:translate-none max-sm:rounded-none max-sm:border-0 max-sm:rtl:translate-none max-sm:[&>[data-slot=dialog-footer]]:mt-auto',
@@ -107,7 +107,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>): Rea
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex flex-col gap-1 pe-8 text-start', className)}
+      className={cn('flex flex-col gap-1 px-1 pt-1 pe-9 text-start', className)}
       {...props}
     />
   )
@@ -118,8 +118,8 @@ function DialogBody({ className, ...props }: React.ComponentProps<'div'>): React
   return (
     <div
       data-slot="dialog-body"
-      // -m-1 p-1: room for focus rings, which the scroll edge would otherwise clip
-      className={cn('-m-1 min-h-0 flex-1 overflow-y-auto p-1', className)}
+      // -m-0.5 p-1.5: aligns body visually with header while leaving room for focus rings
+      className={cn('-m-0.5 min-h-0 flex-1 overflow-y-auto p-1.5', className)}
       {...props}
     />
   )

@@ -192,7 +192,7 @@ function ImportForm({
         </p>
 
         {copying ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border-default bg-surface-raised p-4">
+          <div className="flex flex-col gap-2 rounded-2xl border border-border-default/80 bg-surface-raised p-4">
             <p className="font-medium capitalize">{state.stage}</p>
             {state.total > 0 && (
               <>

@@ -58,7 +58,7 @@ export function LinkCard({
 
   if (editing) {
     return (
-      <article className="flex flex-col gap-3 rounded-lg border border-border-strong bg-surface-raised p-3">
+      <article className="flex flex-col gap-3 rounded-2xl border border-border-strong bg-surface-raised p-3">
         <Field label="Link URL" error={error ?? undefined}>
           <Input
             autoFocus
@@ -105,7 +105,7 @@ export function LinkCard({
   return (
     <article
       className={cn(
-        'group/ref flex items-start gap-3 rounded-lg border bg-surface-raised px-3.5 py-3 transition-[border-color] duration-fast ease-standard',
+        'group/ref flex items-start gap-3 rounded-2xl border bg-surface-raised px-3.5 py-3 transition-[border-color] duration-fast ease-standard',
         attached
           ? 'border-accent-solid ring-1 ring-accent-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong'
@@ -203,7 +203,7 @@ export function NoteCard({
 
   if (editing) {
     return (
-      <article className="flex flex-col gap-2.5 rounded-lg border border-border-strong bg-surface-raised p-3">
+      <article className="flex flex-col gap-2.5 rounded-2xl border border-border-strong bg-surface-raised p-3">
         <Textarea
           autoFocus
           aria-label="Edit note"
@@ -249,7 +249,7 @@ export function NoteCard({
   return (
     <article
       className={cn(
-        'group/ref flex flex-col justify-between gap-3 rounded-lg border bg-surface-raised p-3.5 transition-[border-color] duration-fast ease-standard',
+        'group/ref flex flex-col justify-between gap-3 rounded-2xl border bg-surface-raised p-3.5 transition-[border-color] duration-fast ease-standard',
         attached
           ? 'border-accent-solid ring-1 ring-accent-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong'

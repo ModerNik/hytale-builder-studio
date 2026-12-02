@@ -457,7 +457,7 @@ export const RenderStage = forwardRef<
             <img
               src={sheetPreviewUrl}
               alt="Multi-angle contact sheet preview"
-              className="max-h-full max-w-full rounded-md border border-border-subtle object-contain shadow-md"
+              className="max-h-full max-w-full rounded-lg border border-border-subtle object-contain shadow-md"
               draggable={false}
             />
           ) : (

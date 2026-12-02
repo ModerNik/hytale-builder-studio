@@ -41,8 +41,8 @@ export function EmptyState({
       <span
         aria-hidden
         className={cn(
-          'mb-1 grid place-items-center rounded-lg border',
-          page ? 'size-12' : 'size-10',
+          'mb-1 grid place-items-center border',
+          page ? 'size-12 rounded-2xl' : 'size-10 rounded-xl',
           variant === 'error'
             ? 'border-danger-subtle-border bg-danger-subtle text-danger-text'
             : 'border-border-subtle bg-surface-sunken text-fg-muted'

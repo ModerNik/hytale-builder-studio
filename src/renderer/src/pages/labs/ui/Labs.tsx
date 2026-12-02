@@ -187,7 +187,7 @@ const failed = (q: { error: unknown }): ReactNode =>
   q.error ? <InlineNotice tone="danger">{errorText(q.error)}</InlineNotice> : null
 const pending = (on: boolean): ReactNode =>
   on ? (
-    <div className="flex gap-1 rounded-lg bg-surface-viewer p-2" aria-busy="true">
+    <div className="flex gap-1 rounded-2xl bg-surface-viewer p-2" aria-busy="true">
       {[0, 1, 2, 3, 4].map((i) => (
         <Skeleton key={i} className="h-24 w-16" />
       ))}
@@ -455,7 +455,7 @@ function Catalog(): ReactElement {
               <InlineNotice>
                 No scene sheets yet. Render them with the configured Python:
               </InlineNotice>
-              <div className="flex items-center gap-1 rounded-md border border-border-subtle bg-surface-sunken ps-3">
+              <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-3">
                 <code className="flex-1 font-mono text-sm">{CATALOG_CMD}</code>
                 <CopyButton text={CATALOG_CMD} label="Copy command" />
               </div>

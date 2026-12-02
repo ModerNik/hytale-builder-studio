@@ -30,7 +30,7 @@ export function Welcome({
 }): ReactElement {
   return (
     <div className="flex flex-col gap-6">
-      <span className="grid size-12 place-items-center rounded-lg bg-accent-subtle">
+      <span className="grid size-12 place-items-center rounded-2xl bg-accent-subtle">
         <Boxes className="size-6 text-accent-text" aria-hidden />
       </span>
       <div className="flex flex-col gap-2">
@@ -59,7 +59,7 @@ export function Welcome({
       <ul className="flex flex-col gap-4">
         {POINTS.map(({ icon: Icon, title, text }) => (
           <li key={title} className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border-default bg-surface-raised">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border-default bg-surface-raised">
               <Icon className="size-4 text-fg-secondary" aria-hidden />
             </span>
             <span className="flex flex-col gap-0.5">

@@ -4,7 +4,7 @@ import { Toggle as TogglePrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 
 const toggleVariants = cva(
-  "focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-(length:--density-text) font-medium whitespace-nowrap text-fg-secondary transition-[color,background-color,border-color] duration-fast ease-standard select-none can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:bg-surface-active data-[state=on]:text-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent text-(length:--density-text) font-medium whitespace-nowrap text-fg-secondary transition-[color,background-color,border-color] duration-fast ease-standard select-none can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:bg-surface-active data-[state=on]:text-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

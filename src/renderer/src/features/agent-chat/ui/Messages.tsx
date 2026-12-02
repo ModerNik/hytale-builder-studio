@@ -63,17 +63,17 @@ export function AttachmentChip({
   return (
     <span
       aria-busy={file.uploading || undefined}
-      className="relative inline-flex h-12 max-w-40 shrink-0 items-center rounded-md border border-border-default bg-surface-sunken text-sm"
+      className="relative inline-flex h-12 max-w-40 shrink-0 items-center rounded-lg border border-border-default bg-surface-sunken text-sm"
     >
       <Tip label={file.path}>
         <span
           role="group"
           tabIndex={0}
           aria-label={file.path}
-          className="flex h-full max-w-full min-w-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex h-full max-w-full min-w-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-focus"
         >
           {file.url && IMAGE.test(file.path) ? (
-            <img src={file.url} alt={name} className="h-full max-w-full rounded-md object-cover" />
+            <img src={file.url} alt={name} className="h-full max-w-full rounded-lg object-cover" />
           ) : (
             <span className="flex min-w-0 items-center gap-1.5 px-2">
               {file.uploading ? (
@@ -111,7 +111,7 @@ export function ContextChip({
   removeLabel?: string
 }): ReactElement {
   return (
-    <span className="relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-md border border-accent-subtle-border bg-accent-subtle px-2 text-sm text-fg">
+    <span className="relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-accent-subtle-border bg-accent-subtle px-2 text-sm text-fg">
       <Icon aria-hidden className="size-3.5 shrink-0 text-accent-text" />
       {title ? (
         <Tip label={<span className="whitespace-pre-line">{title}</span>}>
@@ -170,7 +170,7 @@ function MessageBubbleEditor({
   return (
     <div
       className={cn(
-        'ml-auto flex w-full max-w-[92%] flex-col gap-2 rounded-lg border border-border-default bg-surface-raised p-2.5',
+        'ml-auto flex w-full max-w-[92%] flex-col gap-2 rounded-2xl border border-border-default/80 bg-surface-raised p-2',
         className
       )}
     >
@@ -181,7 +181,7 @@ function MessageBubbleEditor({
         onChange={(e) => setDraft(e.target.value)}
         disabled={editing.submitting}
         rows={3}
-        className="max-h-60 min-h-20 resize-y"
+        className="max-h-60 min-h-20 resize-y rounded-md"
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
@@ -319,7 +319,7 @@ export function MessageBubble({
         className
       )}
     >
-      <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-lg rounded-br-sm bg-surface-active px-3 py-2">
+      <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-2xl rounded-br-xs bg-surface-active px-3 py-2">
         <span className="sr-only">You said:</span>
         <div className="min-w-0 max-w-full break-words whitespace-pre-wrap select-text">
           {children}

@@ -170,7 +170,7 @@ function Export({ name }: { name: string }): ReactElement {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6" aria-busy="true">
         <Skeleton className="h-7 w-32" />
-        <Skeleton className="h-48 w-full rounded-lg" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
       </div>
     )
   }
@@ -382,7 +382,7 @@ function Export({ name }: { name: string }): ReactElement {
             <div className="flex flex-wrap items-center gap-2">
               <div
                 title={exportDir || undefined}
-                className="min-w-0 flex-1 truncate rounded-md border border-border-default bg-surface-sunken px-3 py-1.5 font-mono text-sm text-fg select-text"
+                className="min-w-0 flex-1 truncate rounded-lg border border-border-default bg-surface-sunken px-3 py-1.5 font-mono text-sm text-fg select-text"
               >
                 {exportDir || 'No destination folder configured'}
               </div>
@@ -528,7 +528,7 @@ function Export({ name }: { name: string }): ReactElement {
             })}
           </Card>
         ) : (
-          <div className="rounded-lg border border-dashed border-border-default px-4 py-3 text-sm text-fg-muted">
+          <div className="rounded-2xl border border-dashed border-border-default px-4 py-3 text-sm text-fg-muted">
             Automatic flow: Check setup → Lint (advisory) → Build schematic → Verify export → Save
             to folder → DESIGN.md &amp; Git commit
           </div>

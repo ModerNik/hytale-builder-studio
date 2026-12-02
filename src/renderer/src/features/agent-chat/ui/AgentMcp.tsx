@@ -48,7 +48,7 @@ function CompactCopyBox({
   wrap?: boolean
 }): ReactElement {
   return (
-    <div className="flex min-w-0 items-start gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1.5 pl-2.5">
+    <div className="flex min-w-0 items-start gap-1 rounded-lg border border-border-subtle bg-surface-sunken p-1 pl-2.5">
       <pre
         aria-label={label}
         tabIndex={0}

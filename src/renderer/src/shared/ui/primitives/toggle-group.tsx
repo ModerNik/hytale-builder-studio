@@ -79,7 +79,7 @@ function SegmentedControl({
         onValueChange?.(v)
       }}
       className={cn(
-        'group/segmented inline-flex w-fit items-center gap-0.5 rounded-md bg-surface-sunken p-0.5 ring-1 ring-border-default ring-inset',
+        'group/segmented inline-flex w-fit items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-border-default ring-inset',
         className
       )}
       {...props}
@@ -95,7 +95,7 @@ function SegmentedControlItem({
     <ToggleGroupPrimitive.Item
       data-slot="segmented-control-item"
       className={cn(
-        "focus-ring inline-flex h-[calc(var(--density-control)-0.25rem)] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2.5 text-(length:--density-text) font-medium whitespace-nowrap text-fg-secondary transition-[color,background-color,box-shadow] duration-fast ease-standard select-none group-data-[size=sm]/segmented:h-[calc(var(--density-control-sm)-0.25rem)] group-data-[size=sm]/segmented:px-2 can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:bg-surface-raised data-[state=on]:text-fg data-[state=on]:shadow-sm dark:data-[state=on]:bg-surface-active [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "focus-ring inline-flex h-[calc(var(--density-control)-0.25rem)] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-(length:--density-text) font-medium whitespace-nowrap text-fg-secondary transition-[color,background-color,box-shadow] duration-fast ease-standard select-none group-data-[size=sm]/segmented:h-[calc(var(--density-control-sm)-0.25rem)] group-data-[size=sm]/segmented:px-2 can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:bg-surface-raised data-[state=on]:text-fg data-[state=on]:shadow-sm dark:data-[state=on]:bg-surface-active [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

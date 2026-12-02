@@ -24,7 +24,7 @@ export function DropOverlay({
       aria-hidden="true"
       data-state="open"
       className={cn(
-        'motion-fade pointer-events-none absolute inset-1 z-[2] flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-accent-solid bg-surface-panel/90 p-4 text-center',
+        'motion-fade pointer-events-none absolute inset-1 z-[2] flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-accent-solid bg-surface-panel/90 p-4 text-center',
         className
       )}
     >

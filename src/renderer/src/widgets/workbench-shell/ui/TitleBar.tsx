@@ -170,7 +170,7 @@ export function TitleBar({
               aria-keyshortcuts="Control+K"
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-md border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}

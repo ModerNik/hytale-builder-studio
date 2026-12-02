@@ -97,7 +97,7 @@ export function AvailabilityChecks({
               </h3>
               <Checklist
                 label="Requirements"
-                className="rounded-lg border border-border-default bg-surface-raised px-4"
+                className="rounded-2xl border border-border-default/80 bg-surface-raised px-4"
               >
                 {ordered.map((name) => {
                   const item = data.requirements[name]

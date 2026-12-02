@@ -18,7 +18,7 @@ export function PerfHudPanel({
     <section
       aria-label="Performance"
       className={cn(
-        'w-72 rounded-lg border border-border-default bg-surface-overlay p-3 text-fg shadow-md',
+        'w-72 rounded-2xl border border-border-default bg-surface-overlay p-3 text-fg shadow-md',
         className
       )}
     >

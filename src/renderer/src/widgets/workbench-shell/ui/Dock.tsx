@@ -91,7 +91,7 @@ export function PanelSheet({
           }}
           className={cn(
             'workbench-sheet absolute inset-x-0 bottom-0 z-modal flex flex-col overflow-hidden border-t border-border-default bg-surface-panel shadow-lg outline-none',
-            size === 'full' ? 'top-0' : 'h-[min(60%,40rem)] rounded-t-xl'
+            size === 'full' ? 'top-0' : 'h-[min(60%,40rem)] rounded-t-4xl'
           )}
         >
           {size === 'half' && (

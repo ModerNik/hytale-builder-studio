@@ -75,7 +75,7 @@ export function Lightbox({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="full"
-        className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] gap-3 p-3 sm:max-w-[calc(100vw-2rem)] sm:p-4"
+        className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] gap-3 p-3 sm:max-w-[calc(100vw-2rem)]"
         onKeyDown={(e) => {
           if (n < 2 || (e.target as HTMLElement).closest('input, textarea')) return
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -94,7 +94,7 @@ export function Lightbox({
             </span>
           )}
         </div>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-surface-viewer">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-surface-viewer">
           {broken ? (
             <div className="flex flex-col items-center justify-center gap-1.5 p-4 text-center text-sm text-fg-muted">
               <ImageOff aria-hidden className="size-6" />
@@ -132,7 +132,7 @@ export function Lightbox({
                       className="max-h-full max-w-full object-contain select-none"
                     />
                   </TransformComponent>
-                  <div className="absolute end-2 bottom-2 z-1 flex items-center gap-0.5 rounded-md border border-border-subtle bg-surface-overlay/90 px-1 py-0.5 shadow-sm backdrop-blur-xs">
+                  <div className="absolute end-2 bottom-2 z-1 flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-overlay/90 p-0.5 shadow-md backdrop-blur-xs [&_button]:rounded-md">
                     <IconAction
                       icon={ZoomOut}
                       label="Zoom out"

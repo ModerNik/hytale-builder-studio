@@ -126,7 +126,7 @@ export function PlanCard({
     <section
       aria-labelledby={id}
       className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-lg border bg-surface-raised p-3',
+        'flex min-w-0 flex-col gap-2 rounded-2xl border bg-surface-raised p-2',
         interactive ? 'border-accent-subtle-border' : 'border-border-default',
         className
       )}
@@ -215,12 +215,12 @@ export function PlanCard({
           {selection && (
             <div
               style={{ top: selection.top, left: selection.left }}
-              className="absolute z-(--z-floating) rounded-md border border-border-default bg-surface-overlay p-0.5 shadow-md"
+              className="absolute z-(--z-floating) rounded-lg border border-border-default bg-surface-overlay p-0.5 shadow-md"
             >
               <Button
                 size="xs"
                 variant="ghost"
-                className="h-(--density-control-sm)"
+                className="h-(--density-control-sm) rounded-md"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={startComment}
               >

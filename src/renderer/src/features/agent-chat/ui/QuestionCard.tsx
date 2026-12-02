@@ -108,7 +108,7 @@ export function QuestionCard({
     <section
       aria-labelledby={titleId}
       className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-lg border border-accent-subtle-border bg-surface-raised p-3',
+        'flex min-w-0 flex-col gap-2.5 rounded-2xl border border-accent-subtle-border bg-surface-raised p-2',
         className
       )}
     >
@@ -131,7 +131,7 @@ export function QuestionCard({
                       setHoveredPreview(null)
                     }}
                     className={cn(
-                      'focus-ring inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-sm border px-2 text-xs font-medium transition-[color,background-color,border-color] duration-fast ease-standard',
+                      'focus-ring inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-[color,background-color,border-color] duration-fast ease-standard',
                       active
                         ? 'border-accent-subtle-border bg-accent-subtle text-accent-text'
                         : 'border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg'

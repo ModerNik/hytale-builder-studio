@@ -29,7 +29,7 @@ export function StatusSummaryCard({ rows }: { rows: StatusRow[] }): ReactElement
     <section
       id="section-status"
       aria-labelledby="status-heading"
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 id="status-heading" className="text-sm font-semibold text-fg">
@@ -69,7 +69,7 @@ export function BriefPromptCard({ onWrite }: { onWrite: () => void }): ReactElem
   return (
     <section
       aria-label="Brief"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border-default bg-surface-panel px-4 py-3"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border-default bg-surface-panel px-4 py-3"
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <FileText aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -92,7 +92,7 @@ export function SectionCard({ section }: { section: JournalSection }): ReactElem
     <section
       id={section.id}
       aria-labelledby={`${section.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none sm:p-5"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none sm:p-5"
     >
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 id={`${section.id}-title`} className="text-md font-semibold text-fg">
@@ -132,7 +132,7 @@ export function RoundCard({
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 overflow-hidden rounded-lg border border-border-default bg-surface-raised focus:outline-none"
+      className="scroll-mt-4 overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised focus:outline-none"
     >
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <CollapsibleTrigger asChild>
@@ -271,7 +271,7 @@ export function ExportCard({
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span
@@ -307,7 +307,7 @@ export function JournalNoteCard({
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <StickyNote aria-hidden className="size-4 shrink-0 text-fg-muted" />

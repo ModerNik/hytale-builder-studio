@@ -86,7 +86,7 @@ export function Timeline({
                 aria-current={active ? 'true' : undefined}
                 onClick={() => onSelect(r.n)}
                 className={cn(
-                  'flex w-full gap-3 rounded-lg p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
+                  'flex w-full gap-3 rounded-2xl p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
                   active && 'bg-surface-hover'
                 )}
               >

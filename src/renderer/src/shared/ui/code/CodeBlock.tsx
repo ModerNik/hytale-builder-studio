@@ -36,11 +36,11 @@ export function CodeBlock({
   return (
     <figure
       className={cn(
-        'min-w-0 overflow-hidden rounded-lg border border-border-default bg-surface-sunken',
+        'min-w-0 overflow-hidden rounded-2xl border border-border-default/80 bg-surface-sunken',
         className
       )}
     >
-      <figcaption className="flex h-(--density-control) items-center gap-1 border-b border-border-subtle bg-surface-panel pr-1 pl-3">
+      <figcaption className="flex h-(--density-control) items-center gap-1 border-b border-border-subtle bg-surface-panel pr-1.5 pl-3">
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg-secondary" title={title}>
           {title ?? 'Code'}
         </span>
@@ -51,7 +51,7 @@ export function CodeBlock({
             aria-pressed={wrap}
             onClick={() => setWrap((w) => !w)}
             className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-md text-fg-secondary transition-colors duration-(--dur-fast) hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:size-(--density-control-sm)',
+              'grid size-6 shrink-0 place-items-center rounded-lg text-fg-secondary transition-colors duration-(--dur-fast) hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-focus pointer-coarse:size-(--density-control-sm)',
               wrap && 'bg-surface-active text-fg'
             )}
           >

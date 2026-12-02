@@ -234,7 +234,7 @@ export function WorkbenchShell({
       >
         <a
           href="#workbench-screen"
-          className="workbench-skip rounded-md bg-accent-solid px-3 py-1.5 text-accent-on-solid"
+          className="workbench-skip rounded-lg bg-accent-solid px-3 py-1.5 text-accent-on-solid"
         >
           {skipLabel}
         </a>

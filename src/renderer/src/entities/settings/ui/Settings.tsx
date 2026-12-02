@@ -44,7 +44,7 @@ export function SettingsPanel({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {title && <h3 className="text-sm font-medium text-fg-secondary">{title}</h3>}
-      <div className="@container divide-y divide-border-subtle rounded-lg border border-border-default bg-surface-raised">
+      <div className="@container divide-y divide-border-subtle rounded-2xl border border-border-default/80 bg-surface-raised">
         {children}
       </div>
     </div>
@@ -116,7 +116,7 @@ export function CopySnippet({
   return (
     <div
       className={cn(
-        'relative flex min-w-0 rounded-md border border-border-subtle bg-surface-sunken',
+        'relative flex min-w-0 rounded-lg border border-border-subtle bg-surface-sunken',
         multi ? 'items-start' : 'items-center',
         className
       )}
@@ -135,7 +135,7 @@ export function CopySnippet({
         text={code}
         label={`Copy ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
         size="xs"
-        className="m-1"
+        className="m-1 rounded-sm"
       />
     </div>
   )

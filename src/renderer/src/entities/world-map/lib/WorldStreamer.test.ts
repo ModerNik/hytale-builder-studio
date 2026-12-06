@@ -68,7 +68,7 @@ function makeLowresBuffer(rx = 0, rz = 0): ArrayBuffer {
     rz,
     step: LOWRES_STEP,
     grid: LOWRES_GRID,
-    palette: ['minecraft:air', 'minecraft:stone'],
+    palette: ['Empty', 'Rock_Stone'],
     surfaceY,
     oceanFloorY,
     topBlock,
@@ -224,7 +224,7 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           cz: 0,
           minY: 64,
           height: 2,
-          palette: ['minecraft:air', 'minecraft:stone'],
+          palette: ['Empty', 'Rock_Stone'],
           surfaceY,
           blocks
         })
@@ -317,7 +317,7 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           rz,
           step: LOWRES_STEP,
           grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
+          palette: ['Empty', 'Rock_Stone'],
           surfaceY,
           oceanFloorY,
           topBlock,
@@ -378,7 +378,7 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           cz: 0,
           minY: 64,
           height: 2,
-          palette: ['minecraft:air', 'minecraft:stone'],
+          palette: ['Empty', 'Rock_Stone'],
           surfaceY: hiSurfaceY,
           blocks
         })
@@ -398,7 +398,7 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           rz,
           step: LOWRES_STEP,
           grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
+          palette: ['Empty', 'Rock_Stone'],
           surfaceY,
           oceanFloorY,
           topBlock,
@@ -483,7 +483,7 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           rz,
           step: LOWRES_STEP,
           grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
+          palette: ['Empty', 'Rock_Stone'],
           surfaceY,
           oceanFloorY,
           topBlock,

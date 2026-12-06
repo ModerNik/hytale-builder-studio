@@ -172,7 +172,7 @@ interface Props {
   rotation: RotationDeg
   onRotate?: (delta: 90 | -90) => void
   margin: number
-  /** Optional build:// URL of the build's .litematic to preview on the 3D terrain. */
+  /** Optional build:// URL of the build's prefab to preview on the 3D terrain. */
   buildSrc?: string | null
   /** Optional local build layer ceiling (0..height-1); null shows every layer. */
   clipY?: number | null
@@ -373,7 +373,7 @@ export function WorldMapViewport({
     streamerRef.current?.setSource(source)
   }, [source])
 
-  // Load Minecraft texture pack resources once per pack URL
+  // Load Hytale render pack resources once per pack URL
   useEffect(() => {
     let active = true
     let acquiredKey: string | null = null
@@ -429,7 +429,7 @@ export function WorldMapViewport({
     else sceneRef.current.flyTo(flyTo.x, flyTo.y, flyTo.z, flyTo.distance)
   }, [flyTo])
 
-  // Sync build .litematic preview
+  // Sync build prefab preview
   useEffect(() => {
     void overlayRef.current?.setBuildSrc(mode === 'build' ? buildSrc : null)
   }, [mode, buildSrc])

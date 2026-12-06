@@ -104,7 +104,7 @@ describe('world-mesher winding and greedy optimization', () => {
       rz: 0,
       step: LOWRES_STEP,
       grid: LOWRES_GRID,
-      palette: ['minecraft:air', 'minecraft:grass_block'],
+      palette: ['Empty', 'Soil_Grass'],
       surfaceY,
       oceanFloorY,
       topBlock,
@@ -138,7 +138,7 @@ describe('world-mesher winding and greedy optimization', () => {
       rz: 0,
       step: LOWRES_STEP,
       grid: LOWRES_GRID,
-      palette: ['minecraft:air', 'minecraft:sand'],
+      palette: ['Empty', 'Soil_Sand'],
       surfaceY,
       oceanFloorY,
       topBlock,
@@ -166,7 +166,7 @@ describe('world-mesher winding and greedy optimization', () => {
       cz: 0,
       minY: 64,
       height,
-      palette: ['minecraft:air', 'minecraft:stone'],
+      palette: ['Empty', 'Rock_Stone'],
       surfaceY,
       blocks
     })
@@ -189,7 +189,7 @@ describe('world-mesher winding and greedy optimization', () => {
       cz: 0,
       minY: 64,
       height: 5,
-      palette: ['minecraft:air', 'minecraft:stone'],
+      palette: ['Empty', 'Rock_Stone'],
       surfaceY,
       blocks: cubeBlocks
     })
@@ -212,7 +212,7 @@ describe('world-mesher winding and greedy optimization', () => {
       cz: 0,
       minY: 64,
       height: 5,
-      palette: ['minecraft:air', 'minecraft:oak_leaves', 'minecraft:birch_leaves'],
+      palette: ['Empty', 'Plant_Leaves_Oak', 'Plant_Leaves_Birch'],
       surfaceY: new Int16Array(256).fill(NO_HEIGHT),
       blocks
     })
@@ -235,13 +235,13 @@ describe('world-mesher winding and greedy optimization', () => {
       cz: 0,
       minY: 64,
       height,
-      palette: ['minecraft:air', 'minecraft:stone', 'minecraft:unmapped_block'],
+      palette: ['Empty', 'Rock_Stone', 'Custom_Unmapped_Block'],
       surfaceY,
       blocks
     })
 
     const atlas = {
-      stone: {
+      Rock_Stone: {
         top: [0.1, 0.1, 0.2, 0.2] as [number, number, number, number],
         side: [0.1, 0.1, 0.2, 0.2] as [number, number, number, number],
         bottom: [0.1, 0.1, 0.2, 0.2] as [number, number, number, number],
@@ -269,7 +269,7 @@ describe('world-mesher winding and greedy optimization', () => {
       cz: 0,
       minY: 62,
       height,
-      palette: ['minecraft:air', 'minecraft:water'],
+      palette: ['Empty', 'Water_Source'],
       surfaceY,
       blocks
     })
@@ -302,7 +302,7 @@ describe('world-mesher winding and greedy optimization', () => {
       rz: 0,
       step: LOWRES_STEP,
       grid: LOWRES_GRID,
-      palette: ['minecraft:air', 'minecraft:grass_block'],
+      palette: ['Empty', 'Soil_Grass'],
       surfaceY,
       oceanFloorY,
       topBlock,
@@ -332,5 +332,77 @@ describe('world-mesher winding and greedy optimization', () => {
     expect(assertOutwardWinding(lod2.terrain, 'lod2')).toBeGreaterThan(0)
     expect(lod1.terrain.quadCount).toBeLessThan(lod0.terrain.quadCount)
     expect(lod2.terrain.quadCount).toBeLessThan(lod1.terrain.quadCount)
+  })
+
+  it('uses catalog atlas metadata for cutout leaves, cross plants, and mixed water fluids regardless of block names', () => {
+    const height = 4
+    const blocks = new Uint16Array(16 * height * 16)
+    const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
+    // Two adjacent custom-named leaf blocks -> 10 outer faces (12 - 2 shared) in CUTOUT bucket
+    blocks[(1 << 8) | (2 << 4) | 2] = 1
+    blocks[(1 << 8) | (2 << 4) | 3] = 1
+    // One custom-named cross plant -> 4 crossed quads in CUTOUT bucket
+    blocks[(1 << 8) | (6 << 4) | 6] = 2
+    // Adjacent Water_Source and Water -> shared vertical face culled, both in LIQUID bucket
+    blocks[(1 << 8) | (10 << 4) | 10] = 3
+    blocks[(1 << 8) | (10 << 4) | 11] = 4
+
+    const encoded = encodeHiresChunk({
+      cx: 0,
+      cz: 0,
+      minY: 64,
+      height,
+      palette: ['Empty', 'Mod_Canopy_A', 'Mod_Fern_B', 'Water_Source', 'Water'],
+      surfaceY,
+      blocks
+    })
+
+    const uv: [number, number, number, number] = [0.1, 0.1, 0.2, 0.2]
+    const res = meshHires(30, new Uint8Array(encoded).buffer, {
+      Mod_Canopy_A: {
+        top: uv,
+        side: uv,
+        bottom: uv,
+        bucket: 1,
+        shape: 'cube',
+        leaves: true,
+        opaque: false
+      },
+      Mod_Fern_B: {
+        top: uv,
+        side: uv,
+        bottom: uv,
+        bucket: 1,
+        shape: 'cross',
+        opaque: false,
+        tintTop: [0.4, 0.7, 0.2]
+      },
+      Water_Source: {
+        top: uv,
+        side: uv,
+        bottom: uv,
+        bucket: 3,
+        shape: 'cube',
+        liquid: true,
+        opaque: false,
+        selfCull: true
+      },
+      Water: {
+        top: uv,
+        side: uv,
+        bottom: uv,
+        bucket: 3,
+        shape: 'cube',
+        liquid: true,
+        opaque: false,
+        selfCull: true
+      }
+    })
+
+    // 10 leaf outer faces + 4 cross plant quads = 14 quads = 28 tris in CUTOUT (bucket 1)
+    expect(assertOutwardWinding(res.buckets[1], 'catalog cutout leaves + cross plant')).toBe(28)
+    // 2 adjacent water cells: 2*6 - 2 shared faces = 10 faces = 20 tris in LIQUID (bucket 3)
+    expect(assertOutwardWinding(res.buckets[3], 'catalog water source + flowing')).toBe(20)
+    expect(res.buckets[UNTEXTURED].quadCount).toBe(0)
   })
 })

@@ -346,7 +346,7 @@ export function useSiteLocation(name: string, target: HytalePatchline, versions:
       const box = normalizeBox(activeBox)
 
       let terrainWritten = false
-      // Overworld supports engine terrain.npz extraction via mcb.savefile
+      // Engine terrain.npz extraction via hyb.savefile (Hytale worlds only have the overworld)
       if (dimension === 'overworld') {
         const terrainRes = await studio.bridge.call(
           'site_terrain',

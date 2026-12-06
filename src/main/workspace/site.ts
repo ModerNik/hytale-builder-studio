@@ -1,4 +1,5 @@
-// Site picker: Hytale world saves to choose from. Only folder listings here; full .region.bin reading is Session 10.
+// Site picker: Hytale worlds to choose from (folder listings only; world-reader.ts reads the chunks).
+import { existsSync } from 'fs'
 import { readdir } from 'fs/promises'
 import { join } from 'path'
 import type { HytalePatchline } from '@shared/api'
@@ -18,17 +19,21 @@ export function savesDirs(
   return hytaleSavesDirs(hytaleHome || null, patchline, customSaves)
 }
 
-/** Folders containing a Hytale world (`config.json` or `universe/`), by name. */
+/** Every world with saved chunks (`<save>/universe/worlds/<world>/chunks`), named `<save> / <world>`. */
 export async function listWorlds(dirs: string[]): Promise<World[]> {
   const seen = new Set<string>()
   const out: World[] = []
   for (const d of dirs)
-    for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
-      const full = join(d, e.name)
-      const key = full.toLowerCase()
-      if (e.isDirectory() && !seen.has(key) && isHytaleWorldDir(full)) {
-        seen.add(key)
-        out.push({ name: e.name, path: full })
+    for (const save of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+      if (!save.isDirectory() || !isHytaleWorldDir(join(d, save.name))) continue
+      const worlds = join(d, save.name, 'universe', 'worlds')
+      for (const w of await readdir(worlds, { withFileTypes: true }).catch(() => [])) {
+        const full = join(worlds, w.name)
+        const key = full.toLowerCase()
+        if (w.isDirectory() && !seen.has(key) && existsSync(join(full, 'chunks'))) {
+          seen.add(key)
+          out.push({ name: `${save.name} / ${w.name}`, path: full })
+        }
       }
     }
   return out.sort((a, b) => a.name.localeCompare(b.name))

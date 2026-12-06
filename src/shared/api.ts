@@ -1237,7 +1237,7 @@ export interface StudioApi {
     save(build: string, edits: EditsFile): Promise<void> // no cells removes the file
   }
   site: {
-    worlds(): Promise<{ name: string; path: string }[]> // saves folders with a level.dat
+    worlds(): Promise<{ name: string; path: string }[]> // Saves/<save>/universe/worlds/<world> with chunks/
     pick(): Promise<string | null> // a folder dialog
     inspect(world: string): Promise<WorldInfo>
     readMeta(build: string): Promise<SitePlacement | null>

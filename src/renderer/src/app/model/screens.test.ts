@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
-import { ALL_BUILD_SCREENS, BUILD_SCREENS, hasChatDock, type BuildScreen } from './screens'
+import { BUILD_SCREENS, hasChatDock, type BuildScreen } from './screens'
 
 describe('hasChatDock', () => {
   it('disables Chat on app pages (no open build)', () => {
@@ -15,19 +14,22 @@ describe('hasChatDock', () => {
     }
   })
 
-  it('places Export (ship) at the end and gates Location (site) behind ENABLE_HYTALE_WORLD_SITE', () => {
+  it('places Export (ship) at the end and lists Location (site) among the support tabs', () => {
     expect(BUILD_SCREENS.at(-1)).toEqual({
       id: 'ship',
       label: 'Export',
       group: 'export',
       chat: true
     })
-    expect(ALL_BUILD_SCREENS.map((s) => s.id)).toContain('site')
-    expect(BUILD_SCREENS.map((s) => s.id)).toEqual(
-      ENABLE_HYTALE_WORLD_SITE
-        ? ['workspace', 'review', 'variants', 'site', 'refs', 'log', 'ship']
-        : ['workspace', 'review', 'variants', 'refs', 'log', 'ship']
-    )
+    expect(BUILD_SCREENS.map((s) => s.id)).toEqual([
+      'workspace',
+      'review',
+      'variants',
+      'site',
+      'refs',
+      'log',
+      'ship'
+    ])
   })
 
   it('respects per-tab chat flags when a tab opts out', () => {
@@ -47,9 +49,11 @@ describe('hasChatDock', () => {
       'review',
       'variants'
     ])
-    expect(BUILD_SCREENS.filter((s) => s.group === 'support').map((s) => s.id)).toEqual(
-      ENABLE_HYTALE_WORLD_SITE ? ['site', 'refs', 'log'] : ['refs', 'log']
-    )
+    expect(BUILD_SCREENS.filter((s) => s.group === 'support').map((s) => s.id)).toEqual([
+      'site',
+      'refs',
+      'log'
+    ])
     expect(BUILD_SCREENS.filter((s) => s.group === 'export').map((s) => s.id)).toEqual(['ship'])
   })
 })

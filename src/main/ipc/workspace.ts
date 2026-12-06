@@ -20,7 +20,6 @@ import {
   renameBuild
 } from '../workspace/projects'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
-import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
 import { listWorlds, savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
@@ -172,25 +171,19 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
   handle('site:worlds', none, () => {
-    if (!ENABLE_HYTALE_WORLD_SITE) return []
     const s = resolved()
     return listWorlds(savesDirs(s.hytaleHome, s.patchline, s.saves))
   })
   handle('site:pick', none, async () => {
-    if (!ENABLE_HYTALE_WORLD_SITE) return null
     const s = resolved()
     const r = await dialog.showOpenDialog(state.win!, {
-      title: 'Choose a Hytale world save folder',
+      title: 'Choose a Hytale world folder (Saves/<save>/universe/worlds/<world>)',
       defaultPath: savesDirs(s.hytaleHome, s.patchline, s.saves)[0],
       properties: ['openDirectory']
     })
     return r.canceled ? null : r.filePaths[0]
   })
-  handle('site:inspect', z.string().min(1), (worldPath) => {
-    if (!ENABLE_HYTALE_WORLD_SITE)
-      throw new Error('World map support for Hytale saves is disabled until Session 10')
-    return inspectWorld(worldPath)
-  })
+  handle('site:inspect', z.string().min(1), (worldPath) => inspectWorld(worldPath))
   handle('site:readMeta', z.string().min(1), (build) => readSiteMeta(resolved().workspace, build))
   handle(
     'site:saveMeta',

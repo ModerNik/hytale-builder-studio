@@ -6,6 +6,7 @@ import {
   TRANSLUCENT,
   type HytaleResources
 } from '@/entities/viewer/lib/render/resources'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { resourceUrl } from '@/shared/lib/urls'
 import { FALLBACK_COLORS, type BlockAtlasMap, type Rgb } from '../model/colors'
 
@@ -19,38 +20,49 @@ export {
 
 let cachedColors: Promise<Record<string, Rgb>> | null = null
 
-/** Load engine-measured top block colors once and merge with fallback colors. */
+/** Load engine-measured top block colors once (Hytale `info[id].top`, else the mean `colors[id]`) and merge
+ * with fallback colors. shortcut: always the default patchline's pack; pass the build's patchline if mod packs
+ * on another patchline need their own colours. */
 export function loadWorldColors(): Promise<Record<string, Rgb>> {
   if (!cachedColors) {
     cachedColors = (async () => {
       const merged: Record<string, Rgb> = { ...FALLBACK_COLORS }
-      try {
-        const r = await fetch(resourceUrl('lib/hyb/data/block_colors.json'))
-        if (r.ok) {
-          const json = (await r.json()) as {
-            colors?: Record<string, number[]>
-            blocks?: Record<string, { top?: number[] }>
-          }
-          if (json.colors) {
-            for (const [k, v] of Object.entries(json.colors)) {
-              const short = k.replace(/^minecraft:/, '').split('[')[0]
-              if (Array.isArray(v) && v.length >= 3 && !merged[short]) {
-                merged[short] = [v[0], v[1], v[2]]
+      for (const url of [
+        `hypack://colors/${DEFAULT_HYTALE_PATCHLINE}.json`,
+        resourceUrl('lib/hyb/data/block_colors.json')
+      ])
+        try {
+          const r = await fetch(url)
+          if (r.ok) {
+            const json = (await r.json()) as {
+              colors?: Record<string, number[]>
+              info?: Record<string, { top?: number[] }>
+              blocks?: Record<string, { top?: number[] }>
+            }
+            for (const [k, v] of Object.entries(json.info ?? {})) {
+              if (v?.top && v.top.length >= 3) merged[k] = [v.top[0], v.top[1], v.top[2]]
+            }
+            if (json.colors) {
+              for (const [k, v] of Object.entries(json.colors)) {
+                const short = k.replace(/^minecraft:/, '').split('[')[0]
+                if (Array.isArray(v) && v.length >= 3 && !merged[short]) {
+                  merged[short] = [v[0], v[1], v[2]]
+                }
               }
             }
-          }
-          if (json.blocks) {
-            for (const [k, v] of Object.entries(json.blocks)) {
-              const short = k.replace(/^minecraft:/, '').split('[')[0]
-              if (v?.top && v.top.length >= 3 && !merged[short]) {
-                merged[short] = [v.top[0], v.top[1], v.top[2]]
+            if (json.blocks) {
+              for (const [k, v] of Object.entries(json.blocks)) {
+                const short = k.replace(/^minecraft:/, '').split('[')[0]
+                if (v?.top && v.top.length >= 3 && !merged[short]) {
+                  merged[short] = [v.top[0], v.top[1], v.top[2]]
+                }
               }
             }
+            break
           }
+        } catch {
+          // Offline / kit fallback
         }
-      } catch {
-        // Offline / kit fallback
-      }
       return merged
     })()
   }

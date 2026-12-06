@@ -33,9 +33,7 @@ export function lanePrompt(
 export function laneFiles(versions: { path: string }[], lanes: string[]): string[] {
   // versions come newest first
   return lanes.flatMap((l) => {
-    const v = versions.find((x) =>
-      x.path.replace(/\.(?:prefab\.json|lpf|litematic)$/, '').endsWith(`_${l}`)
-    )
+    const v = versions.find((x) => x.path.replace(/\.(?:prefab\.json|lpf)$/, '').endsWith(`_${l}`))
     return v ? [v.path] : []
   })
 }

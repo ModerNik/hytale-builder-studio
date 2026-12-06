@@ -165,7 +165,7 @@ export function JobCard({
   /** The stage label it stopped at, when it did not finish. */
   stoppedAt?: string
   lintProblems?: number
-  /** The .litematic it wrote. */
+  /** The prefab file it wrote. */
   wrote?: string
   onShow?: () => void
   onSheet?: () => void

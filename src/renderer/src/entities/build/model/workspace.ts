@@ -32,7 +32,7 @@ export const versionName = (path: string): string =>
   path
     .split('/')
     .pop()!
-    .replace(/\.(?:prefab\.json|lpf|litematica?)$/i, '')
+    .replace(/\.(?:prefab\.json|lpf)$/i, '')
 
 export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : name)
 
@@ -46,7 +46,7 @@ export const partCentre = (p: PartInfo): Cell =>
 
 /** The preview sheet of a version: the one it recorded, else the renderer's default next to the file. */
 export const sheetOf = (version: BuildVersion): string =>
-  version.sheet ?? `${version.path.replace(/\.(?:prefab\.json|lpf|litematic)$/, '')}_3d/sheet.png`
+  version.sheet ?? `${version.path.replace(/\.(?:prefab\.json|lpf)$/, '')}_3d/sheet.png`
 
 export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   iso_se: 'Southeast',

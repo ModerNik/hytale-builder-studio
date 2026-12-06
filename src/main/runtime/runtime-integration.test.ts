@@ -36,13 +36,13 @@ it.skipIf(process.env.BS_RUNTIME_CHECK !== '1')(
     )
     const workspace = join(root, 'workspace проекты')
     await mkdir(workspace)
-    const protectedFile = join(workspace, 'existing export.litematic')
+    const protectedFile = join(workspace, 'existing export.prefab.json')
     await writeFile(protectedFile, 'existing user bytes')
     let s = SettingsSchema.parse({
       workspace,
       python: '',
-      jar: '',
-      schematics: join(root, 'exports'),
+      assetsZip: '',
+      prefabs: join(root, 'exports'),
       pack: '',
       claude: ''
     })

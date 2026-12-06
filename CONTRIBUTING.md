@@ -45,7 +45,7 @@ shared < entities < features < widgets < pages < app
 
 ### Design system and UI kit
 
-All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Deepslate & Copper** OKLCH token system in `src/renderer/src/app/styles/main.css`.
+All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Neutral Surface & Primary Accent** OKLCH token system in `src/renderer/src/app/styles/main.css`.
 
 When adding or changing a component, variant, state, or token:
 
@@ -67,9 +67,9 @@ If you changed colour tokens, `src/renderer/src/app/styles/tokens.test.ts` autom
 
 ## Branches and commit messages
 
-- Create a topic branch from `main` using lowercase kebab-case: `<type>/<short-description>` (for example `fix/viewer-selection` or `feat/ruler-copy`).
+- Create a topic branch from `development` using lowercase kebab-case: `<type>/<short-description>` (for example `fix/viewer-selection` or `feat/ruler-copy`).
 - Follow conventional commits: `type: message` or `type(scope): message` (for example `fix(editor): preserve stair shape when painting`). Never use `repo` as a scope.
-- Pull requests are squash-merged into `main` to keep release history clean.
+- Pull requests are squash-merged into `development` to keep release history clean.
 
 ## Licensing of contributions
 

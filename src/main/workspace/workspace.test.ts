@@ -42,7 +42,7 @@ it('initializes a fresh workspace with exclusions, no source history and a local
   expect(config).toContain('user@builder-studio.invalid')
   expect(readFileSync(global, 'utf8')).toBe('')
   const paths = [
-    'builds/starter/out/proto.litematic',
+    'builds/starter/out/proto.prefab.json',
     'assets/library/a.schem',
     '.cache/x',
     '.venv/x',

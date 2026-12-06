@@ -49,4 +49,4 @@ export const stem = (path: string): string =>
   path
     .split('/')
     .pop()!
-    .replace(/\.(?:prefab\.json|lpf|litematic)$/, '')
+    .replace(/\.(?:prefab\.json|lpf)$/, '')

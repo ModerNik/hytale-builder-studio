@@ -10,7 +10,7 @@ describe('guard', () => {
     expect(guard('Bash', bash(CHECK), repo)).toBeNull()
     expect(guard('Edit', { file_path: `${repo}\\builds\\narkina5\\tower.py` }, repo)).toBeNull()
     expect(guard('Read', { file_path: 'builds/narkina5/DESIGN.md' }, repo)).toBeNull()
-    expect(guard('Bash', bash('rm builds/narkina5/out/tower_v1.litematic'), repo)).toBeNull()
+    expect(guard('Bash', bash('rm builds/narkina5/out/tower_v1.prefab.json'), repo)).toBeNull()
     expect(guard('Bash', bash('rm -rf builds/narkina5/out/tower_v1_3d/'), repo)).toBeNull()
   })
   it('stops git push, deletes outside out/, and paths outside the repo', () => {
@@ -26,9 +26,7 @@ describe('guard', () => {
     expect(guard('Bash', bash('ls /c/Users'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ../other/README.md'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ~/.ssh/id_rsa'), repo)).toMatch(/outside/)
-    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(
-      /outside/
-    )
+    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(/outside/)
     expect(guard('Read', { file_path: '../x' }, repo)).toMatch(/outside/)
   })
   it('accepts absolute paths inside the repo, in either spelling', () => {

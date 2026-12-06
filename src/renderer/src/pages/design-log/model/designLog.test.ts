@@ -31,7 +31,7 @@ reads before the newest review entry.
 
 ## 1. Brief (2026-11-01)
 - Purpose, site and size: Cliffside lookout, 16x32x16
-- Style and palette: Deepslate & oxidized copper
+- Style and palette: Basalt & weathered copper
 - Paste spot:
 
 ## 2. References
@@ -62,13 +62,13 @@ const SAVED_ROUND_1: ReviewRound = {
   files: [
     {
       name: 'proto_v1',
-      path: 'builds/watchtower/out/proto_v1.litematic',
+      path: 'builds/watchtower/out/proto_v1.prefab.json',
       paste: null,
       sheet: null
     },
     {
       name: 'proto_v2',
-      path: 'builds/watchtower/out/proto_v2.litematic',
+      path: 'builds/watchtower/out/proto_v2.prefab.json',
       paste: [0, 64, 0],
       sheet: 'builds/watchtower/out/proto_v2_3d/sheet.png'
     }

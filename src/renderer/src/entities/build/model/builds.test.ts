@@ -18,9 +18,9 @@ describe('workspace show requests', () => {
     expect(matchShow(sheet, 'tower_2')).toBeNull()
     expect(matchShow(sheet, 'castle')).toBeNull()
 
-    const version = { path: 'builds/_examples/keep/out/v2.litematic', sheet: null, t: 2 }
+    const version = { path: 'builds/_examples/keep/out/v2.prefab.json', sheet: null, t: 2 }
     expect(matchShow(version, '_examples/keep')).toEqual({
-      path: 'builds/_examples/keep/out/v2.litematic'
+      path: 'builds/_examples/keep/out/v2.prefab.json'
     })
     expect(matchShow({ path: null, sheet: null, t: 0 }, 'tower')).toBeNull()
   })
@@ -39,13 +39,13 @@ describe('workspace show requests', () => {
     useShow.setState({ path: null, sheet: 'builds/tower/out/v1_3d/sheet.png', t: 10 })
     const first = useShow.getState()
 
-    useShow.setState({ path: 'builds/tower/out/v2.litematic', sheet: null, t: 20 })
+    useShow.setState({ path: 'builds/tower/out/v2.prefab.json', sheet: null, t: 20 })
     const second = useShow.getState()
 
     clearShow(first)
     expect(useShow.getState()).toBe(second)
     expect(matchShow(useShow.getState(), 'tower')).toEqual({
-      path: 'builds/tower/out/v2.litematic'
+      path: 'builds/tower/out/v2.prefab.json'
     })
   })
 })

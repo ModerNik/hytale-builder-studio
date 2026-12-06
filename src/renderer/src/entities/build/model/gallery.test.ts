@@ -15,7 +15,7 @@ const b = (
   status: [],
   rounds: Array.from({ length: rounds }, (_, i) => ({ n: i + 1, title: '' })),
   versions: Array.from({ length: versions }, (_, i) => ({
-    path: `builds/${name}/out/v${versions - i}.litematic`,
+    path: `builds/${name}/out/v${versions - i}.prefab.json`,
     mtime,
     size: 0
   })),

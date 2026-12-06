@@ -148,7 +148,7 @@ export interface HytaleFluidDef {
   light: HytaleColorLight | null
 }
 
-/** Canonical Section 2.2 catalog.json schema produced by Session 3 and consumed by Sessions 4–9. */
+/** Canonical `catalog.json` schema produced by `tools/hytale_pack.py`. */
 export interface HytaleCatalog {
   schemaVersion: 1
   hytaleVersion: string

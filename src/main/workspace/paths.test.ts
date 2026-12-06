@@ -12,7 +12,7 @@ describe('under', () => {
     expect(under(root, 'builds/x/out/sheet.png')).toBe(
       join(root, 'builds', 'x', 'out', 'sheet.png')
     )
-    expect(under(root, 'builds\\x\\a.litematic')).toBe(join(root, 'builds', 'x', 'a.litematic'))
+    expect(under(root, 'builds\\x\\a.prefab.json')).toBe(join(root, 'builds', 'x', 'a.prefab.json'))
   })
 
   it('refuses anything that leaves it', () => {

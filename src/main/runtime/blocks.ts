@@ -1,4 +1,4 @@
-// Hytale block catalog loader: reads Session 3's `<pack>.catalog.json.z` sidecar via Node zlib
+// Hytale block catalog loader: reads `<pack>.catalog.json.z` sidecar via Node zlib
 // (falling back to `catalog.json` inside the slim pack zip) with zero Python startup latency.
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
@@ -144,7 +144,7 @@ function displayLabel(id: string): string {
   return id.replace(/_/g, ' ')
 }
 
-/** Converts a Session 3 `HytaleCatalog` into `BlockInfo[]` (base blocks only, skipping `Empty` & synthesized state entries). */
+/** Converts a `HytaleCatalog` into `BlockInfo[]` (base blocks only, skipping `Empty` & synthesized state entries). */
 export function blocksFromCatalog(catalog: HytaleCatalog): BlockInfo[] {
   const out: BlockInfo[] = []
   for (const raw of Object.values(catalog.blocks ?? {})) {
@@ -177,7 +177,7 @@ export function blocksFromCatalog(catalog: HytaleCatalog): BlockInfo[] {
   return out.sort((a, b) => a.id.localeCompare(b.id))
 }
 
-/** Converts a Session 3 `HytaleCatalog`'s fluids table into sorted `FluidInfo[]` (excluding `Empty`). */
+/** Converts a `HytaleCatalog`'s fluids table into sorted `FluidInfo[]` (excluding `Empty`). */
 export function fluidsFromCatalog(catalog: HytaleCatalog): FluidInfo[] {
   const out: FluidInfo[] = []
   for (const [key, raw] of Object.entries(catalog.fluids ?? {})) {
@@ -192,7 +192,7 @@ export function fluidsFromCatalog(catalog: HytaleCatalog): FluidInfo[] {
   return out.sort((a, b) => a.id.localeCompare(b.id))
 }
 
-/** Normalizes a Session 3 `HytaleCatalog`'s hitbox table into `Record<string, HitboxBox[]>`. */
+/** Normalizes a `HytaleCatalog`'s hitbox table into `Record<string, HitboxBox[]>`. */
 export function hitboxesFromCatalog(catalog: HytaleCatalog): Record<string, HitboxBox[]> {
   const out: Record<string, HitboxBox[]> = {}
   for (const [name, raw] of Object.entries(catalog.hitboxes ?? {})) {
@@ -208,7 +208,7 @@ export function hitboxesFromCatalog(catalog: HytaleCatalog): Record<string, Hitb
   return out
 }
 
-/** Converts a Session 3 `HytaleCatalog` into the full editor payload (`blocks`, `fluids`, `hitboxes`). */
+/** Converts a `HytaleCatalog` into the full editor payload (`blocks`, `fluids`, `hitboxes`). */
 export function blockCatalogFromCatalog(catalog: HytaleCatalog): BlockCatalog {
   return {
     blocks: blocksFromCatalog(catalog),

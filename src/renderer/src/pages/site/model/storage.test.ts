@@ -45,7 +45,7 @@ describe('Location site state persistence', () => {
       world: 'C:\\saves\\Survival',
       dimension: 'nether',
       mode: 'build',
-      versionPath: 'builds/keep/out/v3.litematic',
+      versionPath: 'builds/keep/out/v3.prefab.json',
       cameraMode: 'iso',
       lighting: 'game',
       areaBox: [-20, -10, 40, 50],

@@ -97,7 +97,7 @@ afterEach(() => {
 })
 
 describe('Hytale block catalog loader', () => {
-  it('reads Session 3 .catalog.json.z sidecars and converts base blocks with Hytale metadata', () => {
+  it('reads .catalog.json.z sidecars and converts base blocks with Hytale metadata', () => {
     const cacheDir = tempDir()
     const packsDir = join(cacheDir, 'packs')
     mkdirSync(packsDir, { recursive: true })

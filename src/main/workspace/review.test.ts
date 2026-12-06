@@ -59,13 +59,13 @@ const ROUND: ReviewRound = {
   files: [
     {
       name: 'tower_A',
-      path: 'builds/narkina5/out/tower_A.litematic',
+      path: 'builds/narkina5/out/tower_A.prefab.json',
       paste: [1200, 62, -340],
       sheet: null
     },
     {
       name: 'tower_B',
-      path: 'builds/narkina5/out/tower_B.litematic',
+      path: 'builds/narkina5/out/tower_B.prefab.json',
       paste: [1200, 62, -340],
       sheet: 'builds/narkina5/out/tower_B_3d/sheet.png'
     }
@@ -95,7 +95,7 @@ const ROUND: ReviewRound = {
 describe('round schema', () => {
   it('takes the finalised shape and refuses paths outside builds/', () => {
     expect(ReviewRoundSchema.parse(ROUND)).toEqual(ROUND)
-    const bad = { ...ROUND, files: [{ ...ROUND.files[0], path: 'builds/../secret.litematic' }] }
+    const bad = { ...ROUND, files: [{ ...ROUND.files[0], path: 'builds/../secret.prefab.json' }] }
     expect(() => ReviewRoundSchema.parse(bad)).toThrow()
     expect(() => ReviewRoundSchema.parse({ ...ROUND, files: [] })).toThrow()
   })

@@ -314,7 +314,7 @@ describe('loadResources', () => {
   })
 
   const slimPackPath = findLocalSlimPack()
-  describe.skipIf(!slimPackPath)('local Session 3 slim pack integration', () => {
+  describe.skipIf(!slimPackPath)('local slim pack integration', () => {
     it('packs all 2,400 vanilla referenced textures into a single <= 4096^2 atlas', async () => {
       const res = await loadResources(new Uint8Array(readFileSync(slimPackPath!)))
       const img = res.texture.image as { width: number; height: number }

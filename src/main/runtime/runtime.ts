@@ -187,11 +187,11 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     [
       '-s',
       '-c',
-      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb; from tools import new_build; ' +
+      'import json,sys,pathlib,numpy,scipy,PIL,playwright,hyb; from tools import new_build; ' +
         'assert sys.version_info[:3]==(3,14,7); ' +
-        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
+        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,new_build,numpy,scipy,PIL,playwright)); ' +
         'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
-        'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))'
+        'assert check_setup()["vendor"]["ok"]; print(json.dumps(ping()))'
     ],
     { cwd: s.runtime, env, signal }
   )
@@ -211,7 +211,7 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line))
-  if (lines.length !== 2 || lines[0].data?.protocol !== 1 || !lines[1].data?.blocks?.ok)
+  if (lines.length !== 2 || lines[0].data?.protocol !== 1 || !lines[1].data?.vendor?.ok)
     throw new Error('Runtime bridge smoke check failed')
 }
 
@@ -428,8 +428,8 @@ export async function engineCheck(
     [
       '-s',
       '-c',
-      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb; from tools import new_build; ' +
-        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]'
+      'import json,sys,numpy,scipy,PIL,playwright,hyb; from tools import new_build; ' +
+        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["vendor"]["ok"]'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }
   )

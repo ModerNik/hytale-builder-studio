@@ -306,7 +306,7 @@ export const JobSpecSchema = z
     z.object({
       part: z.literal('dump'),
       build: z.string().min(1),
-      path: z.string().min(1), // repo-relative .litematic
+      path: z.string().min(1), // repo-relative .prefab.json or .lpf
       axis: z.enum(['x', 'y', 'z']),
       index: z.number().int()
     })
@@ -335,7 +335,7 @@ export const ReviewRoundSchema = z.object({
     .array(
       z.object({
         name: z.string().min(1), // the file's stem, as Claude named it
-        path: RepoPath, // builds/<name>/out/<stem>.litematic
+        path: RepoPath, // builds/<name>/out/<stem>.prefab.json or .lpf
         paste: Xyz.nullable(), // world position of the file's min corner, null if unknown
         sheet: RepoPath.nullable()
       })
@@ -372,7 +372,7 @@ export interface ReviewRequest {
   id: string | null // the MCP request waiting for the answer, null when the user opened it
   build: string
   question: string
-  variants: string[] // repo-relative .litematic paths
+  variants: string[] // repo-relative .prefab.json / .lpf paths
   parts: string[] // part names offered as "approve" chips
 }
 
@@ -478,7 +478,7 @@ export interface BillResult {
 export interface BridgeMethods {
   ping: {
     params: Record<string, never>
-    result: { protocol: number; mcb_version: string; python: string }
+    result: { protocol: number; hyb_version: string; python: string }
   }
   check_setup: { params: Record<string, never>; result: Record<string, SetupItem> }
   lint: {
@@ -680,7 +680,7 @@ export interface BlockProp {
   type: 'enum' | 'bool' | 'int'
   values: string[]
 }
-/** A block from the Hytale catalog (main/runtime/blocks.ts), with optional Hytale metadata for Session 8. */
+/** A block from the Hytale catalog (main/runtime/blocks.ts), with optional Hytale metadata. */
 export interface BlockInfo {
   id: string // e.g. Rock_Stone, Wood_Oak_Stairs
   label: string // Rock Stone

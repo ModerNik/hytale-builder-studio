@@ -76,20 +76,13 @@ export function allowed(expr: string | undefined): boolean {
 // These exact versions use non-SPDX metadata; their bundled legal files were reviewed separately.
 const REVIEWED_PYTHON: Record<string, string> = {
   colorama: '0.4.6',
-  cycler: '0.12.1',
-  kiwisolver: '1.5.1',
-  matplotlib: '3.11.2',
-  noise: '1.2.2',
-  // Bundled LICENSE covers the full package under BSD-3-Clause, with Apache-2.0 on newer code.
-  'python-dateutil': '3.0.0',
-  scipy: '1.18.1',
-  trimesh: '5.2.0'
+  scipy: '1.18.1'
 }
 
 export function pythonAllowed(name: string, version: string, license: string): boolean {
   if (allowed(license)) return true
   if (copyleft(license)) return false
-  if ((name === 'hyb' || name === 'mcb') && license === 'Proprietary') return true
+  if (name === 'hyb' && license === 'Proprietary') return true
   return REVIEWED_PYTHON[name.toLowerCase().replace(/_/g, '-')] === version
 }
 

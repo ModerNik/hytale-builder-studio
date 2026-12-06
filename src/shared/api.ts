@@ -350,7 +350,7 @@ export const ReviewRoundSchema = z.object({
         n: z.number().int().positive(),
         file: z.string(),
         block: Xyz,
-        state: z.string(), // minecraft:air when the pin is on an empty cell
+        state: z.string(), // Empty when the pin is on an empty cell
         view: z.string(), // the camera preset it was dropped in (iso_se, top, orbit…)
         text: z.string()
       }),

@@ -1,7 +1,11 @@
 import { useState, type ReactElement } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/primitives/collapsible'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@/shared/ui/primitives/collapsible'
 
 export const meta = { group: 'Display', title: 'Collapsible' }
 
@@ -20,7 +24,9 @@ export default function CollapsibleSection(): ReactElement {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <pre className="rounded-md bg-surface-sunken p-3 font-mono text-sm text-fg-secondary">
-          {'> engine draft watchtower\nloaded build.py\nplaced 1,204 blocks\nwrote out/watchtower_v14.litematic'}
+          {
+            '> engine draft watchtower\nloaded build.py\nplaced 1,204 blocks\nwrote out/watchtower_v14.prefab.json'
+          }
         </pre>
       </CollapsibleContent>
     </Collapsible>

@@ -1,7 +1,7 @@
 // Canvas 2D post-export helpers: crisp SSAA downscaling, tight auto-crop (alpha or solid sky), contact sheet tiling.
 import type { RenderImageFormat } from '@shared/api'
 
-/** Stepped high-quality downscale for 2x SSAA buffers (avoids shimmering on crisp Minecraft pixel textures). */
+/** Stepped high-quality downscale for 2x SSAA buffers (avoids shimmering on crisp Hytale pixel textures). */
 export function downscaleCanvas(
   source: HTMLCanvasElement,
   targetWidth: number,

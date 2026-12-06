@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       description: Exact steps to trigger the issue.
       placeholder: |
-        1. Open a build targeting Minecraft 26.3
+        1. Open a build on the release patchline
         2. Switch to Editor -> Fill tool
         3. ...
     validations:
@@ -35,15 +35,15 @@ body:
   - type: input
     id: app_version
     attributes:
-      label: Builder Studio version
-      placeholder: e.g. 1.0.0
+      label: Hytale Builder Studio version
+      placeholder: e.g. 0.1.0
     validations:
       required: true
   - type: input
-    id: mc_version
+    id: hytale_version
     attributes:
-      label: Minecraft Java version
-      placeholder: e.g. 26.3, 1.21.4
+      label: Hytale patchline and version
+      placeholder: e.g. release 0.7.7
   - type: input
     id: os
     attributes:

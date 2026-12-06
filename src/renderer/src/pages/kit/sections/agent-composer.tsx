@@ -116,12 +116,12 @@ function LiveComposer({
               <ContextChip
                 icon={Boxes}
                 title={
-                  'keep/roof of stone_watchtower_v3.litematic\nbox (0, 19, 0)–(15, 27, 15), build.py:88'
+                  'keep/roof of stone_watchtower_v3.prefab.json\nbox (0, 19, 0)–(15, 27, 15), build.py:88'
                 }
                 removeLabel="Remove the selected parts"
                 onRemove={() => setParts(false)}
               >
-                keep/roof of stone_watchtower_v3.litematic
+                keep/roof of stone_watchtower_v3.prefab.json
               </ContextChip>
             )}
           </>
@@ -222,7 +222,7 @@ function McpPopoverDemo(): ReactElement {
     <div className="max-w-96 rounded-lg border border-border-default bg-surface-overlay p-3 shadow-lg">
       <McpPopoverContent
         buildName="stone_watchtower"
-        workspace="C:\\Users\\builder\\minecraft-workspace"
+        workspace="C:\\Users\\builder\\hytale-workspace"
         live
         canToggle
         servers={servers}

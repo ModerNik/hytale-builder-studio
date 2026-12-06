@@ -172,7 +172,7 @@ function Assistant(): ReactElement {
   )
 }
 const LOG = [
-  ['0:00', 'proto stone_bridge → out/stone_bridge_v4.litematic'],
+  ['0:00', 'proto stone_bridge → out/stone_bridge_v4.prefab.json'],
   ['0:03', 'Generating blocks · 176 placed'],
   ['0:12', 'Generating blocks done'],
   ['0:12', 'Checking blocks'],

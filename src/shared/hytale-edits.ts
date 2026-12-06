@@ -17,18 +17,18 @@ export interface EditState {
   fluid?: EditFluid | null
 }
 
-const LEGACY_AIR_RE = /^minecraft:(?:cave_|void_)?air$/
-
 /** True when a block id represents an empty/air block. */
 export function isEmptyBlockName(name: string | null | undefined): boolean {
-  return !name || name === EMPTY_BLOCK || LEGACY_AIR_RE.test(name)
+  return !name || name === EMPTY_BLOCK
 }
 
 /** True when an encoded cell state has neither a solid block nor a non-empty fluid. */
 export function isAirCell(encoded: string | null | undefined): boolean {
   if (!encoded) return true
   const s = parseCellState(encoded)
-  return isEmptyBlockName(s.name) && (!s.fluid || isEmptyBlockName(s.fluid.name) || s.fluid.level <= 0)
+  return (
+    isEmptyBlockName(s.name) && (!s.fluid || isEmptyBlockName(s.fluid.name) || s.fluid.level <= 0)
+  )
 }
 
 /** Format a structured Hytale EditState into a canonical compact string (null for bare Empty). */

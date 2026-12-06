@@ -86,8 +86,10 @@ export const CHECK_COLORS: Record<string, string> = {
 }
 
 export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
-  invalid: 'Unknown block IDs, invalid VariantRotation indices, unknown fluids or out-of-range fluid levels.',
-  filler_broken: 'Multi-block origins missing required filler cells, or orphaned filler cells pointing to a missing origin.',
+  invalid:
+    'Unknown block IDs, invalid VariantRotation indices, unknown fluids or out-of-range fluid levels.',
+  filler_broken:
+    'Multi-block origins missing required filler cells, or orphaned filler cells pointing to a missing origin.',
   filler_overlap: 'Multi-block footprints colliding with or clobbering another block.',
   support: 'Blocks violating Hytale structural support or falling-block rules.',
   dark: 'Covered spawnable cells with RGB block light (0, 0, 0). Turning this off also speeds up checks.',
@@ -116,7 +118,7 @@ export function groupMaterials(
       grouped.set(id, block)
       continue
     }
-    const { baseId, stateName } = splitStateBlockId(raw.replace(/^minecraft:/, ''))
+    const { baseId, stateName } = splitStateBlockId(raw)
     const block = grouped.get(baseId) ?? { n: 0, states: [] }
     block.n += n
     if (stateName) block.states.push([stateName, n])

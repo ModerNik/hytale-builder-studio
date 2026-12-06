@@ -53,7 +53,7 @@ export default function FeedbackStates(): ReactElement {
                 </Button>
               }
             >
-              v3.litematic has 14 named parts. Check the spelling or clear the filter.
+              v3.prefab.json has 14 named parts. Check the spelling or clear the filter.
             </EmptyState>
           </Cell>
           <Cell label="Error (panel)">
@@ -101,7 +101,7 @@ export default function FeedbackStates(): ReactElement {
             <ErrorState
               layout="centered"
               title="Could not open builds/stone_watchtower"
-              error="ENOENT: no such file or directory, scandir 'D:\\Minecraft\\workspace\\builds\\stone_watchtower\\out'"
+              error="ENOENT: no such file or directory, scandir 'D:\\Hytale\\workspace\\builds\\stone_watchtower\\out'"
               action={
                 <Button size="sm" variant="ghost">
                   Back to Gallery

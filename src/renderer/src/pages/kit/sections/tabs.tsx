@@ -50,7 +50,7 @@ export default function TabsSection(): ReactElement {
               <TabsTrigger value="checks">Checks</TabsTrigger>
             </TabsList>
             <TabsContent value="edit" className="text-sm text-fg-secondary">
-              minecraft:cut_copper at 12, 64, -3
+              Rock_Stone_Brick at 12, 64, -3
             </TabsContent>
             <TabsContent value="parts" className="text-sm text-fg-secondary">
               roof, walls, stair
@@ -96,7 +96,7 @@ export default function TabsSection(): ReactElement {
           <Tabs defaultValue="general" orientation="vertical">
             <TabsList variant="line" aria-label="Settings">
               <TabsTrigger value="general">General</TabsTrigger>
-              <TabsTrigger value="minecraft">Minecraft</TabsTrigger>
+              <TabsTrigger value="hytale">Hytale</TabsTrigger>
               <TabsTrigger value="ai">AI assistant</TabsTrigger>
             </TabsList>
           </Tabs>

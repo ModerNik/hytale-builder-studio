@@ -60,7 +60,7 @@ export interface RenderTargetData {
   packUrl: string | null
   packLoading: boolean
   packError: unknown
-  minecraftVersion: string
+  patchline: string
   edits: AppliedCell[]
 }
 
@@ -81,7 +81,6 @@ export function useRenderTarget(): RenderTargetData {
   const patchline =
     version?.patchline ?? build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
   const pack = useHytalePack(open && build ? patchline : undefined)
-  const minecraftVersion = patchline
 
   // Read live unsaved hand edits from the block-editor store when viewing this build, else fall back to disk
   const liveEditsBuild = useEdits((s) => s.build)
@@ -148,7 +147,7 @@ export function useRenderTarget(): RenderTargetData {
     packUrl: pack.data ?? null,
     packLoading: pack.isLoading,
     packError: pack.error,
-    minecraftVersion,
+    patchline,
     edits
   }
 }

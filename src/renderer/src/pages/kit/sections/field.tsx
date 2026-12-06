@@ -16,14 +16,21 @@ export const meta = { group: 'Forms', title: 'Field and label' }
 
 export default function FieldSection(): ReactElement {
   const [name, setName] = useState('watch tower!')
-  const error = /^[a-z0-9_-]+$/.test(name) ? undefined : 'Use lower-case letters, digits, - and _ only'
+  const error = /^[a-z0-9_-]+$/.test(name)
+    ? undefined
+    : 'Use lower-case letters, digits, - and _ only'
   return (
     <div className="flex flex-col gap-6">
       <div className="grid max-w-3xl gap-6 md:grid-cols-2">
-        <Field label="Build name" hint="Becomes the folder name under builds/" required error={error}>
+        <Field
+          label="Build name"
+          hint="Becomes the folder name under builds/"
+          required
+          error={error}
+        >
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Minecraft version" hint="The engine targets this version">
+        <Field label="Hytale patchline" hint="The engine targets this patchline">
           <Select defaultValue="1.21">
             <SelectTrigger>
               <SelectValue />
@@ -56,9 +63,10 @@ export default function FieldSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Field gives its control an id, aria-describedby (error, then hint), aria-invalid when there is an error
-        and aria-required when required. The asterisk is decorative; the control says “required” itself. Show
-        errors after the user leaves the field or submits, not on the first keystroke.
+        Field gives its control an id, aria-describedby (error, then hint), aria-invalid when there
+        is an error and aria-required when required. The asterisk is decorative; the control says
+        “required” itself. Show errors after the user leaves the field or submits, not on the first
+        keystroke.
       </Guidance>
     </div>
   )

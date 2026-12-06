@@ -256,7 +256,7 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   {
     id: 'vanilla',
     name: 'Vanilla Game',
-    description: 'Authentic Minecraft per-face shading and plains sky without cast shadows',
+    description: 'In-game Hytale per-face shading and daylight sky without cast shadows',
     swatch: 'linear-gradient(155deg, #6298ff 0%, #78a7ff 60%, #a9cbff 100%)',
     look: {
       lightingMode: 'game',

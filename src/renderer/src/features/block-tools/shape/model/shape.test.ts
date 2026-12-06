@@ -4,8 +4,8 @@ import type { ViewerHit } from '@/entities/viewer/ui/BuildViewer'
 import type { Block, Read } from '@/entities/block-edit/model/edit'
 import { cornerOf, shapeAt, type ShapeOptions } from './shape'
 
-const STONE = 'minecraft:stone'
-const OAK = 'minecraft:oak_planks'
+const STONE = 'Rock_Stone'
+const OAK = 'Wood_Oak_Planks'
 /** A world with a stone floor at y = 0. */
 const floor: Read = (c: Cell) => (c[1] === 0 ? STONE : null)
 const oak: Block = { state: OAK, swap: () => OAK }

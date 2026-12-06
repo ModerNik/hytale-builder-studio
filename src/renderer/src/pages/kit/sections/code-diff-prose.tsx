@@ -29,7 +29,7 @@ const DOCS = `# Stone watchtower
 ## Brief
 
 A four-storey watchtower on the north ridge with a gatehouse facing the river. Stone bricks below,
-dark oak above, and a [lantern](https://minecraft.wiki/w/Lantern) at every landing.
+dark oak above, and a [lantern](https://hytale.fandom.com/wiki/Lantern) at every landing.
 
 | Part | Blocks | Approved |
 |---|---:|---|

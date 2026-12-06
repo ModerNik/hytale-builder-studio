@@ -69,9 +69,9 @@ test('classifies drag payloads without mislabeling non-image files as links', ()
 })
 
 test('formats links, dates, queries, and syncs chat ref selections per build', () => {
-  expect(formatLinkDisplay('https://www.planetminecraft.com/project/castle-keep/')).toEqual({
-    host: 'planetminecraft.com',
-    path: '/project/castle-keep'
+  expect(formatLinkDisplay('https://www.curseforge.com/hytale/prefabs/castle-keep/')).toEqual({
+    host: 'curseforge.com',
+    path: '/hytale/prefabs/castle-keep'
   })
   expect(formatShortDate('2026-11-05T12:00:00Z', new Date(2026, 10, 20))).toBe('Nov 5')
   expect(formatShortDate('2025-11-05T12:00:00Z', new Date(2026, 10, 20))).toBe('Nov 5, 2025')

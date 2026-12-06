@@ -26,7 +26,7 @@ export default function ContextMenuSection(): ReactElement {
           Right-click (or Shift+F10 on focus) a block here
         </ContextMenuTrigger>
         <ContextMenuContent className="w-56">
-          <ContextMenuLabel className="font-mono">minecraft:cut_copper</ContextMenuLabel>
+          <ContextMenuLabel className="font-mono">Rock_Stone_Brick</ContextMenuLabel>
           <ContextMenuItem>
             <MapPinIcon />
             Pin a note here
@@ -58,8 +58,8 @@ export default function ContextMenuSection(): ReactElement {
         </ContextMenuContent>
       </ContextMenu>
       <Guidance>
-        A context menu is a shortcut, never the only way to reach an action: every item also lives in a
-        visible menu or button. Same rows and keys as Dropdown menu.
+        A context menu is a shortcut, never the only way to reach an action: every item also lives
+        in a visible menu or button. Same rows and keys as Dropdown menu.
       </Guidance>
     </div>
   )

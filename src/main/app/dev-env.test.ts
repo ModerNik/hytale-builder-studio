@@ -18,7 +18,7 @@ describe('loadDevEnv', () => {
     dir = mkdtempSync(join(tmpdir(), 'studio-dev-env-'))
     writeFileSync(
       join(dir, '.env'),
-      '\uFEFFBS_WORKSPACE=D:\\Files\\Games\\Minecraft\\new\\tab\nBS_PROVIDER=claude\nBS_SAVES=D:\\Saves\n'
+      '\uFEFFBS_WORKSPACE=D:\\Files\\Games\\Hytale\\new\\tab\nBS_PROVIDER=claude\nBS_SAVES=D:\\Saves\n'
     )
     writeFileSync(join(dir, '.env.local'), 'BS_PROVIDER=codex\nBS_CACHE=C:\\Cache\\local\n')
     writeFileSync(join(dir, '.env.development'), 'BS_CACHE=C:\\Cache\\dev\n')
@@ -83,8 +83,8 @@ describe('applyDevEnvSettings', () => {
   it('applies all supported setup settings and skips blank values', () => {
     const merged = applyDevEnvSettings(base(), {
       BS_SETUP_COMPLETED: 'true',
-      BS_WORKSPACE: 'D:\\Files\\Games\\Minecraft\\builder-studio',
-      BS_ASSETS: 'D:\\Files\\Games\\Minecraft\\builder-studio\\assets',
+      BS_WORKSPACE: 'D:\\Files\\Games\\Hytale\\builder-studio',
+      BS_ASSETS: 'D:\\Files\\Games\\Hytale\\builder-studio\\assets',
       BS_RESOURCES: 'C:\\Programs\\builder-studio\\resources\\engine',
       BS_RUNTIME_HOME: 'C:\\AppData\\builder-studio\\runtime',
       BS_RUNTIME: 'C:\\AppData\\builder-studio\\runtime\\engine-1',
@@ -113,8 +113,8 @@ describe('applyDevEnvSettings', () => {
 
     const parsed = SettingsSchema.parse(merged)
     expect(parsed).toMatchObject({
-      workspace: 'D:\\Files\\Games\\Minecraft\\builder-studio',
-      assets: 'D:\\Files\\Games\\Minecraft\\builder-studio\\assets',
+      workspace: 'D:\\Files\\Games\\Hytale\\builder-studio',
+      assets: 'D:\\Files\\Games\\Hytale\\builder-studio\\assets',
       resources: 'C:\\Programs\\builder-studio\\resources\\engine',
       runtimeHome: 'C:\\AppData\\builder-studio\\runtime',
       runtime: 'C:\\AppData\\builder-studio\\runtime\\engine-1',

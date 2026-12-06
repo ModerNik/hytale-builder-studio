@@ -20,14 +20,14 @@ const SETTINGS = [
   { id: 'assistant', label: 'Assistant', icon: Bot },
   { id: 'look', label: 'Appearance', icon: Palette },
   {
-    id: 'minecraft',
-    label: 'Minecraft',
+    id: 'hytale',
+    label: 'Hytale',
     icon: Map,
-    notice: 'Needs setup: Exported schematics folder'
+    notice: 'Needs setup: Exported prefabs folder'
   },
   { id: 'advanced', label: 'Advanced', icon: Cpu },
   // a long name wraps start-aligned, as Documentation page titles do
-  { id: 'workflow', label: 'Minecraft builds with AI: which workflow to choose?' }
+  { id: 'workflow', label: 'Hytale builds with AI: which workflow to choose?' }
 ]
 
 const Card = ({ name, tall }: { name: string; tall?: boolean }): ReactElement => (
@@ -44,7 +44,7 @@ const Card = ({ name, tall }: { name: string; tall?: boolean }): ReactElement =>
 
 export default function CollectionsDemo(): ReactElement {
   const [section, setSection] = useState('assistant')
-  const [linked, setLinked] = useState<string | null>('minecraft')
+  const [linked, setLinked] = useState<string | null>('hytale')
   return (
     <div>
       <p className="mb-4 max-w-prose text-fg-secondary">
@@ -114,7 +114,7 @@ export default function CollectionsDemo(): ReactElement {
         </SideNavLayout>
       </Specimen>
       <Specimen
-        label="Side nav, drill-in, controlled: opened by a link to a section (a repair link to Minecraft)"
+        label="Side nav, drill-in, controlled: opened by a link to a section (a repair link to Hytale)"
         resizable
         className="w-[24.375rem]"
       >

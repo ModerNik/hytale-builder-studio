@@ -42,10 +42,7 @@ export function blockColor(
   id: string
 ): string | null {
   if (!colors || !id) return null
-  const raw = cellBlockId(id).replace(/^minecraft:/, '').split('[')[0]
-  const c =
-    colors[raw] ??
-    colors[splitStateBlockId(raw).baseId] ??
-    colors[`minecraft:${raw}`]
+  const raw = cellBlockId(id).split('[')[0]
+  const c = colors[raw] ?? colors[splitStateBlockId(raw).baseId]
   return c ? `rgb(${c.map((v) => Math.round(v * 255)).join(',')})` : null
 }

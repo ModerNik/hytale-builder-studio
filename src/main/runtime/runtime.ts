@@ -187,9 +187,9 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     [
       '-s',
       '-c',
-      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb,schematica; from tools import new_build; ' +
+      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb; from tools import new_build; ' +
         'assert sys.version_info[:3]==(3,14,7); ' +
-        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
+        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
         'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
         'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))'
     ],
@@ -428,7 +428,7 @@ export async function engineCheck(
     [
       '-s',
       '-c',
-      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb,schematica; from tools import new_build; ' +
+      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,hyb; from tools import new_build; ' +
         'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }

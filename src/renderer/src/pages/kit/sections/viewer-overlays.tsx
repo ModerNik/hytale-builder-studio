@@ -165,7 +165,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
           <ViewerStage>
             <ViewerErrorCard
               title="This build could not be shown"
-              details="KeyError: 'minecraft:spruce_fence' is not in the block palette (build.py, line 22)"
+              details="KeyError: 'Wood_Softwood_Fence' is not in the block palette (build.py, line 22)"
               actions={<Button size="sm">Try again</Button>}
             />
           </ViewerStage>

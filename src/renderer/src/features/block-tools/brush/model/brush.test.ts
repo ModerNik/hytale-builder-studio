@@ -4,8 +4,8 @@ import type { Block, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
 import { brushAt } from './brush'
 
-const STONE = 'minecraft:stone'
-const OAK = 'minecraft:oak_planks'
+const STONE = 'Rock_Stone'
+const OAK = 'Wood_Oak_Planks'
 /** A world with a stone floor at y = 0. */
 const floor: Read = (c: Cell) => (c[1] === 0 ? STONE : null)
 const world =

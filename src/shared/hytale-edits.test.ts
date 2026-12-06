@@ -23,7 +23,9 @@ describe('hytale-edits canonical cell-state encoding', () => {
     ).toBe('*Furniture_Tavern_Door_State_Definitions_OpenDoorOut@r=2,f=1024,fl=Water_Source:1')
 
     expect(
-      parseCellState('*Furniture_Tavern_Door_State_Definitions_OpenDoorOut@r=2,f=1024,fl=Water_Source:1')
+      parseCellState(
+        '*Furniture_Tavern_Door_State_Definitions_OpenDoorOut@r=2,f=1024,fl=Water_Source:1'
+      )
     ).toEqual({
       name: '*Furniture_Tavern_Door_State_Definitions_OpenDoorOut',
       rot: 2,
@@ -50,7 +52,6 @@ describe('hytale-edits canonical cell-state encoding', () => {
     expect(isAirCell(null)).toBe(true)
     expect(isAirCell('')).toBe(true)
     expect(isAirCell('Empty')).toBe(true)
-    expect(isAirCell('minecraft:air')).toBe(true)
     expect(isAirCell('Rock_Stone')).toBe(false)
     expect(cellBlockId('Wood_Oak_Stairs@r=2')).toBe('Wood_Oak_Stairs')
     expect(compactEditState({ name: 'Rock_Stone', rot: 0, filler: 0, support: 0 })).toEqual({

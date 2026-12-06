@@ -51,7 +51,7 @@ export function RenderStudioLightbox({
   packUrl,
   packLoading,
   packError,
-  minecraftVersion,
+  patchline,
   edits,
   settings,
   onPreset,
@@ -76,7 +76,7 @@ export function RenderStudioLightbox({
   packUrl: string | null
   packLoading: boolean
   packError: unknown
-  minecraftVersion: string
+  patchline: string
   edits: AppliedCell[]
   settings: StudioSettings
   onPreset: (preset: Exclude<StudioSettings['preset'], 'custom'>) => void
@@ -323,7 +323,7 @@ export function RenderStudioLightbox({
               packUrl={packUrl}
               packLoading={packLoading}
               packError={packError}
-              minecraftVersion={minecraftVersion}
+              patchline={patchline}
               edits={edits}
               settings={settings}
               clipY={clipY}
@@ -384,7 +384,7 @@ export function RenderStudioHost(): ReactElement | null {
       packUrl={target.packUrl}
       packLoading={target.packLoading}
       packError={target.packError}
-      minecraftVersion={target.minecraftVersion}
+      patchline={target.patchline}
       edits={target.edits}
       settings={settings}
       onPreset={applyPreset}

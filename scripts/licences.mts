@@ -206,7 +206,7 @@ function main(): void {
     fs.readFileSync(path.join(root, 'legal/ADDITIONAL_TERMS.md'), 'utf8'),
     fs.readFileSync(path.join(root, 'legal/SHADCN-LICENSE.txt'), 'utf8'),
     fs.readFileSync(path.join(root, 'out/runtime/engine/resources/legal/ENGINE-EULA.md'), 'utf8'),
-    'NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.',
+    'NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS.',
     `MinGit ${sources.git.version} (bundled with the installer or downloaded from Git for Windows at setup; run as a separate program) is licensed under GPL-2.0; its ` +
       `LICENSE.txt is in its folder and the corresponding source is at https://github.com/git-for-windows/git/tree/${gitTag}`,
     `Components governed separately by their publisher's commercial terms:\n  ${terms.join('\n  ')}`

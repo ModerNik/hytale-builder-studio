@@ -78,7 +78,7 @@ const ROUND: ReviewRound = {
       n: 1,
       file: 'tower_B',
       block: [14, 96, 3],
-      state: 'minecraft:polished_tuff_wall[east=low]',
+      state: 'Rock_Stone_Brick_Wall',
       view: 'iso_se',
       text: 'frame reads too thin'
     },
@@ -107,9 +107,7 @@ describe('gist', () => {
     expect(g.split('\n')[0]).toBe('### Round 16: Which crown do we keep? (2026-10-27)')
     expect(g).toContain('pick **tower_B** of tower_A, tower_B; approved: crown.')
     expect(g).toContain("- Notes: B's crown,\n  A's window rhythm")
-    expect(g).toContain(
-      '- Pin 1, tower_B (14, 96, 3) polished_tuff_wall[east=low]: frame reads too thin'
-    )
+    expect(g).toContain('- Pin 1, tower_B (14, 96, 3) Rock_Stone_Brick_Wall: frame reads too thin')
     expect(g).toContain('- Pin 2, tower_B sheet px (412, 80)')
   })
 

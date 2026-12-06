@@ -100,7 +100,7 @@ export default function ButtonSection(): ReactElement {
         <Specimen label="outline + icon">
           <Button variant="outline">
             <DownloadIcon />
-            Export .litematic
+            Export .prefab.json
           </Button>
         </Specimen>
         <Specimen label="destructive + icon">

@@ -26,8 +26,8 @@ export default function SetupNoticesDemo(): ReactElement {
     },
     {
       id: 'export',
-      label: 'Exported schematics folder',
-      detail: 'Unlocks Export to Minecraft',
+      label: 'Exported prefabs folder',
+      detail: 'Unlocks Export to Hytale',
       icon: Download,
       action: 'Set up',
       onFix: () => {}

@@ -10,7 +10,7 @@ import { BreakableId } from './ImageCards'
 import { shadeSteps } from './palette'
 
 export interface PaletteBlock {
-  /** Block id without minecraft:, e.g. "deepslate_bricks". */
+  /** Hytale block id, e.g. "Rock_Stone_Brick". */
   id: string
   /** The block's colour (from the measured block colours); missing draws a dashed tile. */
   color?: string | null

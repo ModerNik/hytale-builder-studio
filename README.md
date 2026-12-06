@@ -152,7 +152,7 @@ To test against a clean profile without touching your own app settings, run with
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-To avoid re-entering workspace, runtime, Minecraft, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+To avoid re-entering workspace, runtime, Hytale, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 
@@ -181,7 +181,7 @@ Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`)
 └── src/
     ├── main/                      # Electron main process (IPC, workspace, engine bridge, agents, MCP, updater)
     ├── preload/                   # Context-isolated preload bridge
-    ├── shared/                    # Shared Zod schemas, IPC types, Minecraft version definitions
+    ├── shared/                    # Shared Zod schemas, IPC types, Hytale patchlines and rotation math
     └── renderer/src/              # React 19 + Tailwind CSS v4 UI (Feature-Sliced Design)
         ├── app/                   # Shell, router, global styles & theme tokens (main.css)
         ├── pages/                 # Route screens (gallery, workspace, review, ship, settings, docs, dev /kit)

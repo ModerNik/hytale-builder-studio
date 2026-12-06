@@ -35,12 +35,12 @@ export function Welcome({
       </span>
       <div className="flex flex-col gap-2">
         <h1 id="setup-heading" tabIndex={-1} className="text-3xl font-semibold outline-none">
-          {again ? 'Run setup again' : 'Let’s get Builder Studio ready'}
+          {again ? 'Run setup again' : 'Let’s get Hytale Builder Studio ready'}
         </h1>
         <p className="text-pretty text-fg-secondary">
-          Design Minecraft builds, preview them in 3D and export schematics. Keep the default
-          folders and we’ll prepare them for you. Minecraft game files are optional during setup;
-          add them whenever you want the 3D view.
+          Design Hytale builds, preview them in 3D and export prefabs. Keep the default folders and
+          we’ll prepare them for you. Hytale game files are optional during setup; add them whenever
+          you want the 3D view.
         </p>
       </div>
       {again && (

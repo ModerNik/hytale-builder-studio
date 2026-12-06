@@ -59,7 +59,10 @@ export interface RenderStageHandle {
 }
 
 async function fetchBlockColors(): Promise<BlockColorMap | null> {
-  for (const url of ['hypack://colors/release.json', resourceUrl('lib/hyb/data/block_colors.json')]) {
+  for (const url of [
+    'hypack://colors/release.json',
+    resourceUrl('lib/hyb/data/block_colors.json')
+  ]) {
     try {
       const r = await fetch(url)
       if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
@@ -86,7 +89,7 @@ export const RenderStage = forwardRef<
     packUrl: string | null
     packLoading: boolean
     packError: unknown
-    minecraftVersion: string
+    patchline: string
     edits: AppliedCell[]
     settings: StudioSettings
     clipY: number | null
@@ -105,7 +108,7 @@ export const RenderStage = forwardRef<
     packUrl,
     packLoading,
     packError,
-    minecraftVersion,
+    patchline,
     edits,
     settings,
     clipY,
@@ -443,11 +446,11 @@ export const RenderStage = forwardRef<
 
       {/* Pack / schematic loading & error states */}
       {!packUrl && packLoading && (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
+        <ViewerLoadingCard label={`Preparing Hytale ${patchline} textures…`} />
       )}
       {!packUrl && !packLoading ? (
         <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
+          title={`Hytale ${patchline} textures could not be prepared`}
           details={packError ? String(packError) : undefined}
         />
       ) : null}

@@ -202,7 +202,7 @@ export default function AgentTranscript(): ReactElement {
               <div className="flex flex-col gap-3">
                 <MessageBubble>
                   Check
-                  builds/stone_watchtower_with_north_gatehouse_and_river_bridge/out/v12.litematic
+                  builds/stone_watchtower_with_north_gatehouse_and_river_bridge/out/v12.prefab.json
                 </MessageBubble>
                 <AssistantMessage streaming>
                   {
@@ -250,12 +250,12 @@ export default function AgentTranscript(): ReactElement {
             </ToolCallRow>
             <ToolCallRow
               name="mcp__studio__show_in_viewer"
-              input={{ path: 'builds/stone_watchtower/out/stone_watchtower_v4.litematic' }}
+              input={{ path: 'builds/stone_watchtower/out/stone_watchtower_v4.prefab.json' }}
               status="running"
             />
             <ToolCallRow
               name="WebFetch"
-              input={{ url: 'https://minecraft.wiki/w/Lantern' }}
+              input={{ url: 'https://hytale.fandom.com/wiki/Lantern' }}
               status="error"
             >
               <ToolResult
@@ -277,7 +277,7 @@ export default function AgentTranscript(): ReactElement {
               status="done"
               seconds={14}
               lintProblems={3}
-              wrote="builds/stone_watchtower/out/stone_watchtower_v4.litematic"
+              wrote="builds/stone_watchtower/out/stone_watchtower_v4.prefab.json"
               onShow={() => undefined}
               onSheet={() => undefined}
             >

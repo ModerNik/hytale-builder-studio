@@ -4,7 +4,7 @@ import type { Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
 import { terrainAt } from './terrain'
 
-const GRASS = 'minecraft:grass_block'
+const GRASS = 'Soil_Grass'
 /** Ground whose top is at `heights[x]` (y = 0 where unset), grass all the way down to y = -4. */
 const ground =
   (heights: Record<number, number> = {}): Read =>

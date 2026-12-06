@@ -45,8 +45,7 @@ const state = vi.hoisted(() => ({
   unavailable: new Set<Requirement>(),
   validate: vi.fn<(workspace: string, protectedPaths?: string[]) => Promise<void>>(),
   jobRun: vi.fn(() => 1),
-  minecraftVersion: '1.12.2',
-  checkOutput: 'Minecraft target validated',
+  checkOutput: 'Hytale target validated',
   writeAtomic: vi.fn(),
   bridgeCall: vi.fn(async () => ({})),
   send: vi.fn(async () => {}),
@@ -269,8 +268,7 @@ beforeEach(async () => {
   state.reviews = []
   state.runtimeBusy = false
   state.gitRoot = ''
-  state.minecraftVersion = '1.12.2'
-  state.checkOutput = 'Minecraft target validated'
+  state.checkOutput = 'Hytale target validated'
   state.unavailable.clear()
   state.validate.mockImplementation(async (workspace, protectedPaths = []) => {
     if (!workspace || state.unavailable.has('workspace'))

@@ -457,7 +457,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     agentAllow: old.workspace === next.workspace ? getSettings().agentAllow : {}
   })
   applyTheme()
-  // paths and the Minecraft version key every check; the provider settings key the AI check
+  // paths and the Hytale patchline key every check; the provider settings key the AI check
   if (changed) availability.invalidate(true, true)
   else if (providerChanged) broadcast('availability:changed')
   const now = resolved()

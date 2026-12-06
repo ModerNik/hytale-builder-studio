@@ -54,7 +54,7 @@ export function gist(r: ReviewRound): string {
   for (const p of r.pins.slice(0, MAX)) {
     const where =
       'block' in p
-        ? `(${p.block.join(', ')}) ${cellDisplayLabel(p.state.replace(/^minecraft:/, ''))}`
+        ? `(${p.block.join(', ')}) ${cellDisplayLabel(p.state)}`
         : `sheet px (${p.px.join(', ')})`
     lines.push(`- Pin ${p.n}, ${p.file} ${where}${p.text.trim() ? `: ${p.text.trim()}` : ''}`)
   }

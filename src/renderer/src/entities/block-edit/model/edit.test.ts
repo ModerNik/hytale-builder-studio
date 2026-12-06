@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { BlockReader } from '@/entities/viewer/ui/BuildViewer'
 import { readOf } from './edit'
 
-const STONE = 'minecraft:stone'
-const OAK = 'minecraft:oak_planks'
+const STONE = 'Rock_Stone'
+const OAK = 'Wood_Oak_Planks'
 
 describe('readOf', () => {
   const reader: BlockReader = {
-    at: (c) => (c[1] === 0 ? STONE : 'minecraft:air'),
+    at: (c) => (c[1] === 0 ? STONE : 'Empty'),
     box: () => null
   }
   it('reads the stroke, then the hand edits in build cells, then the file', () => {

@@ -6,7 +6,7 @@
 | BS Engine implementation                          | Proprietary; only compiled implementation is distributed under its Engine EULA                        |
 | Schematica                                        | Third-party MIT; upstream attribution and local MIT changes remain identified                         |
 | npm, Python, fonts, native libraries and browsers | Their original component licenses; preserve all bundled notices                                       |
-| Minecraft assets                                  | Not granted by this repository; textures come from the user's own game installation                   |
+| Hytale assets                                     | Not granted by this repository; textures come from the user's own game installation                   |
 | Builder Studio and BS Engine names, logo and icon | Not licensed; modified versions are renamed, marked as changed and credit the original                |
 | Third-party names and logos                       | Not licensed by the source-code license; third-party marks keep their owners' rights                  |
 | User-created projects and outputs                 | No ownership claimed by the app license; separately licensed copied template material keeps its terms |
@@ -52,4 +52,4 @@ uses it; its exact source and build instructions accompany the engine's copy.
 
 ---
 
-NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS.

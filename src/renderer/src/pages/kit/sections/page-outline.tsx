@@ -16,7 +16,7 @@ const ITEMS: OutlineItem[] = [
     title: 'Reviews and pins, with a heading long enough to wrap',
     level: 2
   },
-  { id: 'kit-otp-export', title: 'Export to Minecraft', level: 2 }
+  { id: 'kit-otp-export', title: 'Export to Hytale', level: 2 }
 ]
 const H = { 2: 'h2', 3: 'h3', 4: 'h4' } as const
 const SIZE = { 2: 'text-xl', 3: 'text-lg', 4: 'text-md' } as const

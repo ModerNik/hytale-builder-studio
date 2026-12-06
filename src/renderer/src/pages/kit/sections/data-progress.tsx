@@ -11,16 +11,16 @@ export const meta = { group: 'Data display', title: 'Timeline, stepper and check
 
 const STEPS: Step[] = [
   { id: 'welcome', label: 'Welcome', status: 'done' },
-  { id: 'workspace', label: 'Workspace', status: 'done', detail: 'D:\\Minecraft\\workspace' },
+  { id: 'workspace', label: 'Workspace', status: 'done', detail: 'D:\\Hytale\\workspace' },
   { id: 'tools', label: 'Build tools', status: 'error', detail: 'Python not found' },
-  { id: 'minecraft', label: 'Minecraft', status: 'current' },
+  { id: 'hytale', label: 'Hytale', status: 'current' },
   { id: 'assistant', label: 'AI assistant', status: 'upcoming', optional: true },
   { id: 'ready', label: 'Ready', status: 'upcoming' }
 ]
 const SKIPPED: Step[] = STEPS.map((s) =>
   s.id === 'tools'
     ? { ...s, status: 'done', detail: undefined }
-    : s.id === 'minecraft'
+    : s.id === 'hytale'
       ? { ...s, status: 'done' }
       : s.id === 'assistant'
         ? { ...s, status: 'skipped' }
@@ -243,7 +243,7 @@ export default function DataProgress(): ReactElement {
               <ChecklistRow
                 label="Workspace folder"
                 status="done"
-                detail="D:\Minecraft\builder-workspace · writable"
+                detail="D:\Hytale\builder-workspace · writable"
               />
               <ChecklistRow
                 label="Preview browser"
@@ -256,7 +256,7 @@ export default function DataProgress(): ReactElement {
                 }
               />
               <ChecklistRow
-                label="Exported schematics folder"
+                label="Exported prefabs folder"
                 status="warning"
                 action={
                   <Button size="xs" variant="outline">

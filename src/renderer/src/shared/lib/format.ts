@@ -39,9 +39,7 @@ export function lintProblems(
 
 /** A compact display name for a Hytale block ID or encoded cell state. */
 export const short = (state: string): string =>
-  state.includes('@') || state.startsWith('*')
-    ? cellDisplayLabel(state)
-    : state.replace(/^minecraft:/, '')
+  state.includes('@') || state.startsWith('*') ? cellDisplayLabel(state) : state
 
 /** Markdown emphasis and code ticks off, for one-line previews. */
 export const plain = (md: string): string => md.replace(/\*\*|__|`/g, '')

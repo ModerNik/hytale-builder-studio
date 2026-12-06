@@ -131,7 +131,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
           <Updates />
           <SettingsRow
             title="Licenses"
-            detail="NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT."
+            detail="NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS."
           >
             <Button variant="outline" onClick={showNotices}>
               Licenses and notices

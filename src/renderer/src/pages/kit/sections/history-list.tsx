@@ -6,7 +6,7 @@ import { Guidance, Specimen, Specimens } from '../specimen'
 export const meta = { group: 'Editor', title: 'History list' }
 
 const cells = (n: number): Edit['changes'] =>
-  Array.from({ length: n }, (_, i) => [`${i},64,0`, undefined, 'minecraft:stone'])
+  Array.from({ length: n }, (_, i) => [`${i},64,0`, undefined, 'Rock_Stone'])
 const EDITS: Edit[] = [
   { label: 'Place oak_stairs', tool: 'place', changes: cells(1) },
   { label: 'Place oak_stairs', tool: 'place', changes: cells(1) },

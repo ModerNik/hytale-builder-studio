@@ -23,7 +23,7 @@ const FEATURES: Record<Feature, string> = {
   viewer: '3D view',
   render: 'Preview images',
   proto: 'Drafts without previews',
-  export: 'Export to Minecraft',
+  export: 'Export to Hytale',
   ai: 'AI assistant',
   variants: 'Parallel variants',
   newBuild: 'New builds',

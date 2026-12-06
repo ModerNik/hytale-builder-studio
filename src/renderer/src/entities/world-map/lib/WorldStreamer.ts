@@ -213,7 +213,6 @@ export class WorldStreamer {
   })
 
   private hiresMaterials: THREE.MeshLambertMaterial[]
-  private resources: HytaleResources | null = null
   private colors: Record<string, Rgb> = { ...FALLBACK_COLORS }
   private atlas: BlockAtlasMap | null = null
   private generation = 0
@@ -250,9 +249,6 @@ export class WorldStreamer {
       .then((c) => {
         if (this.disposed) return
         this.colors = c
-        if (this.resources) {
-          this.atlas = buildBlockAtlasMap(this.resources, Object.keys(this.colors))
-        }
         this.broadcastWorkerInit()
       })
       .catch(() => {
@@ -394,6 +390,7 @@ export class WorldStreamer {
       const m = new THREE.MeshLambertMaterial({
         map: k === UNTEXTURED ? null : map,
         vertexColors: true,
+        side: k === CUTOUT ? THREE.DoubleSide : THREE.FrontSide,
         alphaTest: k === CUTOUT ? 0.5 : k === OPAQUE || k === UNTEXTURED ? 0 : 0.01,
         transparent: k === TRANSLUCENT || k === LIQUID,
         opacity: k === LIQUID ? 0.78 : 1,
@@ -452,12 +449,11 @@ export class WorldStreamer {
     }
   }
 
-  /** Attach or update Builder Studio's jar texture pack resources for textured 3D voxel chunks. */
+  /** Attach or update Hytale render pack resources for textured 3D voxel chunks. */
   setResources(res: HytaleResources | null): void {
     const prevMats = this.hiresMaterials
-    this.resources = res
     this.hiresMaterials = this.createHiresMaterials(res)
-    this.atlas = buildBlockAtlasMap(res, Object.keys(this.colors))
+    this.atlas = buildBlockAtlasMap(res)
     this.broadcastWorkerInit()
 
     // Re-stream hires chunks with the new textures

@@ -1,4 +1,4 @@
-// Procedural offline 3D Minecraft terrain source for the /kit specimen (no world save needed).
+// Procedural offline 3D Hytale terrain source for the /kit specimen (no world save needed).
 import {
   BIOME_FOREST,
   BIOME_PLAINS,
@@ -59,12 +59,12 @@ export function createSyntheticWorldSource(): WorldDataSource {
       const topBlock = new Uint16Array(LOWRES_CELLS)
       const flags = new Uint8Array(LOWRES_CELLS)
       const palette = [
-        'minecraft:air',
-        'minecraft:grass_block',
-        'minecraft:sand',
-        'minecraft:stone',
-        'minecraft:snow_block',
-        'minecraft:oak_leaves'
+        'Empty',
+        'Soil_Grass',
+        'Soil_Sand',
+        'Rock_Stone',
+        'Soil_Snow',
+        'Plant_Leaves_Oak'
       ]
       const ox = rx * 512
       const oz = rz * 512
@@ -123,15 +123,15 @@ export function createSyntheticWorldSource(): WorldDataSource {
     },
     async fetchHires(cx, cz) {
       const palette = [
-        'minecraft:air',
-        'minecraft:stone',
-        'minecraft:dirt',
-        'minecraft:grass_block',
-        'minecraft:sand',
-        'minecraft:water',
-        'minecraft:snow_block',
-        'minecraft:oak_log',
-        'minecraft:oak_leaves'
+        'Empty',
+        'Rock_Stone',
+        'Soil_Dirt',
+        'Soil_Grass',
+        'Soil_Sand',
+        'Water_Source',
+        'Soil_Snow',
+        'Wood_Oak_Trunk',
+        'Plant_Leaves_Oak'
       ]
       const minY = 50
       const height = 46

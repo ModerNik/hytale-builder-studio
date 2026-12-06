@@ -17,14 +17,14 @@ describe('lanePrompt', () => {
 describe('laneFiles', () => {
   it('takes the newest file per lane', () => {
     const versions = [
-      { path: 'builds/t/out/walk_B.litematic' },
-      { path: 'builds/t/out/walk.litematic' },
-      { path: 'builds/t/out/walk_A.litematic' },
-      { path: 'builds/t/out/old_A.litematic' }
+      { path: 'builds/t/out/walk_B.prefab.json' },
+      { path: 'builds/t/out/walk.prefab.json' },
+      { path: 'builds/t/out/walk_A.prefab.json' },
+      { path: 'builds/t/out/old_A.prefab.json' }
     ]
     expect(laneFiles(versions, ['A', 'B', 'C'])).toEqual([
-      'builds/t/out/walk_A.litematic',
-      'builds/t/out/walk_B.litematic'
+      'builds/t/out/walk_A.prefab.json',
+      'builds/t/out/walk_B.prefab.json'
     ])
   })
 })

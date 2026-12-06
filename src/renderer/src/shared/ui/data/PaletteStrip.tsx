@@ -100,7 +100,7 @@ export function PaletteStrip({
   className
 }: {
   blocks: PaletteBlock[]
-  /** Names the list for screen readers, e.g. "Ramp from deepslate to calcite". */
+  /** Names the list for screen readers, e.g. "Ramp from basalt to chalk". */
   label: string
   size?: Size
   /** Lightness bars and step labels under the tiles (ramps); needs `l` on every block. */

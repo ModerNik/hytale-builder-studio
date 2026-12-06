@@ -810,7 +810,7 @@ describe('Codex app-server provider', () => {
             question: 'Which stone?',
             isOther: true,
             isSecret: false,
-            options: [{ label: 'Deepslate', description: 'Dark slate' }]
+            options: [{ label: 'Basalt', description: 'Dark volcanic stone' }]
           },
           {
             id: 'secret_note',
@@ -836,11 +836,11 @@ describe('Codex app-server provider', () => {
     t.agent.permit({
       id: 'codex:71',
       decision: 'allow',
-      answers: { stone: ['Deepslate'], secret_note: ['abc'] }
+      answers: { stone: ['Basalt'], secret_note: ['abc'] }
     })
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(71, {
-        answers: { stone: { answers: ['Deepslate'] }, secret_note: { answers: ['abc'] } }
+        answers: { stone: { answers: ['Basalt'] }, secret_note: { answers: ['abc'] } }
       })
     )
 

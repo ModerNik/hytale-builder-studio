@@ -20,7 +20,7 @@ describe('toolLook', () => {
     expect(toolLook('Bash', { command: 'python builds/x/build.py check\necho done' }).gist).toBe(
       'python builds/x/build.py check'
     )
-    expect(toolLook('mcp__studio__show_in_viewer', { path: 'out/v3.litematic' })).toMatchObject({
+    expect(toolLook('mcp__studio__show_in_viewer', { path: 'out/v3.prefab.json' })).toMatchObject({
       kind: 'mcp',
       verb: 'studio · show_in_viewer'
     })

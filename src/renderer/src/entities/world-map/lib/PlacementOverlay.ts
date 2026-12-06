@@ -390,7 +390,7 @@ export class PlacementOverlay {
         this.handlesGroup.add(mesh)
       })
     } else if (!this.buildObj) {
-      // Fallback wireframe box while .litematic is loading
+      // Fallback wireframe box while prefab is loading
       const [fw, fd] = rotatedFootprint(this.buildSize, this.rotation)
       const h = this.buildSize[1]
       const wire = new THREE.LineSegments(

@@ -59,7 +59,7 @@ function fixture(emit: (s: ImportState) => void = () => {}): {
   put(source, 'builds/alpha/data/site.json')
   put(source, 'builds/alpha/review/round_1.json')
   put(source, 'builds/alpha/refs/image.png')
-  put(source, 'builds/alpha/out/proto.litematic')
+  put(source, 'builds/alpha/out/proto.prefab.json')
   put(source, 'builds/beta/helper.py')
   put(source, 'builds/_archive/old/build.py')
   put(source, 'assets/library/item.schem')
@@ -127,7 +127,7 @@ it('previews and imports archives, dependencies, support files and optional asse
     'builds/alpha/DESIGN.md',
     'builds/alpha/build.py',
     'builds/alpha/data/site.json',
-    'builds/alpha/out/proto.litematic',
+    'builds/alpha/out/proto.prefab.json',
     'builds/alpha/refs/image.png',
     'builds/alpha/review/round_1.json',
     'builds/beta/helper.py',

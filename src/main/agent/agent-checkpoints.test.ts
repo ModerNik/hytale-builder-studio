@@ -20,7 +20,7 @@ afterEach(() => rmSync(workspace, { recursive: true, force: true }))
 it('restores source changes across turns and leaves generated output alone', () => {
   const file = join(build, 'build.py')
   const note = join(build, 'keep.md')
-  const generated = join(build, 'out', 'castle.litematic')
+  const generated = join(build, 'out', 'castle.prefab.json')
   writeFileSync(file, 'original')
   writeFileSync(note, 'notes')
   checkpoints.start('thread', workspace, 'castle', true)

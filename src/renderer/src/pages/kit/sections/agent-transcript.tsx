@@ -27,8 +27,8 @@ const PLAN_V1 = `1. Raise the keep's walls from 18 to 22 blocks and add a cobble
 2. Replace the spruce roof with dark oak and stairs on the eaves
 3. Run \`build.py proto\` and send the sheet for review`
 
-const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with deepslate quoins
-2. Replace the spruce roof with steep dark oak gables and dormers
+const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with basalt quoins
+2. Replace the softwood roof with steep darkwood gables and dormers
 3. Run \`build.py proto\` and send the sheet for review`
 
 const QUIZ: AgentQuestion[] = [
@@ -40,14 +40,14 @@ const QUIZ: AgentQuestion[] = [
     allowOther: true,
     options: [
       {
-        label: 'Weathered Deepslate',
-        description: 'Dark slate base with cobbled accents and mossy trim',
-        preview: '```text\n[deepslate_bricks] [cobbled_deepslate] [mossy_stone_bricks]\n```'
+        label: 'Weathered Basalt',
+        description: 'Dark volcanic stone base with cobbled accents and mossy trim',
+        preview: '```text\n[Rock_Basalt_Brick] [Rock_Basalt_Cobble] [Rock_Stone_Brick_Mossy]\n```'
       },
       {
         label: 'Classic Stone Brick',
-        description: 'Lighter medieval stone with cracked brick variation',
-        preview: '```text\n[stone_bricks] [cracked_stone_bricks] [andesite]\n```'
+        description: 'Lighter medieval stone with weathered brick variation',
+        preview: '```text\n[Rock_Stone_Brick] [Rock_Stone_Cobble] [Rock_Shale]\n```'
       }
     ]
   },

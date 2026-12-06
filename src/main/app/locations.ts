@@ -112,7 +112,6 @@ export function runtimeEnv(s: Settings): NodeJS.ProcessEnv {
     ...process.env,
     PYTHONHOME: '',
     PYTHONNOUSERSITE: '1',
-    MPLCONFIGDIR: join(s.cache, 'matplotlib'),
     PATH: s.git
       ? [process.env.PATH, join(s.git, '..')].filter(Boolean).join(delimiter)
       : process.env.PATH,

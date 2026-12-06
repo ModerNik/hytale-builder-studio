@@ -51,9 +51,9 @@ async function setup() {
     cache: join(root, 'cache'),
     python: '',
     pack: '',
-    jar: '',
+    assetsZip: '',
     claude: '',
-    schematics: ''
+    prefabs: ''
   })
   const artifact = { version: 'test-1', asset: 'test.zip', bytes: 5, sha256: 'a'.repeat(64) }
   const manifest: Manifest = {

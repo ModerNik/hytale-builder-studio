@@ -1,5 +1,5 @@
 // Build location (Variant B — Slim Inspector Rail): interactive BlueMap-style 3D world map with
-// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a .litematic exists).
+// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a prefab draft exists).
 import { useEffect, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from '@tanstack/react-router'
@@ -146,7 +146,7 @@ function Location({ name }: { name: string }): ReactElement {
           </div>
         ) : (
           <>
-            {/* Auto-adaptive mode switch: only shown once a .litematic draft exists */}
+            {/* Auto-adaptive mode switch: only shown once a prefab draft exists */}
             {loc.hasDrafts && (
               <SegmentedControl
                 size="sm"

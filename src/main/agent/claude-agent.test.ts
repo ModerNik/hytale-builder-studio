@@ -397,7 +397,7 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
           question: 'Which stone?',
           multiSelect: false,
           options: [
-            { label: 'Deepslate', description: 'Dark', preview: 'deepslate_bricks' },
+            { label: 'Basalt', description: 'Dark', preview: 'Rock_Basalt_Brick' },
             { label: 'Stone', description: 'Light' }
           ]
         },
@@ -428,15 +428,15 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
     agent.permit({
       id: 'ask-1',
       decision: 'allow',
-      answers: { 'Which stone?': ['Deepslate'], 'Which details?': ['Lanterns', 'Banners'] },
-      annotations: { 'Which stone?': { preview: 'deepslate_bricks' } }
+      answers: { 'Which stone?': ['Basalt'], 'Which details?': ['Lanterns', 'Banners'] },
+      annotations: { 'Which stone?': { preview: 'Rock_Basalt_Brick' } }
     })
     expect(await pending).toEqual({
       behavior: 'allow',
       updatedInput: {
         ...input,
-        answers: { 'Which stone?': 'Deepslate', 'Which details?': 'Lanterns, Banners' },
-        annotations: { 'Which stone?': { preview: 'deepslate_bricks' } }
+        answers: { 'Which stone?': 'Basalt', 'Which details?': 'Lanterns, Banners' },
+        annotations: { 'Which stone?': { preview: 'Rock_Basalt_Brick' } }
       }
     })
 

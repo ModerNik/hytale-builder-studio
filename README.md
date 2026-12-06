@@ -55,9 +55,9 @@ Compare up to four versions side by side, pick a favourite, approve finished par
 
 Explore 2 to 6 directions simultaneously from a single brief or review. Each lane runs in isolation on its own script copy, and you can send every finished variant into one Review to pick the winner.
 
-### 🗺️ Fit builds to your world (planned)
+### 🗺️ Fit builds to your world
 
-Build location world-map integration for Hytale `.region.bin` saves is feature-gated during the `0.x` pre-release port and will return once Hytale world save decoding lands.
+Open a Hytale world save in the 3D **Location** map, scout the terrain, and place the build on it. Saving the placement records the ground heights in `data/terrain.npz` and sets `ORIGIN` in `build.py`. World saves are only read, never written.
 
 ### 🧩 Parts, checks, and materials
 

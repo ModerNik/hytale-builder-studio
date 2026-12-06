@@ -139,7 +139,7 @@ function Location({ name }: { name: string }): ReactElement {
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
         {!loc.world ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-3 text-sm text-fg-secondary">
-            <p>Choose a Minecraft world to inspect terrain and configure placement settings.</p>
+            <p>Choose a Hytale world to inspect terrain and configure placement settings.</p>
             <Button size="sm" variant="outline" onClick={() => void loc.pickWorldFolder()}>
               <FolderOpen /> Choose world folder…
             </Button>
@@ -360,7 +360,7 @@ function Location({ name }: { name: string }): ReactElement {
         </div>
       ) : noWorlds ? (
         <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="No Minecraft worlds found">
+          <EmptyState icon={Globe} size="panel" title="No Hytale worlds found">
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <Button variant="default" onClick={() => void loc.pickWorldFolder()}>
                 <FolderOpen /> Choose world folder…
@@ -376,7 +376,7 @@ function Location({ name }: { name: string }): ReactElement {
         </div>
       ) : needsWorldChoice ? (
         <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="Choose a Minecraft world">
+          <EmptyState icon={Globe} size="panel" title="Choose a Hytale world">
             <p className="text-sm text-fg-secondary">
               Select a world save to explore terrain and place this build. Your choice and settings
               are remembered automatically.

@@ -1030,7 +1030,7 @@ export function meshHires(
       }
     }
     const short = shortName(raw)
-    const isWater = short === 'water' || short === 'bubble_column'
+    const isWater = short === 'water' || short === 'bubble_column' || short.startsWith('Water')
     const isCross = CROSS_RE.test(short)
     const isThin = THIN_RE.test(short)
     const isSlab = SLAB_RE.test(short)

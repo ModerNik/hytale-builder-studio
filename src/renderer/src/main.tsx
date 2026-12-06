@@ -13,7 +13,6 @@ import {
   lazyRouteComponent,
   RouterProvider
 } from '@tanstack/react-router'
-import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
 import { queryClient } from '@/shared/api/studio'
 import { SetupGate } from '@/app/ui/SetupGate'
 import { Shell } from '@/app/ui/Shell'
@@ -81,15 +80,11 @@ const routes = [
     path: '/build/$name/ship',
     component: lazyRouteComponent(() => import('@/pages/ship/ui/Ship'), 'Ship')
   }),
-  ...(ENABLE_HYTALE_WORLD_SITE
-    ? [
-        createRoute({
-          getParentRoute: () => root,
-          path: '/build/$name/site',
-          component: lazyRouteComponent(() => import('@/pages/site/ui/Site'), 'Site')
-        })
-      ]
-    : []),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/build/$name/site',
+    component: lazyRouteComponent(() => import('@/pages/site/ui/Site'), 'Site')
+  }),
   createRoute({
     getParentRoute: () => root,
     path: '/build/$name/refs',

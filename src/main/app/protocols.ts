@@ -6,10 +6,10 @@ import { basename, join } from 'path'
 import { net, protocol } from 'electron'
 import { pathToFileURL } from 'url'
 import { WorldDimensionSchema, type Settings } from '@shared/api'
-import { ENABLE_HYTALE_WORLD_SITE } from '@shared/features'
 import { servedFile, under } from '../workspace/paths'
 import createWorldWorker from '../world/world-worker?nodeWorker'
 import { WorldWorkerPool } from '../world/world-worker-pool'
+import { worldDir } from '../world/world-reader'
 import { cacheDir, resolved } from './settings'
 import { fileRevision } from './locations'
 import { readZipEntry } from '../runtime/zip-reader'
@@ -177,7 +177,8 @@ export function handleColorsRequest(url: URL, s: Settings): Response {
     'Cache-Control': 'no-cache'
   }
   const m = SAFE_COLORS_RE.exec(url.pathname)
-  if (!m || !isHytalePatchline(m[1])) return new Response('forbidden', { status: 403, headers: cors })
+  if (!m || !isHytalePatchline(m[1]))
+    return new Response('forbidden', { status: 403, headers: cors })
   const pl = m[1]
   let bytes = readBlockColorsFromPack(s.cache, pl, s.pack)
   if (!bytes && s.resources) {
@@ -205,7 +206,7 @@ function hasValidWorld(worldPath: string): boolean {
   const now = Date.now()
   const cachedUntil = validWorldCache.get(worldPath)
   if (cachedUntil !== undefined && now < cachedUntil) return true
-  if (!existsSync(join(worldPath, 'config.json')) && !existsSync(join(worldPath, 'universe'))) {
+  if (!worldDir(worldPath)) {
     validWorldCache.delete(worldPath)
     return false
   }
@@ -253,12 +254,6 @@ export function handleProtocols(): void {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-cache'
-    }
-    if (!ENABLE_HYTALE_WORLD_SITE) {
-      return new Response('world map disabled until Hytale .region.bin support', {
-        status: 503,
-        headers: cors
-      })
     }
     try {
       const url = new URL(req.url)

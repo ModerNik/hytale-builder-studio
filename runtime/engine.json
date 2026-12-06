@@ -1,7 +1,6 @@
 {
   "identity": "engine-1.0.4-cp314-win_amd64-d24a867faf28",
   "engineVersion": "1.0.4",
-  "schematicaVersion": "0.3.0",
   "pythonVersion": "3.14.7",
   "platform": "win32-x64",
   "source": {

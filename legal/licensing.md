@@ -4,7 +4,6 @@
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Original Builder Studio app code and renderer     | AGPL-3.0-only with ADDITIONAL_PERMISSIONS.md and ADDITIONAL_TERMS.md; see LICENSE and NOTICE          |
 | BS Engine implementation                          | Proprietary; only compiled implementation is distributed under its Engine EULA                        |
-| Schematica                                        | Third-party MIT; upstream attribution and local MIT changes remain identified                         |
 | npm, Python, fonts, native libraries and browsers | Their original component licenses; preserve all bundled notices                                       |
 | Hytale assets                                     | Not granted by this repository; textures come from the user's own game installation                   |
 | Builder Studio and BS Engine names, logo and icon | Not licensed; modified versions are renamed, marked as changed and credit the original                |

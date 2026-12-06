@@ -3,8 +3,9 @@
 // 1024 blocks and chunks 32, but the renderer's WLO1/WHI1 tiles stay Minecraft-sized (512-block tiles,
 // 16-block chunks), so each tile is cut from a quarter of a Hytale region and each hires chunk from a quarter
 // of a Hytale chunk. Region files are read whole in one go and never written.
+import { createHash } from 'crypto'
 import { existsSync } from 'fs'
-import { readdir, readFile, stat } from 'fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
 import { basename, dirname, join } from 'path'
 import type { WorldDimension, WorldInfo } from '@shared/api'
 import {
@@ -206,18 +207,90 @@ function scanColumn(chunk: HytaleChunk, x: number, z: number): Column | null {
 const isWater = (name: string): boolean => name.startsWith('Water')
 const isLava = (name: string): boolean => name.startsWith('Lava')
 
-/** A 512x512-block LOD-1 tile (WLO1): a quarter of Hytale region (rx >> 1, rz >> 1). */
+// On-disk lowres tile cache: 20-byte header ("HYC1" + f64 region mtimeMs + f64 region size) + raw WLO1 bytes.
+const CACHE_MAGIC = [0x48, 0x59, 0x43, 0x31] as const // "HYC1"
+const WLO1_MAGIC = [0x57, 0x4c, 0x4f, 0x31] as const // "WLO1"
+const CACHE_HEADER_BYTES = 20
+
+function lowresCachePath(
+  cacheRoot: string,
+  world: string,
+  dim: WorldDimension,
+  rx: number,
+  rz: number
+): string {
+  const hash = createHash('sha1').update(world.toLowerCase()).digest('hex').slice(0, 12)
+  return join(cacheRoot, 'world-tiles', hash, dim, `r.${rx}.${rz}.wlo1`)
+}
+
+async function readCachedLowres(
+  file: string,
+  mtimeMs: number,
+  size: number
+): Promise<Uint8Array | null> {
+  try {
+    const raw = await readFile(file)
+    if (raw.byteLength <= CACHE_HEADER_BYTES + 4) return null
+    for (let i = 0; i < 4; i++) if (raw[i] !== CACHE_MAGIC[i]) return null
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+    if (view.getFloat64(4, true) !== mtimeMs || view.getFloat64(12, true) !== size) return null
+    const payload = new Uint8Array(
+      raw.buffer,
+      raw.byteOffset + CACHE_HEADER_BYTES,
+      raw.byteLength - CACHE_HEADER_BYTES
+    )
+    for (let i = 0; i < 4; i++) if (payload[i] !== WLO1_MAGIC[i]) return null
+    return payload
+  } catch {
+    return null
+  }
+}
+
+async function writeCachedLowres(
+  file: string,
+  mtimeMs: number,
+  size: number,
+  payload: Uint8Array
+): Promise<void> {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
+  try {
+    await mkdir(dirname(file), { recursive: true })
+    const buf = new Uint8Array(CACHE_HEADER_BYTES + payload.byteLength)
+    buf.set(CACHE_MAGIC, 0)
+    const view = new DataView(buf.buffer)
+    view.setFloat64(4, mtimeMs, true)
+    view.setFloat64(12, size, true)
+    buf.set(payload, CACHE_HEADER_BYTES)
+    await writeFile(tmp, buf)
+    await rename(tmp, file)
+  } catch {
+    await unlink(tmp).catch(() => {})
+  }
+}
+
+/** A 512x512-block LOD-1 tile (WLO1): a quarter of Hytale region (rx >> 1, rz >> 1), disk-cached when cacheRoot is set. */
 export async function readLowresTile(
   worldPath: string,
   dim: WorldDimension,
   rx: number,
   rz: number,
-  _cacheRoot: string
+  cacheRoot: string
 ): Promise<Uint8Array | null> {
-  void _cacheRoot
   const world = dim === 'overworld' ? worldDir(worldPath) : null
   if (!world) return null
-  const region = await loadRegion(world, rx >> 1, rz >> 1)
+  const regionX = rx >> 1
+  const regionZ = rz >> 1
+  const regionPath = join(world, 'chunks', `${regionX}.${regionZ}.region.bin`)
+  const st = await stat(regionPath).catch(() => null)
+  if (!st?.size) return null
+
+  const cacheFile = cacheRoot ? lowresCachePath(cacheRoot, world, dim, rx, rz) : null
+  if (cacheFile) {
+    const cached = await readCachedLowres(cacheFile, st.mtimeMs, st.size)
+    if (cached) return cached
+  }
+
+  const region = await loadRegion(world, regionX, regionZ)
   if (!region) return null
 
   const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
@@ -264,7 +337,7 @@ export async function readLowresTile(
     }
   }
   if (!any) return null
-  return encodeLowresTile({
+  const encoded = encodeLowresTile({
     rx,
     rz,
     step: LOWRES_STEP,
@@ -275,6 +348,11 @@ export async function readLowresTile(
     topBlock,
     flags
   })
+  if (cacheFile) {
+    const [mtimeStr, sizeStr] = region.stamp.split(':')
+    await writeCachedLowres(cacheFile, Number(mtimeStr), Number(sizeStr), encoded)
+  }
+  return encoded
 }
 
 /** A 16x16 LOD-0 chunk (WHI1): a quarter of Hytale chunk (cx >> 1, cz >> 1), cut to its visible band. */

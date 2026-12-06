@@ -18,6 +18,7 @@ import {
   releaseResources,
   type HytaleResources
 } from '@/entities/viewer/lib/render'
+import { DEFAULT_HYTALE_PATCHLINE, type HytalePatchline } from '@shared/hytale'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ViewerOverlay, ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
 import { viewAngles, type ViewName } from '@/entities/viewer/model/look'
@@ -159,6 +160,8 @@ interface Props {
   source: WorldDataSource | null
   /** Optional hypack:// URL for textured 3D voxel chunks and build preview. */
   pack?: string | null
+  /** Active Hytale patchline used to load matching block colors for low-res terrain. */
+  patchline?: HytalePatchline
   cameraMode: CameraMode
   onCameraModeChange?: (mode: CameraMode) => void
   lighting: LightingMode
@@ -191,6 +194,7 @@ interface Props {
 export function WorldMapViewport({
   source,
   pack,
+  patchline = DEFAULT_HYTALE_PATCHLINE,
   cameraMode,
   onCameraModeChange,
   lighting,
@@ -315,7 +319,8 @@ export function WorldMapViewport({
       },
       handleStreamStats,
       {
-        onTerrainBounds: (bounds) => scheduleStats(bounds)
+        onTerrainBounds: (bounds) => scheduleStats(bounds),
+        loadColors: () => loadWorldColors(patchline)
       }
     )
     scene = new WorldScene(el, streamer, (ori) => orientationEmitter.emit(ori))
@@ -373,12 +378,12 @@ export function WorldMapViewport({
     streamerRef.current?.setSource(source)
   }, [source])
 
-  // Load Hytale render pack resources once per pack URL
+  // Load Hytale render pack resources and patchline block colors once per (pack, patchline)
   useEffect(() => {
     let active = true
     let acquiredKey: string | null = null
     void (async () => {
-      const colors = await loadWorldColors()
+      const colors = await loadWorldColors(patchline)
       if (!active) return
       let res: HytaleResources | null = null
       if (pack) {
@@ -400,14 +405,14 @@ export function WorldMapViewport({
         }
       }
       if (!active) return
-      streamerRef.current?.setResources(res)
+      streamerRef.current?.setResources(res, colors)
       overlayRef.current?.setResources(res, colors)
     })()
     return () => {
       active = false
       if (acquiredKey) releaseResources(acquiredKey)
     }
-  }, [pack])
+  }, [pack, patchline])
 
   // Sync atmosphere & theme colors
   useEffect(() => {

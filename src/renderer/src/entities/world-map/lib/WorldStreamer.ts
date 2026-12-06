@@ -449,15 +449,18 @@ export class WorldStreamer {
     }
   }
 
-  /** Attach or update Hytale render pack resources for textured 3D voxel chunks. */
-  setResources(res: HytaleResources | null): void {
+  /** Attach or update Hytale render pack resources and optional patchline block colors. */
+  setResources(res: HytaleResources | null, colors?: Record<string, Rgb>): void {
+    const colorsChanged = !!colors && colors !== this.colors
+    if (colors) this.colors = colors
     const prevMats = this.hiresMaterials
     this.hiresMaterials = this.createHiresMaterials(res)
     this.atlas = buildBlockAtlasMap(res)
     this.broadcastWorkerInit()
 
-    // Re-stream hires chunks with the new textures
+    // Re-stream hires chunks with the new textures (and low-res tiles if the color table changed)
     this.clearHires()
+    if (colorsChanged) this.clearLowres()
     prevMats.forEach((m) => m.dispose())
     this.pumpRequested = true
     this.onInvalidate()

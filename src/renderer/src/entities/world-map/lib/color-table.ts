@@ -15,7 +15,7 @@ import {
   type HytaleResources,
   type UV
 } from '@/entities/viewer/lib/render/resources'
-import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
+import { DEFAULT_HYTALE_PATCHLINE, type HytalePatchline } from '@shared/hytale'
 import { resourceUrl } from '@/shared/lib/urls'
 import {
   FALLBACK_COLORS,
@@ -38,19 +38,28 @@ const DEFAULT_BIOME_TINT: readonly [number, number, number] = [0x67 / 255, 0xb6 
 // Neutral Hytale water tint for grayscale BlockTextures/Fluid_Water.png
 const WATER_TINT: Rgb = [0.24, 0.5, 0.9]
 
-let cachedColors: Promise<Record<string, Rgb>> | null = null
+const cachedColors = new Map<HytalePatchline, Promise<Record<string, Rgb>>>()
 
-/** Load engine-measured top block colors once (Hytale `info[id].top`, else the mean `colors[id]`) and merge
- * with fallback colors. shortcut: always the default patchline's pack; pass the build's patchline if mod packs
- * on another patchline need their own colours. */
-export function loadWorldColors(): Promise<Record<string, Rgb>> {
-  if (!cachedColors) {
-    cachedColors = (async () => {
+/** Clear cached color tables (used in tests). */
+export function clearWorldColorsCache(): void {
+  cachedColors.clear()
+}
+
+/** Load engine-measured top block colors for `patchline` (Hytale `info[id].top`, else mean `colors[id]`),
+ * falling back to the default patchline, bundled resource colors, and built-in fallback RGBs. */
+export function loadWorldColors(
+  patchline: HytalePatchline = DEFAULT_HYTALE_PATCHLINE
+): Promise<Record<string, Rgb>> {
+  let pending = cachedColors.get(patchline)
+  if (!pending) {
+    const urls = [`hypack://colors/${patchline}.json`]
+    if (patchline !== DEFAULT_HYTALE_PATCHLINE) {
+      urls.push(`hypack://colors/${DEFAULT_HYTALE_PATCHLINE}.json`)
+    }
+    urls.push(resourceUrl('lib/hyb/data/block_colors.json'))
+    pending = (async () => {
       const merged: Record<string, Rgb> = { ...FALLBACK_COLORS }
-      for (const url of [
-        `hypack://colors/${DEFAULT_HYTALE_PATCHLINE}.json`,
-        resourceUrl('lib/hyb/data/block_colors.json')
-      ])
+      for (const url of urls)
         try {
           const r = await fetch(url)
           if (r.ok) {
@@ -85,8 +94,9 @@ export function loadWorldColors(): Promise<Record<string, Rgb>> {
         }
       return merged
     })()
+    cachedColors.set(patchline, pending)
   }
-  return cachedColors
+  return pending
 }
 
 /** Resolve multiplicative RGB tint for a block face, honouring per-face `tintFaces` / `biomeTintFaces`

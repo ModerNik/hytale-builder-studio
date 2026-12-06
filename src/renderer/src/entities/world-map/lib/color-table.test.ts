@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CUTOUT,
   LIQUID,
@@ -13,7 +13,7 @@ import {
   type HytaleResources
 } from '@/entities/viewer/lib/render/resources'
 import type { BlockyModel } from '@/entities/viewer/lib/render/blockymodel'
-import { buildBlockAtlasMap } from './color-table'
+import { buildBlockAtlasMap, clearWorldColorsCache, loadWorldColors } from './color-table'
 
 function blockDef(id: string, overrides: Partial<HytaleBlockDef> = {}): HytaleBlockDef {
   return {
@@ -371,4 +371,52 @@ describe('buildBlockAtlasMap (catalog-driven Hytale atlas)', () => {
       res.dispose()
     }
   }, 20_000)
+})
+
+describe('loadWorldColors', () => {
+  afterEach(() => {
+    clearWorldColorsCache()
+    vi.unstubAllGlobals()
+  })
+
+  it('requests patchline-specific colors first and falls back to release when absent', async () => {
+    const requested: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url)
+        if (url === 'hypack://colors/pre-release.json') {
+          return {
+            ok: true,
+            json: async () => ({ info: { Rock_Stone: { top: [0.11, 0.22, 0.33] } } })
+          }
+        }
+        return { ok: false, json: async () => ({}) }
+      })
+    )
+
+    const preColors = await loadWorldColors('pre-release')
+    expect(requested).toEqual(['hypack://colors/pre-release.json'])
+    expect(preColors.Rock_Stone).toEqual([0.11, 0.22, 0.33])
+
+    clearWorldColorsCache()
+    requested.length = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url)
+        if (url === 'hypack://colors/release.json') {
+          return {
+            ok: true,
+            json: async () => ({ info: { Rock_Stone: { top: [0.44, 0.55, 0.66] } } })
+          }
+        }
+        return { ok: false, json: async () => ({}) }
+      })
+    )
+
+    const fallbackColors = await loadWorldColors('pre-release')
+    expect(requested).toEqual(['hypack://colors/pre-release.json', 'hypack://colors/release.json'])
+    expect(fallbackColors.Rock_Stone).toEqual([0.44, 0.55, 0.66])
+  })
 })

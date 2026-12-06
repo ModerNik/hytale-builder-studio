@@ -221,6 +221,60 @@ describe('Hytale world reader', () => {
     expect(tile.surfaceY.some((y) => y > 0)).toBe(true)
     expect(await readHiresChunk(world, 'overworld', 0, 0, '')).not.toBeNull()
   })
+
+  it('disk-caches WLO1 lowres tiles, invalidates when region changes, and recovers from corrupt cache files', async () => {
+    const save = await makeSave()
+    const cacheRoot = join(
+      tmpdir(),
+      `hy-tile-cache-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    )
+    dirs.push(cacheRoot)
+
+    const first = await readLowresTile(save, 'overworld', -1, -1, cacheRoot)
+    expect(first).not.toBeNull()
+    const tile1 = decodeLowresTile(first!.slice().buffer)
+    expect(tile1.palette).toContain('Rock_Stone')
+
+    // Second call with the same region mtime/size hits the disk cache and returns identical WLO1 bytes
+    const second = await readLowresTile(save, 'overworld', -1, -1, cacheRoot)
+    expect(second).toEqual(first)
+
+    // Corrupting the cached file on disk falls back cleanly to re-decoding the region
+    const { readdirSync } = await import('fs')
+    const tilesRoot = join(cacheRoot, 'world-tiles')
+    const [hashDir] = readdirSync(tilesRoot)
+    const cachedFile = join(tilesRoot, hashDir, 'overworld', 'r.-1.-1.wlo1')
+    expect(existsSync(cachedFile)).toBe(true)
+    await writeFile(cachedFile, new Uint8Array([0x00, 0x01, 0x02, 0x03]))
+    const recovered = await readLowresTile(save, 'overworld', -1, -1, cacheRoot)
+    expect(recovered).toEqual(first)
+
+    // Updating the region file changes its mtime/size and invalidates the cached tile
+    const regionFile = join(save, 'universe', 'worlds', 'default', 'chunks', '-1.-1.region.bin')
+    const updatedGround = new Uint8Array(N).fill(1, 0, 14 * 1024)
+    const updatedDoc = bson({
+      Components: {
+        ChunkColumn: {
+          Sections: [
+            {
+              Components: {
+                Block: { Version: 6, Data: section(1, ['Empty', 'Rock_Basalt'], updatedGround) }
+              }
+            },
+            ...Array(9).fill({
+              Components: { Block: { Data: cat(be(4, 10), [0], new Uint8Array(13)) } }
+            })
+          ]
+        },
+        WorldChunk: {}
+      }
+    })
+    await writeFile(regionFile, region({ [(31 << 5) | 31]: updatedDoc }))
+    const refreshed = await readLowresTile(save, 'overworld', -1, -1, cacheRoot)
+    const tile2 = decodeLowresTile(refreshed!.slice().buffer)
+    expect(tile2.palette).toContain('Rock_Basalt')
+    expect(tile2.palette).not.toContain('Rock_Stone')
+  })
 })
 
 describe('site-meta', () => {

@@ -429,6 +429,7 @@ function Location({ name }: { name: string }): ReactElement {
         <WorldMapViewport
           source={loc.source}
           pack={pack.data ?? null}
+          patchline={target}
           cameraMode={loc.cameraMode}
           onCameraModeChange={loc.setCameraMode}
           lighting={loc.lighting}

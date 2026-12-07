@@ -189,7 +189,7 @@ export class CodexAgent {
       const mcp = codexMcp(s.workspace)
       if (mcp.error)
         this.emit({ type: 'note', id: `mcp:${Date.now()}`, text: mcp.error, error: true })
-      const env = { ...pythonEnv(s), ...mcp.env, CODEX_HOME: this.d.home, HYB_EVENTS: '1' }
+      const env = { ...mcp.env, ...pythonEnv(s), CODEX_HOME: this.d.home, HYB_EVENTS: '1' }
       // Authentication is owned by this app-server home, never inherited from a development shell.
       // shortcut: an MCP server env named like one of these keys reaches the server empty, map them if one needs it
       for (const key of [
@@ -807,12 +807,10 @@ export class CodexAgent {
       const error =
         turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)
       this.set({ status: 'idle', error })
-      if (this.state.sessionId && this.state.build)
-        this.remember(
-          this.state.sessionId,
-          this.state.build,
-          this.owned(this.state.sessionId).title
-        )
+      if (this.state.sessionId && this.state.build) {
+        const tag = this.lane ? `${this.state.build}#${this.lane}` : this.state.build
+        this.remember(this.state.sessionId, tag, this.owned(this.state.sessionId, tag).title)
+      }
       this.emit({
         type: 'turn-end',
         id: turn.id,

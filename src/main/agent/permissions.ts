@@ -18,8 +18,19 @@ const CHAINED = /[;&|<>`\n\r]|\$\(/
 const DELETE_VERB =
   /(?:^|\s)(rm|rmdir|del|erase|rd|unlink|remove-item|ri|git\s+rm|git\s+clean)(?=\s|$)/i
 const DELETE_CODE = /\b(rmtree|os\.remove|os\.unlink|unlinkSync|rmSync|\.unlink\(|send2trash)\b/
-const OUT_PATH = /^(\.\/)?builds\/[\w.-]+(\/[\w.-]+)*\/out\/[^\s]+$/
-const INTERPRETER_FLAG = /^(-c|-e|-Command|\/c|-EncodedCommand)$/i
+const OUT_PATH = /^builds\/[\w.-]+(?:\/[\w.-]+)*\/out\/[^\s]+$/
+const INTERPRETER_FLAG = /^(-c|-e|-Command|\/c|-EncodedCommand|-enc)$/i
+const GIT_GLOBAL_VALUE_FLAGS = new Set([
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--config-env',
+  '--exec-path',
+  '--super-prefix',
+  '--list-cmds'
+])
 
 const filePath = (input: Record<string, unknown>): string | undefined => {
   const p = input.file_path ?? input.notebook_path ?? input.path
@@ -27,7 +38,7 @@ const filePath = (input: Record<string, unknown>): string | undefined => {
 }
 
 /** Git Bash's /d/Code/... as D:/Code/... */
-const fromPosixDrive = (p: string): string =>
+export const fromPosixDrive = (p: string): string =>
   p.replace(/^\/([a-zA-Z])(?=\/|$)/, (_, d: string) => `${d.toUpperCase()}:`)
 
 /** Whether `p` (absolute, or relative to the repo) lies inside the repo. */
@@ -38,6 +49,55 @@ export function insideRepo(repo: string, p: string): boolean {
 
 const unquote = (t: string): string => t.replace(/^["']|["']$/g, '')
 
+function isOutPath(target: string): boolean {
+  const raw = target.replace(/\\/g, '/')
+  if (!raw || raw.startsWith('/') || /^[a-zA-Z]:/.test(raw) || raw.split('/').includes('..'))
+    return false
+  const norm = posix.normalize(raw)
+  return !norm.split('/').includes('..') && OUT_PATH.test(norm)
+}
+
+/** Extracts git subcommands across shell segments, skipping global flags like `-c k=v` or `-C dir`. */
+export function gitSubcommands(cmd: string): string[] {
+  const out: string[] = []
+  for (const part of cmd.split(/&&|\|\||[;|\n\r`]|\$\(/)) {
+    const tokens = part.split(/\s+/).filter(Boolean).map(unquote)
+    for (let i = 0; i < tokens.length; i++) {
+      const base = tokens[i].replace(/\\/g, '/').split('/').pop()?.toLowerCase()
+      if (base !== 'git' && base !== 'git.exe') continue
+      let j = i + 1
+      while (j < tokens.length) {
+        const tok = tokens[j]
+        if (GIT_GLOBAL_VALUE_FLAGS.has(tok)) {
+          j += 2
+          continue
+        }
+        if (tok.startsWith('-')) {
+          j += 1
+          continue
+        }
+        out.push(tok.toLowerCase())
+        i = j
+        break
+      }
+    }
+  }
+  return out
+}
+
+function candidatePaths(token: string): string[] {
+  const out = [token]
+  const eq = token.indexOf('=')
+  if (eq > 0 && eq < token.length - 1) {
+    out.push(unquote(token.slice(eq + 1)))
+  }
+  return out
+}
+
+function looksAbsolutePath(p: string): boolean {
+  return /^[a-zA-Z]:[\\/]/.test(p) || /^(?:\\\\|\/\/)/.test(p) || /^\/[^/\s]+\//.test(p)
+}
+
 /** Why this call may never be allowed by a stored rule (it always shows a card without "Always"), or null. */
 export function guard(tool: string, input: Record<string, unknown>, repo: string): string | null {
   if (FILE_TOOLS.has(tool)) {
@@ -46,28 +106,37 @@ export function guard(tool: string, input: Record<string, unknown>, repo: string
   }
   if (tool !== 'Bash') return null
   const cmd = String(input.command ?? '')
-  if (/\bgit\s+push\b/.test(cmd)) return 'git push'
+  const gitSubs = gitSubcommands(cmd)
+  if (gitSubs.includes('push')) return 'git push'
   if (DELETE_CODE.test(cmd)) return 'deletes files from code'
   const tokens = cmd.split(/\s+/).filter(Boolean).map(unquote)
   for (const t of tokens) {
-    const looksAbsolute = /^[a-zA-Z]:[\\/]/.test(t) || /^\/[a-zA-Z]\//.test(t)
-    if (
-      t.startsWith('~') ||
-      ((looksAbsolute || t.split(/[\\/]/).includes('..')) && !insideRepo(repo, t))
-    )
-      return 'a path outside the workspace'
+    for (const p of candidatePaths(t)) {
+      if (
+        p.startsWith('~') ||
+        ((looksAbsolutePath(p) || p.split(/[\\/]/).includes('..')) && !insideRepo(repo, p))
+      )
+        return 'a path outside the workspace'
+    }
   }
   // every delete must name only files under builds/*/out/
   for (const part of cmd.split(/&&|\|\||[;|\n]/)) {
+    const partGit = gitSubcommands(part)
+    if (partGit.includes('clean')) return 'deletes outside builds/*/out/'
     const m = DELETE_VERB.exec(part)
-    if (!m) continue
-    const targets = part
-      .slice(m.index + m[0].length)
+    if (!m && !partGit.includes('rm')) continue
+    let tail: string
+    if (m) {
+      tail = part.slice(m.index + m[0].length)
+    } else {
+      const rmIdx = part.search(/\brm\b/i)
+      tail = rmIdx >= 0 ? part.slice(rmIdx + 2) : ''
+    }
+    const targets = tail
       .split(/\s+/)
       .filter((t) => t && !t.startsWith('-'))
       .map(unquote)
-    if (!targets.length || !targets.every((t) => OUT_PATH.test(t.replace(/\\/g, '/'))))
-      return 'deletes outside builds/*/out/'
+    if (!targets.length || !targets.every(isOutPath)) return 'deletes outside builds/*/out/'
   }
   return null
 }
@@ -119,7 +188,11 @@ export function ruleAllows(
     if (
       CHAINED.test(cmd) ||
       prefix.split(/\s+/).length < 2 ||
-      prefix.split(/\s+/).some((w) => INTERPRETER_FLAG.test(w))
+      prefix.split(/\s+/).some((w) => INTERPRETER_FLAG.test(w)) ||
+      cmd
+        .split(/\s+/)
+        .map(unquote)
+        .some((w) => INTERPRETER_FLAG.test(w))
     )
       return false
     return cmd === prefix || cmd.startsWith(prefix + ' ')

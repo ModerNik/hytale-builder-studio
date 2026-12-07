@@ -81,8 +81,6 @@ const LANE_DISALLOWED = ['show_in_viewer', 'show_sheet', 'request_review', 'log_
   (t) => `mcp__studio__${t}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
-// Auto and Accept edits allow every call here (canUseTool), so the CLI runs them without its own classifier
-const FREE: readonly AgentMode[] = ['auto', 'acceptEdits']
 const cli = (mode: AgentMode): PermissionMode => (mode === 'auto' ? 'default' : mode)
 const MODELS = [
   { value: 'opus', name: 'Opus' },
@@ -534,14 +532,15 @@ export class AgentService {
     const plan = tool === 'ExitPlanMode'
     const question = tool === 'AskUserQuestion'
     const interactive = plan || question
-    // plan and question cards still show in Auto/Accept edits: the agent can enter plan mode or ask by itself
-    if (FREE.includes(this.state.mode) && !interactive) return allow()
+    const g = guard(tool, input, s.workspace)
+    // plan and question cards still show in Auto/Accept edits; destructive guards still ask in Accept edits
+    if (!interactive && (this.state.mode === 'auto' || (this.state.mode === 'acceptEdits' && !g)))
+      return allow()
     if (
       !interactive &&
       (s.agentAllow[build] ?? []).some((r) => ruleAllows(r, tool, input, s.workspace))
     )
       return allow()
-    const g = guard(tool, input, s.workspace)
     const ask: PermissionAsk = {
       id: opts.toolUseID,
       build,

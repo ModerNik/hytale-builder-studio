@@ -119,7 +119,8 @@ vi.mock('./app/settings', () => ({
   setSettings: (s: Settings) => (state.settings = s),
   pythonEnv: () => ({ HYB_WORKSPACE: state.settings!.workspace })
 }))
-vi.mock('./workspace/projects', () => ({
+vi.mock('./workspace/projects', async (original) => ({
+  ...(await original<typeof import('./workspace/projects')>()),
   buildDir: (workspace: string, name: string) => join(workspace, 'builds', name),
   projectPatchline: () => 'release',
   draftPatchline: () => 'release',
@@ -640,6 +641,47 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
     expect(state.showItemInFolder).toHaveBeenCalledWith(exported)
     await expect(invoke('ship:reveal', outside)).rejects.toThrow('Only exported prefab files')
     await expect(invoke('ship:reveal', 'relative/file.prefab.json')).rejects.toThrow('absolute')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('validates dump job target paths and blocks escaping workspace', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-dump-ipc-'))
+  try {
+    mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
+    writeFileSync(join(root, 'builds/starter/out/v1.prefab.json'), '{}')
+    state.settings!.workspace = root
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: '../outside.prefab.json',
+        axis: 'y',
+        index: 0
+      })
+    ).rejects.toThrow('workspace')
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: 'builds/starter/build.py',
+        axis: 'y',
+        index: 0
+      })
+    ).rejects.toThrow('.prefab.json or .lpf')
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: 'builds/starter/out/v1.prefab.json',
+        axis: 'y',
+        index: 0
+      })
+    ).resolves.toBe(1)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

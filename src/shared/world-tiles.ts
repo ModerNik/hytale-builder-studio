@@ -59,7 +59,30 @@ const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
 
 function align4(n: number): number {
-  return (n + 3) & ~3
+  if (!Number.isSafeInteger(n) || n < 0 || n > Number.MAX_SAFE_INTEGER - 3) {
+    throw new Error('World tile length overflow')
+  }
+  const rem = n % 4
+  return rem === 0 ? n : n + (4 - rem)
+}
+
+/** Validates WLO1 lowres tile byte length and header bounds without allocating typed arrays. */
+export function isValidLowresTileBytes(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 20) return false
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view.getUint32(0, true) !== WLO_MAGIC) return false
+  const step = view.getUint16(12, true)
+  const grid = view.getUint16(14, true)
+  const palLen = view.getUint32(16, true)
+  if (step === 0 || grid === 0) return false
+  const palPadded = palLen % 4 === 0 ? palLen : palLen + (4 - (palLen % 4))
+  const expected = 20 + palPadded + grid * grid * 7
+  return (
+    Number.isSafeInteger(palPadded) &&
+    Number.isSafeInteger(expected) &&
+    20 + palPadded <= bytes.byteLength &&
+    expected <= bytes.byteLength
+  )
 }
 
 /** Encode a LOD-1 region tile into a single contiguous binary buffer. */
@@ -103,9 +126,20 @@ export function decodeLowresTile(buf: ArrayBuffer): LowresTileData {
   const step = view.getUint16(12, true)
   const grid = view.getUint16(14, true)
   const palLen = view.getUint32(16, true)
+  if (step === 0 || grid === 0) throw new Error('Invalid lowres world tile dimensions')
   const palPadded = align4(palLen)
   const cells = grid * grid
-  const palette = JSON.parse(textDecoder.decode(new Uint8Array(buf, 20, palLen))) as string[]
+  const expected = 20 + palPadded + cells * 7
+  if (
+    !Number.isSafeInteger(expected) ||
+    20 + palLen > buf.byteLength ||
+    20 + palPadded > buf.byteLength ||
+    expected > buf.byteLength
+  ) {
+    throw new Error('Truncated lowres world tile payload')
+  }
+  const palette = JSON.parse(textDecoder.decode(new Uint8Array(buf, 20, palLen))) as unknown
+  if (!Array.isArray(palette)) throw new Error('Invalid lowres world tile palette')
 
   let off = 20 + palPadded
   const surfaceY = new Int16Array(buf, off, cells)
@@ -115,7 +149,17 @@ export function decodeLowresTile(buf: ArrayBuffer): LowresTileData {
   const topBlock = new Uint16Array(buf, off, cells)
   off += cells * 2
   const flags = new Uint8Array(buf, off, cells)
-  return { rx, rz, step, grid, palette, surfaceY, oceanFloorY, topBlock, flags }
+  return {
+    rx,
+    rz,
+    step,
+    grid,
+    palette: palette as string[],
+    surfaceY,
+    oceanFloorY,
+    topBlock,
+    flags
+  }
 }
 
 /** Encode a LOD-0 hires chunk into a single contiguous binary buffer. */
@@ -156,11 +200,22 @@ export function decodeHiresChunk(buf: ArrayBuffer): HiresChunkData {
   const height = view.getUint16(14, true)
   const palLen = view.getUint32(16, true)
   const palPadded = align4(palLen)
-  const palette = JSON.parse(textDecoder.decode(new Uint8Array(buf, 20, palLen))) as string[]
+  const blockCount = 16 * height * 16
+  const expected = 20 + palPadded + 256 * 2 + blockCount * 2
+  if (
+    !Number.isSafeInteger(expected) ||
+    20 + palLen > buf.byteLength ||
+    20 + palPadded > buf.byteLength ||
+    expected > buf.byteLength
+  ) {
+    throw new Error('Truncated hires world chunk payload')
+  }
+  const palette = JSON.parse(textDecoder.decode(new Uint8Array(buf, 20, palLen))) as unknown
+  if (!Array.isArray(palette)) throw new Error('Invalid hires world chunk palette')
 
   let off = 20 + palPadded
   const surfaceY = new Int16Array(buf, off, 256)
   off += 256 * 2
-  const blocks = new Uint16Array(buf, off, 16 * height * 16)
-  return { cx, cz, minY, height, palette, surfaceY, blocks }
+  const blocks = new Uint16Array(buf, off, blockCount)
+  return { cx, cz, minY, height, palette: palette as string[], surfaceY, blocks }
 }

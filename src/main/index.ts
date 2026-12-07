@@ -19,6 +19,7 @@ import { appendGist, ReviewQueue, writeAtomic } from './workspace/review'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
 import { configuredExportDestination } from './app/locations'
 import { loadDevEnv } from './app/dev-env'
+import { isAllowedNavigationUrl } from './app/navigation'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
 import { agentResources } from './agent/agent-resources'
@@ -608,12 +609,21 @@ function createWindow(): void {
     return { action: 'deny' }
   })
   // no remote content in this window, ever
+  const rendererIndexHtml = join(__dirname, '../renderer/index.html')
   state.win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file:')) e.preventDefault()
+    if (
+      !isAllowedNavigationUrl(url, {
+        isDev: is.dev,
+        devUrl: process.env['ELECTRON_RENDERER_URL'],
+        indexHtmlPath: rendererIndexHtml
+      })
+    ) {
+      e.preventDefault()
+    }
   })
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     void state.win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else void state.win.loadFile(join(__dirname, '../renderer/index.html'))
+  else void state.win.loadFile(rendererIndexHtml)
 }
 
 app.whenReady().then(() => {

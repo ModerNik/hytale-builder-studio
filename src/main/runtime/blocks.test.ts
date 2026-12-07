@@ -166,4 +166,12 @@ describe('Hytale block catalog loader', () => {
     const blocks = blocksFromCatalog(readHytaleCatalog(packZip))
     expect(blocks.map((b) => b.id)).toEqual(['Rock_Stone', 'Wood_Oak_Stairs'])
   })
+
+  it('enforces maxOutputLength cap when inflating .catalog.json.z sidecars', () => {
+    const dir = tempDir()
+    const sidecar = join(dir, 'bomb.catalog.json.z')
+    const bigJson = JSON.stringify({ pad: 'A'.repeat(16 * 1024) })
+    writeFileSync(sidecar, deflateSync(Buffer.from(bigJson)))
+    expect(() => readHytaleCatalog(sidecar, 1024)).toThrow()
+  })
 })

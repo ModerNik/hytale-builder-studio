@@ -267,14 +267,49 @@ export async function listBuilds(repo: string): Promise<BuildSummary[]> {
 }
 
 const ARCHIVE = '_archive'
-const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/ // castle, _examples/showcase
+const BUILD_SEG_RE = /^[\w.-]+$/
+const VERSION_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/
+const SHEET_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/((?:[\w.-]+\/)*[\w.-]+)\.png$/
+
+function isSafeSegment(seg: string): boolean {
+  return BUILD_SEG_RE.test(seg) && seg !== '.' && seg !== '..'
+}
+
+/** Valid build id (`castle`, `_examples/showcase`), rejecting `.`/`..` segments and `_archive`. */
+export function isValidBuildName(name: string): boolean {
+  const parts = name.split('/')
+  if (parts.length === 1) return isSafeSegment(parts[0]) && parts[0] !== ARCHIVE
+  if (parts.length === 2) {
+    const [group, leaf] = parts
+    return group.startsWith('_') && group !== ARCHIVE && isSafeSegment(group) && isSafeSegment(leaf)
+  }
+  return false
+}
+
+/** Parses `builds/<build>/out/<stem>.(prefab.json|lpf)`, validating build id and stem segments. */
+export function parseBuildVersionPath(path: string): { build: string; stem: string } | null {
+  const m = VERSION_PATH_RE.exec(path)
+  if (!m) return null
+  const [, build, stem] = m
+  if (!isValidBuildName(build) || !isSafeSegment(stem)) return null
+  return { build, stem }
+}
+
+/** Parses `builds/<build>/out/.../<file>.png`, validating build id and every path segment. */
+export function parseBuildSheetPath(path: string): { build: string; relOut: string } | null {
+  const m = SHEET_PATH_RE.exec(path)
+  if (!m) return null
+  const [, build, relOut] = m
+  if (!isValidBuildName(build)) return null
+  if (relOut.split('/').some((seg) => !isSafeSegment(seg))) return null
+  return { build, relOut }
+}
 
 /** Sends a file or folder to the Recycle Bin (Electron's shell.trashItem; injected so tests can run in node). */
 export type Trash = (path: string) => Promise<void>
 
 export function buildDir(repo: string, name: string): string {
-  const dir =
-    BUILD.test(name) && !name.startsWith(ARCHIVE) ? under(repo, posix.join('builds', name)) : null
+  const dir = isValidBuildName(name) ? under(repo, posix.join('builds', name)) : null
   if (!dir || !existsSync(dir)) throw new Error(`no build ${name}`)
   return dir
 }
@@ -282,16 +317,16 @@ export function buildDir(repo: string, name: string): string {
 /** builds/<b>/out/<stem>.(prefab.json|lpf), its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
  *  .parts/<stem>/ files cut from them to the Recycle Bin. */
 export async function deleteVersion(repo: string, path: string, trash: Trash): Promise<void> {
-  const m = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/.exec(path)
-  const file = m && under(repo, path)
-  if (!file || !existsSync(file)) throw new Error(`no version ${path}`)
+  const parsed = parseBuildVersionPath(path)
+  const file = parsed && under(repo, path)
+  if (!parsed || !file || !existsSync(file)) throw new Error(`no version ${path}`)
   await trash(file)
   const beside = [
-    `${m[2]}_3d`,
-    `${m[2]}_ctx`,
-    `${m[2]}.parts.npz`,
-    `${m[2]}.hytale.json`,
-    `.parts/${m[2]}`
+    `${parsed.stem}_3d`,
+    `${parsed.stem}_ctx`,
+    `${parsed.stem}.parts.npz`,
+    `${parsed.stem}.hytale.json`,
+    `.parts/${parsed.stem}`
   ]
   for (const p of beside.map((s) => join(dirname(file), s))) if (existsSync(p)) await trash(p)
 }

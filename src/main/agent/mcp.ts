@@ -7,10 +7,9 @@ import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { parseBuildSheetPath, parseBuildVersionPath } from '../workspace/projects'
 
 const HOSTS = new Set([`127.0.0.1:${MCP_PORT}`, `localhost:${MCP_PORT}`])
-const VERSION = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/[\w.-]+\.(?:prefab\.json|lpf)$/
-const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
 
 export interface McpDeps {
   show(path: string, build: string): void | Promise<void>
@@ -66,17 +65,16 @@ export function handlers(d: McpDeps): {
 } {
   return {
     async show({ path }: Args<'show'>): Promise<Result> {
-      const m = VERSION.exec(path)
-      if (!m || !(await d.versions(m[1])).includes(path))
+      const parsed = parseBuildVersionPath(path)
+      if (!parsed || !(await d.versions(parsed.build)).includes(path))
         throw new Error(`no such version: ${path}`)
-      await d.show(path, m[1])
+      await d.show(path, parsed.build)
       return text(`showing ${path}`)
     },
     async sheet({ path }: Args<'sheet'>): Promise<Result> {
-      const m = SHEET.exec(path)
-      if (!m || path.split('/').includes('..'))
-        throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
-      await d.sheet(path, m[1])
+      const parsed = parseBuildSheetPath(path)
+      if (!parsed) throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
+      await d.sheet(path, parsed.build)
       return text(`showing ${path}`)
     },
     async status(): Promise<Result> {

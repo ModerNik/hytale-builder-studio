@@ -1,7 +1,12 @@
 import { join, resolve } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings } from '@shared/api'
-import { resolveActiveExportDir, resolveLocations, runtimeEnv } from './locations'
+import {
+  configuredExportDestination,
+  resolveActiveExportDir,
+  resolveLocations,
+  runtimeEnv
+} from './locations'
 
 const settings = (): Settings =>
   SettingsSchema.parse({
@@ -120,5 +125,33 @@ describe('resolved locations', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('rejects path-traversal exportAssetPack names in SettingsSchema and export resolution', () => {
+    expect(() =>
+      SettingsSchema.parse({
+        workspace: 'ws',
+        python: '',
+        claude: '',
+        exportAssetPack: '../escape'
+      })
+    ).toThrow('Asset pack name')
+    expect(() =>
+      SettingsSchema.parse({
+        workspace: 'ws',
+        python: '',
+        claude: '',
+        exportAssetPack: 'a..b'
+      })
+    ).toThrow('Asset pack name')
+
+    const tampered = {
+      ...settings(),
+      exportMode: 'asset-pack' as const,
+      exportModsDir: resolve('mods'),
+      exportAssetPack: '../escape'
+    }
+    expect(configuredExportDestination(tampered)).toBeNull()
+    expect(resolveActiveExportDir(tampered)).toBe('')
   })
 })

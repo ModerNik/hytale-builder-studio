@@ -130,14 +130,22 @@ export function catalogSourcePath(
   return found[0]?.full ?? null
 }
 
+const MAX_CATALOG_BYTES = 64 * 1024 * 1024
+
 /** Reads a Hytale `catalog.json` from either a `.catalog.json.z` sidecar or a slim pack `.zip`. */
-export function readHytaleCatalog(path: string): HytaleCatalog {
+export function readHytaleCatalog(path: string, maxBytes = MAX_CATALOG_BYTES): HytaleCatalog {
   if (path.toLowerCase().endsWith('.zip')) {
-    const raw = readZipEntry(path, 'catalog.json')
+    const raw = readZipEntry(path, 'catalog.json', maxBytes)
     if (!raw) throw new Error(`Pack archive is missing catalog.json: ${path}`)
     return JSON.parse(raw.toString('utf8')) as HytaleCatalog
   }
-  return JSON.parse(inflateSync(readFileSync(path)).toString('utf8')) as HytaleCatalog
+  const st = statSync(path)
+  if (st.size > maxBytes) {
+    throw new Error(`Catalog sidecar exceeds ${maxBytes} byte limit: ${path}`)
+  }
+  return JSON.parse(
+    inflateSync(readFileSync(path), { maxOutputLength: maxBytes }).toString('utf8')
+  ) as HytaleCatalog
 }
 
 function displayLabel(id: string): string {

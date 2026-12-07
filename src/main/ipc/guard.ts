@@ -28,14 +28,19 @@ const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
   'review:save': 'browse',
   'design:read': 'browse',
   'design:write': 'browse',
+  'design:reveal': 'browse',
   'ship:results': 'browse',
   'refs:list': 'browse',
   'refs:add': 'browse',
   'refs:note': 'browse',
+  'refs:update': 'browse',
   'refs:remove': 'browse',
   'blocks:list': 'browse',
+  'blocks:catalog': 'browse',
   'edits:read': 'browse',
   'edits:save': 'browse',
+  'site:readMeta': 'browse',
+  'site:saveMeta': 'browse',
   'render:saveBuildPreview': 'browse'
 }
 const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([

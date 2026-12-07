@@ -4,9 +4,13 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import {
   archiveBuild,
+  buildDir,
   deleteVersion,
+  isValidBuildName,
   listBuilds,
   outSize,
+  parseBuildSheetPath,
+  parseBuildVersionPath,
   parseDesign,
   renameBuild
 } from './projects'
@@ -225,5 +229,38 @@ describe('build file operations', () => {
     expect(r.trashed).toEqual([join(r.root, 'builds/ring/out')])
     expect(existsSync(join(r.root, 'builds/_archive/ring/build.py'))).toBe(true)
     expect((await listBuilds(r.root)).map((b) => b.name)).toEqual(['other'])
+  })
+
+  it('rejects ".", "..", and "_archive" build names while allowing "_archive_2025/x" groups', () => {
+    const r = repo()
+    mkdirSync(join(r.root, 'builds/_archive_2025/tower'), { recursive: true })
+    expect(isValidBuildName('ring')).toBe(true)
+    expect(isValidBuildName('_examples/showcase')).toBe(true)
+    expect(isValidBuildName('_archive_2025/tower')).toBe(true)
+    expect(isValidBuildName('.')).toBe(false)
+    expect(isValidBuildName('..')).toBe(false)
+    expect(isValidBuildName('_examples/.')).toBe(false)
+    expect(isValidBuildName('_examples/..')).toBe(false)
+    expect(isValidBuildName('_archive')).toBe(false)
+    expect(isValidBuildName('_archive/old')).toBe(false)
+
+    expect(() => buildDir(r.root, '.')).toThrow('no build .')
+    expect(() => buildDir(r.root, '..')).toThrow('no build ..')
+    expect(buildDir(r.root, '_archive_2025/tower')).toBe(
+      join(r.root, 'builds', '_archive_2025', 'tower')
+    )
+
+    expect(parseBuildVersionPath('builds/./out/v1.prefab.json')).toBeNull()
+    expect(parseBuildVersionPath('builds/ring/out/..prefab.json')).toBeNull()
+    expect(parseBuildVersionPath('builds/_archive_2025/tower/out/v1.lpf')).toEqual({
+      build: '_archive_2025/tower',
+      stem: 'v1'
+    })
+    expect(parseBuildSheetPath('builds/./out/a.png')).toBeNull()
+    expect(parseBuildSheetPath('builds/ring/out/../a.png')).toBeNull()
+    expect(parseBuildSheetPath('builds/ring/out/v1_3d/sheet.png')).toEqual({
+      build: 'ring',
+      relOut: 'v1_3d/sheet'
+    })
   })
 })

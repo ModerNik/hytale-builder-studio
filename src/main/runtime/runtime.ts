@@ -16,6 +16,7 @@ import type {
 } from '@shared/api'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { runtimeEnv } from '../app/locations'
+import { killTree } from '../app/process'
 import { findCachedPack } from './blocks'
 import { listZipEntries, readZipEntry } from './zip-reader'
 import enginePin from '../../../runtime/engine.json'
@@ -75,9 +76,7 @@ export function command(
       }
     )
     const stop = (): void => {
-      if (process.platform === 'win32' && proc.pid)
-        execFile('taskkill.exe', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true })
-      else proc.kill()
+      killTree(proc)
     }
     const timer = setTimeout(() => {
       timedOut = true

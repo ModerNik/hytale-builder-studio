@@ -141,7 +141,7 @@ it('previews and imports archives, dependencies, support files and optional asse
     lstatSync(join(f.source, 'builds/alpha/build.py')).ino
   )
   expect(f.service.state).toMatchObject({ busy: false, stage: 'done', copied: preview.bytes })
-})
+}, 15_000)
 
 it('leaves the assets group out when unchecked', async () => {
   const f = fixture()

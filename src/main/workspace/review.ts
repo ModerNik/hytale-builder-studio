@@ -56,7 +56,8 @@ export function gist(r: ReviewRound): string {
       'block' in p
         ? `(${p.block.join(', ')}) ${cellDisplayLabel(p.state)}`
         : `sheet px (${p.px.join(', ')})`
-    lines.push(`- Pin ${p.n}, ${p.file} ${where}${p.text.trim() ? `: ${p.text.trim()}` : ''}`)
+    const pinText = p.text.trim().replace(/\r?\n/g, '\n  ')
+    lines.push(`- Pin ${p.n}, ${p.file} ${where}${pinText ? `: ${pinText}` : ''}`)
   }
   if (r.pins.length > MAX) lines.push(`- ${r.pins.length - MAX} more pins in the round file.`)
   return lines.join('\n')
@@ -92,27 +93,44 @@ export async function nextRound(repo: string, build: string): Promise<number> {
   return Math.max(0, ...ns) + 1
 }
 
+const saveQueues = new Map<string, Promise<unknown>>()
+
+function serializeSave<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = saveQueues.get(key) ?? Promise.resolve()
+  const run = prev.then(fn)
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  )
+  const cleanup = tail.then(() => {
+    if (saveQueues.get(key) === cleanup) saveQueues.delete(key)
+  })
+  saveQueues.set(key, cleanup)
+  return run
+}
+
 /** Writes the round file (numbered here, not by the caller) and the DESIGN.md gist. */
 export async function saveRound(repo: string, input: ReviewRound): Promise<SavedRound> {
   const dir = buildDir(repo, input.build)
-  const prefix = posix.join('builds', input.build) + '/'
-  const r = ReviewRoundSchema.parse({ ...input, round: await nextRound(repo, input.build) })
-  for (const p of [
-    ...r.files.flatMap((f) => [f.path, f.sheet]),
-    ...r.pins.map((p) => ('sheet' in p ? p.sheet : null))
-  ])
-    if (p && !p.startsWith(prefix)) throw new Error(`${p} is not in ${prefix}`)
-  await mkdir(join(dir, 'review'), { recursive: true })
-  const file = join(dir, 'review', `round_${r.round}.json`)
-  if (existsSync(file)) throw new Error(`round_${r.round}.json exists`)
-  writeAtomic(file, JSON.stringify(r, null, 2) + '\n')
-  const design = join(dir, 'DESIGN.md')
-  const md = await readFile(design, 'utf8').catch(() => null)
-  writeAtomic(
-    design,
-    md === null ? `# ${input.build}\n\n## Process log\n\n${gist(r)}\n` : appendGist(md, gist(r))
-  )
-  return { round: r, path: posix.join('builds', r.build, 'review', `round_${r.round}.json`) }
+  return serializeSave(dir, async () => {
+    const prefix = posix.join('builds', input.build) + '/'
+    const r = ReviewRoundSchema.parse({ ...input, round: await nextRound(repo, input.build) })
+    for (const p of [
+      ...r.files.flatMap((f) => [f.path, f.sheet]),
+      ...r.pins.map((p) => ('sheet' in p ? p.sheet : null))
+    ])
+      if (p && !p.startsWith(prefix)) throw new Error(`${p} is not in ${prefix}`)
+    await mkdir(join(dir, 'review'), { recursive: true })
+    const file = join(dir, 'review', `round_${r.round}.json`)
+    if (existsSync(file)) throw new Error(`round_${r.round}.json exists`)
+    const design = join(dir, 'DESIGN.md')
+    const md = await readFile(design, 'utf8').catch(() => null)
+    const nextDesign =
+      md === null ? `# ${input.build}\n\n## Process log\n\n${gist(r)}\n` : appendGist(md, gist(r))
+    writeAtomic(file, JSON.stringify(r, null, 2) + '\n')
+    writeAtomic(design, nextDesign)
+    return { round: r, path: posix.join('builds', r.build, 'review', `round_${r.round}.json`) }
+  })
 }
 
 /** Reviews the agent is waiting on (MCP request_review): answered by review:save, or null on review:cancel. */

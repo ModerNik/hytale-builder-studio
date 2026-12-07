@@ -1,6 +1,6 @@
 // App settings and resolved locations; the workspace contains user data only.
 import { app } from 'electron'
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, renameSync } from 'fs'
 import { join } from 'path'
 import {
   DEFAULT_LINTER_SETTINGS,
@@ -12,6 +12,7 @@ import {
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { applyDevEnvSettings } from './dev-env'
 import { resolveLocations, runtimeEnv } from './locations'
+import { writeAtomic } from '../workspace/paths'
 import { projectPatchline } from '../workspace/projects'
 import { findAssetsZip, findClaude, findHytaleHome, hytaleModsDirs } from '../runtime/detect'
 
@@ -55,42 +56,57 @@ const EMPTY: Settings = {
 }
 let current: Settings | undefined
 
+function backupCorruptSettings(settingsPath: string): void {
+  try {
+    const bak = `${settingsPath}.corrupt-${Date.now()}.bak`
+    renameSync(settingsPath, bak)
+    console.error(`Corrupt settings.json backed up to ${bak}; using defaults`)
+  } catch {
+    // ignore backup failure and still recover with defaults
+  }
+}
+
 export function getSettings(): Settings {
   if (!current) {
-    let raw: Record<string, unknown>
+    const settingsPath = file()
+    let raw: Record<string, unknown> = { ...EMPTY }
     try {
-      raw = { ...EMPTY, ...JSON.parse(readFileSync(file(), 'utf8')) }
+      const parsed = JSON.parse(readFileSync(settingsPath, 'utf8')) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        raw = { ...EMPTY, ...(parsed as Record<string, unknown>) }
+      } else {
+        backupCorruptSettings(settingsPath)
+      }
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-      raw = { ...EMPTY }
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (e instanceof SyntaxError) backupCorruptSettings(settingsPath)
+        else throw e
+      }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)
     // Older or hand-edited files keep every valid field; invalid ones use defaults in memory only.
     const r = SettingsSchema.safeParse(raw)
-    current = r.success
-      ? r.data
-      : SettingsSchema.parse({
-          ...raw,
-          ...Object.fromEntries(
-            r.error.issues.map((i) => [i.path[0], EMPTY[i.path[0] as keyof Settings]])
-          )
-        })
+    if (r.success) {
+      current = r.data
+    } else {
+      const cleaned = {
+        ...raw,
+        ...Object.fromEntries(
+          r.error.issues
+            .filter((i) => i.path.length > 0)
+            .map((i) => [i.path[0], EMPTY[i.path[0] as keyof Settings]])
+        )
+      }
+      const retry = SettingsSchema.safeParse(cleaned)
+      current = retry.success ? retry.data : SettingsSchema.parse(EMPTY)
+    }
   }
   return current
 }
 
 export function setSettings(s: Settings): Settings {
   const next = SettingsSchema.parse(s)
-  const json = JSON.stringify(next, null, 2)
-  const tmp = file() + '.tmp'
-  writeFileSync(tmp, json)
-  try {
-    renameSync(tmp, file())
-  } catch {
-    // seen as EXDEV under a sandboxed/virtualised AppData: write in place instead
-    writeFileSync(file(), json)
-    rmSync(tmp, { force: true })
-  }
+  writeAtomic(file(), JSON.stringify(next, null, 2))
   return (current = next)
 }
 

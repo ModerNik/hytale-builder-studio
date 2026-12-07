@@ -84,8 +84,10 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
     if (e.code !== 'ENOENT') throw e
     return ''
   })
-  if (!old.includes('# Builder Studio workspace data'))
-    await writeFile(file, `${old}\n${WORKSPACE_IGNORE}`, { flag: 'a' })
+  if (!old.includes('# Builder Studio workspace data')) {
+    const prefix = old.length > 0 && !old.endsWith('\n') ? '\n' : ''
+    await writeFile(file, `${prefix}${WORKSPACE_IGNORE}`, { flag: 'a' })
+  }
   for (const [key, value] of [
     ['user.name', 'Builder Studio User'],
     ['user.email', 'user@builder-studio.invalid']

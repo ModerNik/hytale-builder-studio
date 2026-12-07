@@ -121,6 +121,13 @@ const overrides = (config: Record<string, unknown>): string[] =>
   Object.entries(config).flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`])
 
 const Key = z.string().regex(/^[\w-]+$/)
+const RESERVED_MCP_ENV_RE =
+  /^(?:PATH|PATHEXT|COMSPEC|SYSTEMROOT|WINDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|HYB_.*|PYTHON.*|PLAYWRIGHT_BROWSERS_PATH|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|CODEX_.*|ELECTRON_.*|OPENAI_API_KEY|OPENAI_BASE_URL|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_.*)$/i
+
+export function isReservedMcpEnv(key: string): boolean {
+  return RESERVED_MCP_ENV_RE.test(key)
+}
+
 const McpConfig = z.object({
   mcpServers: z
     .record(
@@ -165,7 +172,13 @@ export function codexMcp(workspace: string): {
         config[`${at}.command`] = server.command
         if (server.args) config[`${at}.args`] = server.args
         const vars = Object.entries(server.env ?? {})
-        for (const [k, v] of vars) put(k, v)
+        for (const [k, v] of vars) {
+          if (isReservedMcpEnv(k))
+            throw new Error(
+              `${k} is a reserved environment variable and cannot be set in .mcp.json`
+            )
+          put(k, v)
+        }
         if (vars.length) config[`${at}.env_vars`] = vars.map(([k]) => k)
       } else {
         // shortcut: sse servers are handed to Codex as streamable HTTP, add a transport key if Codex grows one

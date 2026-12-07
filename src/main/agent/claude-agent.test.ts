@@ -356,7 +356,7 @@ it('lists skills from SKILL.md frontmatter, the workspace before the user', () =
 
 it.each([
   ['auto', 'allows'],
-  ['acceptEdits', 'allows'],
+  ['acceptEdits', 'asks for'],
   ['default', 'asks for']
 ] as const)('%s %s a guarded Bash call', async (mode, verb) => {
   const agent = planner()
@@ -370,6 +370,14 @@ it.each([
       effort: null,
       mode
     })
+    if (mode === 'acceptEdits') {
+      // unguarded workspace edits still auto-allow in acceptEdits
+      const safe = await sdk.canUseTool!('Edit', { file_path: 'builds/tower/build.py' }, {
+        toolUseID: 'edit-safe',
+        signal: new AbortController().signal
+      } as never)
+      expect(safe).toMatchObject({ behavior: 'allow' })
+    }
     const result = sdk.canUseTool!('Bash', { command: 'git push' }, {
       toolUseID: 'push',
       signal: new AbortController().signal

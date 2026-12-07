@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  app: { isPackaged: true },
+  app: { isPackaged: true, getVersion: vi.fn(() => '1.0.4') },
   updater: {
     logger: console as unknown,
     allowPrerelease: false,
@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   events.removeAllListeners()
   mocks.app.isPackaged = true
+  mocks.app.getVersion.mockReturnValue('1.0.4')
   mocks.updater.allowPrerelease = false
   mocks.updater.disableDifferentialDownload = false
   mocks.updater.checkForUpdates.mockResolvedValue(null)
@@ -106,4 +107,17 @@ it('a manual check before the first automatic one still reports progress', async
   await vi.waitFor(() => expect(mocks.updater.checkForUpdates).toHaveBeenCalledOnce())
   events.emit('update-available', { version: '1.0.4' })
   expect(updateState()).toEqual({ s: 'downloading', version: '1.0.4', percent: 0 })
+})
+
+it('enables allowPrerelease on 0.x and prerelease builds so updates always work', async () => {
+  mocks.app.getVersion.mockReturnValue('0.1.0')
+  const { startUpdater, checkForUpdate, isPrereleaseVersion } = await import('./updater')
+  expect(isPrereleaseVersion('0.1.0')).toBe(true)
+  expect(isPrereleaseVersion('1.0.0-rc.1')).toBe(true)
+  expect(isPrereleaseVersion('1.0.0')).toBe(false)
+
+  startUpdater(vi.fn())
+  checkForUpdate()
+  await vi.waitFor(() => expect(mocks.updater.checkForUpdates).toHaveBeenCalledOnce())
+  expect(mocks.updater.allowPrerelease).toBe(true)
 })

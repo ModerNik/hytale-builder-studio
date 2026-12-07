@@ -1,7 +1,7 @@
 // The Export screen's state and 1-button automatic pipeline:
 // Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to destination ->
 // Automatic DESIGN.md update & Git commit. ui/Ship.tsx renders what this returns.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { type HytaleExportMode, type Job, type JobSpec } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
@@ -29,6 +29,7 @@ import {
   exportResultsRows,
   lintText,
   resolvePickerDestination,
+  verifyExportResult,
   waitForJob
 } from './ship'
 
@@ -37,6 +38,7 @@ export type ExportStepId = 'setup' | 'lint' | 'build' | 'verify' | 'save' | 'rec
 export interface StepState {
   status: CheckStatus
   summary: string
+  detail?: string
 }
 
 export interface ExportOutcome {
@@ -114,6 +116,23 @@ export function useExport(name: string) {
 
   const activeJobId = useRef<number | null>(null)
   const cancelled = useRef(false)
+  const mounted = useRef(true)
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      cancelled.current = true
+      abortRef.current?.abort()
+      abortRef.current = null
+      const id = activeJobId.current
+      if (id !== null) {
+        activeJobId.current = null
+        void studio.jobs.cancel(id).catch(() => undefined)
+      }
+    }
+  }, [])
 
   const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
   const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
@@ -173,6 +192,8 @@ export function useExport(name: string) {
 
   async function cancelExport(): Promise<void> {
     cancelled.current = true
+    abortRef.current?.abort()
+    abortRef.current = null
     const id = activeJobId.current
     if (id !== null) {
       activeJobId.current = null
@@ -188,13 +209,13 @@ export function useExport(name: string) {
         return null
       }
       activeJobId.current = id
-      onStart?.(id)
-      const finished = await waitForJob(id)
+      if (mounted.current) onStart?.(id)
+      const finished = await waitForJob(id, abortRef.current?.signal)
       if (activeJobId.current === id) activeJobId.current = null
       return finished
     } catch (e) {
       activeJobId.current = null
-      toast.error(errorText(e))
+      if (mounted.current) toast.error(errorText(e))
       return null
     }
   }
@@ -202,6 +223,8 @@ export function useExport(name: string) {
   async function exportBuild(): Promise<void> {
     if (busy) return
     cancelled.current = false
+    abortRef.current?.abort()
+    abortRef.current = new AbortController()
     setRunning(true)
     setHasRun(true)
     setOutcome(null)
@@ -354,7 +377,7 @@ export function useExport(name: string) {
       setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
       setExpandedStep('verify')
       const artifactPatchline = b.patchline ?? patchline
-      let verifySummary = 'verified'
+      let verifyDesignSummary = 'bill and shape match'
       try {
         const got = await studio.bridge.call(
           'bill',
@@ -363,7 +386,7 @@ export function useExport(name: string) {
           artifactPatchline
         )
         if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+          if (mounted.current) setVerify({ status: 'skipped', summary: 'Cancelled' })
           return
         }
         const layer = await studio.bridge.call(
@@ -373,19 +396,29 @@ export function useExport(name: string) {
           artifactPatchline
         )
         if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+          if (mounted.current) setVerify({ status: 'skipped', summary: 'Cancelled' })
           return
         }
-        const ok =
-          (ev.bill ? got.total === ev.bill.total : true) &&
-          layer.shape.join() === wrote.shape.join()
-        verifySummary = ok
-          ? `Verified ${got.total.toLocaleString()} blocks · shape ${layer.shape.join('×')} matches`
-          : `Mismatch: reloaded ${got.total.toLocaleString()} blocks (${ev.bill?.total.toLocaleString() ?? '?'} built), shape ${layer.shape.join('×')} (${wrote.shape.join('×')} built)`
-        setVerify({ status: ok ? 'done' : 'failed', summary: verifySummary })
-        if (!ok) return
+        const result = verifyExportResult({
+          reloadedBlocks: got.total,
+          builtBlocks: ev.bill?.total,
+          reloadedShape: layer.shape,
+          builtShape: wrote.shape
+        })
+        verifyDesignSummary = result.designSummary
+        if (mounted.current) {
+          setVerify({
+            status: result.ok ? 'done' : 'failed',
+            summary: result.summary,
+            detail: result.detail
+          })
+        }
+        if (!result.ok) return
       } catch (e) {
-        setVerify({ status: 'failed', summary: errorText(e) })
+        if (mounted.current) {
+          const msg = errorText(e)
+          setVerify({ status: 'failed', summary: 'Verification error', detail: msg })
+        }
         return
       }
 
@@ -422,7 +455,7 @@ export function useExport(name: string) {
         shape: wrote.shape,
         paste: wrote.paste,
         lintSummary,
-        verifySummary: 'bill and shape match',
+        verifySummary: verifyDesignSummary,
         exportedTo: exportedPath
       })
       const commitMessage = `${name}: ship ${builtStem}`.trim()
@@ -479,10 +512,11 @@ export function useExport(name: string) {
       })
       setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
-      toast.error(errorText(e))
+      if (mounted.current) toast.error(errorText(e))
     } finally {
       activeJobId.current = null
-      setRunning(false)
+      abortRef.current = null
+      if (mounted.current) setRunning(false)
     }
   }
 

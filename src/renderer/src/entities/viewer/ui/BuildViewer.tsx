@@ -186,7 +186,10 @@ function focusCell(renderer: Renderer, cell: Cell): void {
 
 /** Block colours for the colour-only fallback (no texture pack), from the cached pack or installed resource. */
 async function blockColors(): Promise<BlockColorMap | null> {
-  for (const url of ['hypack://colors/release.json', resourceUrl('lib/hyb/data/block_colors.json')]) {
+  for (const url of [
+    'hypack://colors/release.json',
+    resourceUrl('lib/hyb/data/block_colors.json')
+  ]) {
     try {
       const r = await fetch(url)
       if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
@@ -374,7 +377,9 @@ export function BuildViewer({
   const reader = useRef<BlockReader>({
     at: (c) => {
       const k = cellKey(c)
-      return originals.current.has(k) ? (originals.current.get(k) ?? null) : encodeObjCell(main(), ...c)
+      return originals.current.has(k)
+        ? (originals.current.get(k) ?? null)
+        : encodeObjCell(main(), ...c)
     },
     box: () => main()?.box ?? null
   })
@@ -1111,8 +1116,7 @@ export function BuildViewer({
       const state = encodeObjCell(obj, ...cell) ?? undefined
       const resolved = obj.resolveOrigin(...cell)
       const origin =
-        resolved &&
-        (resolved[0] !== cell[0] || resolved[1] !== cell[1] || resolved[2] !== cell[2])
+        resolved && (resolved[0] !== cell[0] || resolved[1] !== cell[1] || resolved[2] !== cell[2])
           ? resolved
           : undefined
       return { cell, normal, adjacent, state, origin }

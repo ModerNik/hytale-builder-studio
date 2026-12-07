@@ -15,8 +15,9 @@ export default function VisuallyHiddenSection(): ReactElement {
         <VisuallyHidden> version 13 of watchtower</VisuallyHidden>
       </Button>
       <Guidance>
-        Adds words for screen readers only: here the button reads “Delete version 13 of watchtower”. Use it for
-        dialog titles the design does not show and for context a sighted user gets from layout.
+        Adds words for screen readers only: here the button reads “Delete version 13 of watchtower”.
+        Use it for dialog titles the design does not show and for context a sighted user gets from
+        layout.
       </Guidance>
     </div>
   )

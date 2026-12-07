@@ -15,8 +15,7 @@ export interface WorldWorkerRequest {
 }
 
 export type WorldWorkerResponse =
-  | { id: number; ok: true; buffer: ArrayBuffer | null }
-  | { id: number; ok: false; message: string }
+  { id: number; ok: true; buffer: ArrayBuffer | null } | { id: number; ok: false; message: string }
 
 function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   if (

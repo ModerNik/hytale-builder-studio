@@ -249,7 +249,9 @@ function RotationControls({
           size="sm"
           aria-labelledby={`${baseId}-yaw`}
           value={String(yaw)}
-          onValueChange={(v) => v && onChange(rotationIndex(Number(v), pitch, vr === 'All' ? roll : 0))}
+          onValueChange={(v) =>
+            v && onChange(rotationIndex(Number(v), pitch, vr === 'All' ? roll : 0))
+          }
           className="w-full"
         >
           {QUARTER_LABELS.map((opt) => (
@@ -267,7 +269,9 @@ function RotationControls({
           size="sm"
           aria-labelledby={`${baseId}-pitch`}
           value={String(pitch)}
-          onValueChange={(v) => v && onChange(rotationIndex(yaw, Number(v), vr === 'All' ? roll : 0))}
+          onValueChange={(v) =>
+            v && onChange(rotationIndex(yaw, Number(v), vr === 'All' ? roll : 0))
+          }
           className="w-full"
         >
           {QUARTER_LABELS.map((opt) => (

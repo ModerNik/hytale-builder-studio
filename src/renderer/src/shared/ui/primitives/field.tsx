@@ -180,7 +180,10 @@ function FormSection({
     <section
       data-slot="form-section"
       aria-labelledby={id}
-      className={cn('flex flex-col gap-4 border-t border-border-subtle pt-6 first:border-0 first:pt-0', className)}
+      className={cn(
+        'flex flex-col gap-4 border-t border-border-subtle pt-6 first:border-0 first:pt-0',
+        className
+      )}
       {...props}
     >
       <header className="flex flex-col gap-1">

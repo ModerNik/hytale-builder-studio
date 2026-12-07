@@ -1,5 +1,13 @@
 import type { ReactElement } from 'react'
-import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon, BoldIcon, GridIcon, ItalicIcon, ScanEyeIcon } from 'lucide-react'
+import {
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  BoldIcon,
+  GridIcon,
+  ItalicIcon,
+  ScanEyeIcon
+} from 'lucide-react'
 import { Toggle } from '@/shared/ui/primitives/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/primitives/toggle-group'
 import { forceFocus, Guidance, Specimen, Specimens } from '../specimen'
@@ -62,7 +70,12 @@ export default function ToggleSection(): ReactElement {
           </ToggleGroup>
         </Specimen>
         <Specimen label="multiple, outline">
-          <ToggleGroup type="multiple" variant="outline" defaultValue={['bold']} aria-label="Text style">
+          <ToggleGroup
+            type="multiple"
+            variant="outline"
+            defaultValue={['bold']}
+            aria-label="Text style"
+          >
             <ToggleGroupItem value="bold" aria-label="Bold">
               <BoldIcon />
             </ToggleGroupItem>
@@ -81,7 +94,8 @@ export default function ToggleSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Arrow keys move focus inside a group; Space or Enter toggles. Icon-only toggles need an aria-label.
+        Arrow keys move focus inside a group; Space or Enter toggles. Icon-only toggles need an
+        aria-label.
       </Guidance>
     </div>
   )

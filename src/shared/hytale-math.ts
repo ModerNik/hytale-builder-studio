@@ -11,15 +11,7 @@ export type FlipAxis = 0 | 1 | 2
 export type QuarterTurn = 0 | 1 | 2 | 3
 
 export type VariantRotationName =
-  | 'None'
-  | 'Wall'
-  | 'UpDown'
-  | 'Pipe'
-  | 'DoublePipe'
-  | 'NESW'
-  | 'UpDownNESW'
-  | 'Debug'
-  | 'All'
+  'None' | 'Wall' | 'UpDown' | 'Pipe' | 'DoublePipe' | 'NESW' | 'UpDownNESW' | 'Debug' | 'All'
 
 export type BlockFlipTypeName = 'Orthogonal' | 'OrthogonalInverse' | 'Symmetric'
 
@@ -414,9 +406,9 @@ export function flipRotation(
   const { yaw, pitch, roll } = unpackRotation(rot)
   const ft = parseBlockFlipType(flipType)
   if (ft === null) {
-    if (axis === 'X') return rotationIndex((-yaw) & 3, pitch, (-roll) & 3)
-    if (axis === 'Y') return rotationIndex(yaw, (pitch + 2) & 3, (-roll) & 3)
-    return rotationIndex((-yaw) & 3, (-pitch) & 3, roll)
+    if (axis === 'X') return rotationIndex(-yaw & 3, pitch, -roll & 3)
+    if (axis === 'Y') return rotationIndex(yaw, (pitch + 2) & 3, -roll & 3)
+    return rotationIndex(-yaw & 3, -pitch & 3, roll)
   }
   const m = [...MATRICES[rot & 63]]
   const rowOffset = axis === 'X' ? 0 : axis === 'Y' ? 3 : 6

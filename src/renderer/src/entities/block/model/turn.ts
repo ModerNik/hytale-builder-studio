@@ -27,7 +27,10 @@ export interface BlockMetaLookup {
 
 const AXES: readonly AxisName[] = ['X', 'Y', 'Z']
 
-function lookupMeta(blockId: string, meta?: BlockMetaLookup): {
+function lookupMeta(
+  blockId: string,
+  meta?: BlockMetaLookup
+): {
   variantRotation: string
   flipType: string
   boxes: readonly HitboxBox[] | undefined

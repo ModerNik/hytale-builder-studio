@@ -27,14 +27,14 @@ panels.
 
 ### Header
 
-| Control                        | Does                                                                                                                  |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default                          |
-| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                  |
-| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                      |
-| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                      |
-| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                                              |
-| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings…**, **Import prefab…**, **Delete selected version…**                |
+| Control                        | Does                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default           |
+| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                   |
+| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                       |
+| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets       |
+| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                               |
+| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings…**, **Import prefab…**, **Delete selected version…** |
 
 ### Importing a prefab as a part
 

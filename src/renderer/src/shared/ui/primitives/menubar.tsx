@@ -26,7 +26,9 @@ function Menubar({
   )
 }
 
-function MenubarMenu(props: React.ComponentProps<typeof MenubarPrimitive.Menu>): React.ReactElement {
+function MenubarMenu(
+  props: React.ComponentProps<typeof MenubarPrimitive.Menu>
+): React.ReactElement {
   return <MenubarPrimitive.Menu data-slot="menubar-menu" {...props} />
 }
 
@@ -46,7 +48,9 @@ function MenubarTrigger({
   )
 }
 
-function MenubarGroup(props: React.ComponentProps<typeof MenubarPrimitive.Group>): React.ReactElement {
+function MenubarGroup(
+  props: React.ComponentProps<typeof MenubarPrimitive.Group>
+): React.ReactElement {
   return <MenubarPrimitive.Group data-slot="menubar-group" {...props} />
 }
 
@@ -184,7 +188,10 @@ function MenubarSeparator({
 }
 
 /** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
-function MenubarShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
+function MenubarShortcut({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="menubar-shortcut" className={cn(menuShortcut, className)} {...props} />
 }
 

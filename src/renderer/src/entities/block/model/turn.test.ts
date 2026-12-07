@@ -14,7 +14,10 @@ const mk = (id: string, extra: Partial<BlockInfo>): BlockInfo => ({
 const META: BlockMetaLookup = {
   byId: new Map([
     ['Rock_Stone', mk('Rock_Stone', { variantRotation: 'None', flipType: 'Symmetric' })],
-    ['Wood_Oak_Stairs', mk('Wood_Oak_Stairs', { variantRotation: 'UpDownNESW', flipType: 'Symmetric' })],
+    [
+      'Wood_Oak_Stairs',
+      mk('Wood_Oak_Stairs', { variantRotation: 'UpDownNESW', flipType: 'Symmetric' })
+    ],
     ['Wood_Oak_Wall', mk('Wood_Oak_Wall', { variantRotation: 'Wall', flipType: 'Symmetric' })],
     ['Wood_Oak_Beam', mk('Wood_Oak_Beam', { variantRotation: 'Pipe', flipType: 'Symmetric' })],
     ['Corner_Block', mk('Corner_Block', { variantRotation: 'NESW', flipType: 'Orthogonal' })],

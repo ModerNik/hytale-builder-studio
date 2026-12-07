@@ -4,13 +4,13 @@
 
 ## Requirements
 
-| Need                                    | Why                                                                                     | Required     |
-| --------------------------------------- | --------------------------------------------------------------------------------------- | ------------ |
-| Windows 10/11 x64                       | The installer and the managed build engine are Windows x64                              | Yes          |
-| A workspace folder                      | Where your builds, references and reviews are kept                                      | Yes          |
-| Hytale (`Assets.zip`, release/pre-release) | Block catalog, textures and `.blockymodel` geometry for the 3D view and previews     | For textures |
-| An export destination                   | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder (`.prefab.json` / `.lpf`) | For export |
-| Claude, Codex or Ollama                 | An AI assistant that drafts and revises builds                                          | No           |
+| Need                                       | Why                                                                                        | Required     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ | ------------ |
+| Windows 10/11 x64                          | The installer and the managed build engine are Windows x64                                 | Yes          |
+| A workspace folder                         | Where your builds, references and reviews are kept                                         | Yes          |
+| Hytale (`Assets.zip`, release/pre-release) | Block catalog, textures and `.blockymodel` geometry for the 3D view and previews           | For textures |
+| An export destination                      | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder (`.prefab.json` / `.lpf`) | For export   |
+| Claude, Codex or Ollama                    | An AI assistant that drafts and revises builds                                             | No           |
 
 ## Install
 
@@ -26,14 +26,14 @@ and AI can be skipped. Tools and Hytale assets must be ready before setup finish
 Run it again any time from **Settings → General → Setup guide**.
 Your builds and settings are kept.
 
-| Step            | What you do                                                                                                                                                   | Where to change it later      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| 1. Welcome      | Overview                                                                                                                                                      | —                             |
+| Step            | What you do                                                                                                                                                       | Where to change it later      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| 1. Welcome      | Overview                                                                                                                                                          | —                             |
 | 2. Workspace    | Keep `%APPDATA%\hytale-builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
-| 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                           | Settings → Build tools        |
-| 4. Hytale       | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                 | Settings → Hytale             |
-| 5. AI assistant | Pick Claude, Codex or Ollama and connect it                                                                                                                   | Settings → AI assistant       |
-| 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                       | —                             |
+| 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                               | Settings → Build tools        |
+| 4. Hytale       | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                     | Settings → Hytale             |
+| 5. AI assistant | Pick Claude, Codex or Ollama and connect it                                                                                                                       | Settings → AI assistant       |
+| 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                           | —                             |
 
 ### Build tools
 

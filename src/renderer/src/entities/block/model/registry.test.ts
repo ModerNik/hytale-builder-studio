@@ -29,7 +29,9 @@ const mk = (id: string, extra: Partial<BlockInfo> = {}): BlockInfo => ({
 describe('Hytale namespaces, subcategories and shapes', () => {
   it('classifies blocks into top-level Hytale namespaces', () => {
     expect(namespaceOf(mk('Rock_Stone', { categories: ['Blocks.Rocks'] }))).toBe('blocks')
-    expect(namespaceOf(mk('Furniture_Tavern_Door', { categories: ['Furniture.Doors'] }))).toBe('furniture')
+    expect(namespaceOf(mk('Furniture_Tavern_Door', { categories: ['Furniture.Doors'] }))).toBe(
+      'furniture'
+    )
     expect(namespaceOf(mk('Food_Bread', { categories: ['Items.Foods'] }))).toBe('items')
     expect(namespaceOf(mk('Editor_Marker', { categories: ['Tool.TechnicalBlocks'] }))).toBe('tools')
   })
@@ -61,8 +63,14 @@ describe('Hytale namespaces, subcategories and shapes', () => {
     expect(shapeOf(mk('Rock_Stone_Wall', { drawType: 'Model' }))).toBe('wall')
     expect(shapeOf(mk('Wood_Oak_Fence', { drawType: 'Model' }))).toBe('fence')
     expect(shapeOf(mk('Wood_Oak_Beam', { drawType: 'Model' }))).toBe('beam')
-    expect(shapeOf(mk('Furniture_Tavern_Door', { drawType: 'Model', categories: ['Furniture.Doors'] }))).toBe('door')
-    expect(shapeOf(mk('Furniture_Tavern_Chair', { drawType: 'Model', categories: ['Furniture.Furniture'] }))).toBe('model')
+    expect(
+      shapeOf(mk('Furniture_Tavern_Door', { drawType: 'Model', categories: ['Furniture.Doors'] }))
+    ).toBe('door')
+    expect(
+      shapeOf(
+        mk('Furniture_Tavern_Chair', { drawType: 'Model', categories: ['Furniture.Furniture'] })
+      )
+    ).toBe('model')
   })
 })
 
@@ -98,29 +106,50 @@ describe('filterBlocks', () => {
   const blocks = [
     mk('Rock_Stone', { categories: ['Blocks.Rocks'], set: 'Rock_Stone' }),
     mk('Wood_Oak_Stairs', { drawType: 'Model', categories: ['Blocks.Wood'], set: 'Wood_Oak' }),
-    mk('Furniture_Tavern_Door', { drawType: 'Model', categories: ['Furniture.Doors'], set: 'Furniture_Tavern' }),
-    mk('Furniture_Tavern_Lamp', { drawType: 'Model', categories: ['Furniture.Lighting'], set: 'Furniture_Tavern' })
+    mk('Furniture_Tavern_Door', {
+      drawType: 'Model',
+      categories: ['Furniture.Doors'],
+      set: 'Furniture_Tavern'
+    }),
+    mk('Furniture_Tavern_Lamp', {
+      drawType: 'Model',
+      categories: ['Furniture.Lighting'],
+      set: 'Furniture_Tavern'
+    })
   ]
 
   it('filters by namespace, subcategory and shape', () => {
     const ids = (q: Parameters<typeof filterBlocks>[1]): string[] =>
       filterBlocks(blocks, q).map((b) => b.id)
 
-    expect(ids({ namespace: 'blocks', subcategory: 'all', shapes: [], search: '', recent: [] })).toEqual([
-      'Rock_Stone',
-      'Wood_Oak_Stairs'
-    ])
     expect(
-      ids({ namespace: 'blocks', subcategory: 'Blocks.Wood', shapes: ['stairs'], search: '', recent: [] })
+      ids({ namespace: 'blocks', subcategory: 'all', shapes: [], search: '', recent: [] })
+    ).toEqual(['Rock_Stone', 'Wood_Oak_Stairs'])
+    expect(
+      ids({
+        namespace: 'blocks',
+        subcategory: 'Blocks.Wood',
+        shapes: ['stairs'],
+        search: '',
+        recent: []
+      })
     ).toEqual(['Wood_Oak_Stairs'])
     expect(
-      ids({ namespace: 'furniture', subcategory: 'Furniture.Doors', shapes: [], search: '', recent: [] })
+      ids({
+        namespace: 'furniture',
+        subcategory: 'Furniture.Doors',
+        shapes: [],
+        search: '',
+        recent: []
+      })
     ).toEqual(['Furniture_Tavern_Door'])
   })
 
   it('searches across id, set, and categories regardless of namespace', () => {
     const ids = (search: string): string[] =>
-      filterBlocks(blocks, { namespace: 'furniture', shapes: [], search, recent: [] }).map((b) => b.id)
+      filterBlocks(blocks, { namespace: 'furniture', shapes: [], search, recent: [] }).map(
+        (b) => b.id
+      )
     expect(ids('oak stairs')).toEqual(['Wood_Oak_Stairs'])
     expect(ids('tavern')).toEqual(['Furniture_Tavern_Door', 'Furniture_Tavern_Lamp'])
     expect(ids('lighting')).toEqual(['Furniture_Tavern_Lamp'])

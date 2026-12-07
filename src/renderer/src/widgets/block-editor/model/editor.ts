@@ -3,12 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { FluidInfo, HitboxBox } from '@shared/api'
-import {
-  cellDisplayLabel,
-  isAirCell,
-  parseCellState,
-  type EditFluid
-} from '@shared/hytale-edits'
+import { cellDisplayLabel, isAirCell, parseCellState, type EditFluid } from '@shared/hytale-edits'
 import { verifyRotation } from '@shared/hytale-math'
 import { studio } from '@/shared/api/studio'
 import { useShortcuts } from '@/shared/lib/shortcuts'
@@ -327,7 +322,9 @@ export function useBlockEditor({
         for (let x = min[0]; x <= max[0]; x++) boxCells.push([x, y, z])
     const changes = buildAtomicEraseChanges(boxCells, read, lookup)
     commit(
-      n === 1 && selection.state ? `Erase ${blockName(selection.state)}` : `Erase ${changes.length} blocks`,
+      n === 1 && selection.state
+        ? `Erase ${blockName(selection.state)}`
+        : `Erase ${changes.length} blocks`,
       'select',
       changes
     )
@@ -375,7 +372,12 @@ export function useBlockEditor({
         p.add && s
           ? { ...s, ...boxOf(s.anchor, p.cell) }
           : fp && fp.cells.length > 1
-            ? { anchor: fp.origin, min: fp.box.min, max: fp.box.max, state: read(fp.origin) ?? p.state }
+            ? {
+                anchor: fp.origin,
+                min: fp.box.min,
+                max: fp.box.max,
+                state: read(fp.origin) ?? p.state
+              }
             : { anchor: p.cell, min: p.cell, max: p.cell, state: p.state }
       )
       return
@@ -440,7 +442,8 @@ export function useBlockEditor({
   const tbox = transforming && selection && volume(selection) <= MAX_CELLS ? selection : null
   const copy = options.transform.mode === 'copy'
   const tblocks = useMemo(
-    () => (tbox ? transformed(tbox, STILL, readOf(history.layer, reader, origin), lookup).length : null),
+    () =>
+      tbox ? transformed(tbox, STILL, readOf(history.layer, reader, origin), lookup).length : null,
     [tbox, history.layer, reader, origin, lookup]
   )
   const tchanges = useMemo(

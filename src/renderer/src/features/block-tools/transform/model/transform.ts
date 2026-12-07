@@ -78,12 +78,7 @@ export function landing(box: Box, m: Moves): Box {
 }
 
 /** The box's blocks where they land, their states turned and flipped with them. */
-export function transformed(
-  box: Box,
-  m: Moves,
-  read: Read,
-  meta?: BlockMetaLookup
-): Change[] {
+export function transformed(box: Box, m: Moves, read: Read, meta?: BlockMetaLookup): Change[] {
   const size = sizeOf(box)
   const k = quarter(m.turns)
   const at = landing(box, m).min
@@ -103,7 +98,10 @@ export function transformed(
           states.set(
             s,
             turnState(
-              ([0, 1, 2] as FlipAxis[]).reduce((t, a) => (m.flip[a] ? flipState(t, a, meta) : t), s),
+              ([0, 1, 2] as FlipAxis[]).reduce(
+                (t, a) => (m.flip[a] ? flipState(t, a, meta) : t),
+                s
+              ),
               k,
               meta
             )

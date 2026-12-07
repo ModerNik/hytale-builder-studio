@@ -511,7 +511,12 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   await expect(invoke('jobs:run', { build: 'starter', part: 'check' })).rejects.toThrow(
     'Install engine'
   )
-  await expect(invoke('bridge:call', { method: 'lint' })).rejects.toThrow('Install engine')
+  await expect(
+    invoke('bridge:call', {
+      method: 'lint',
+      params: { path: 'builds/starter/out/proto.prefab.json' }
+    })
+  ).rejects.toThrow('Install engine')
   await expect(invoke('builds:create', 'starter')).rejects.toThrow('Install engine')
   await expect(
     invoke('agent:send', {
@@ -536,7 +541,12 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   await expect(invoke('jobs:run', { build: 'starter', part: 'proto' })).rejects.toThrow(
     'texture pack'
   )
-  await expect(invoke('bridge:call', { method: 'render' })).rejects.toThrow('texture pack')
+  await expect(
+    invoke('bridge:call', {
+      method: 'render',
+      params: { path: 'builds/starter/out/proto.prefab.json' }
+    })
+  ).rejects.toThrow('texture pack')
   await expect(
     invoke('jobs:run', { build: 'starter', part: 'proto', noRender: true })
   ).resolves.toBe(1)

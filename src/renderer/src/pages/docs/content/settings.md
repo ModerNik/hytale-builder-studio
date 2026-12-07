@@ -78,17 +78,17 @@ Tools Builder Studio installs and manages in its own folder.
 - **Custom program and folder locations**: manual overrides. Only change them if you were asked to;
   an empty field uses the detected location shown in gray.
 
-| Field                | Default when empty                                                               |
-| -------------------- | -------------------------------------------------------------------------------- |
-| Claude Code program  | Detected `claude.exe` (usually `~/.local/bin/claude.exe`)                        |
-| Codex program        | Found on PATH                                                                    |
-| Git Bash program     | Found automatically                                                              |
-| Python runtime       | `<active build tools>/python.exe`                                                |
-| Build tools folder   | `%APPDATA%\hytale-builder-studio\runtime`                                        |
-| Active build tools   | Filled in when tools are installed (`<build tools folder>/current`)              |
-| Cache folder         | `%APPDATA%\hytale-builder-studio\cache`: packs, renders, export staging          |
-| Assets folder        | `<workspace>/assets`                                                             |
-| App resources folder | Bundled with the app (`<app resources>/engine/`)                                 |
+| Field                | Default when empty                                                      |
+| -------------------- | ----------------------------------------------------------------------- |
+| Claude Code program  | Detected `claude.exe` (usually `~/.local/bin/claude.exe`)               |
+| Codex program        | Found on PATH                                                           |
+| Git Bash program     | Found automatically                                                     |
+| Python runtime       | `<active build tools>/python.exe`                                       |
+| Build tools folder   | `%APPDATA%\hytale-builder-studio\runtime`                               |
+| Active build tools   | Filled in when tools are installed (`<build tools folder>/current`)     |
+| Cache folder         | `%APPDATA%\hytale-builder-studio\cache`: packs, renders, export staging |
+| Assets folder        | `<workspace>/assets`                                                    |
+| App resources folder | Bundled with the app (`<app resources>/engine/`)                        |
 
 Set **Build tools folder** before installing tools to keep them somewhere else.
 
@@ -97,41 +97,41 @@ Set **Build tools folder** before installing tools to keep them somewhere else.
 Stored at `%APPDATA%\hytale-builder-studio\settings.json`. Relative paths resolve against the workspace.
 Older settings files are migrated automatically and backed up to `settings.json.v1.bak`.
 
-| Key               | Type                                                      | Default                                 | Meaning                                                                          |
-| ----------------- | --------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
-| `version`         | `2`                                                       | `2`                                     | Schema version                                                                   |
-| `workspace`       | path                                                      | `""`                                    | The workspace folder                                                             |
-| `setup`           | object                                                    | `{ step: "welcome", completed: false }` | First-run setup progress                                                         |
-| `saves`           | path                                                      | `""`                                    | Optional Hytale `Saves/` folder override                                         |
-| `resources`       | path                                                      | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                            |
-| `runtime`         | path                                                      | `""`                                    | Active build tools folder                                                        |
-| `runtimeHome`     | path                                                      | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                             |
-| `previousRuntime` | path                                                      | `""`                                    | Last working tools folder, for **Restore previous**                              |
-| `browser`         | path                                                      | `""`                                    | Managed preview browser folder                                                   |
-| `git`             | path                                                      | `""`                                    | Managed Git; an installed Git takes precedence                                   |
-| `cache`           | path                                                      | `""` (`<userData>/cache`)               | Slim render packs, temporary renders and export staging                          |
-| `assets`          | path                                                      | `""` (`<workspace>/assets`)             | Prefab library                                                                   |
-| `importSource`    | path                                                      | `""`                                    | An older checkout offered as an import suggestion; never activated automatically |
-| `python`          | path                                                      | `""` (`<runtime>/python.exe`)           | Python interpreter with the `hyb` engine installed                               |
-| `hytaleHome`      | path                                                      | `""` (detected)                         | Hytale installation root                                                         |
-| `patchline`       | `"release"` \| `"pre-release"`                            | `"release"`                             | Default Hytale patchline for new projects                                        |
-| `assetsZip`       | path                                                      | `""` (detected)                         | Optional override for `Assets.zip`                                               |
-| `extraPacks`      | `string[]`                                                | `[]`                                    | Optional layered mod Asset Pack ZIPs or folders                                  |
-| `pack`            | path                                                      | `""`                                    | Optional override for the cached slim render pack ZIP                            |
-| `exportMode`      | `"world"` \| `"asset-pack"` \| `"folder"`                 | `"folder"`                              | Default Ship export destination mode                                             |
-| `exportWorld`     | path                                                      | `""`                                    | Selected World Save folder when `exportMode === "world"`                         |
-| `exportAssetPack` | string                                                    | `""`                                    | Selected Asset Pack name when `exportMode === "asset-pack"`                      |
-| `exportModsDir`   | path                                                      | `""` (detected)                         | Optional `Mods/` folder override when `exportMode === "asset-pack"`              |
-| `prefabs`         | path                                                      | `""`                                    | Custom export folder when `exportMode === "folder"` (`HYB_PREFABS`)              |
-| `claude`          | path                                                      | `""` (detected)                         | `claude.exe`                                                                     |
-| `provider`        | `"claude"` \| `"codex"` \| `"ollama"`                     | `"claude"`                              | AI assistant                                                                     |
-| `codex`           | path                                                      | `""` (detected)                         | `codex.exe`                                                                      |
-| `gitBash`         | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                       |
-| `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                    |
-| `ollamaModel`     | string                                                    | `""`                                    | An installed Ollama model                                                        |
-| `agentAllow`      | `{ [build]: string[] }`                                   | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                  |
-| `variantCap`      | 2–6                                                       | `3`                                     | Variant sessions at once                                                         |
-| `appearance`      | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                          |
+| Key               | Type                                                      | Default                                 | Meaning                                                                           |
+| ----------------- | --------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| `version`         | `2`                                                       | `2`                                     | Schema version                                                                    |
+| `workspace`       | path                                                      | `""`                                    | The workspace folder                                                              |
+| `setup`           | object                                                    | `{ step: "welcome", completed: false }` | First-run setup progress                                                          |
+| `saves`           | path                                                      | `""`                                    | Optional Hytale `Saves/` folder override                                          |
+| `resources`       | path                                                      | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                             |
+| `runtime`         | path                                                      | `""`                                    | Active build tools folder                                                         |
+| `runtimeHome`     | path                                                      | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                              |
+| `previousRuntime` | path                                                      | `""`                                    | Last working tools folder, for **Restore previous**                               |
+| `browser`         | path                                                      | `""`                                    | Managed preview browser folder                                                    |
+| `git`             | path                                                      | `""`                                    | Managed Git; an installed Git takes precedence                                    |
+| `cache`           | path                                                      | `""` (`<userData>/cache`)               | Slim render packs, temporary renders and export staging                           |
+| `assets`          | path                                                      | `""` (`<workspace>/assets`)             | Prefab library                                                                    |
+| `importSource`    | path                                                      | `""`                                    | An older checkout offered as an import suggestion; never activated automatically  |
+| `python`          | path                                                      | `""` (`<runtime>/python.exe`)           | Python interpreter with the `hyb` engine installed                                |
+| `hytaleHome`      | path                                                      | `""` (detected)                         | Hytale installation root                                                          |
+| `patchline`       | `"release"` \| `"pre-release"`                            | `"release"`                             | Default Hytale patchline for new projects                                         |
+| `assetsZip`       | path                                                      | `""` (detected)                         | Optional override for `Assets.zip`                                                |
+| `extraPacks`      | `string[]`                                                | `[]`                                    | Optional layered mod Asset Pack ZIPs or folders                                   |
+| `pack`            | path                                                      | `""`                                    | Optional override for the cached slim render pack ZIP                             |
+| `exportMode`      | `"world"` \| `"asset-pack"` \| `"folder"`                 | `"folder"`                              | Default Ship export destination mode                                              |
+| `exportWorld`     | path                                                      | `""`                                    | Selected World Save folder when `exportMode === "world"`                          |
+| `exportAssetPack` | string                                                    | `""`                                    | Selected Asset Pack name when `exportMode === "asset-pack"`                       |
+| `exportModsDir`   | path                                                      | `""` (detected)                         | Optional `Mods/` folder override when `exportMode === "asset-pack"`               |
+| `prefabs`         | path                                                      | `""`                                    | Custom export folder when `exportMode === "folder"` (`HYB_PREFABS`)               |
+| `claude`          | path                                                      | `""` (detected)                         | `claude.exe`                                                                      |
+| `provider`        | `"claude"` \| `"codex"` \| `"ollama"`                     | `"claude"`                              | AI assistant                                                                      |
+| `codex`           | path                                                      | `""` (detected)                         | `codex.exe`                                                                       |
+| `gitBash`         | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                        |
+| `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                     |
+| `ollamaModel`     | string                                                    | `""`                                    | An installed Ollama model                                                         |
+| `agentAllow`      | `{ [build]: string[] }`                                   | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                   |
+| `variantCap`      | 2–6                                                       | `3`                                     | Variant sessions at once                                                          |
+| `appearance`      | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                           |
 | `linter`          | `{ enabled: boolean, rules: Record<LintRule, boolean> }`  | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (7 Hytale rules, all `true` by default) |
 
 The schema is `SettingsSchema` in `src/shared/api.ts`.

@@ -28,15 +28,15 @@ round file either way.
 
 ### round_N.json
 
-| Field                    | Content                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `round`, `build`, `date` | Review number, build name, `YYYY-MM-DD`                                                                                                        |
-| `question`               | What the review asked                                                                                                                          |
+| Field                    | Content                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `round`, `build`, `date` | Review number, build name, `YYYY-MM-DD`                                                                                                                    |
+| `question`               | What the review asked                                                                                                                                      |
 | `files[]`                | Each version shown: `name` (stem), `path` (`builds/<name>/out/<stem>.prefab.json` or `.lpf`), `paste` (world position of its min corner, or null), `sheet` |
-| `pick`                   | The picked file's `name`, or null for none of them                                                                                             |
-| `approved`               | Part names approved this review                                                                                                                |
-| `pins`                   | Numbered pins on blocks or sheet pixels, each with a note                                                                                      |
-| `notes`                  | Free text                                                                                                                                      |
+| `pick`                   | The picked file's `name`, or null for none of them                                                                                                         |
+| `approved`               | Part names approved this review                                                                                                                            |
+| `pins`                   | Numbered pins on blocks or sheet pixels, each with a note                                                                                                  |
+| `notes`                  | Free text                                                                                                                                                  |
 
 The schema is `ReviewRoundSchema` in `src/shared/api.ts`.
 

@@ -41,24 +41,28 @@ export default function CheckboxSection(): ReactElement {
       <div className="grid gap-6 md:grid-cols-2">
         <Fieldset legend="Checks to run" description="Select all toggles every check.">
           <Field label="All checks" orientation="horizontal">
-            <Checkbox
-              checked={all}
-              onCheckedChange={(v) => setOn(v === true ? checks : [])}
-            />
+            <Checkbox checked={all} onCheckedChange={(v) => setOn(v === true ? checks : [])} />
           </Field>
           <div className="flex flex-col gap-2 ps-6">
             {checks.map((c) => (
               <Field key={c} label={c} orientation="horizontal">
                 <Checkbox
                   checked={on.includes(c)}
-                  onCheckedChange={(v) => setOn(v === true ? [...on, c] : on.filter((x) => x !== c))}
+                  onCheckedChange={(v) =>
+                    setOn(v === true ? [...on, c] : on.filter((x) => x !== c))
+                  }
                 />
               </Field>
             ))}
           </div>
         </Fieldset>
         <div className="flex flex-col gap-3">
-          <Field label="I understand this overwrites build.py" orientation="horizontal" required error="Confirm to continue">
+          <Field
+            label="I understand this overwrites build.py"
+            orientation="horizontal"
+            required
+            error="Confirm to continue"
+          >
             <Checkbox />
           </Field>
           <Field label={LONG} orientation="horizontal" hint="Long labels wrap beside the box">

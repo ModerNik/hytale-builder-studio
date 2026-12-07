@@ -61,8 +61,8 @@ export default function SegmentedControlSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        For two to five mutually exclusive options that apply at once (theme, view mode). Arrow keys move
-        between segments; clicking the selected one keeps it selected.
+        For two to five mutually exclusive options that apply at once (theme, view mode). Arrow keys
+        move between segments; clicking the selected one keeps it selected.
       </Guidance>
     </div>
   )

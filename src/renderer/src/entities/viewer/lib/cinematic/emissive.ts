@@ -2,11 +2,7 @@
 // for selective HDR emissive bloom and colored localized bounce point lights.
 import * as THREE from 'three'
 import { HytaleMesher, type BlockColorMap } from '../render/mesher'
-import type {
-  HytaleCatalog,
-  HytaleColorLight,
-  HytaleResources
-} from '../render/resources'
+import type { HytaleCatalog, HytaleColorLight, HytaleResources } from '../render/resources'
 import { isAir, type HytaleVolume } from '../render/prefab'
 
 export interface EmissiveSpec {
@@ -54,7 +50,10 @@ export function colorLightToEmissive(
     ((Math.round(ng * 255) & 0xff) << 8) |
     (Math.round(nb * 255) & 0xff)
 
-  const strength = Math.min(1, Math.max(peak / MAX_CHANNEL, Math.min(1, radius / MAX_CHANNEL) * 0.5))
+  const strength = Math.min(
+    1,
+    Math.max(peak / MAX_CHANNEL, Math.min(1, radius / MAX_CHANNEL) * 0.5)
+  )
   const intensity = 0.7 + strength * 1.2
   // Scale HDR overlay gently by emission strength so dim lights glow softly while lamps/lava bloom strongly.
   const glowScale = 0.65 + strength * 0.65
@@ -138,8 +137,7 @@ export async function buildEmissiveLayer(
   const blockSpecs = volume.palette.map((id) => emissiveInfo(id, resources))
   const fluidSpecs = (volume.fluidPalette ?? []).map((id) => emissiveFluidInfo(id, resources))
   const hasAnyBlock = blockSpecs.some(Boolean)
-  const hasAnyFluid =
-    Boolean(volume.fluidIds && volume.fluidLevels) && fluidSpecs.some(Boolean)
+  const hasAnyFluid = Boolean(volume.fluidIds && volume.fluidLevels) && fluidSpecs.some(Boolean)
 
   const group = new THREE.Group()
   group.name = 'cinematic-emissive'

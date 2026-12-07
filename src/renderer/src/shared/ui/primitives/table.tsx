@@ -22,7 +22,10 @@ function Table({
       <table
         data-slot="table"
         data-dense={dense || undefined}
-        className={cn('group/table w-full caption-bottom border-collapse text-base tabular-nums', className)}
+        className={cn(
+          'group/table w-full caption-bottom border-collapse text-base tabular-nums',
+          className
+        )}
         {...props}
       />
     </div>
@@ -48,7 +51,13 @@ function TableHeader({
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>): React.ReactElement {
-  return <tbody data-slot="table-body" className={cn('[&_tr:last-child]:border-0', className)} {...props} />
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn('[&_tr:last-child]:border-0', className)}
+      {...props}
+    />
+  )
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>): React.ReactElement {
@@ -100,9 +109,16 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>): React.R
   )
 }
 
-function TableCaption({ className, ...props }: React.ComponentProps<'caption'>): React.ReactElement {
+function TableCaption({
+  className,
+  ...props
+}: React.ComponentProps<'caption'>): React.ReactElement {
   return (
-    <caption data-slot="table-caption" className={cn('mt-3 text-sm text-fg-muted', className)} {...props} />
+    <caption
+      data-slot="table-caption"
+      className={cn('mt-3 text-sm text-fg-muted', className)}
+      {...props}
+    />
   )
 }
 

@@ -220,7 +220,11 @@ export class CodexAgent {
       )
       this.rpc = rpc
       await rpc.request('initialize', {
-        clientInfo: { name: 'builder_studio', title: 'Builder Studio', version: '1.0.3' },
+        clientInfo: {
+          name: 'hytale_builder_studio',
+          title: 'Hytale Builder Studio',
+          version: '0.1.0'
+        },
         capabilities: { experimentalApi: true }
       })
       if (epoch !== this.epoch) throw new Error('Provider connection cancelled')

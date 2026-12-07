@@ -618,7 +618,7 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   perfMark('app-ready')
-  electronApp.setAppUserModelId('dev.builder-studio')
+  electronApp.setAppUserModelId('dev.hytale-builder-studio')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
   registerIpc()

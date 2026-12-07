@@ -2,12 +2,12 @@
 
 ## Supported versions
 
-Security fixes are released on the latest stable `1.x` release of Builder Studio.
+Security fixes are released on the latest release of Hytale Builder Studio.
 
-| Version                | Supported                                |
-| ---------------------- | ---------------------------------------- |
-| Latest release (`1.x`) | Yes                                      |
-| Older releases         | No — please update to the latest release |
+| Version        | Supported                                |
+| -------------- | ---------------------------------------- |
+| Latest release | Yes                                      |
+| Older releases | No — please update to the latest release |
 
 ## Reporting a vulnerability
 
@@ -15,7 +15,7 @@ Please **do not** report security vulnerabilities through public GitHub issues.
 
 Instead, report them privately using GitHub's private vulnerability reporting:
 
-- Open a [GitHub Security Advisory](https://github.com/ModerNik/builder-studio/security/advisories/new) on this repository.
+- Open a [GitHub Security Advisory](https://github.com/ModerNik/hytale-builder-studio/security/advisories/new) on this repository.
 
 Please include as much detail as possible to help reproduce and assess the issue:
 

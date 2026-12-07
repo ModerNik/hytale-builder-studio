@@ -593,11 +593,11 @@ export function releaseSource(
   version: string,
   request: Fetcher = fetch
 ): Pick<RuntimeDeps, 'manifest' | 'asset'> {
-  const base = 'https://api.github.com/repos/ModerNik/builder-studio'
+  const base = 'https://api.github.com/repos/ModerNik/hytale-builder-studio'
   let assets: { name: string; url: string }[] = []
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'Builder-Studio'
+    'User-Agent': 'Hytale-Builder-Studio'
   }
   return {
     async manifest(signal) {

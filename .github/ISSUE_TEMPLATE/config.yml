@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://github.com/ModerNik/builder-studio/blob/main/src/renderer/src/pages/docs/content/README.md
-    about: Read the Builder Studio user guide and reference documentation
+    url: https://github.com/ModerNik/hytale-builder-studio/blob/main/src/renderer/src/pages/docs/content/README.md
+    about: Read the Hytale Builder Studio user guide and reference documentation
   - name: Report a security vulnerability
-    url: https://github.com/ModerNik/builder-studio/security/advisories/new
+    url: https://github.com/ModerNik/hytale-builder-studio/security/advisories/new
     about: Report security issues privately instead of opening a public issue

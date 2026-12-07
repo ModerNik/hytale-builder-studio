@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { UpdateState } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 
-export const releasesUrl = 'https://github.com/ModerNik/builder-studio/releases'
+export const releasesUrl = 'https://github.com/ModerNik/hytale-builder-studio/releases'
 
 export function updateText(state: UpdateState): string {
   switch (state.s) {

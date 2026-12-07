@@ -13,8 +13,8 @@ You can run the dev server, inspect the UI kit (`/kit`), work on the 3D viewer a
 ## Getting started
 
 ```bash
-git clone https://github.com/ModerNik/builder-studio.git
-cd builder-studio
+git clone https://github.com/ModerNik/hytale-builder-studio.git
+cd hytale-builder-studio
 npm install
 npm run dev
 ```

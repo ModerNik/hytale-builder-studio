@@ -3,6 +3,7 @@ import { existsSync } from 'fs'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, join, resolve } from 'path'
+import { pathToFileURL } from 'url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings } from '@shared/api'
 import runtimeSources from '../../../runtime/sources.json'
@@ -249,7 +250,9 @@ describe('download integrity', () => {
     const signal = new AbortController().signal
     const info = await source.manifest(signal)
     await source.asset(info.engine, join(f.root, 'api.zip'), signal, vi.fn())
-    expect(request.mock.calls[0][0]).toContain('/releases/tags/v1.0.3')
+    expect(request.mock.calls[0][0]).toBe(
+      'https://api.github.com/repos/ModerNik/hytale-builder-studio/releases/tags/v1.0.3'
+    )
     expect(request.mock.calls[1][1].headers).toMatchObject({
       Accept: 'application/octet-stream'
     })
@@ -493,5 +496,66 @@ describe('installer delivery', () => {
     await expect(
       source.asset(info, join(f.root, 'substitute.zip'), signal, vi.fn())
     ).rejects.toThrow('does not match')
+  })
+
+  it('stages hytale-builder-studio-engine and builder-git archives in prepareDelivery', async () => {
+    const { prepareDelivery } = (await import(
+      pathToFileURL(resolve('scripts/prepare-delivery.mts')).href
+    )) as { prepareDelivery: (root: string, value?: string) => void }
+    const f = await setup()
+    const runtimeDir = join(f.root, 'out/runtime')
+    await mkdir(runtimeDir, { recursive: true })
+    const engineBytes = Buffer.from('hytale engine archive')
+    const gitBytes = Buffer.from('portable git archive')
+    const engineAsset = 'hytale-builder-studio-engine-0.1.0.zip'
+    const gitAsset = 'builder-git-win-x64.zip'
+    await writeFile(join(runtimeDir, engineAsset), engineBytes)
+    await writeFile(join(runtimeDir, gitAsset), gitBytes)
+    await writeFile(join(f.root, 'package.json'), JSON.stringify({ version: '0.1.0' }))
+    const manifest = {
+      schema: 1,
+      appVersion: '0.1.0',
+      platform: 'win32-x64',
+      engine: {
+        version: '0.1.0-engine-0.1.0',
+        asset: engineAsset,
+        bytes: engineBytes.length,
+        sha256: createHash('sha256').update(engineBytes).digest('hex')
+      },
+      git: {
+        version: '2.53.0',
+        asset: gitAsset,
+        bytes: gitBytes.length,
+        sha256: createHash('sha256').update(gitBytes).digest('hex')
+      }
+    }
+    await writeFile(join(runtimeDir, 'runtime-manifest.json'), JSON.stringify(manifest))
+
+    prepareDelivery(f.root, 'false')
+    expect((await readdir(join(runtimeDir, 'delivery'))).sort()).toEqual([
+      'delivery.json',
+      'runtime-manifest.json'
+    ])
+    expect(JSON.parse(await readFile(join(runtimeDir, 'delivery/delivery.json'), 'utf8'))).toEqual({
+      mode: 'download'
+    })
+
+    prepareDelivery(f.root, 'true')
+    expect((await readdir(join(runtimeDir, 'delivery'))).sort()).toEqual([
+      gitAsset,
+      'delivery.json',
+      engineAsset,
+      'runtime-manifest.json'
+    ])
+    expect(JSON.parse(await readFile(join(runtimeDir, 'delivery/delivery.json'), 'utf8'))).toEqual({
+      mode: 'bundled'
+    })
+
+    // Re-running download mode cleans up previously staged hytale-builder-studio-engine-*.zip cleanly.
+    prepareDelivery(f.root, 'false')
+    expect((await readdir(join(runtimeDir, 'delivery'))).sort()).toEqual([
+      'delivery.json',
+      'runtime-manifest.json'
+    ])
   })
 })

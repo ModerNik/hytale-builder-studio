@@ -377,28 +377,42 @@ export async function outSize(repo: string, name: string): Promise<number> {
 export class ProjectService {
   private watcher: FSWatcher | null = null
   private timer: NodeJS.Timeout | undefined
+  private epoch = 0
 
   constructor(private changed: () => void) {}
 
   async watch(repo: string): Promise<void> {
-    await this.dispose()
-    if (!repo || !existsSync(join(repo, 'builds'))) return
-    this.watcher = watch(join(repo, 'builds'), {
+    const epoch = ++this.epoch
+    await this.closeWatcher()
+    if (epoch !== this.epoch || !repo || !existsSync(join(repo, 'builds'))) return
+    const watcher = watch(join(repo, 'builds'), {
       ignoreInitial: true,
       depth: 3, // builds/<name>/out/<stem>_3d/sheet.png
       awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
       ignored: (p) => /[\\/](__pycache__|\.cache|\.diff|\.parts|node_modules)([\\/]|$)/.test(p)
     })
-    this.watcher.on('all', () => {
+    if (epoch !== this.epoch) {
+      await watcher.close()
+      return
+    }
+    this.watcher = watcher
+    watcher.on('all', () => {
+      if (epoch !== this.epoch) return
       clearTimeout(this.timer)
       this.timer = setTimeout(this.changed, 300)
     })
   }
 
-  async dispose(): Promise<void> {
+  private async closeWatcher(): Promise<void> {
     clearTimeout(this.timer)
+    this.timer = undefined
     const watcher = this.watcher
     this.watcher = null
     await watcher?.close()
+  }
+
+  async dispose(): Promise<void> {
+    this.epoch++
+    await this.closeWatcher()
   }
 }

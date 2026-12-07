@@ -13,7 +13,7 @@ vi.mock('../app/settings', () => ({
 function processDouble(): EventEmitter & {
   stdout: EventEmitter
   stderr: EventEmitter
-  stdin: { write: ReturnType<typeof vi.fn> }
+  stdin: EventEmitter & { write: ReturnType<typeof vi.fn> }
 } {
   const stream = (): EventEmitter => {
     const emitter = new EventEmitter()
@@ -23,7 +23,7 @@ function processDouble(): EventEmitter & {
   return Object.assign(new EventEmitter(), {
     stdout: stream(),
     stderr: stream(),
-    stdin: { write: vi.fn() }
+    stdin: Object.assign(new EventEmitter(), { write: vi.fn() })
   })
 }
 
@@ -81,19 +81,59 @@ it('parts can finish while an independent analysis worker is busy; disposal reje
   expect(mocks.kill).toHaveBeenCalledTimes(2)
 })
 
-it('rejects on a crash and ignores output from the previous process after restart', async () => {
+it('rejects on a crash, flushes trailing stderr on close, and ignores output from the previous process after restart', async () => {
   const old = processDouble(),
     fresh = processDouble()
   mocks.spawn.mockReturnValueOnce(old).mockReturnValueOnce(fresh)
   const bridge = new PythonBridge()
   const first = bridge.call('parts')
-  const rejected = expect(first).rejects.toThrow('exited')
-  old.emit('exit', 1)
+  const rejected = expect(first).rejects.toThrow(/exited.*last-stderr-line/s)
+  old.stderr.emit('data', 'last-stderr-line') // no trailing newline: flushed on close
+  old.emit('close', 1)
   await rejected
   const next = bridge.call('parts')
   old.stdout.emit('data', '{"id":2,"type":"error","error":{"code":"old","message":"stale"}}\n')
   fresh.stdout.emit('data', '{"id":2,"type":"result","data":42}\n')
   await expect(next).resolves.toBe(42)
+  bridge.dispose()
+})
+
+it('handles stdin EPIPE errors cleanly and enforces per-call timeouts extended by progress', async () => {
+  vi.useFakeTimers()
+  const first = processDouble(),
+    second = processDouble(),
+    third = processDouble()
+  mocks.spawn.mockReturnValueOnce(first).mockReturnValueOnce(second).mockReturnValueOnce(third)
+  const bridge = new PythonBridge(false, undefined, 5000, 1000)
+
+  const epipeCall = bridge.call('lint')
+  const epipeErr = expect(epipeCall).rejects.toThrow('stdin error: EPIPE')
+  first.stdin.emit('error', new Error('EPIPE'))
+  await epipeErr
+
+  // Progress resets the call timeout so active long-running calls do not time out
+  const progress = vi.fn()
+  const slow = bridge.call('render', {}, progress)
+  vi.advanceTimersByTime(700)
+  second.stdout.emit(
+    'data',
+    '{"id":2,"type":"progress","data":{"stage":"meshing","fraction":0.5}}\n'
+  )
+  vi.advanceTimersByTime(700)
+  second.stdout.emit('data', '{"id":2,"type":"result","data":{"ok":true}}\n')
+  await expect(slow).resolves.toEqual({ ok: true })
+
+  // A stalled call with no progress times out and kills the wedged worker
+  const stalled = bridge.call('lint')
+  const stalledErr = expect(stalled).rejects.toThrow('bridge lint timed out after 1000ms')
+  vi.advanceTimersByTime(1000)
+  await stalledErr
+  expect(mocks.kill).toHaveBeenCalledWith(second)
+
+  // Next call respawns a fresh worker
+  const recovered = bridge.call('lint')
+  third.stdout.emit('data', '{"id":4,"type":"result","data":"ok"}\n')
+  await expect(recovered).resolves.toBe('ok')
   bridge.dispose()
 })
 

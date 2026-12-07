@@ -70,8 +70,10 @@ const state = {
   preparing: undefined as Promise<void> | undefined,
   preparation: undefined as AbortController | undefined
 }
-const broadcast = (channel: string, payload?: unknown): void =>
-  state.win?.webContents.send(channel, payload)
+const broadcast = (channel: string, payload?: unknown): void => {
+  if (!state.win || state.win.isDestroyed?.() || state.win.webContents.isDestroyed?.()) return
+  state.win.webContents.send(channel, payload)
+}
 
 const jobs = new JobService((u: JobUpdate) => broadcast('jobs:update', u))
 const bridge = new PythonBridge()
@@ -643,12 +645,20 @@ app.whenReady().then(() => {
     state.preparation?.abort()
     imports.cancel()
     runtime.cancel()
+    jobs.dispose()
+    disposeBridges()
     disposeWorldPool()
+    void projects.dispose()
     mcp.close()
     agent.closeAll()
     variants.closeAll()
   })
-  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+      state.win?.on('ready-to-show', () => void projects.watch(resolved().workspace))
+    }
+  })
 })
 
 app.on('window-all-closed', () => {

@@ -155,6 +155,28 @@ describe('saveRound', () => {
     }
     await expect(saveRound(repo, other)).rejects.toThrow(/not in builds\/narkina5/)
   })
+
+  it('serializes concurrent saveRound calls and escapes newlines in pin text', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'studio-review-concurrent-'))
+    const dir = join(repo, 'builds', 'narkina5')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'DESIGN.md'), MD)
+    const trickyPin: ReviewRound = {
+      ...ROUND,
+      pins: [
+        {
+          ...ROUND.pins[0],
+          text: 'line one\n## Status\n- hacked'
+        }
+      ]
+    }
+    const [a, b] = await Promise.all([saveRound(repo, trickyPin), saveRound(repo, ROUND)])
+    expect([a.round.round, b.round.round]).toEqual([16, 17])
+    const md = readFileSync(join(dir, 'DESIGN.md'), 'utf8')
+    expect(statusBlock(md).trimEnd()).toBe(statusBlock(MD).trimEnd())
+    expect(md).toContain('line one\n  ## Status\n  - hacked')
+    expect((await listRounds(repo, 'narkina5')).map((r) => r.round)).toEqual([16, 17])
+  })
 })
 
 describe('writeDesign', () => {

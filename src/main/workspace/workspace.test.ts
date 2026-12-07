@@ -85,6 +85,7 @@ it('preserves an existing repository, its identity, tracked files and custom ign
   await command(git, ['config', '--local', 'user.name', 'Existing User'], { cwd: s })
   await command(git, ['config', '--local', 'user.email', 'existing@example.test'], { cwd: s })
   writeFileSync(join(s, '.gitignore'), 'custom-output/\n')
+  writeFileSync(join(s, '.git/info/exclude'), '# custom exclude\nmy-local.tmp\n')
   writeFileSync(join(s, 'keep.txt'), 'keep')
   await command(git, ['add', '.'], { cwd: s })
   await command(git, ['commit', '-m', 'fixture'], { cwd: s })
@@ -95,6 +96,9 @@ it('preserves an existing repository, its identity, tracked files and custom ign
   expect(readFileSync(join(s, '.git/config'), 'utf8')).toBe(config)
   expect(readFileSync(join(s, '.gitignore'), 'utf8')).toBe('custom-output/\n')
   expect(readFileSync(join(s, 'keep.txt'), 'utf8')).toBe('keep')
+  const exclude = readFileSync(join(s, '.git/info/exclude'), 'utf8')
+  expect(exclude.match(/my-local\.tmp/g)).toHaveLength(1)
+  expect(exclude.match(/Builder Studio workspace data/g)).toHaveLength(1)
 })
 
 it('creates a workspace repository inside a parent repo instead of using parent history', async () => {

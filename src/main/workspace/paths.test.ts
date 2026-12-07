@@ -1,9 +1,9 @@
 import { spawnSync } from 'child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { describe, expect, it } from 'vitest'
-import { canonicalPath, under } from './paths'
+import { canonicalPath, under, writeAtomic } from './paths'
 
 const root = resolve('/repo')
 
@@ -28,6 +28,21 @@ describe('under', () => {
     ])
       expect(under(root, bad), bad).toBeNull()
     expect(under('', 'a')).toBeNull()
+  })
+})
+
+describe('writeAtomic', () => {
+  it('writes atomically using unique temp filenames and leaves no temp artifacts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'studio-atomic-'))
+    try {
+      const target = join(dir, 'data.json')
+      writeAtomic(target, '{"v":1}')
+      writeAtomic(target, '{"v":2}')
+      expect(readFileSync(target, 'utf8')).toBe('{"v":2}')
+      expect(readdirSync(dir)).toEqual(['data.json'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

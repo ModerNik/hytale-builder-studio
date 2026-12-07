@@ -1,13 +1,19 @@
+import { randomUUID } from 'crypto'
 import { dirname, isAbsolute, relative, resolve, sep } from 'path'
 import { existsSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 
 /** tmp + rename, so a reader (the agent, the watcher) never sees half a file. */
 export function writeAtomic(file: string, content: string | Uint8Array): void {
-  const tmp = `${file}.${process.pid}.tmp`
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`
   writeFileSync(tmp, content)
   try {
     renameSync(tmp, file)
   } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EXDEV') {
+      writeFileSync(file, content)
+      rmSync(tmp, { force: true })
+      return
+    }
     rmSync(tmp, { force: true })
     throw e
   }

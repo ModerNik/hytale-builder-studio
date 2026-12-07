@@ -95,6 +95,18 @@ describe('loading settings', () => {
     expect(readFileSync(file, 'utf8')).toBe(raw)
   })
 
+  it('backs up corrupt JSON settings.json to .bak and recovers with defaults', async () => {
+    vi.resetModules()
+    state.dir = mkdtempSync(join(tmpdir(), 'studio settings corrupt '))
+    const file = join(state.dir, 'settings.json')
+    writeFileSync(file, '{not valid json')
+    const { getSettings } = await import('./settings')
+    expect(getSettings()).toMatchObject({ version: 2, workspace: '', variantCap: 3 })
+    const backups = readdirSync(state.dir).filter((f) => f.startsWith('settings.json.corrupt-'))
+    expect(backups).toHaveLength(1)
+    expect(readFileSync(join(state.dir, backups[0]), 'utf8')).toBe('{not valid json')
+  })
+
   it('fills Hytale linter defaults on legacy and partial settings and saves rule toggles', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio settings linter '))

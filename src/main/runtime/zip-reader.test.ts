@@ -68,4 +68,40 @@ describe('zip-reader', () => {
     // Valid PNG magic signature
     expect(icon!.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
   })
+
+  it('enforces entry decompression size limits even when ZIP header lies about uncompressedSize', () => {
+    const dir = tempDir()
+    const zipPath = join(dir, 'bomb.zip')
+    const big = Buffer.alloc(64 * 1024, 0x41)
+    const archive = Buffer.from(zipSync({ 'payload.txt': [big, { level: 9 }] }))
+
+    // First verify normal limit check
+    writeFileSync(zipPath, archive)
+    expect(() => readZipEntry(zipPath, 'payload.txt', 1024)).toThrow('exceeds 1024 byte limit')
+
+    // Now tamper with the Central Directory uncompressedSize field to claim only 16 bytes
+    clearZipCache()
+    const cdSig = Buffer.from([0x50, 0x4b, 0x01, 0x02])
+    const cdPos = archive.indexOf(cdSig)
+    expect(cdPos).toBeGreaterThanOrEqual(0)
+    archive.writeUInt32LE(16, cdPos + 24)
+    writeFileSync(zipPath, archive)
+    expect(() => readZipEntry(zipPath, 'payload.txt', 1024)).toThrow()
+  })
+
+  it('rejects corrupt ZIP64 locator offsets out of bounds', () => {
+    const dir = tempDir()
+    const zipPath = join(dir, 'bad-z64.zip')
+    const buf = Buffer.alloc(42)
+    // Fake ZIP64 locator at offset 0 pointing to offset 0x0010_0000_0000_0000 (past EOF)
+    buf.writeUInt32LE(0x07064b50, 0)
+    buf.writeBigUInt64LE(0x0000001000000000n, 8)
+    // EOCD at offset 20 with sentinel 0xffffffff cdOffset/cdSize
+    buf.writeUInt32LE(0x06054b50, 20)
+    buf.writeUInt16LE(0xffff, 30)
+    buf.writeUInt32LE(0xffffffff, 32)
+    buf.writeUInt32LE(0xffffffff, 36)
+    writeFileSync(zipPath, buf)
+    expect(() => listZipEntries(zipPath)).toThrow('ZIP64')
+  })
 })

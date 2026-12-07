@@ -13,6 +13,7 @@ import {
   encodeLowresTile,
   FLAG_LAVA,
   FLAG_WATER,
+  isValidLowresTileBytes,
   LOWRES_CELLS,
   LOWRES_GRID,
   LOWRES_STEP,
@@ -240,6 +241,7 @@ async function readCachedLowres(
       raw.byteLength - CACHE_HEADER_BYTES
     )
     for (let i = 0; i < 4; i++) if (payload[i] !== WLO1_MAGIC[i]) return null
+    if (!isValidLowresTileBytes(payload)) return null
     return payload
   } catch {
     return null

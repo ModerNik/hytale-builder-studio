@@ -13,12 +13,15 @@ import {
 } from '@shared/api'
 import {
   archiveBuild,
+  buildDir,
   deleteVersion,
   draftPatchline,
+  isPrefabFile,
   listBuilds,
   outSize,
   renameBuild
 } from '../workspace/projects'
+import { toolPath } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
 import { listWorlds, savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
@@ -153,11 +156,16 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('builds:outSize', z.string(), (name) => outSize(resolved().workspace, name))
   handle('jobs:run', JobSpecSchema, async (spec) => {
-    const s =
-      spec.part === 'dump'
-        ? resolved(getSettings(), draftPatchline(resolved().workspace, spec.path))
-        : projectSettings(spec.build)
-    if (spec.part !== 'dump') {
+    let s: ReturnType<typeof resolved>
+    if (spec.part === 'dump') {
+      const ws = resolved().workspace
+      buildDir(ws, spec.build)
+      if (!isPrefabFile(spec.path))
+        throw new Error(`Dump target must be a .prefab.json or .lpf file: ${spec.path}`)
+      toolPath(ws, spec.path)
+      s = resolved(getSettings(), draftPatchline(ws, spec.path))
+    } else {
+      s = projectSettings(spec.build)
       if (await hasSchematicParts(s.workspace, spec.build))
         await requireSchematicEngine(s, pythonEnv(s))
       if (s.workspace !== resolved().workspace || s.python !== resolved().python)

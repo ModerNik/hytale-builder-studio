@@ -129,6 +129,13 @@ export type HytalePatchline = z.infer<typeof HytalePatchlineSchema>
 export const HytaleExportModeSchema = z.enum(HYTALE_EXPORT_MODES)
 export type HytaleExportMode = z.infer<typeof HytaleExportModeSchema>
 
+export const SAFE_PACK_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/
+
+export function isValidAssetPackName(name: string): boolean {
+  const trimmed = name.trim()
+  return SAFE_PACK_NAME_RE.test(trimmed) && !trimmed.includes('..')
+}
+
 export const HytaleExportDestinationSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('world'), worldPath: z.string().min(1) }),
   z.object({
@@ -181,7 +188,13 @@ export const SettingsSchema = z.object({
   pack: z.string().default(''), // optional override for cached slim render pack zip
   exportMode: HytaleExportModeSchema.default('folder'), // default Ship export destination mode
   exportWorld: z.string().default(''), // selected World Save path when exportMode === 'world'
-  exportAssetPack: z.string().default(''), // selected Asset Pack name when exportMode === 'asset-pack'
+  exportAssetPack: z
+    .string()
+    .default('')
+    .refine(
+      (v) => v.trim() === '' || isValidAssetPackName(v),
+      'Asset pack name must be 1-64 letters, digits, spaces, underscores, dots or hyphens without ".."'
+    ), // selected Asset Pack name when exportMode === 'asset-pack'
   exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
   prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)

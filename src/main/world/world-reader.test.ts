@@ -5,7 +5,7 @@ import { join } from 'path'
 import { zstdCompressSync } from 'zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { decodeHiresChunk, decodeLowresTile, FLAG_WATER, NO_HEIGHT } from '@shared/world-tiles'
-import { readBson } from './hytale-region'
+import { readBson, readRegionChunk } from './hytale-region'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from './site-meta'
 import { inspectWorld, readHiresChunk, readLowresTile, resolveRegionDir } from './world-reader'
 
@@ -274,6 +274,82 @@ describe('Hytale world reader', () => {
     const tile2 = decodeLowresTile(refreshed!.slice().buffer)
     expect(tile2.palette).toContain('Rock_Basalt')
     expect(tile2.palette).not.toContain('Rock_Stone')
+  })
+
+  it('rejects malformed BSON, deep nesting, truncated regions, and truncated world tiles', () => {
+    // Missing NUL terminator in BSON key (previously caused infinite loop because indexOf returned -1 -> pos = 0)
+    const noNulKey = cat(le32(9), [0x10, 0x61, 0x62, 0x63, 0x00])
+    expect(() => readBson(noNulKey)).toThrow('unterminated BSON key')
+
+    // Negative string length
+    const negString = cat(le32(12), [0x02, 0x61, 0x00], le32(-1), [0x00])
+    expect(() => readBson(negString)).toThrow('invalid BSON string length')
+
+    // Negative binary length
+    const negBin = cat(le32(13), [0x05, 0x61, 0x00], le32(-5), [0x00, 0x00])
+    expect(() => readBson(negBin)).toThrow('invalid BSON binary length')
+
+    // Missing document NUL terminator
+    const badTerm = cat(le32(5), [0x01])
+    expect(() => readBson(badTerm)).toThrow('unterminated BSON document')
+
+    // Excessive BSON nesting (> 32)
+    let nested: Uint8Array = bson({})
+    for (let i = 0; i < 35; i++) {
+      const inner = cat([0x03], utf8('a'), [0], nested)
+      nested = cat(le32(inner.length + 5), inner, [0])
+    }
+    expect(() => readBson(nested)).toThrow('nesting depth')
+
+    // Truncated region header / bad blob count / out-of-bounds offset / truncated section data
+    const badCount = cat(utf8('HytaleIndexedStorage'), be(4, 1), be(4, 999999), be(4, 4096))
+    expect(() => readRegionChunk(badCount, 0, 0)).toThrow('blob count')
+
+    const negFirst = cat(utf8('HytaleIndexedStorage'), be(4, 1), be(4, 1), be(4, 4096), be(4, -5))
+    expect(() => readRegionChunk(negFirst, 0, 0)).toThrow('segment index')
+
+    // Truncated section cell data inside an otherwise valid region chunk
+    const truncSection = bson({
+      Components: {
+        ChunkColumn: {
+          Sections: [
+            {
+              Components: {
+                Block: {
+                  Data: cat(
+                    be(4, 10),
+                    [1],
+                    be(2, 1),
+                    [1],
+                    be(2, 10),
+                    utf8('Rock_Stone'),
+                    [0, 0],
+                    new Uint8Array(10)
+                  )
+                }
+              }
+            }
+          ]
+        }
+      }
+    })
+    expect(() => readRegionChunk(region({ 0: truncSection }), 0, 0)).toThrow('truncated section')
+
+    // World tile decoder bounds & align4 overflow guards
+    const badLowres = new ArrayBuffer(24)
+    const lv = new DataView(badLowres)
+    lv.setUint32(0, 0x314f4c57, true)
+    lv.setUint16(12, 2, true)
+    lv.setUint16(14, 256, true)
+    lv.setUint32(16, 0xfffffff0, true) // previously overflowed align4 bitwise & ~3 to negative
+    expect(() => decodeLowresTile(badLowres)).toThrow('Truncated lowres world tile payload')
+
+    const badHires = new ArrayBuffer(24)
+    const hv = new DataView(badHires)
+    hv.setUint32(0, 0x31494857, true)
+    hv.setUint16(14, 64, true)
+    hv.setUint32(16, 2, true)
+    expect(() => decodeHiresChunk(badHires)).toThrow('Truncated hires world chunk payload')
   })
 })
 

@@ -1,9 +1,10 @@
 import { createHash } from 'crypto'
 import { statSync } from 'fs'
 import { delimiter, dirname, join, resolve } from 'path'
-import type { HytaleExportDestination, Settings } from '@shared/api'
+import { isValidAssetPackName, type HytaleExportDestination, type Settings } from '@shared/api'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { findCachedPack } from '../runtime/blocks'
+import { under } from '../workspace/paths'
 
 export function fileRevision(path: string): string {
   const stat = statSync(path, { throwIfNoEntry: false })
@@ -34,7 +35,9 @@ export function configuredExportDestination(s: Settings): HytaleExportDestinatio
   if (s.exportMode === 'asset-pack') {
     const modsDir = s.exportModsDir.trim()
     const packName = s.exportAssetPack.trim()
-    return modsDir && packName ? { mode: 'asset-pack', modsDir, packName } : null
+    return modsDir && isValidAssetPackName(packName) && under(modsDir, packName)
+      ? { mode: 'asset-pack', modsDir, packName }
+      : null
   }
   const dir = s.prefabs.trim()
   return dir ? { mode: 'folder', dir } : null
@@ -46,7 +49,11 @@ export function resolveActiveExportDir(s: Settings): string {
     return join(s.exportWorld.trim(), 'prefabs')
   }
   if (s.exportMode === 'asset-pack' && s.exportModsDir.trim() && s.exportAssetPack.trim()) {
-    return join(s.exportModsDir.trim(), s.exportAssetPack.trim(), 'Server', 'Prefabs')
+    const modsDir = s.exportModsDir.trim()
+    const packName = s.exportAssetPack.trim()
+    const packRoot = isValidAssetPackName(packName) ? under(modsDir, packName) : null
+    if (!packRoot) return ''
+    return join(packRoot, 'Server', 'Prefabs')
   }
   return s.prefabs
 }

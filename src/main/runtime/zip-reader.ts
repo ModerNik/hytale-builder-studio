@@ -1,7 +1,7 @@
 // Lightweight pure-Node random-access ZIP/ZIP64 reader for large archives (e.g. 3.94 GB Assets.zip)
 // and slim Hytale render packs. Indexes only the Central Directory in memory and reads/inflates
 // individual entries on demand via byte ranges without loading the archive into RAM.
-import { closeSync, openSync, readSync, statSync } from 'fs'
+import { closeSync, fstatSync, openSync, readSync, statSync } from 'fs'
 import { resolve } from 'path'
 import { inflateRawSync } from 'zlib'
 
@@ -12,6 +12,16 @@ const CENTRAL_DIR_SIG = 0x02014b50
 const LOCAL_HEADER_SIG = 0x04034b50
 const MAX_EOCD_SCAN = 65557 // 22-byte EOCD + 65535-byte max comment
 const MAX_CACHED_ARCHIVES = 16
+const MAX_CENTRAL_DIR_BYTES = 128 * 1024 * 1024
+const DEFAULT_MAX_ENTRY_BYTES = 128 * 1024 * 1024
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+
+function toSafeZipInt(v: bigint, label: string, zipPath: string): number {
+  if (v < 0n || v > MAX_SAFE_BIGINT) {
+    throw new Error(`ZIP64 ${label} exceeds safe integer bounds in ${zipPath}`)
+  }
+  return Number(v)
+}
 
 export interface ZipCentralEntry {
   name: string
@@ -44,7 +54,8 @@ function parseZip64Extra(
   extra: Buffer,
   uncompressedSize: number,
   compressedSize: number,
-  localHeaderOffset: number
+  localHeaderOffset: number,
+  zipPath: string
 ): { uncompressedSize: number; compressedSize: number; localHeaderOffset: number } {
   let off = 0
   while (off + 4 <= extra.length) {
@@ -58,15 +69,15 @@ function parseZip64Extra(
       let c = compressedSize
       let l = localHeaderOffset
       if (u === 0xffffffff && p + 8 <= off + dataSize) {
-        u = Number(extra.readBigUInt64LE(p))
+        u = toSafeZipInt(extra.readBigUInt64LE(p), 'uncompressed size', zipPath)
         p += 8
       }
       if (c === 0xffffffff && p + 8 <= off + dataSize) {
-        c = Number(extra.readBigUInt64LE(p))
+        c = toSafeZipInt(extra.readBigUInt64LE(p), 'compressed size', zipPath)
         p += 8
       }
       if (l === 0xffffffff && p + 8 <= off + dataSize) {
-        l = Number(extra.readBigUInt64LE(p))
+        l = toSafeZipInt(extra.readBigUInt64LE(p), 'local header offset', zipPath)
       }
       return { uncompressedSize: u, compressedSize: c, localHeaderOffset: l }
     }
@@ -106,18 +117,31 @@ function buildIndex(zipPath: string, fileSize: number): Map<string, ZipCentralEn
     ) {
       const locator = readAt(fd, eocdFileOffset - 20, 20)
       if (locator.readUInt32LE(0) === ZIP64_LOCATOR_SIG) {
-        const zip64Offset = Number(locator.readBigUInt64LE(8))
+        const zip64Offset = toSafeZipInt(locator.readBigUInt64LE(8), 'EOCD offset', zipPath)
+        if (zip64Offset < 0 || zip64Offset + 56 > fileSize) {
+          throw new Error(`Invalid ZIP64 end-of-central-directory bounds: ${zipPath}`)
+        }
         const z64 = readAt(fd, zip64Offset, 56)
         if (z64.readUInt32LE(0) !== ZIP64_EOCD_SIG) {
           throw new Error(`Corrupt ZIP64 end-of-central-directory: ${zipPath}`)
         }
-        cdSize = Number(z64.readBigUInt64LE(40))
-        cdOffset = Number(z64.readBigUInt64LE(48))
+        cdSize = toSafeZipInt(z64.readBigUInt64LE(40), 'central directory size', zipPath)
+        cdOffset = toSafeZipInt(z64.readBigUInt64LE(48), 'central directory offset', zipPath)
       }
     }
 
-    if (cdOffset < 0 || cdSize < 0 || cdOffset + cdSize > fileSize) {
+    if (
+      !Number.isSafeInteger(cdOffset) ||
+      !Number.isSafeInteger(cdSize) ||
+      !Number.isSafeInteger(cdOffset + cdSize) ||
+      cdOffset < 0 ||
+      cdSize < 0 ||
+      cdOffset + cdSize > fileSize
+    ) {
       throw new Error(`Invalid ZIP central directory bounds: ${zipPath}`)
+    }
+    if (cdSize > MAX_CENTRAL_DIR_BYTES) {
+      throw new Error(`ZIP central directory exceeds ${MAX_CENTRAL_DIR_BYTES} bytes: ${zipPath}`)
     }
 
     const cd = readAt(fd, cdOffset, cdSize)
@@ -146,11 +170,24 @@ function buildIndex(zipPath: string, fileSize: number): Map<string, ZipCentralEn
           cd.subarray(extraStart, extraStart + extraLen),
           uncompressedSize,
           compressedSize,
-          localHeaderOffset
+          localHeaderOffset,
+          zipPath
         )
         uncompressedSize = parsed.uncompressedSize
         compressedSize = parsed.compressedSize
         localHeaderOffset = parsed.localHeaderOffset
+      }
+
+      if (
+        !Number.isSafeInteger(compressedSize) ||
+        !Number.isSafeInteger(uncompressedSize) ||
+        !Number.isSafeInteger(localHeaderOffset) ||
+        compressedSize < 0 ||
+        uncompressedSize < 0 ||
+        localHeaderOffset < 0 ||
+        localHeaderOffset + 30 > fileSize
+      ) {
+        throw new Error(`Invalid ZIP entry bounds in ${zipPath}`)
       }
 
       const name = cd
@@ -207,13 +244,21 @@ export function hasZipEntry(zipPath: string, entryName: string): boolean {
 }
 
 /** Reads and decompresses a single entry from `zipPath`, or returns null when absent. */
-export function readZipEntry(zipPath: string, entryName: string): Buffer | null {
+export function readZipEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes = DEFAULT_MAX_ENTRY_BYTES
+): Buffer | null {
   const norm = entryName.replace(/\\/g, '/').replace(/^\/+/, '')
   const entry = getIndex(zipPath).get(norm)
   if (!entry) return null
 
   const fd = openSync(resolve(zipPath), 'r')
   try {
+    const fileSize = fstatSync(fd).size
+    if (entry.localHeaderOffset < 0 || entry.localHeaderOffset + 30 > fileSize) {
+      throw new Error(`ZIP entry local header out of bounds for ${entry.name} in ${zipPath}`)
+    }
     const lh = readAt(fd, entry.localHeaderOffset, 30)
     if (lh.readUInt32LE(0) !== LOCAL_HEADER_SIG) {
       throw new Error(`Invalid ZIP local header for ${entry.name} in ${zipPath}`)
@@ -221,10 +266,31 @@ export function readZipEntry(zipPath: string, entryName: string): Buffer | null 
     const nameLen = lh.readUInt16LE(26)
     const extraLen = lh.readUInt16LE(28)
     const dataOffset = entry.localHeaderOffset + 30 + nameLen + extraLen
-    const raw =
-      entry.compressedSize > 0 ? readAt(fd, dataOffset, entry.compressedSize) : Buffer.alloc(0)
-    if (entry.method === 0) return raw
-    if (entry.method === 8) return inflateRawSync(raw)
+    if (
+      !Number.isSafeInteger(dataOffset) ||
+      !Number.isSafeInteger(dataOffset + entry.compressedSize) ||
+      dataOffset < 0 ||
+      entry.compressedSize < 0 ||
+      dataOffset + entry.compressedSize > fileSize
+    ) {
+      throw new Error(`ZIP entry data out of bounds for ${entry.name} in ${zipPath}`)
+    }
+    if (entry.method === 0) {
+      if (entry.compressedSize > maxBytes) {
+        throw new Error(`ZIP entry exceeds ${maxBytes} byte limit: ${entry.name}`)
+      }
+      return entry.compressedSize > 0
+        ? readAt(fd, dataOffset, entry.compressedSize)
+        : Buffer.alloc(0)
+    }
+    if (entry.method === 8) {
+      if (entry.uncompressedSize > maxBytes || entry.compressedSize > maxBytes + 65536) {
+        throw new Error(`ZIP entry exceeds ${maxBytes} byte limit: ${entry.name}`)
+      }
+      const raw =
+        entry.compressedSize > 0 ? readAt(fd, dataOffset, entry.compressedSize) : Buffer.alloc(0)
+      return inflateRawSync(raw, { maxOutputLength: maxBytes })
+    }
     throw new Error(`Unsupported ZIP compression method ${entry.method} for ${entry.name}`)
   } finally {
     closeSync(fd)

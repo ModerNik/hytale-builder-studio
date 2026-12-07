@@ -5,12 +5,14 @@ import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
 import { access, mkdir, readFile, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, posix, relative } from 'path'
 import { promisify } from 'util'
-import type { HytaleExportDestination, ShipCommitResult } from '@shared/api'
+import {
+  isValidAssetPackName,
+  type HytaleExportDestination,
+  type ShipCommitResult
+} from '@shared/api'
 import { buildDir } from './projects'
 import { under } from './paths'
 import { appendGist, writeAtomic } from './review'
-
-const SAFE_PACK_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/
 
 /** A fresh staging folder for one ship job's finalize. */
 export const stagingDir = (cache: string, build: string): string =>
@@ -71,7 +73,7 @@ export async function resolveExportDestination(
   if (destination.mode === 'asset-pack') {
     const modsDir = await validateExportDir(destination.modsDir, true)
     const packName = destination.packName.trim()
-    if (!SAFE_PACK_NAME_RE.test(packName) || packName.includes('..')) {
+    if (!isValidAssetPackName(packName)) {
       throw new Error(
         `Asset pack name must be 1-64 letters, digits, spaces, underscores, dots or hyphens: ${packName}`
       )

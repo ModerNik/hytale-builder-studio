@@ -18,7 +18,9 @@ function PopoverAnchor(
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
 }
 
-function PopoverClose(props: React.ComponentProps<typeof PopoverPrimitive.Close>): React.ReactElement {
+function PopoverClose(
+  props: React.ComponentProps<typeof PopoverPrimitive.Close>
+): React.ReactElement {
   return <PopoverPrimitive.Close data-slot="popover-close" {...props} />
 }
 

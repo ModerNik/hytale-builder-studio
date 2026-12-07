@@ -76,7 +76,10 @@ function BreadcrumbSeparator({
 }
 
 /** Stands for collapsed middle crumbs; wrap it in a DropdownMenuTrigger to reveal them. */
-function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
+function BreadcrumbEllipsis({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
   return (
     <span
       data-slot="breadcrumb-ellipsis"

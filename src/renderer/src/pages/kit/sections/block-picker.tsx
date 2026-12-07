@@ -1,9 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { BlockPicker } from '@/entities/block/ui/BlockPicker'
-import {
-  BlockStateEditor,
-  type BlockInspectorValue
-} from '@/entities/block/ui/BlockStateEditor'
+import { BlockStateEditor, type BlockInspectorValue } from '@/entities/block/ui/BlockStateEditor'
 import { BlockTile } from '@/entities/block/ui/BlockTile'
 import { useBlockColor } from '@/entities/build/model/blocks'
 import type { BlockInfo, FluidInfo, HitboxBox } from '@/entities/block/model/registry'

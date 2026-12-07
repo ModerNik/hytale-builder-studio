@@ -34,7 +34,10 @@ describe('fillAt', () => {
     })
     const softwood: Block = {
       state: 'Wood_Softwood_Stairs',
-      swap: (s) => s.replace(/^\*Wood_Oak_Stairs_State_Definitions_\w+/, 'Wood_Softwood_Stairs').replace('Wood_Oak_Stairs', 'Wood_Softwood_Stairs')
+      swap: (s) =>
+        s
+          .replace(/^\*Wood_Oak_Stairs_State_Definitions_\w+/, 'Wood_Softwood_Stairs')
+          .replace('Wood_Oak_Stairs', 'Wood_Softwood_Stairs')
     }
     expect(
       fillAt(
@@ -80,7 +83,14 @@ describe('fillAt', () => {
     const solid: Read = () => STONE
     expect(fillAt(opts, [0, 0, 0], solid, glass, box([0, 0, 0], [4, 4, 4]), 10)).toBeNull()
     expect(
-      fillAt({ ...opts, mode: 'replace' }, [0, 0, 0], solid, glass, box([0, 0, 0], [200, 200, 200]), MAX_SCAN)
+      fillAt(
+        { ...opts, mode: 'replace' },
+        [0, 0, 0],
+        solid,
+        glass,
+        box([0, 0, 0], [200, 200, 200]),
+        MAX_SCAN
+      )
     ).toBeNull()
   })
 })

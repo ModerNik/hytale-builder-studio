@@ -19,7 +19,14 @@ type InputProps = React.ComponentProps<'input'> & {
 }
 
 /** A one-line text input. With leading, trailing or onClear it becomes a group, and className styles the group. */
-function Input({ className, type, leading, trailing, onClear, ...rest }: InputProps): React.ReactElement {
+function Input({
+  className,
+  type,
+  leading,
+  trailing,
+  onClear,
+  ...rest
+}: InputProps): React.ReactElement {
   const props = useFieldControl(rest)
   const plain = leading == null && trailing == null && !onClear
   if (plain)
@@ -36,7 +43,8 @@ function Input({ className, type, leading, trailing, onClear, ...rest }: InputPr
         {...props}
       />
     )
-  const clearable = !!onClear && props.value != null && props.value !== '' && !props.readOnly && !props.disabled
+  const clearable =
+    !!onClear && props.value != null && props.value !== '' && !props.readOnly && !props.disabled
   return (
     <div
       data-slot="input-group"

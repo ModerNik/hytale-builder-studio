@@ -17,7 +17,12 @@ export default function InputSection(): ReactElement {
           <Input aria-label="Build name" defaultValue="watchtower" />
         </Specimen>
         <Specimen label="focus">
-          <Input aria-label="Build name" defaultValue="watchtower" className={forceFocus} tabIndex={-1} />
+          <Input
+            aria-label="Build name"
+            defaultValue="watchtower"
+            className={forceFocus}
+            tabIndex={-1}
+          />
         </Specimen>
         <Specimen label="invalid">
           <Input aria-label="Build name" defaultValue="watch tower!" aria-invalid />
@@ -26,7 +31,12 @@ export default function InputSection(): ReactElement {
           <Input aria-label="Build name" defaultValue="watchtower" disabled />
         </Specimen>
         <Specimen label="read-only">
-          <Input aria-label="Workspace" defaultValue="D:\Builds\workspace" readOnly className="font-mono text-sm" />
+          <Input
+            aria-label="Workspace"
+            defaultValue="D:\Builds\workspace"
+            readOnly
+            className="font-mono text-sm"
+          />
         </Specimen>
         <Specimen label="long text">
           <Input aria-label="Long" defaultValue={LONG} />
@@ -53,14 +63,20 @@ export default function InputSection(): ReactElement {
           <Input aria-label="Seed" defaultValue="abc" trailing="seed" aria-invalid />
         </Specimen>
         <Specimen label="disabled group">
-          <Input aria-label="Search" placeholder="Search" leading={<SearchIcon aria-hidden />} disabled />
+          <Input
+            aria-label="Search"
+            placeholder="Search"
+            leading={<SearchIcon aria-hidden />}
+            disabled
+          />
         </Specimen>
         <Specimen label="file">
           <Input aria-label="Reference image" type="file" />
         </Specimen>
       </Specimens>
       <Guidance>
-        Wrap inputs in a Field for the label, hint and error. The clear button returns focus to the input.
+        Wrap inputs in a Field for the label, hint and error. The clear button returns focus to the
+        input.
       </Guidance>
     </div>
   )

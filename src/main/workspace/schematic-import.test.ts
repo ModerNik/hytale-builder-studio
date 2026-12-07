@@ -12,7 +12,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings } from '@shared/api'
-import { SchematicImports } from './schematic-import'
+import { SchematicImports, hasSchematicParts } from './schematic-import'
 import type { command } from '../runtime/runtime'
 
 const roots: string[] = []
@@ -36,6 +36,7 @@ function fixture(
     chooseFile?: () => Promise<string | null>
     failAt?: string
     changed?: boolean
+    normalized?: 'blocks.prefab.json' | 'blocks.lpf'
   } = {}
 ): Fixture {
   const root = mkdtempSync(join(tmpdir(), 'studio schematic import '))
@@ -66,9 +67,11 @@ function fixture(
       if (options.failAt === 'prepare') throw new Error('prepare write failed')
       if (options.failAt === 'invalid')
         throw new Error('python.exe: Invalid schematic: Truncated NBT\r\n')
+      const normalized = options.normalized ?? 'blocks.prefab.json'
       writeFileSync(join(stage, 'source.prefab.json'), 'staged source')
-      writeFileSync(join(stage, 'blocks.prefab.json'), 'normalized blocks')
-      return JSON.stringify({ size: [2, 3, 2], blocks: 12, warnings: [] })
+      writeFileSync(join(stage, normalized), 'normalized blocks')
+      writeFileSync(join(stage, 'blocks.hytale.json'), '{"size":[2,3,2]}')
+      return JSON.stringify({ size: [2, 3, 2], blocks: 12, normalized, warnings: [] })
     }
     if (args[0]?.startsWith('builds/') && args.includes('--placement-snapshot')) {
       if (options.failAt === 'snapshot') throw new Error('snapshot write failed')
@@ -144,7 +147,7 @@ it('publishes independent numbered parts and cleans a cancelled staged source', 
       build: 'castle',
       part: `castle-part${Number(entry)}`
     })
-    const folder = join(f.workspace, 'builds', 'castle', 'data', 'schematics', entry)
+    const folder = join(f.workspace, 'builds', 'castle', 'data', 'prefabs', entry)
     expect(JSON.parse(readFileSync(join(folder, 'part.json'), 'utf8'))).toMatchObject({
       version: 1,
       name: 'castle',
@@ -152,13 +155,32 @@ it('publishes independent numbered parts and cleans a cancelled staged source', 
       replace: []
     })
     expect(readFileSync(join(folder, 'source.prefab.json'), 'utf8')).toBe('staged source')
+    expect(readFileSync(join(folder, 'blocks.prefab.json'), 'utf8')).toBe('normalized blocks')
+    expect(readFileSync(join(folder, 'blocks.hytale.json'), 'utf8')).toBe('{"size":[2,3,2]}')
   }
   const session = (await f.service.choose('castle'))!
   await f.service.cancel(session.id)
   expect(existsSync(join(f.cache, 'schematic-imports', session.id))).toBe(false)
-  expect(existsSync(join(f.workspace, 'builds', 'castle', 'data', 'schematics', '000003'))).toBe(
-    false
-  )
+  expect(existsSync(join(f.workspace, 'builds', 'castle', 'data', 'prefabs', '000003'))).toBe(false)
+})
+
+it('supports .lpf normalized staging and avoids id collisions with legacy data/schematics', async () => {
+  const f = fixture({ normalized: 'blocks.lpf' })
+  const legacyDir = join(f.workspace, 'builds', 'castle', 'data', 'schematics', '000001')
+  mkdirSync(legacyDir, { recursive: true })
+  await expect(hasSchematicParts(f.workspace, 'castle')).resolves.toBe(true)
+
+  const position = [0, 0, 0] as [number, number, number]
+  const session = (await f.service.choose('castle'))!
+  expect(session.sourceUrl).toMatch(/\/blocks\.lpf\?v=0$/)
+  const { revision } = await f.service.inspect({ id: session.id, position })
+  await expect(f.service.commit({ id: session.id, position, revision })).resolves.toEqual({
+    build: 'castle',
+    part: 'castle-part2'
+  })
+  const folder = join(f.workspace, 'builds', 'castle', 'data', 'prefabs', '000002')
+  expect(readFileSync(join(folder, 'blocks.lpf'), 'utf8')).toBe('normalized blocks')
+  expect(existsSync(join(folder, 'blocks.prefab.json'))).toBe(false)
 })
 
 it('surfaces a failed snapshot write and does not publish the staged schematic', async () => {

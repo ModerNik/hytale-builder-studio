@@ -12,7 +12,10 @@ export const meta = { group: 'Forms', title: 'Fieldset and form section' }
 export default function FieldsetSection(): ReactElement {
   return (
     <div className="flex max-w-settings flex-col gap-6">
-      <FormSection title="Build location" description="Where the schematic will be pasted. Builder Studio never writes to the world.">
+      <FormSection
+        title="Build location"
+        description="Where the schematic will be pasted. Builder Studio never writes to the world."
+      >
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="X">
             <NumberField value={128} onValueChange={() => {}} />
@@ -41,7 +44,11 @@ export default function FieldsetSection(): ReactElement {
           <Input defaultValue="watchtower_v14" />
         </Field>
       </FormSection>
-      <Fieldset legend="Disabled fieldset" description="disabled on the fieldset disables every control in it" disabled>
+      <Fieldset
+        legend="Disabled fieldset"
+        description="disabled on the fieldset disables every control in it"
+        disabled
+      >
         <Field label="Option" orientation="horizontal">
           <Checkbox />
         </Field>
@@ -50,8 +57,8 @@ export default function FieldsetSection(): ReactElement {
         </Button>
       </Fieldset>
       <Guidance>
-        Fieldset groups related controls under one legend (radio groups, check sets). FormSection titles a
-        block of a settings page and separates it from the one above with a hairline.
+        Fieldset groups related controls under one legend (radio groups, check sets). FormSection
+        titles a block of a settings page and separates it from the one above with a hairline.
       </Guidance>
     </div>
   )

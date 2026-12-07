@@ -156,7 +156,9 @@ export function Kit(): ReactElement {
           </header>
           <div className="flex flex-col gap-12 px-6 py-6 max-md:px-4">
             {sections.length === 0 && (
-              <p className="text-fg-muted">No components yet. Add files to src/renderer/src/pages/kit/sections.</p>
+              <p className="text-fg-muted">
+                No components yet. Add files to src/renderer/src/pages/kit/sections.
+              </p>
             )}
             {sections.length > 0 && shown.length === 0 && (
               <p className="text-fg-muted">No component matches “{query}”.</p>

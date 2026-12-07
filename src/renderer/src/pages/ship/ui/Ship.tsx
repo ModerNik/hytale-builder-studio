@@ -290,7 +290,7 @@ function Export({ name }: { name: string }): ReactElement {
       summary: verify.summary || 'Reads the packaged prefab back to confirm shape and blocks',
       content: (
         <p className="font-mono text-sm break-words text-fg-secondary">
-          {verify.summary || 'Waiting for the build step to finish.'}
+          {verify.detail || verify.summary || 'Waiting for the build step to finish.'}
         </p>
       )
     },

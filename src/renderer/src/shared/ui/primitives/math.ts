@@ -3,7 +3,10 @@
 export type Limits = { min?: number; max?: number; step?: number }
 
 /** Clamps to [min, max] and rounds to the step's decimals, so 0.1 + 0.2 stays 0.3. */
-export function clampNumber(value: number, { min = -Infinity, max = Infinity, step = 1 }: Limits): number {
+export function clampNumber(
+  value: number,
+  { min = -Infinity, max = Infinity, step = 1 }: Limits
+): number {
   const decimals = (String(step).split('.')[1] ?? '').length
   return Number(Math.min(max, Math.max(min, value)).toFixed(decimals))
 }

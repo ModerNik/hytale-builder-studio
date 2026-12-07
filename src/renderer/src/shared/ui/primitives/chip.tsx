@@ -48,7 +48,11 @@ function RemovableChip({
     <span
       data-slot="chip"
       data-disabled={disabled || undefined}
-      className={cn(chipBase, 'border-border-default bg-surface-hover pe-0.5 text-fg data-disabled:opacity-50', className)}
+      className={cn(
+        chipBase,
+        'border-border-default bg-surface-hover pe-0.5 text-fg data-disabled:opacity-50',
+        className
+      )}
       {...props}
     >
       <span className="min-w-0 truncate">{children}</span>

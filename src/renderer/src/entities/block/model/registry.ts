@@ -1,12 +1,7 @@
 // Hytale blocks organized by namespace (Blocks, Furniture, Items, Tools), dynamic subcategories,
 // and Hytale architectural shapes, plus state/rotation helpers.
 import type { BlockInfo } from '@shared/api'
-import {
-  cellBlockId,
-  formatCellState,
-  parseCellState,
-  type EditFluid
-} from '@shared/hytale-edits'
+import { cellBlockId, formatCellState, parseCellState, type EditFluid } from '@shared/hytale-edits'
 import { splitStateBlockId, stateBlockId, verifyRotation } from '@shared/hytale-math'
 
 export type { BlockInfo, BlockProp, FluidInfo, HitboxBox } from '@shared/api'
@@ -134,9 +129,7 @@ export function formatHytaleSelection(
   opts: { state?: string; rot?: number; fluid?: EditFluid | null } = {}
 ): string {
   const stateName =
-    opts.state && opts.state !== 'default' && block.states?.includes(opts.state)
-      ? opts.state
-      : null
+    opts.state && opts.state !== 'default' && block.states?.includes(opts.state) ? opts.state : null
   const name = stateBlockId(block.id, stateName)
   const rot = verifyRotation(opts.rot ?? 0, block.variantRotation)
   return formatCellState({ name, rot, fluid: opts.fluid ?? null }) ?? name
@@ -180,13 +173,7 @@ export function filterBlocks(
   const shaped = (b: BlockInfo): boolean => !shapes.length || shapes.includes(shapeOf(b))
   if (words.length) {
     return blocks.filter((b) => {
-      const text = [
-        b.id,
-        b.label,
-        b.set ?? '',
-        b.group ?? '',
-        ...(b.categories ?? [])
-      ]
+      const text = [b.id, b.label, b.set ?? '', b.group ?? '', ...(b.categories ?? [])]
         .join(' ')
         .toLowerCase()
         .replace(/[_.]/g, ' ')

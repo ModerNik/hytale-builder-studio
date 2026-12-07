@@ -18,7 +18,8 @@ import { command } from '../runtime/runtime'
 import { createBuild, noLinks } from './workspace'
 
 const MAX_FILE = 32 * 1024 * 1024
-const PARTS = ['data', 'schematics']
+const PARTS = ['data', 'prefabs'] as const
+const LEGACY_PARTS = ['data', 'schematics'] as const
 const UPGRADE = 'Install an engine with prefab import support in Settings → Build tools.'
 const STANDARD = 'This build needs the standard hyb.cli.run entry point for prefab placement.'
 
@@ -34,6 +35,7 @@ interface Staged {
   stage: string
   settings: Settings
   source: string
+  normalized: 'blocks.prefab.json' | 'blocks.lpf'
   build?: string
   snapshot?: 'base' | 'verify'
   snapshotVersion: number
@@ -58,15 +60,22 @@ export async function requireSchematicEngine(s: Settings, env: NodeJS.ProcessEnv
   }
 }
 
-export async function hasSchematicParts(workspace: string, build: string): Promise<boolean> {
-  const dir = under(workspace, `builds/${build}/data/schematics`)
-  if (!dir) return false
+async function numberedPartsIn(dir: string | null): Promise<string[]> {
+  if (!dir) return []
   return (
     await readdir(dir).catch((e: NodeJS.ErrnoException) => {
       if (e.code !== 'ENOENT') throw e
       return []
     })
-  ).some((name) => /^\d{6}$/.test(name))
+  ).filter((name) => /^\d{6}$/.test(name))
+}
+
+export async function hasSchematicParts(workspace: string, build: string): Promise<boolean> {
+  for (const rel of [PARTS, LEGACY_PARTS]) {
+    const dir = under(workspace, `builds/${build}/${rel.join('/')}`)
+    if ((await numberedPartsIn(dir)).length > 0) return true
+  }
+  return false
 }
 
 export class SchematicImports {
@@ -83,8 +92,8 @@ export class SchematicImports {
     }
   ) {}
 
-  private url(id: string, file: string, version = 0): string {
-    return `build://cache/schematic-imports/${id}/${file}.prefab.json?v=${version}`
+  private url(id: string, fileName: string, version = 0): string {
+    return `build://cache/schematic-imports/${id}/${fileName}?v=${version}`
   }
 
   private async run(args: string[], s: Settings, signal?: AbortSignal): Promise<string> {
@@ -141,7 +150,7 @@ export class SchematicImports {
           ...info,
           id,
           name: basename(file),
-          sourceUrl: this.url(id, 'blocks'),
+          sourceUrl: this.url(id, info.normalized),
           patchline: s.patchline
         }
         this.session = {
@@ -149,6 +158,7 @@ export class SchematicImports {
           stage,
           settings: s,
           source: 'source' + suffix,
+          normalized: info.normalized,
           build,
           snapshotVersion: 0,
           abort: new AbortController()
@@ -237,7 +247,7 @@ export class SchematicImports {
     )
     return {
       ...SchematicInspectionSchema.parse(JSON.parse(stdout)),
-      baseUrl: this.url(stage.info.id, file, stage.snapshotVersion)
+      baseUrl: this.url(stage.info.id, `${file}.prefab.json`, stage.snapshotVersion)
     }
   }
 
@@ -330,7 +340,9 @@ export class SchematicImports {
 
   /** Publishes the next numbered part folder and returns its number ("000002"). */
   private async publishPart(stage: Staged, build: string, meta: object): Promise<string> {
-    const dir = join(buildDir(stage.settings.workspace, build), ...PARTS)
+    const buildRoot = buildDir(stage.settings.workspace, build)
+    const dir = join(buildRoot, ...PARTS)
+    const legacyDir = join(buildRoot, ...LEGACY_PARTS)
     await noLinks(dir)
     const exists = async (path: string): Promise<boolean> =>
       lstat(path)
@@ -344,20 +356,27 @@ export class SchematicImports {
         })
     const hasDir = await exists(dir)
     const hasData = hasDir || (await exists(dirname(dir)))
-    const entries = hasDir ? await readdir(dir) : []
-    const next =
-      entries.reduce((max, name) => (/^\d{6}$/.test(name) ? Math.max(max, Number(name)) : max), 0) +
-      1
+    const entries = [
+      ...(hasDir ? await numberedPartsIn(dir) : []),
+      ...(await numberedPartsIn(legacyDir))
+    ]
+    const next = entries.reduce((max, name) => Math.max(max, Number(name)), 0) + 1
     if (next > 999999) throw new Error('This build has reached the schematic part limit')
     const part = String(next).padStart(6, '0')
     const target = hasDir ? join(dir, part) : hasData ? dir : dirname(dir)
-    const temp = await mkdtemp(join(stage.settings.workspace, '.builder-import-'))
+    const temp = await mkdtemp(join(stage.settings.workspace, '.builder-schematic-'))
     try {
       const staged = join(temp, 'publish')
-      const leaf = hasDir ? staged : hasData ? join(staged, part) : join(staged, 'schematics', part)
+      const leaf = hasDir ? staged : hasData ? join(staged, part) : join(staged, 'prefabs', part)
       await mkdir(leaf, { recursive: true })
       await copyFile(join(stage.stage, stage.source), join(leaf, stage.source))
-      await copyFile(join(stage.stage, 'blocks.prefab.json'), join(leaf, 'blocks.prefab.json'))
+      await copyFile(join(stage.stage, stage.normalized), join(leaf, stage.normalized))
+      const sidecar = 'blocks.hytale.json'
+      await copyFile(join(stage.stage, sidecar), join(leaf, sidecar)).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code !== 'ENOENT') throw e
+        }
+      )
       await writeFile(join(leaf, 'part.json'), JSON.stringify(meta))
       await rename(staged, target)
     } finally {

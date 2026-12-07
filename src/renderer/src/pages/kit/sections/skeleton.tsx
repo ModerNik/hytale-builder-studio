@@ -27,8 +27,8 @@ export default function SkeletonSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Skeletons are hidden from screen readers; give the container role=&quot;status&quot; and a label. They pulse,
-        and stand still under reduced motion.
+        Skeletons are hidden from screen readers; give the container role=&quot;status&quot; and a
+        label. They pulse, and stand still under reduced motion.
       </Guidance>
     </div>
   )

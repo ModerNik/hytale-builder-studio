@@ -69,20 +69,86 @@ export function exportResultsRows(input: {
   ]
 }
 
-/** Resolves with the job once it ends. */
-export function waitForJob(id: number): Promise<Job> {
+export interface ExportVerification {
+  ok: boolean
+  summary: string
+  detail: string
+  designSummary: string
+}
+
+/**
+ * Verifies a reloaded staged export against the build's emitted metrics.
+ * Staged exports omit `.hytale.json`, so reloading yields the tight non-empty bounding box
+ * rather than the padded canvas shape; every reloaded axis must fit within the built canvas.
+ */
+export function verifyExportResult(input: {
+  reloadedBlocks: number
+  builtBlocks?: number
+  reloadedShape: readonly number[]
+  builtShape: readonly number[]
+}): ExportVerification {
+  const { reloadedBlocks, builtBlocks, reloadedShape, builtShape } = input
+  const blocksOk = builtBlocks === undefined ? true : reloadedBlocks === builtBlocks
+  const shapeOk =
+    reloadedShape.length === 3 &&
+    builtShape.length === 3 &&
+    reloadedShape.every((d, i) => d >= 0 && d <= builtShape[i]) &&
+    (reloadedBlocks === 0 || reloadedShape.every((d) => d > 0))
+  const exactShape = shapeOk && reloadedShape.every((d, i) => d === builtShape[i])
+  const ok = blocksOk && shapeOk
+
+  if (ok) {
+    const shapeNote = exactShape
+      ? `shape ${reloadedShape.join('×')} matches`
+      : `bounds ${reloadedShape.join('×')} fit within ${builtShape.join('×')} canvas`
+    const detail = `Verified ${reloadedBlocks.toLocaleString()} blocks · ${shapeNote}`
+    return {
+      ok: true,
+      summary: detail,
+      detail,
+      designSummary: exactShape
+        ? 'bill and shape match'
+        : `bill matches (${reloadedBlocks.toLocaleString()} blocks, bounds ${reloadedShape.join('×')})`
+    }
+  }
+
+  const reasons: string[] = []
+  if (!blocksOk) reasons.push('block count mismatch')
+  if (!shapeOk) reasons.push('bounds exceed built canvas')
+  const summary = `Verification failed: ${reasons.join(' and ')}`
+  const detail = `Reloaded ${reloadedBlocks.toLocaleString()} blocks (${builtBlocks?.toLocaleString() ?? '?'} built), bounds ${reloadedShape.join('×')} (${builtShape.join('×')} canvas)`
+  return { ok: false, summary, detail, designSummary: summary }
+}
+
+/** Resolves with the job once it ends, or null if aborted or evicted before finishing. */
+export function waitForJob(id: number, signal?: AbortSignal): Promise<Job | null> {
   return new Promise((resolve) => {
-    const ended = (): Job | undefined =>
-      useJobs.getState().jobs.find((j) => j.id === id && j.state !== 'running')
-    const now = ended()
-    if (now) return resolve(now)
-    const off = useJobs.subscribe(() => {
-      const j = ended()
-      if (j) {
-        off()
-        resolve(j)
+    if (signal?.aborted) {
+      resolve(null)
+      return
+    }
+    let settled = false
+    let seen = false
+    const finish = (job: Job | null): void => {
+      if (settled) return
+      settled = true
+      off()
+      signal?.removeEventListener('abort', onAbort)
+      resolve(job)
+    }
+    const onAbort = (): void => finish(null)
+    const check = (): void => {
+      const job = useJobs.getState().jobs.find((j) => j.id === id)
+      if (job) {
+        seen = true
+        if (job.state !== 'running') finish(job)
+      } else if (seen) {
+        finish(null)
       }
-    })
+    }
+    const off = useJobs.subscribe(check)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    check()
   })
 }
 

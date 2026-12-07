@@ -26,11 +26,7 @@ export interface HitboxLookup {
 }
 
 /** Occupied `(dx, dy, dz)` offsets around origin for `blockId` at `rot` (`[0, 0, 0]` always first). */
-export function blockFootprint(
-  blockId: string,
-  rot: number,
-  lookup: HitboxLookup
-): Vec3[] {
+export function blockFootprint(blockId: string, rot: number, lookup: HitboxLookup): Vec3[] {
   const { baseId } = splitStateBlockId(blockId)
   const info = lookup.byId.get(baseId) ?? lookup.byId.get(blockId)
   const boxes = info?.hitboxType ? lookup.hitboxes[info.hitboxType] : undefined
@@ -113,7 +109,11 @@ export function resolveFootprintCells(
     const tState = parseCellState(targetRaw)
     if (tState.filler) {
       const [fx, fy, fz] = unpackFiller(tState.filler)
-      if (target[0] - fx === origin[0] && target[1] - fy === origin[1] && target[2] - fz === origin[2]) {
+      if (
+        target[0] - fx === origin[0] &&
+        target[1] - fy === origin[1] &&
+        target[2] - fz === origin[2]
+      ) {
         add(target)
       }
     }
@@ -152,7 +152,9 @@ export function buildAtomicPlaceChanges(
   lookup: HitboxLookup
 ): Change[] {
   const rot = (state.rot ?? 0) & 63
-  const offsets = isEmptyBlockName(state.name) ? ([[0, 0, 0]] as Vec3[]) : blockFootprint(state.name, rot, lookup)
+  const offsets = isEmptyBlockName(state.name)
+    ? ([[0, 0, 0]] as Vec3[])
+    : blockFootprint(state.name, rot, lookup)
   const targetKeys = new Set<string>()
   const targets: { cell: Cell; dx: number; dy: number; dz: number }[] = offsets.map(
     ([dx, dy, dz]) => {

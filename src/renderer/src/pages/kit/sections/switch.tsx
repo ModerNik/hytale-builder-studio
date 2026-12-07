@@ -34,10 +34,18 @@ export default function SwitchSection(): ReactElement {
         </Specimen>
       </Specimens>
       <div className="flex max-w-md flex-col gap-3">
-        <Field label="Run checks after every draft" hint="Adds about ten seconds per draft" orientation="horizontal">
+        <Field
+          label="Run checks after every draft"
+          hint="Adds about ten seconds per draft"
+          orientation="horizontal"
+        >
           <Switch defaultChecked />
         </Field>
-        <Field label="Send usage data" orientation="horizontal" hint="Off by default; nothing leaves your PC">
+        <Field
+          label="Send usage data"
+          orientation="horizontal"
+          hint="Off by default; nothing leaves your PC"
+        >
           <Switch />
         </Field>
         <div dir="rtl">

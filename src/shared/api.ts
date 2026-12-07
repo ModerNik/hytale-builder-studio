@@ -263,6 +263,8 @@ export const SchematicCommitSchema = SchematicInspectSchema.partial({ position: 
 export const SchematicInfoSchema = z.object({
   size: z.tuple([z.int32().positive(), z.int32().positive(), z.int32().positive()]),
   blocks: z.int().positive(),
+  origins: z.int().nonnegative().optional(),
+  normalized: z.enum(['blocks.prefab.json', 'blocks.lpf']).default('blocks.prefab.json'),
   warnings: z.array(z.string()),
   sourceDataVersion: z.int().positive().optional()
 })
@@ -481,6 +483,18 @@ export interface BridgeMethods {
     result: { protocol: number; hyb_version: string; python: string }
   }
   check_setup: { params: Record<string, never>; result: Record<string, SetupItem> }
+  info: {
+    params: { path: string }
+    result: {
+      path: string
+      format: 'prefab.json' | 'lpf'
+      shape: [number, number, number]
+      blocks: number
+      cells: number
+      fluids: number
+      palette: number
+    }
+  }
   lint: {
     params: { path: string; anchor?: string; dark?: boolean; n?: number }
     result: LintResult
@@ -492,10 +506,30 @@ export interface BridgeMethods {
   }
   layer: {
     params: { path: string; y: number }
-    result: { shape: [number, number, number]; y: number; states: string[]; cells: number[][] } // cells[x][z]
+    result: {
+      shape: [number, number, number]
+      y: number
+      states: string[]
+      cells: number[][] // cells[x][z]
+      rotations?: number[][]
+    }
   }
   render: {
-    params: { path: string; out?: string; views?: string; size?: number }
+    params: {
+      path: string
+      out?: string
+      views?: string
+      size?: number | string
+      look?: string
+      sun?: string | [number, number]
+      shadow?: number | string
+      ao?: number | string
+      aoradius?: number | string
+      ssaa?: number
+      bg?: string
+      fog?: number | string
+      glass?: string
+    }
     result: { path: string }
   }
   compare: {
@@ -509,8 +543,18 @@ export interface BridgeMethods {
       removed: number
       changed: number
       path: string // tint: the folder of the three files
-      paths: Record<'added' | 'removed' | 'changed', string | null> // tint only; null when that kind is empty
+      paths?: Record<'added' | 'removed' | 'changed', string | null> // tint only; null when that kind is empty
+      shape?: [number, number, number] // tint only
     }
+  }
+  edits_apply: {
+    params: {
+      path: string
+      edits: string | EditsFile
+      out?: string
+      origin?: BlockCoordinates
+    }
+    result: { path: string; applied: number }
   }
   parts: {
     params: { path: string; cell?: number[] }
@@ -604,35 +648,6 @@ export const BridgeProgressSchema = z.object({
 })
 export type BridgeProgress = z.infer<typeof BridgeProgressSchema>
 
-export const BridgeCallSchema = z.object({
-  requestId: z.string().uuid().optional(),
-  patchline: HytalePatchlineSchema.optional(),
-  method: z.enum([
-    'ping',
-    'check_setup',
-    'lint',
-    'bill',
-    'dump',
-    'layer',
-    'render',
-    'compare',
-    'diff',
-    'parts',
-    'part_file',
-    'part_colors',
-    'site_regions',
-    'site_map',
-    'site_terrain',
-    'palette_blocks',
-    'palette_ramp',
-    'palette_nearest',
-    'palette_blend',
-    'styles',
-    'catalog'
-  ]),
-  params: z.record(z.string(), z.unknown()).default({})
-})
-
 /** builds/<b>/data/edits.json: blocks set by hand in the Editor, in build coordinates (Section 2.3).
  *  The engine sets them last on every draft and export. `states[0]` is always `{ name: 'Empty' }`;
  *  `cells` holds x, y, z, sidx (0-based index into `states`). */
@@ -656,6 +671,216 @@ export const EditsFileSchema = z.object({
   cells: z.array(z.number().int()).refine((c) => c.length % 4 === 0, 'cells come in fours')
 })
 export type EditsFile = z.infer<typeof EditsFileSchema>
+
+const BridgeCallMeta = {
+  requestId: z.string().uuid().optional(),
+  patchline: HytalePatchlineSchema.optional()
+}
+const EmptyBridgeParams = z.object({}).strict().default({})
+const Box2DSchema = z.tuple([
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int()
+])
+const Box3DSchema = z.tuple([
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int()
+])
+
+export const BridgeCallSchema = z.discriminatedUnion('method', [
+  z.object({ ...BridgeCallMeta, method: z.literal('ping'), params: EmptyBridgeParams }),
+  z.object({ ...BridgeCallMeta, method: z.literal('check_setup'), params: EmptyBridgeParams }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('info'),
+    params: z.object({ path: z.string().min(1) }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('lint'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        anchor: z.string().min(1).optional(),
+        dark: z.boolean().optional(),
+        n: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('bill'),
+    params: z
+      .object({ path: z.string().min(1), top: z.number().int().positive().optional() })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('dump'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        axis: z.enum(['x', 'y', 'z']),
+        index: z.number().int(),
+        box: Box3DSchema.optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('layer'),
+    params: z.object({ path: z.string().min(1), y: z.number().int().nonnegative() }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('render'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        out: z.string().min(1).optional(),
+        views: z.string().min(1).optional(),
+        size: z.union([z.number().int().positive(), z.string().regex(/^\d+x\d+$/)]).optional(),
+        look: z.string().min(1).optional(),
+        sun: z.union([z.string().min(1), z.tuple([z.number(), z.number()])]).optional(),
+        shadow: z.union([z.number(), z.string()]).optional(),
+        ao: z.union([z.number(), z.string()]).optional(),
+        aoradius: z.union([z.number(), z.string()]).optional(),
+        ssaa: z.number().int().positive().optional(),
+        bg: z.string().min(1).optional(),
+        fog: z.union([z.number(), z.string()]).optional(),
+        glass: z.string().min(1).optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('compare'),
+    params: z
+      .object({
+        rows: z.array(z.tuple([z.string(), z.array(z.string().min(1))])).min(1),
+        out: z.string().min(1),
+        height: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('diff'),
+    params: z
+      .object({
+        a: z.string().min(1),
+        b: z.string().min(1),
+        out: z.string().min(1).optional(),
+        tint: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('edits_apply'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        edits: z.union([z.string().min(1), EditsFileSchema]),
+        out: z.string().min(1).optional(),
+        origin: BlockCoordinatesSchema.optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('parts'),
+    params: z.object({ path: z.string().min(1), cell: BlockCoordinatesSchema.optional() }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('part_file'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        names: z.array(z.string().min(1)).min(1),
+        output: z.enum(['both', 'isolated']).optional(),
+        crop: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('part_colors'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        names: z.array(z.string().min(1)).optional(),
+        crop: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_regions'),
+    params: z.object({ world: z.string().min(1) }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_map'),
+    params: z
+      .object({
+        world: z.string().min(1),
+        box: Box2DSchema,
+        out: z.string().min(1).optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_terrain'),
+    params: z
+      .object({
+        world: z.string().min(1),
+        box: Box2DSchema,
+        build: z.string().min(1),
+        margin: z.number().int().nonnegative().optional(),
+        overwrite: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({ ...BridgeCallMeta, method: z.literal('palette_blocks'), params: EmptyBridgeParams }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_ramp'),
+    params: z
+      .object({ blocks: z.array(z.string().min(1)), light_first: z.boolean().optional() })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_nearest'),
+    params: z
+      .object({
+        target: z.union([z.string().min(1), z.tuple([z.number(), z.number(), z.number()])]),
+        k: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_blend'),
+    params: z
+      .object({
+        a: z.string().min(1),
+        b: z.string().min(1),
+        n: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({ ...BridgeCallMeta, method: z.literal('styles'), params: EmptyBridgeParams }),
+  z.object({ ...BridgeCallMeta, method: z.literal('catalog'), params: EmptyBridgeParams })
+])
 
 /** One fluid entry from the Hytale catalog. */
 export interface FluidInfo {

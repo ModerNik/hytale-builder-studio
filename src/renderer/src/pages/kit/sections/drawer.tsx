@@ -46,8 +46,9 @@ export default function DrawerSection(): ReactElement {
         </DrawerContent>
       </Drawer>
       <Guidance>
-        For phones and tablets. Built on Dialog (focus trap, Esc, focus return), with a grab-handle visual.
-        Swipe-to-close is not built (no new dependency); a tap on the scrim or Cancel closes it.
+        For phones and tablets. Built on Dialog (focus trap, Esc, focus return), with a grab-handle
+        visual. Swipe-to-close is not built (no new dependency); a tap on the scrim or Cancel closes
+        it.
       </Guidance>
     </div>
   )

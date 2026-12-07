@@ -56,7 +56,7 @@ export function VoxelDiff({
     changed: true
   })
   const v = diff.dataUpdatedAt // the files are rewritten in place: bust the fetch cache
-  const kinds = KINDS.filter(([k]) => diff.data?.paths[k])
+  const kinds = KINDS.filter(([k]) => diff.data?.paths?.[k])
   if (!engine)
     return availability.isFetching ? (
       <LoadingState label="Checking build tools…" className="m-auto" />
@@ -104,7 +104,7 @@ export function VoxelDiff({
         clipY={clipY}
         shared
         overlays={kinds.map(([k]) => ({
-          src: buildUrl(diff.data!.paths[k]!, v),
+          src: buildUrl(diff.data!.paths![k]!, v),
           visible: shown[k]
         }))}
       />
@@ -114,7 +114,7 @@ export function VoxelDiff({
             <ViewerToolbarButton
               key={k}
               onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
-              disabled={!diff.data.paths[k]}
+              disabled={!diff.data.paths?.[k]}
               aria-pressed={shown[k]}
               className={cn('gap-1.5 px-2 text-xs', !shown[k] && 'text-fg-muted line-through')}
             >

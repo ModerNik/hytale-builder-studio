@@ -1,5 +1,12 @@
 import type { ReactElement } from 'react'
-import { CopyIcon, MoreHorizontalIcon, RedoIcon, SettingsIcon, Trash2Icon, UndoIcon } from 'lucide-react'
+import {
+  CopyIcon,
+  MoreHorizontalIcon,
+  RedoIcon,
+  SettingsIcon,
+  Trash2Icon,
+  UndoIcon
+} from 'lucide-react'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { forceFocus, Guidance, Specimen, Specimens } from '../specimen'
 
@@ -73,9 +80,9 @@ export default function IconButtonSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        `label` is required by the type: it is both the aria-label and the tooltip, so an icon button can
-        never ship unnamed. Do not use `title`. A disabled button shows no tooltip, so never put the only
-        explanation of why it is disabled there; say it next to the control.
+        `label` is required by the type: it is both the aria-label and the tooltip, so an icon
+        button can never ship unnamed. Do not use `title`. A disabled button shows no tooltip, so
+        never put the only explanation of why it is disabled there; say it next to the control.
       </Guidance>
     </div>
   )

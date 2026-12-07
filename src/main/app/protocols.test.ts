@@ -157,10 +157,7 @@ describe('hypack:// protocol helpers', () => {
     mkdirSync(packsDir, { recursive: true })
     const packZip = join(packsDir, 'vanilla-release-deadbeef1234.zip')
     const payload = { colors: { Rock_Stone: [0.4, 0.4, 0.42] } }
-    writeFileSync(
-      packZip,
-      zipSync({ 'block_colors.json': Buffer.from(JSON.stringify(payload)) })
-    )
+    writeFileSync(packZip, zipSync({ 'block_colors.json': Buffer.from(JSON.stringify(payload)) }))
     const s = baseSettings({ cache: dir })
     const ok = handleColorsRequest(new URL('hypack://colors/release.json'), s)
     expect(ok.status).toBe(200)

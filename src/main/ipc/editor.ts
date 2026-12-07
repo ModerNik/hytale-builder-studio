@@ -3,11 +3,7 @@ import { z } from 'zod'
 import { EditsFileSchema } from '@shared/api'
 import { isHytalePatchline, DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { resolved } from '../app/settings'
-import {
-  blockCatalogFromCatalog,
-  catalogSourcePath,
-  readHytaleCatalog
-} from '../runtime/blocks'
+import { blockCatalogFromCatalog, catalogSourcePath, readHytaleCatalog } from '../runtime/blocks'
 import { readEdits, saveEdits } from '../workspace/edits'
 import type { IpcContext } from '../index'
 import type { Handle } from './guard'

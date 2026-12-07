@@ -24,7 +24,9 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
         info: <InfoIcon className="size-4 text-info-text" />,
         warning: <TriangleAlertIcon className="size-4 text-warning-text" />,
         error: <OctagonXIcon className="size-4 text-danger-text" />,
-        loading: <Loader2Icon className="size-4 animate-spin text-fg-muted motion-reduce:animate-none" />,
+        loading: (
+          <Loader2Icon className="size-4 animate-spin text-fg-muted motion-reduce:animate-none" />
+        ),
         close: <XIcon className="size-3" />
       }}
       style={

@@ -313,6 +313,52 @@ describe('loadResources', () => {
     res.dispose()
   })
 
+  it('does not leak block-wide tint or biomeTint onto faces omitted from per-face tint maps', () => {
+    const grass = {
+      id: 'Soil_Grass',
+      baseId: 'Soil_Grass',
+      stateName: null,
+      drawType: 'Cube',
+      opacity: 'Solid',
+      material: 'Solid',
+      requiresAlphaBlending: false,
+      variantRotation: 'None',
+      flipType: 'Symmetric',
+      hitboxType: 'Full',
+      customModel: null,
+      customModelScale: 1,
+      customModelTexture: [],
+      textures: [],
+      tint: ['#00ff00'],
+      tintUp: ['#00ff00'],
+      tintFaces: { up: ['#67b62d'] },
+      biomeTint: 100,
+      biomeTintFaces: { up: 100 },
+      light: null,
+      support: null,
+      connectedRuleSet: null,
+      categories: [],
+      set: null,
+      group: null,
+      icon: null,
+      states: []
+    }
+    expect(resolveFaceTint(grass, 'up')).not.toBeNull()
+    expect(resolveFaceTint(grass, 'down')).toBeNull()
+    expect(resolveFaceTint(grass, 'north')).toBeNull()
+    expect(resolveFaceTint(grass, 'side')).toBeNull()
+
+    const sideOnly = {
+      ...grass,
+      tintFaces: { side: ['#ff0000'] },
+      biomeTint: null,
+      biomeTintFaces: undefined
+    }
+    expect(resolveFaceTint(sideOnly, 'north')).toEqual([1, 0, 0])
+    expect(resolveFaceTint(sideOnly, 'side')).toEqual([1, 0, 0])
+    expect(resolveFaceTint(sideOnly, 'down')).toBeNull()
+  })
+
   const slimPackPath = findLocalSlimPack()
   describe.skipIf(!slimPackPath)('local slim pack integration', () => {
     it('packs all 2,400 vanilla referenced textures into a single <= 4096^2 atlas', async () => {

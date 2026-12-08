@@ -197,6 +197,15 @@ describe('HytaleVolume helpers', () => {
     expect(setBlock(g, 13, 59, -5, 'Rock_Stone')).toBe(true)
   })
 
+  it('grows across large cell batches without call-stack overflow and enforces MAX_DIM / MAX_CELLS', () => {
+    const v = createVolume([2, 2, 2], [0, 0, 0])
+    const many: [number, number, number][] = []
+    for (let i = 0; i < 150_000; i++) many.push([i % 10, (i >>> 4) % 10, (i >>> 8) % 10])
+    const g = grow(v, many, 1)
+    expect(g.size).toEqual([12, 12, 12])
+    expect(() => grow(v, [[5000, 0, 0]], 0)).toThrow(/exceed safety limit/)
+  })
+
   it('packs and unpacks signed 5-bit FillerBlockUtil offsets cleanly', () => {
     for (const vec of [
       [0, 0, 0],

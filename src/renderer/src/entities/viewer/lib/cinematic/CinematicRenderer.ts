@@ -234,7 +234,13 @@ export class CinematicRenderer {
       return false
     }
 
-    const emissive = await buildEmissiveLayer(obj.volume, this.resources, this.colors)
+    const emissive = await buildEmissiveLayer(
+      obj.volume,
+      this.resources,
+      this.colors,
+      6,
+      opts.stale
+    )
     if (opts.stale?.()) {
       obj.dispose()
       emissive.dispose()
@@ -382,7 +388,7 @@ export class CinematicRenderer {
     const dirLight = (
       intensity: number,
       pos: THREE.Vector3,
-      color = 0xffffff
+      color: THREE.ColorRepresentation = 0xffffff
     ): THREE.DirectionalLight => {
       const l = new THREE.DirectionalLight(color, intensity * K)
       l.position.copy(pos)
@@ -408,23 +414,19 @@ export class CinematicRenderer {
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
       const sunPos = this.centre.clone().addScaledVector(lightDir, this.radius * 2.5)
-      const sun = dirLight(
-        0.68 * look.sunIntensity * palette.sunStrength,
-        sunPos,
-        palette.sunColor.getHex()
-      )
+      const sun = dirLight(0.68 * look.sunIntensity * palette.sunStrength, sunPos, palette.sunColor)
       sun.castShadow = true
       const mapSize = Math.min(look.shadowMapSize, this.gl.capabilities.maxTextureSize)
       fitDirectionalShadow(sun, this.box, lightDir, mapSize, look.groundShadow)
       const hemi = new THREE.HemisphereLight(
-        palette.hemiSky.getHex(),
-        palette.hemiGround.getHex(),
+        palette.hemiSky,
+        palette.hemiGround,
         (look.backdrop === 'sky' ? 0.56 : 0.62) * K
       )
       const rimPos = this.centre
         .clone()
         .addScaledVector(lightDir.clone().negate().setY(0.35).normalize(), this.radius * 2)
-      const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky.getHex())
+      const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky)
       this.lights.add(hemi, sun, rim)
     }
     for (const child of [...this.lights.children]) {
@@ -432,6 +434,7 @@ export class CinematicRenderer {
     }
 
     // Localized RGB point lights around glowing block & fluid clusters
+    for (const l of this.emissiveLights.children) if (l instanceof THREE.Light) l.dispose()
     this.emissiveLights.clear()
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
       const baseDist = Math.max(14, this.radius * 0.65)
@@ -443,7 +446,7 @@ export class CinematicRenderer {
       }
     }
 
-    // Backdrop & Sky
+    // Backdrop & Sky (outputColorSpace is LinearSRGBColorSpace, so parse hex directly without sRGB darkening)
     this.skyDome.mesh.visible = look.backdrop === 'sky'
     this.studioBackdrop.mesh.visible = look.backdrop === 'studio'
     if (look.backdrop === 'sky') {
@@ -451,9 +454,9 @@ export class CinematicRenderer {
       this.scene.background = palette.horizon.clone()
     } else if (look.backdrop === 'studio') {
       this.studioBackdrop.update(look.bgColor)
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
     } else if (look.backdrop === 'solid') {
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
     } else {
       this.scene.background = null
     }
@@ -541,7 +544,7 @@ export class CinematicRenderer {
       const fogCol =
         look.backdrop === 'sky'
           ? skyPalette(look.sunElevation).fogColor
-          : new THREE.Color(look.bgColor)
+          : new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
       const far =
         dist + Math.max(this.radius * 1.4, (1.15 - look.fogDensity * 0.8) * this.radius * 4.5)
       this.fog.color.copy(fogCol)
@@ -574,14 +577,11 @@ export class CinematicRenderer {
     this.dirty = false
     this.configurePassesForCamera()
     const transparent = this.currentLook?.backdrop === 'transparent'
+    this.gl.setClearColor(0x000000, transparent ? 0 : 1)
     if (transparent) {
-      this.gl.setClearColor(0x000000, 0)
+      this.gl.setRenderTarget(null)
       this.gl.clear(true, true, true)
-      // Direct render preserves true WebGL alpha including soft ground shadows on live stage
-      this.gl.render(this.scene, this.cameras.active)
-      return
     }
-    this.gl.setClearColor(0x000000, 1)
     this.composer.render()
   }
 
@@ -621,33 +621,14 @@ export class CinematicRenderer {
       this.cameras.setAspect(rw / rh)
 
       this.configurePassesForCamera()
+      this.gl.setClearColor(0x000000, transparent ? 0 : 1)
       if (transparent) {
-        // Pass 1: capture true alpha (build + soft shadow catcher)
-        this.gl.setClearColor(0x000000, 0)
+        this.gl.setRenderTarget(null)
         this.gl.clear(true, true, true)
-        this.gl.render(this.scene, this.cameras.active)
-        const alphaCanvas = document.createElement('canvas')
-        alphaCanvas.width = rw
-        alphaCanvas.height = rh
-        const aCtx = alphaCanvas.getContext('2d', { willReadFrequently: true })!
-        aCtx.drawImage(this.canvas, 0, 0, rw, rh)
-        const alphaPixels = aCtx.getImageData(0, 0, rw, rh).data
-
-        // Pass 2: run post-processing (Bloom + ACES Grade + SMAA) for RGB, then restore true alpha
-        this.smaaPass.enabled = ssaa === 1
-        this.composer.render()
-        ctx.drawImage(this.canvas, 0, 0, rw, rh)
-        const rgbImg = ctx.getImageData(0, 0, rw, rh)
-        for (let i = 3; i < rgbImg.data.length; i += 4) {
-          rgbImg.data[i] = alphaPixels[i]
-        }
-        ctx.putImageData(rgbImg, 0, 0)
-      } else {
-        this.gl.setClearColor(0x000000, 1)
-        this.smaaPass.enabled = ssaa === 1
-        this.composer.render()
-        ctx.drawImage(this.canvas, 0, 0, rw, rh)
       }
+      this.smaaPass.enabled = ssaa === 1
+      this.composer.render()
+      ctx.drawImage(this.canvas, 0, 0, rw, rh)
     } finally {
       this.smaaPass.enabled = true
       this.gl.setPixelRatio(prevRatio)
@@ -698,14 +679,21 @@ export class CinematicRenderer {
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this
     this.clearBuild()
+    for (const l of this.lights.children) if (l instanceof THREE.Light) l.dispose()
+    this.lights.clear()
+    for (const l of this.emissiveLights.children) if (l instanceof THREE.Light) l.dispose()
+    this.emissiveLights.clear()
     this.skyDome.dispose()
     this.studioBackdrop.dispose()
     this.waterNormal.dispose()
     this.shadowCatcher.geometry.dispose()
     this.shadowCatcher.material.dispose()
     this.cameras.dispose()
+    this.renderPass.dispose()
     this.aoPass.dispose()
     this.bloomPass.dispose()
+    this.gradePass.dispose()
+    this.smaaPass.dispose()
     this.composer.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()

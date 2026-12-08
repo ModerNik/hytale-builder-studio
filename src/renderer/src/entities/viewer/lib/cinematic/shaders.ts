@@ -18,8 +18,12 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
   const t = clamp01((x - edge0) / (edge1 - edge0))
   return t * t * (3 - 2 * t)
 }
+const linearHex = (hex: number): THREE.Color =>
+  new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace)
+const linearStyle = (style: string): THREE.Color =>
+  new THREE.Color().setStyle(style, THREE.LinearSRGBColorSpace)
 const mixColor = (a: number, b: number, t: number): THREE.Color =>
-  new THREE.Color(a).lerp(new THREE.Color(b), clamp01(t))
+  linearHex(a).lerp(linearHex(b), clamp01(t))
 
 /** Physically-inspired sky & light palette smoothly interpolated across sun elevation (-15°..85°). */
 export function skyPalette(elevationDeg: number): SkyPalette {
@@ -28,28 +32,28 @@ export function skyPalette(elevationDeg: number): SkyPalette {
   const night = 1 - smoothstep(-10, 6, elevationDeg)
 
   const zenith = mixColor(0x0b132b, 0x2b6fe8, day)
-    .lerp(new THREE.Color(0x1f2d5a), golden * 0.45)
-    .lerp(new THREE.Color(0x060a18), night * 0.85)
+    .lerp(linearHex(0x1f2d5a), golden * 0.45)
+    .lerp(linearHex(0x060a18), night * 0.85)
 
   const horizon = mixColor(0x1a2647, 0x9ecbff, day)
-    .lerp(new THREE.Color(0xff9b54), golden * 0.92)
-    .lerp(new THREE.Color(0x101830), night * 0.85)
+    .lerp(linearHex(0xff9b54), golden * 0.92)
+    .lerp(linearHex(0x101830), night * 0.85)
 
   const ground = mixColor(0x111520, 0x6f839c, day)
-    .lerp(new THREE.Color(0x52393a), golden * 0.65)
-    .lerp(new THREE.Color(0x080b14), night * 0.9)
+    .lerp(linearHex(0x52393a), golden * 0.65)
+    .lerp(linearHex(0x080b14), night * 0.9)
 
   const sunColor = mixColor(0x9ec5ff, 0xfff8eb, day)
-    .lerp(new THREE.Color(0xffa458), golden * 0.95)
-    .lerp(new THREE.Color(0x88b4ff), night)
+    .lerp(linearHex(0xffa458), golden * 0.95)
+    .lerp(linearHex(0x88b4ff), night)
 
   const hemiSky = mixColor(0x2d4375, 0xd8ecff, day)
-    .lerp(new THREE.Color(0xffc99e), golden * 0.55)
-    .lerp(new THREE.Color(0x1c2b4f), night * 0.85)
+    .lerp(linearHex(0xffc99e), golden * 0.55)
+    .lerp(linearHex(0x1c2b4f), night * 0.85)
 
   const hemiGround = mixColor(0x181c26, 0x8b8378, day)
-    .lerp(new THREE.Color(0x5b443d), golden * 0.5)
-    .lerp(new THREE.Color(0x0e111a), night * 0.85)
+    .lerp(linearHex(0x5b443d), golden * 0.5)
+    .lerp(linearHex(0x0e111a), night * 0.85)
 
   const fogColor = horizon.clone().lerp(zenith, 0.12)
   const stars = smoothstep(4, -8, elevationDeg)
@@ -120,10 +124,10 @@ export function createSkyDome(): SkyDome {
     uniforms: {
       ...camUniforms,
       uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.5).normalize() },
-      uZenith: { value: new THREE.Color(0x2b6fe8) },
-      uHorizon: { value: new THREE.Color(0x9ecbff) },
-      uGround: { value: new THREE.Color(0x6f839c) },
-      uSunColor: { value: new THREE.Color(0xfff8eb) },
+      uZenith: { value: linearHex(0x2b6fe8) },
+      uHorizon: { value: linearHex(0x9ecbff) },
+      uGround: { value: linearHex(0x6f839c) },
+      uSunColor: { value: linearHex(0xfff8eb) },
       uStars: { value: 0 }
     },
     vertexShader: /* glsl */ `
@@ -221,9 +225,9 @@ export function createStudioBackdrop(): StudioBackdrop {
     fog: false,
     uniforms: {
       ...camUniforms,
-      uTop: { value: new THREE.Color(0x2a2f3a) },
-      uMid: { value: new THREE.Color(0x1c2028) },
-      uBottom: { value: new THREE.Color(0x13161c) }
+      uTop: { value: linearHex(0x2a2f3a) },
+      uMid: { value: linearHex(0x1c2028) },
+      uBottom: { value: linearHex(0x13161c) }
     },
     vertexShader: /* glsl */ `
       varying vec2 vNdc;
@@ -261,14 +265,20 @@ export function createStudioBackdrop(): StudioBackdrop {
   return {
     mesh,
     update: (baseHex) => {
-      const base = new THREE.Color(baseHex)
+      const base = linearStyle(baseHex)
       const hsl = { h: 0, s: 0, l: 0 }
-      base.getHSL(hsl)
-      const top = new THREE.Color().setHSL(hsl.h, hsl.s * 0.9, Math.min(0.96, hsl.l + 0.1))
+      base.getHSL(hsl, THREE.LinearSRGBColorSpace)
+      const top = new THREE.Color().setHSL(
+        hsl.h,
+        hsl.s * 0.9,
+        Math.min(0.96, hsl.l + 0.1),
+        THREE.LinearSRGBColorSpace
+      )
       const bottom = new THREE.Color().setHSL(
         hsl.h,
         Math.min(1, hsl.s * 1.1),
-        Math.max(0.03, hsl.l - 0.08)
+        Math.max(0.03, hsl.l - 0.08),
+        THREE.LinearSRGBColorSpace
       )
       mat.uniforms.uMid.value.copy(base)
       mat.uniforms.uTop.value.copy(top)
@@ -421,7 +431,7 @@ export const CinematicGradeShader = {
         col *= 1.0 - vig * uVignette * 0.75;
       }
 
-      gl_FragColor = vec4(col, tex.a);
+      gl_FragColor = vec4(col, clamp(tex.a, 0.0, 1.0));
     }
   `
 }

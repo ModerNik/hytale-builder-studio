@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { CameraManager, computeClipPlanes } from './renderer'
+import { CameraManager, PrefabObject, computeClipPlanes } from './renderer'
+import { createVolume } from './prefab'
+import { LIQUID, OPAQUE } from './resources'
 
 function fakeDom(): HTMLElement {
   const noop = (): void => {}
@@ -86,5 +88,28 @@ describe('CameraManager', () => {
     expect(cm.ortho.position.distanceTo(centre)).toBeGreaterThanOrEqual(radius * 2.49)
     expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(centre) + radius)
     cm.dispose()
+  })
+})
+
+describe('PrefabObject', () => {
+  it('keeps liquid meshes castShadow=false when toggling maskOnly', () => {
+    const obj = new PrefabObject('test', createVolume([1, 1, 1]), null)
+    const solidMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), obj.materials[OPAQUE])
+    const liquidMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), obj.materials[LIQUID])
+    obj.group.add(solidMesh, liquidMesh)
+
+    obj.maskOnly = false
+    expect(solidMesh.castShadow).toBe(true)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.maskOnly = true
+    expect(solidMesh.castShadow).toBe(false)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.maskOnly = false
+    expect(solidMesh.castShadow).toBe(true)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.dispose()
   })
 })

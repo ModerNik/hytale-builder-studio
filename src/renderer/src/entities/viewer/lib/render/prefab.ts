@@ -192,11 +192,35 @@ export function setBlock(
 /** A copy of `v` grown to hold every cell in `cells` with `margin` cells of Empty around them; the palette
  *  is shared, so its indices stay the same. */
 export function grow(v: HytaleVolume, cells: Vec3[], margin = 16): HytaleVolume {
-  const hi0 = v.min.map((m, i) => m + v.size[i] - 1)
-  const min = v.min.map((m, i) => Math.min(m, ...cells.map((c) => c[i] - margin))) as Vec3
-  const max = hi0.map((h, i) => Math.max(h, ...cells.map((c) => c[i] + margin)))
-  const size = max.map((h, i) => h - min[i] + 1) as Vec3
+  let minX = v.min[0]
+  let minY = v.min[1]
+  let minZ = v.min[2]
+  let maxX = v.min[0] + v.size[0] - 1
+  let maxY = v.min[1] + v.size[1] - 1
+  let maxZ = v.min[2] + v.size[2] - 1
+  for (let i = 0; i < cells.length; i++) {
+    const [cx, cy, cz] = cells[i]
+    if (cx - margin < minX) minX = cx - margin
+    if (cy - margin < minY) minY = cy - margin
+    if (cz - margin < minZ) minZ = cz - margin
+    if (cx + margin > maxX) maxX = cx + margin
+    if (cy + margin > maxY) maxY = cy + margin
+    if (cz + margin > maxZ) maxZ = cz + margin
+  }
+  const min: Vec3 = [minX, minY, minZ]
+  const size: Vec3 = [maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1]
   const len = size[0] * size[1] * size[2]
+  if (
+    size[0] > MAX_DIM ||
+    size[1] > MAX_DIM ||
+    size[2] > MAX_DIM ||
+    !Number.isSafeInteger(len) ||
+    len > MAX_CELLS
+  ) {
+    throw new Error(
+      `Prefab bounds (${size[0]}x${size[1]}x${size[2]}) exceed safety limit (${MAX_DIM}/axis, ${MAX_CELLS} cells)`
+    )
+  }
   const blocks = new Uint16Array(len)
   const rotations = new Uint8Array(len)
   const fillers = new Uint16Array(len)

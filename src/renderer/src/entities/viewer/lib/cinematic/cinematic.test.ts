@@ -6,7 +6,7 @@ import {
   emissiveFluidInfo,
   emissiveInfo
 } from './emissive'
-import { skyPalette } from './shaders'
+import { createStudioBackdrop, skyPalette } from './shaders'
 import {
   defaultStudioSettings,
   RENDER_PRESETS,
@@ -214,6 +214,37 @@ describe('cinematic render helpers', () => {
     expect(night.stars).toBeGreaterThan(0.8)
     expect(sunset.horizon.r).toBeGreaterThan(sunset.horizon.b)
     expect(noon.zenith.b).toBeGreaterThan(noon.zenith.r)
+    // Output renderer uses LinearSRGBColorSpace: hex literals must not be ~2.2 gamma-darkened
+    expect(noon.horizon.r).toBeCloseTo(0x9e / 255, 2)
+    expect(noon.horizon.g).toBeCloseTo(0xcb / 255, 2)
+  })
+
+  it('parses studio backdrop hex colors in LinearSRGBColorSpace without sRGB gamma darkening', () => {
+    const backdrop = createStudioBackdrop()
+    try {
+      backdrop.update('#808080')
+      const mid = backdrop.mesh.material.uniforms.uMid.value as THREE.Color
+      expect(mid.r).toBeCloseTo(0x80 / 255, 2)
+      expect(mid.g).toBeCloseTo(0x80 / 255, 2)
+      expect(mid.b).toBeCloseTo(0x80 / 255, 2)
+    } finally {
+      backdrop.dispose()
+    }
+  })
+
+  it('honors stale cancellation when building an emissive layer', async () => {
+    const catalog = makeTestCatalog()
+    const resources = makeStubResources(catalog)
+    const vol = createVolume([4, 4, 4])
+    setBlock(vol, 1, 1, 1, 'Deco_Lantern')
+    const layer = await buildEmissiveLayer(vol, resources, null, 6, () => true)
+    try {
+      expect(layer.blockCount).toBe(0)
+      expect(layer.clusters).toHaveLength(0)
+      expect(layer.group.children).toHaveLength(0)
+    } finally {
+      layer.dispose()
+    }
   })
 
   it('resolves export pixel dimensions for fixed and free aspect ratios', () => {

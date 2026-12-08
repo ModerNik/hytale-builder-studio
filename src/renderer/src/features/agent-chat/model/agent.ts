@@ -7,6 +7,7 @@ import { persist } from 'zustand/middleware'
 import {
   type AgentModel,
   type AgentMode,
+  type AgentMsg,
   type AgentState,
   type Effort,
   type PermissionAsk,
@@ -282,18 +283,21 @@ studio.agent.onAsk(({ thread, data }) => {
 })
 void studio.agent
   .state()
-  .then(({ primary, threads }) => {
+  .then(async ({ primary, threads }) => {
     receivePrimary(primary)
     for (const [id, state] of Object.entries(threads)) receiveState(id, state)
     // the panel may have opened an empty thread before main's live ones arrived
     const s = useAgent.getState()
     const live = Object.values(s.threads).findLast((t) => t.build === s.threads[s.active]?.build)
     if (live && pristine(s.threads[s.active])) activate(live.id)
+    const asks = await studio.agent.pending()
+    for (const { thread, ask } of asks) {
+      patch(thread, (t) => ({
+        asks: [...t.asks.filter((x) => x.id !== ask.id), ask]
+      }))
+    }
   })
   .finally(() => useAgent.setState({ loading: false }))
-void studio.agent.pending().then((asks) => {
-  for (const { thread, ask } of asks) patch(thread, (t) => ({ asks: [...t.asks, ask] }))
-})
 
 /** A new empty thread on `build`, now active; its first send starts a new session titled `title`. */
 export function newThread(build: string, title: string | null = null): string {
@@ -311,16 +315,31 @@ export function follow(build: string): void {
   else newThread(build)
 }
 
+let openSessionSeq = 0
+
 /** Switches to the thread holding `ref`, or opens it with its history in a new thread on the active build. */
 export async function openSession(ref: SessionRef, onBuild?: string): Promise<void> {
   const s = useAgent.getState()
   const live = Object.values(s.threads).find((t) => t.session === ref.id)
-  if (live) return activate(live.id)
+  if (live) {
+    openSessionSeq++
+    useAgent.setState({ loading: false })
+    return activate(live.id)
+  }
   const build = onBuild ?? s.threads[s.active]?.build
   if (!build) return
+  const seq = ++openSessionSeq
   useAgent.setState({ loading: true })
-  const msgs = await studio.agent.history(ref).finally(() => useAgent.setState({ loading: false }))
+  let msgs: AgentMsg[]
+  try {
+    msgs = await studio.agent.history(ref)
+  } finally {
+    if (seq === openSessionSeq) useAgent.setState({ loading: false })
+  }
+  if (seq !== openSessionSeq) return
   if (ref.provider !== useAgent.getState().primary.provider) return
+  const existing = Object.values(useAgent.getState().threads).find((t) => t.session === ref.id)
+  if (existing) return activate(existing.id)
   const id = crypto.randomUUID()
   activate(id, [
     {

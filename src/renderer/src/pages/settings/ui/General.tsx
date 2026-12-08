@@ -4,19 +4,18 @@ import { Minus, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/shared/ui/primitives/button'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
-import { Progress } from '@/shared/ui/primitives/progress'
 import { ThemeControl } from '@/entities/settings/ui/ThemeControl'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { SettingsPanel, SettingsRow, SettingsSection } from '@/entities/settings/ui/Settings'
 import { useBuilds } from '@/entities/build/model/builds'
 import { useJobs } from '@/entities/job/model/jobs'
-import { releasesUrl, updateText, useUpdates } from '@/entities/update/model/updates'
+import { Updates } from '@/entities/update/ui/Updates'
 import { type Settings } from '@shared/api'
 import { UI_SCALES } from '@shared/constants'
 import { ImportDialog } from '@/features/import-projects/ui/ImportProjects'
 import { ErrorNotice } from './bits'
 import { useSaveSettings } from '@/entities/settings/model/save'
-import { checkForUpdates, installUpdate, showNotices, useGeneralActions } from '../model/general'
+import { showNotices, useGeneralActions } from '../model/general'
 import { pickPath } from '../model/pick'
 
 export function General({ settings }: { settings: Settings }): ReactElement {
@@ -150,44 +149,5 @@ export function General({ settings }: { settings: Settings }): ReactElement {
       </SettingsSection>
       <ImportDialog open={importing} onOpenChange={setImporting} />
     </div>
-  )
-}
-
-/** The updater as a settings row; the Crashed page shows it too, so a broken release can reach the fix. */
-export function Updates(): ReactElement | null {
-  const info = useUpdates()
-  if (!info) return null
-  const { state } = info
-  return (
-    <SettingsRow
-      title="Updates"
-      detail={`Version ${info.version} · ${updateText(state)}`}
-      below={
-        state.s === 'downloading' && (
-          <Progress value={state.percent} aria-label={`Downloading ${state.version}`} />
-        )
-      }
-    >
-      {state.s === 'error' && (
-        <Button asChild variant="ghost">
-          <a href={releasesUrl} target="_blank" rel="noreferrer">
-            Open GitHub Releases
-          </a>
-        </Button>
-      )}
-      {state.s === 'ready' ? (
-        <Button variant="primary" onClick={installUpdate}>
-          Restart to update
-        </Button>
-      ) : state.s !== 'off' ? (
-        <Button
-          variant="outline"
-          disabled={state.s !== 'idle' && state.s !== 'error'}
-          onClick={checkForUpdates}
-        >
-          Check now
-        </Button>
-      ) : null}
-    </SettingsRow>
   )
 }

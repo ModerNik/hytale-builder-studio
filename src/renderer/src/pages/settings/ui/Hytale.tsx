@@ -50,19 +50,16 @@ export function Hytale({ settings }: { settings: Settings }): ReactElement {
     if (!next.includes(picked)) {
       next.push(picked)
       save.mutate({ extraPacks: next })
-      refreshHytaleState()
     }
   }
 
   const removeExtraPack = (index: number): void => {
     const next = settings.extraPacks.filter((_, i) => i !== index)
     save.mutate({ extraPacks: next })
-    refreshHytaleState()
   }
 
   const patchExport = (patch: Partial<Settings>): void => {
     save.mutate(patch)
-    refreshHytaleState()
   }
 
   return (
@@ -105,10 +102,7 @@ export function Hytale({ settings }: { settings: Settings }): ReactElement {
         >
           <HytalePatchlineSelect
             value={patchline}
-            onChange={(next) => {
-              save.mutate({ patchline: next })
-              refreshHytaleState()
-            }}
+            onChange={(next) => save.mutate({ patchline: next })}
           />
         </SettingsRow>
 

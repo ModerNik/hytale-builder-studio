@@ -598,4 +598,60 @@ describe('WorldStreamer resilience and stats deduplication', () => {
 
     streamer.dispose()
   })
+
+  it('requests another pump when flushMounts skips a queued lowres mesh due to LOD mismatch', async () => {
+    const deferred: Array<() => void> = []
+    const worker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(msg: unknown) {
+        const m = msg as { type: string; id?: number; buffer?: ArrayBuffer; lod?: LowresLod }
+        if (m.type === 'lowres' && m.buffer) {
+          const id = m.id!
+          const buf = m.buffer
+          const lod = m.lod ?? 0
+          deferred.push(() => {
+            worker.onmessage?.({ data: meshLowres(id, buf, lod) } as MessageEvent)
+          })
+        }
+      },
+      terminate() {
+        // noop
+      }
+    }
+
+    const streamer = new WorldStreamer(() => {}, undefined, {
+      createWorker: () => worker,
+      workerCount: 1,
+      loadColors: async () => ({})
+    })
+    streamer.setDeferredMounts(true)
+    streamer.setSource({
+      key: 'worldLodSkip::overworld',
+      dimension: 'overworld',
+      regions: [[0, 0]],
+      fetchLowres: async () => makeLowresBuffer(),
+      fetchHires: async () => null
+    })
+
+    // Start meshing region (0, 0) at LOD 0 while camera is at (0, 0), and queue its mount
+    streamer.update(256, 256, 500, '3d')
+    await flush()
+    expect(deferred).toHaveLength(1)
+    deferred[0]()
+    await flush()
+    expect(streamer.hasPendingMounts()).toBe(true)
+
+    // Move camera far enough that region (0, 0) now wants LOD 2 (while LOD-0 mount is still queued)
+    streamer.update(4 * 512 + 256, 256, 2000, '3d')
+    expect(streamer.needsPump()).toBe(false)
+
+    // Flushing skips the stale LOD-0 mesh and must request a pump so LOD 2 is scheduled
+    const mounted = streamer.flushMounts(Infinity, 10)
+    expect(mounted).toBe(false)
+    expect(streamer.needsPump()).toBe(true)
+
+    streamer.dispose()
+  })
 })

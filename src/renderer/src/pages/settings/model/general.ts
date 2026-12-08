@@ -13,5 +13,3 @@ export function useGeneralActions() {
 }
 
 export const showNotices = (): void => void studio.updater.notices()
-export const installUpdate = (): void => void studio.updater.install()
-export const checkForUpdates = (): void => void studio.updater.check()

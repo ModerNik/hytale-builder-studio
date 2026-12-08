@@ -102,7 +102,12 @@ export function Gallery(): ReactElement {
   const [state, setState] = useState<BuildState | 'all'>('all')
   const [sort, setSort] = useState<Sort>('changed')
   const workspace = settings?.workspace ?? ''
+  const [layoutFor, setLayoutFor] = useState(workspace)
   const [layout, setLayoutState] = useState<Layout>(() => readLayout(workspace))
+  if (layoutFor !== workspace) {
+    setLayoutFor(workspace)
+    setLayoutState(readLayout(workspace))
+  }
   const setLayout = (l: Layout): void => {
     setLayoutState(l)
     try {

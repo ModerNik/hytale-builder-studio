@@ -50,7 +50,10 @@ export class PrefabObject {
       m.depthWrite = !value && !m.transparent
     })
     this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = !value
+      if (o instanceof THREE.Mesh) {
+        const isLiquid = !Array.isArray(o.material) && Boolean(o.material.userData?.isLiquid)
+        o.castShadow = !value && !isLiquid
+      }
     })
   }
 

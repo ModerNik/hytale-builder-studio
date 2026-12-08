@@ -333,7 +333,9 @@ export function BuildViewer({
     src: string | null
   } | null>(null)
   const inspected = useRef<Props['inspectCell']>(null)
-  const [ready, setReady] = useState(false) // renderer and pack loaded
+  const rendererSeq = useRef(0)
+  const [rendererRev, setRendererRev] = useState(0) // monotonic revision of the mounted renderer/pack
+  const ready = rendererRev > 0
   const [orientation, setOrientation] = useState<Orientation>([0, 0, 0, 1])
   const [said, setSaid] = useState({ text: null as string | null, at: 0 }) // the gizmo's last choice
   const projection = useProjection((s) => s.projection)
@@ -414,7 +416,11 @@ export function BuildViewer({
       })
       .then(async (res) => {
         const colors = res ? null : await blockColors()
-        if (!disposed) cleanup = create(res, colors)
+        if (disposed) {
+          if (!shared) res?.dispose()
+          return
+        }
+        cleanup = create(res, colors)
       })
     const create = (
       resources: HytaleResources | null,
@@ -422,7 +428,7 @@ export function BuildViewer({
     ): (() => void) => {
       const renderer = new Renderer(canvas, { resources, colors })
       r.current = renderer
-      setReady(true)
+      setRendererRev(++rendererSeq.current)
       // dev-only handles for measuring frame cost from DevTools
       const dev = window as unknown as { __viewer?: Renderer; __viewers?: Set<Renderer> }
       // `||` not `??=`: React Compiler can't compile `??=` and would skip the whole viewer
@@ -451,11 +457,13 @@ export function BuildViewer({
         r.current = null
         dev.__viewers?.delete(renderer)
         renderer.dispose()
+        if (!shared) resources?.dispose()
       }
     }
     return () => {
       disposed = true
       cleanup()
+      setRendererRev(0)
       // kept warm at zero references: the next build opens without parsing the pack again
       if (shared) releaseResources(`pack:${pack}`)
       canvas.remove()
@@ -471,7 +479,7 @@ export function BuildViewer({
     box.current = null
     originals.current = new Map()
     latest.current.onReader?.(null)
-    if (!ready || !renderer) return
+    if (!rendererRev || !renderer) return
     let stale = false
     t0.current = performance.now()
     setStatus('')
@@ -510,12 +518,12 @@ export function BuildViewer({
     return () => {
       stale = true
     }
-  }, [ready, src])
+  }, [rendererRev, src])
 
   useEffect(() => {
     const renderer = r.current
     const canvas = canvasEl.current
-    if (!ready || !renderer || !canvas || !placementSrc) return
+    if (!rendererRev || !renderer || !canvas || !placementSrc) return
     let stale = false
     let dispose = (): void => {}
     const id = 'placement-' + mainId.current
@@ -592,7 +600,7 @@ export function BuildViewer({
       dispose()
       renderer.removePrefab(id)
     }
-  }, [ready, placementSrc, src])
+  }, [rendererRev, placementSrc, src])
 
   const [placementX, placementY, placementZ] = placement?.position ?? []
   const placementEnabled = placement?.enabled
@@ -632,7 +640,7 @@ export function BuildViewer({
     const renderer = r.current
     const canvas = canvasEl.current
     const first = latestTransform.current
-    if (!ready || !renderer || !canvas || !first) return
+    if (!rendererRev || !renderer || !canvas || !first) return
     const cameras = renderer.cameras
     const target = new THREE.Object3D()
     target.position.set(...first.at)
@@ -728,7 +736,7 @@ export function BuildViewer({
       handleTarget.current = null
       renderer.invalidate()
     }
-  }, [ready, transforming, src])
+  }, [rendererRev, transforming, src])
   const [tx, ty, tz] = transform?.at ?? []
   useEffect(() => {
     if (tx === undefined || ty === undefined || tz === undefined) return
@@ -781,7 +789,7 @@ export function BuildViewer({
 
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !ready || !showGizmo) return
+    if (!renderer || !rendererRev || !showGizmo) return
     const cm = renderer.cameras
     let frame: number | null = null
     const update = (): void => {
@@ -800,13 +808,13 @@ export function BuildViewer({
       if (frame !== null) cancelAnimationFrame(frame)
       cm.removeEventListener('change', update)
     }
-  }, [ready, showGizmo])
+  }, [rendererRev, showGizmo])
 
   // the floor grid's step: lines stay 8px apart on screen as the view zooms (DESIGN › Floor grid)
   const [step, setStep] = useState(1)
   useEffect(() => {
     const cm = r.current?.cameras
-    if (!ready || !cm) return
+    if (!rendererRev || !cm) return
     const update = (): void => {
       const cam = cm.active
       const h = holder.current?.clientHeight
@@ -820,7 +828,7 @@ export function BuildViewer({
     update()
     cm.addEventListener('change', update)
     return () => cm.removeEventListener('change', update)
-  }, [ready])
+  }, [rendererRev])
 
   // the floor grid and the ground axes
   useEffect(() => {
@@ -1038,7 +1046,7 @@ export function BuildViewer({
   // (schematic coordinates are world coordinates: every file's cells sit at their own coordinates)
   useEffect(() => {
     const renderer = r.current
-    if (!sync || !renderer || !ready) return
+    if (!sync || !renderer || !rendererRev) return
     const el = holder.current!
     const me = syncOwner.current
     const take = (): void => drive(sync, me)
@@ -1073,9 +1081,9 @@ export function BuildViewer({
       cm.removeEventListener('change', publish)
       if (sync.driver === me) sync.driver = null
     }
-  }, [sync, ready])
+  }, [sync, rendererRev])
 
-  // pick: a click (not a drag) raycasts the schematic meshes; half a block against the face normal, rounded.
+  // pick: a click (not a drag) raycasts the schematic meshes; nudged slightly inward against the face normal, rounded.
   // Hover does the same while the pointer moves with no button held, once a frame.
   useEffect(() => {
     const el = holder.current! // clicks bubble up from the canvas the renderer effect creates
@@ -1106,7 +1114,7 @@ export function BuildViewer({
         .find((h) => clip === null || h.point.y <= clip + 0.5 + 1e-3)
       if (!hit?.face) return null
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-      const p = hit.point.clone().addScaledVector(n, -0.5)
+      const p = hit.point.clone().addScaledVector(n, -0.005)
       const cell = [Math.round(p.x), Math.round(p.y), Math.round(p.z)] as Cell
       // the face's axis: block models have slanted faces too (stairs, rails), so take the largest component
       const axis = [n.x, n.y, n.z].map(Math.abs).reduce((a, v, i, all) => (v > all[a] ? i : a), 0)
@@ -1196,22 +1204,27 @@ export function BuildViewer({
   useEffect(() => {
     const obj = main()
     if (!obj || !loaded || !edits) return
-    editing.current = editing.current.then(async () => {
-      const layer = latest.current.edits
-      if (main() !== obj || !layer) return
-      const cells = layerCells(layer, originals.current, (c) => encodeObjCell(obj, ...c))
-      if (!cells.length) return
-      await obj.apply(cells)
-      if (main() !== obj) return
-      box.current = obj.box
-      r.current?.invalidate()
-    })
+    editing.current = editing.current
+      .then(async () => {
+        const layer = latest.current.edits
+        if (main() !== obj || !layer) return
+        const cells = layerCells(layer, originals.current, (c) => encodeObjCell(obj, ...c))
+        if (!cells.length) return
+        await obj.apply(cells)
+        if (main() !== obj) return
+        box.current = obj.box
+        r.current?.invalidate()
+      })
+      .catch((e) => {
+        console.error('viewer: failed to apply hand edits', e)
+        if (main() === obj) setStatus(`edit failed: ${e instanceof Error ? e.message : String(e)}`)
+      })
   }, [edits, loaded])
 
   // the editor's boxes, outside the build's group so picking and the look's bounds skip them
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !editBoxes?.length) return
+    if (!rendererRev || !renderer || !editBoxes?.length) return
     const group = new THREE.Group()
     for (const { min, max, tone } of editBoxes) {
       const color = cssColor(BOX_TONES[tone])
@@ -1251,12 +1264,12 @@ export function BuildViewer({
       })
       renderer.invalidate()
     }
-  }, [editBoxes, theme])
+  }, [editBoxes, theme, rendererRev])
 
   // the cells a tool is about to change: one instanced cube each, drawn through the build
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !ghost?.length) return
+    if (!rendererRev || !renderer || !ghost?.length) return
     const geo = new THREE.BoxGeometry(1.04, 1.04, 1.04)
     const mat = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -1282,13 +1295,13 @@ export function BuildViewer({
       mat.dispose()
       renderer.invalidate()
     }
-  }, [ghost, theme])
+  }, [ghost, theme, rendererRev])
 
   // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colours, then a dashed straight line
   const measureKey = measure ? JSON.stringify(measure) : null
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !measureKey) return
+    if (!rendererRev || !renderer || !measureKey) return
     const m = JSON.parse(measureKey) as Measure
     const group = new THREE.Group()
     const line = (a: Cell, b: Cell, mat: THREE.LineBasicMaterial): THREE.Line => {
@@ -1346,7 +1359,7 @@ export function BuildViewer({
       })
       renderer.invalidate()
     }
-  }, [measureKey, theme])
+  }, [measureKey, theme, rendererRev])
 
   useEffect(() => {
     if (!onFps) return

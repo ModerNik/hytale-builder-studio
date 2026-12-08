@@ -132,7 +132,8 @@ export async function buildEmissiveLayer(
   volume: HytaleVolume,
   resources: HytaleResources | null,
   colors: BlockColorMap | null,
-  maxClusters = 6
+  maxClusters = 6,
+  stale?: () => boolean
 ): Promise<EmissiveLayer> {
   const blockSpecs = volume.palette.map((id) => emissiveInfo(id, resources))
   const fluidSpecs = (volume.fluidPalette ?? []).map((id) => emissiveFluidInfo(id, resources))
@@ -265,7 +266,20 @@ export async function buildEmissiveLayer(
     const mesher = new HytaleMesher(subVolume, resources, colors, volume.blocks, (id, isFluid) =>
       isFluid ? (fluidScaleMap.get(id) ?? null) : (blockScaleMap.get(id) ?? null)
     )
-    await mesher.build(group, materials)
+    const built = await mesher.build(group, materials, undefined, stale)
+    if (!built || stale?.()) {
+      group.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose()
+      })
+      group.clear()
+      return {
+        group,
+        materials,
+        clusters: [],
+        blockCount: 0,
+        dispose: () => materials.forEach((m) => m.dispose())
+      }
+    }
     group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = false

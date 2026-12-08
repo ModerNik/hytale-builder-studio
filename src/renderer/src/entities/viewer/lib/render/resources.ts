@@ -209,15 +209,35 @@ export function resolveFaceTint(
   def: HytaleBlockDef,
   face: string
 ): [number, number, number] | null {
-  let tintList: string[] | null | undefined = def.tintFaces?.[face]
-  if (!tintList) {
-    if (face === 'up' && def.tintUp) tintList = def.tintUp
-    else if (def.tint) tintList = def.tint
+  const isCardinalSide = face === 'north' || face === 'south' || face === 'east' || face === 'west'
+  let tintList: string[] | null | undefined
+  if (def.tintFaces && Object.keys(def.tintFaces).length > 0) {
+    tintList =
+      face === 'side'
+        ? (def.tintFaces.side ??
+          def.tintFaces.north ??
+          def.tintFaces.south ??
+          def.tintFaces.east ??
+          def.tintFaces.west)
+        : (def.tintFaces[face] ?? (isCardinalSide ? def.tintFaces.side : undefined))
+  } else if (face === 'up' && def.tintUp) {
+    tintList = def.tintUp
+  } else if (def.tint) {
+    tintList = def.tint
   }
   const explicit = tintList?.length ? parseHexRgb(tintList[0]) : null
 
-  let biomePct: number | null | undefined = def.biomeTintFaces?.[face]
-  if (biomePct === undefined && def.biomeTint !== null && def.biomeTint !== undefined) {
+  let biomePct: number | null | undefined
+  if (def.biomeTintFaces && Object.keys(def.biomeTintFaces).length > 0) {
+    biomePct =
+      face === 'side'
+        ? (def.biomeTintFaces.side ??
+          def.biomeTintFaces.north ??
+          def.biomeTintFaces.south ??
+          def.biomeTintFaces.east ??
+          def.biomeTintFaces.west)
+        : (def.biomeTintFaces[face] ?? (isCardinalSide ? def.biomeTintFaces.side : undefined))
+  } else if (def.biomeTint !== null && def.biomeTint !== undefined) {
     biomePct = def.biomeTint
   }
 
@@ -370,13 +390,12 @@ function shelfPack(sprites: DecodedSprite[]): {
     }
     let height = ATLAS_CELL
     while (height < y + row) height *= 2
-    if (height <= width || width >= 8192) {
+    if (height <= width || width >= 8192 || attempt === 2) {
       return { width, height, positions }
     }
     width *= 2
   }
-  // Unreachable fallback
-  return { width: 4096, height: 4096, positions: [] }
+  return { width, height: ATLAS_CELL, positions: [] }
 }
 
 function blitMissingTile(atlas: Uint8Array, atlasWidth: number): void {

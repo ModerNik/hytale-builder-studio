@@ -206,7 +206,10 @@ export function useBlockEditor({
     pending: Map<string, string | null>
     full: boolean
   } | null>(null)
-  const [pending, setPending] = useState<ReadonlyMap<string, string | null> | null>(null)
+  const [pending, setPending] = useState<{
+    map: ReadonlyMap<string, string | null>
+    rev: number
+  } | null>(null)
   const [selectedIn, setSelectedIn] = useState(source)
   if (selectedIn !== source) {
     setSelectedIn(source)
@@ -240,7 +243,7 @@ export function useBlockEditor({
     }
   }, [build])
 
-  // save half a second after the last change, and at once when the Workspace closes
+  // save half a second after the last change, on build switch, and at once when the Workspace closes
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveNow = useRef<(() => void) | null>(null)
   useEffect(() => {
@@ -250,7 +253,7 @@ export function useBlockEditor({
     saveNow.current = () => {
       clearTimeout(timer.current)
       saveNow.current = null
-      setSave('saving')
+      if (useEdits.getState().build === b) setSave('saving')
       studio.edits.save(b, encodeLayer(h.layer)).then(
         () => useEdits.getState().build === b && setSave('saved'),
         (e) => {
@@ -261,7 +264,14 @@ export function useBlockEditor({
     }
     timer.current = setTimeout(() => saveNow.current?.(), SAVE_MS)
   }, [changed])
-  useEffect(() => () => saveNow.current?.(), [])
+  useEffect(
+    () => () => {
+      saveNow.current?.()
+      stroke.current = null
+      setPending(null)
+    },
+    [build]
+  )
 
   const blocked: BlockEditor['blocked'] = !hasVersion
     ? 'no-version'
@@ -417,7 +427,7 @@ export function useBlockEditor({
           }
         : area
     const read = readOf(history.layer, reader, origin)
-    const cells = fillAt(o, at, read, block, limit, MAX_CELLS)
+    const cells = fillAt(o, at, read, block, limit, MAX_CELLS, lookup)
     if (!cells) {
       toast.error('The fill is too big', {
         description: `Fill changes up to ${MAX_CELLS.toLocaleString()} blocks at a time. Select a smaller box or use Layer.`
@@ -481,21 +491,20 @@ export function useBlockEditor({
     const name = t === 'shape' ? k[0].toUpperCase() + k.slice(1) : toolOf(t).label
     return `${name} ${placeState ? blockName(placeState) : ''}`.trim()
   }
-  // each frame draws into a copy of the stroke's cells, so the ghost sees the change
+  // Mutate the stroke's pending map in place so long drags stay O(N) instead of cloning the full Map every frame
   const drawPoints = (points: Cell[]): void => {
     const s = stroke.current
     if (!s) return
-    const cells = new Map(s.pending)
+    const cells = s.pending
     // Terrain reads the ground as the drag found it, so one drag is one pass however often it crosses a column
     const read = readOf(history.layer, reader, origin, s.tool === 'terrain' ? undefined : cells)
     for (const p of points)
-      for (const [c, v] of drawAt(s.tool, s.opts, p, read, block, s.from)) {
+      for (const [c, v] of drawAt(s.tool, s.opts, p, read, block, s.from, lookup)) {
         const k = key(c)
         if (!cells.has(k) && cells.size >= MAX_CELLS) s.full = true
         else cells.set(k, v)
       }
-    s.pending = cells
-    setPending(cells)
+    setPending((prev) => ({ map: cells, rev: (prev?.rev ?? 0) + 1 }))
   }
   const onStroke = (phase: StrokePhase, hit: ViewerHit | null, shift: boolean): void => {
     const s = stroke.current
@@ -552,17 +561,29 @@ export function useBlockEditor({
   // what the tool would change: the stroke being drawn, or one application where the pointer is
   const preview = useMemo(() => {
     if (pending) return pending
-    if (tchanges) return new Map(tchanges.map(([c, v]) => [key(c), v]))
+    if (tchanges) return { map: new Map(tchanges.map(([c, v]) => [key(c), v])), rev: 0 }
     if (!hovering || !hover || !STROKES.has(tool)) return null
     const read = readOf(history.layer, reader, origin)
     const at = anchorOf(tool, options, hover)
-    const cells = drawAt(tool, options, at, read, block).slice(0, MAX_CELLS)
-    return new Map(cells.map(([c, v]) => [key(c), v]))
-  }, [pending, tchanges, hovering, hover, tool, options, history.layer, reader, origin, block])
+    const cells = drawAt(tool, options, at, read, block, undefined, lookup).slice(0, MAX_CELLS)
+    return { map: new Map(cells.map(([c, v]) => [key(c), v])), rev: 0 }
+  }, [
+    pending,
+    tchanges,
+    hovering,
+    hover,
+    tool,
+    options,
+    history.layer,
+    reader,
+    origin,
+    block,
+    lookup
+  ])
   const ghost = useMemo(() => {
-    if (!preview?.size) return undefined
+    if (!preview?.map.size) return undefined
     const tint = new Map<string, string | undefined>()
-    return [...preview].map(([k, s]): GhostCell => {
+    return [...preview.map].map(([k, s]): GhostCell => {
       if (s === null) return { cell: keyCell(k), erase: true }
       if (!tint.has(s)) tint.set(s, blockColor(colors, s) ?? undefined)
       return { cell: keyCell(k), color: tint.get(s) }

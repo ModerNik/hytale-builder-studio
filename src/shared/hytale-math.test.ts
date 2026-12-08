@@ -114,14 +114,29 @@ describe('hytale-math: VariantRotation & BlockRotationUtil', () => {
     }
   })
 
-  it('rotateRotation Y cycles 4 times back to verified (yaw, pitch) orientation', () => {
+  it('rotateRotation Y cycles 4 times back to exact orientation (preserving roll for All)', () => {
     for (const vr of ALL_VARIANTS) {
       for (const start of validRotations(vr)) {
-        const { yaw, pitch } = unpackRotation(start)
         const after4 = rotateRotation(start, 'Y', 4, vr)
-        expect(after4).toBe(verifyRotation(rotationIndex(yaw, pitch, 0), vr))
+        expect(after4).toBe(start)
       }
     }
+    const rolled = rotationIndex(1, 2, 3)
+    expect(unpackRotation(rotateRotation(rolled, 'Y', 1, 'All'))).toEqual({
+      yaw: 2,
+      pitch: 2,
+      roll: 3
+    })
+    expect(unpackRotation(rotateRotation(rolled, 'X', 1, 'All'))).toEqual({
+      yaw: 1,
+      pitch: 3,
+      roll: 3
+    })
+    expect(unpackRotation(rotateRotation(rolled, 'Z', 1, 'All'))).toEqual({
+      yaw: 1,
+      pitch: 2,
+      roll: 3
+    })
   })
 })
 

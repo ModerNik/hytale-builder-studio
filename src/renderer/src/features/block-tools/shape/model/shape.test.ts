@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { BlockInfo, HitboxBox } from '@shared/api'
+import { packFiller } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { ViewerHit } from '@/entities/viewer/ui/BuildViewer'
 import type { Block, Read } from '@/entities/block-edit/model/edit'
+import type { HitboxLookup } from '@/entities/block-edit/model/multiblock'
 import { cornerOf, shapeAt, type ShapeOptions } from './shape'
 
 const STONE = 'Rock_Stone'
@@ -40,5 +43,33 @@ describe('shapes', () => {
     expect(cells).toHaveLength(26 - 9)
     expect(shapeAt({ ...o, kind: 'line', width: 2 }, [0, 1, 0], floor, oak)).toHaveLength(8) // a 2-block cube
     expect(shapeAt(o, [0, 1, 0], floor, null)).toEqual([])
+  })
+
+  it('stamps multi-block shapes atomically without overlapping fillers', () => {
+    const doorInfo: BlockInfo = {
+      id: 'Furniture_Door',
+      label: 'Door',
+      props: [],
+      defaults: {},
+      hitboxType: 'Door_1x2',
+      variantRotation: 'NESW'
+    }
+    const lookup: HitboxLookup = {
+      byId: new Map([[doorInfo.id, doorInfo]]),
+      hitboxes: { Door_1x2: [[0, 0, 0, 1, 2, 0.25]] as HitboxBox[] }
+    }
+    const doorBlock: Block = { state: 'Furniture_Door', swap: () => 'Furniture_Door' }
+    const o: ShapeOptions = {
+      kind: 'box',
+      size: [1, 2, 1],
+      hollow: false,
+      wall: 1,
+      spacing: 4,
+      width: 1
+    }
+    expect(shapeAt(o, [0, 1, 0], floor, doorBlock, lookup)).toEqual([
+      [[0, 1, 0], 'Furniture_Door'],
+      [[0, 2, 0], `Furniture_Door@f=${packFiller(0, 1, 0)}`]
+    ])
   })
 })

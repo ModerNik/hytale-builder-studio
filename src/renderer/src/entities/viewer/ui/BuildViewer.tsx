@@ -229,6 +229,81 @@ function gridUnder(box: Box, origin: Cell, step: number): THREE.LineSegments {
   return grid
 }
 
+/** Reusable dynamic-capacity InstancedMesh for tool ghost previews (avoids per-frame GPU teardown). */
+class GhostPool {
+  private renderer: Renderer | null = null
+  private geo: THREE.BoxGeometry | null = null
+  private mat: THREE.MeshBasicMaterial | null = null
+  private mesh: THREE.InstancedMesh | null = null
+  private capacity = 0
+
+  sync(renderer: Renderer, ghost: GhostCell[] | undefined): void {
+    if (!ghost?.length) {
+      if (this.mesh && this.renderer === renderer && this.mesh.visible) {
+        this.mesh.count = 0
+        this.mesh.visible = false
+        renderer.invalidate()
+      }
+      return
+    }
+    const nextCap = (n: number): number => {
+      let cap = 64
+      while (cap < n) cap *= 2
+      return cap
+    }
+    if (!this.mesh || this.renderer !== renderer) {
+      this.dispose()
+      this.geo = new THREE.BoxGeometry(1.04, 1.04, 1.04)
+      this.mat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0.45,
+        depthTest: false,
+        depthWrite: false
+      })
+      this.capacity = nextCap(ghost.length)
+      this.mesh = new THREE.InstancedMesh(this.geo, this.mat, this.capacity)
+      this.mesh.frustumCulled = false
+      this.mesh.renderOrder = 18
+      renderer.scene.add(this.mesh)
+      this.renderer = renderer
+    } else if (this.capacity < ghost.length) {
+      this.capacity = nextCap(ghost.length)
+      const next = new THREE.InstancedMesh(this.geo!, this.mat!, this.capacity)
+      next.frustumCulled = false
+      next.renderOrder = 18
+      this.mesh.removeFromParent()
+      this.mesh.dispose()
+      renderer.scene.add(next)
+      this.mesh = next
+    }
+    const [accent, danger] = [cssColor('--accent-solid'), cssColor('--danger-solid')]
+    const m = new THREE.Matrix4()
+    const c = new THREE.Color()
+    for (let i = 0; i < ghost.length; i++) {
+      const g = ghost[i]
+      this.mesh.setMatrixAt(i, m.makeTranslation(...g.cell))
+      this.mesh.setColorAt(i, c.set(g.erase ? danger : (g.color ?? accent)))
+    }
+    this.mesh.count = ghost.length
+    this.mesh.visible = true
+    this.mesh.instanceMatrix.needsUpdate = true
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    renderer.invalidate()
+  }
+
+  dispose(): void {
+    this.mesh?.removeFromParent()
+    this.mesh?.dispose()
+    this.geo?.dispose()
+    this.mat?.dispose()
+    this.mesh = null
+    this.geo = null
+    this.mat = null
+    this.renderer = null
+    this.capacity = 0
+  }
+}
+
 /** X and Z lines on the floor through the corner of cell `origin`: solid toward plus, faint toward minus. */
 function groundAxes(box: Box, origin: Cell, margin = 8): THREE.Group {
   const group = new THREE.Group()
@@ -1266,35 +1341,20 @@ export function BuildViewer({
     }
   }, [editBoxes, theme, rendererRev])
 
-  // the cells a tool is about to change: one instanced cube each, drawn through the build
+  // the cells a tool is about to change: one reusable dynamic-capacity InstancedMesh drawn through the build
+  const ghostPool = useRef<GhostPool | null>(null)
+  useEffect(() => {
+    const pool = new GhostPool()
+    ghostPool.current = pool
+    return () => {
+      pool.dispose()
+      if (ghostPool.current === pool) ghostPool.current = null
+    }
+  }, [rendererRev])
   useEffect(() => {
     const renderer = r.current
-    if (!rendererRev || !renderer || !ghost?.length) return
-    const geo = new THREE.BoxGeometry(1.04, 1.04, 1.04)
-    const mat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0.45,
-      depthTest: false,
-      depthWrite: false
-    })
-    const mesh = new THREE.InstancedMesh(geo, mat, ghost.length)
-    const [accent, danger] = [cssColor('--accent-solid'), cssColor('--danger-solid')]
-    const m = new THREE.Matrix4()
-    const c = new THREE.Color()
-    ghost.forEach((g, i) => {
-      mesh.setMatrixAt(i, m.makeTranslation(...g.cell))
-      mesh.setColorAt(i, c.set(g.erase ? danger : (g.color ?? accent)))
-    })
-    mesh.renderOrder = 18
-    renderer.scene.add(mesh)
-    renderer.invalidate()
-    return () => {
-      mesh.removeFromParent()
-      mesh.dispose()
-      geo.dispose()
-      mat.dispose()
-      renderer.invalidate()
-    }
+    if (!rendererRev || !renderer) return
+    ghostPool.current?.sync(renderer, ghost)
   }, [ghost, theme, rendererRev])
 
   // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colours, then a dashed straight line

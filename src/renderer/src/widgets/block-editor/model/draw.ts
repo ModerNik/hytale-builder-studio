@@ -3,6 +3,7 @@
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { ViewerHit } from '@/entities/viewer/ui/BuildViewer'
 import type { Block, Change, Read, ToolId } from '@/entities/block-edit/model/edit'
+import type { HitboxLookup } from '@/entities/block-edit/model/multiblock'
 import { brushAt } from '@/features/block-tools/brush/model/brush'
 import { paintAt } from '@/features/block-tools/paint/model/paint'
 import { cornerOf, shapeAt } from '@/features/block-tools/shape/model/shape'
@@ -32,11 +33,12 @@ export function drawAt(
   at: Cell,
   read: Read,
   block: Block | null,
-  from?: Cell
+  from?: Cell,
+  lookup?: HitboxLookup
 ): Change[] {
-  if (tool === 'brush') return brushAt(o.brush, at, read, block)
-  if (tool === 'paint') return paintAt(o.paint, at, read, block)
-  if (tool === 'shape') return shapeAt(o.shape, at, read, block)
-  if (tool === 'terrain') return terrainAt(o.terrain, at, read, from)
+  if (tool === 'brush') return brushAt(o.brush, at, read, block, lookup)
+  if (tool === 'paint') return paintAt(o.paint, at, read, block, lookup)
+  if (tool === 'shape') return shapeAt(o.shape, at, read, block, lookup)
+  if (tool === 'terrain') return terrainAt(o.terrain, at, read, from, lookup)
   return []
 }

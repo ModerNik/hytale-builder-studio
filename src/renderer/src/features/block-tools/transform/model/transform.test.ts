@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BlockInfo } from '@shared/api'
+import type { BlockInfo, HitboxBox } from '@shared/api'
+import { packFiller, rotationIndex } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Read } from '@/entities/block-edit/model/edit'
 import type { BlockMetaLookup } from '@/entities/block/model/turn'
@@ -108,5 +109,66 @@ describe('transform', () => {
     expect(transformSummary('copy', [3, 1, 2], at({ offset: [1, 0, -2], turns: -1 }))).toBe(
       'Copy 3×1×2 · offset 1 0 -2 · 270°'
     )
+  })
+
+  it('expands partial multi-block selections and cleans up clobbered destination multi-blocks', () => {
+    const doorInfo: BlockInfo = {
+      id: 'Furniture_Door',
+      label: 'Door',
+      props: [],
+      defaults: {},
+      hitboxType: 'Door_1x2',
+      variantRotation: 'NESW',
+      flipType: 'Symmetric'
+    }
+    const bedInfo: BlockInfo = {
+      id: 'Furniture_Bed',
+      label: 'Bed',
+      props: [],
+      defaults: {},
+      hitboxType: 'Bed_1x1x2',
+      variantRotation: 'NESW',
+      flipType: 'Symmetric'
+    }
+    const meta: BlockMetaLookup = {
+      byId: new Map([
+        [doorInfo.id, doorInfo],
+        [bedInfo.id, bedInfo],
+        [STONE_INFO.id, STONE_INFO]
+      ]),
+      hitboxes: {
+        Door_1x2: [[0, 0, 0, 1, 2, 0.25]] as HitboxBox[],
+        Bed_1x1x2: [[0, 0, 0, 1, 0.5625, 2]] as HitboxBox[]
+      }
+    }
+    const fillerUp = packFiller(0, 1, 0)
+    const fillerSouth = packFiller(0, 0, 1)
+    const w = new Map<string, string>([
+      ['0,0,0', 'Furniture_Door'],
+      ['0,1,0', `Furniture_Door@f=${fillerUp}`],
+      ['5,0,0', 'Furniture_Bed'],
+      ['5,0,1', `Furniture_Bed@f=${fillerSouth}`]
+    ])
+    const r: Read = (c) => w.get(c.join(',')) ?? null
+
+    // Selecting ONLY the bottom half of the door and moving +5 X onto the bed's origin:
+    // - moves the full 1x2 door to (5,0,0)+(5,1,0)
+    // - clears both old door cells (0,0,0)+(0,1,0)
+    // - cleans up the clobbered bed's remaining filler at (5,0,1)
+    const partialBox = { min: [0, 0, 0] as Cell, max: [0, 0, 0] as Cell }
+    const edits = transformEdit(partialBox, at({ offset: [5, 0, 0] }), r, false, meta)
+    expect(edits).toContainEqual([[0, 0, 0], null])
+    expect(edits).toContainEqual([[0, 1, 0], null])
+    expect(edits).toContainEqual([[5, 0, 1], null])
+    expect(edits).toContainEqual([[5, 0, 0], 'Furniture_Door'])
+    expect(edits).toContainEqual([[5, 1, 0], `Furniture_Door@f=${fillerUp}`])
+
+    // Turning the 1x1x2 bed 90 deg CW updates both its rotation (yaw=3) and packed filler offset (-1,0,0)
+    const bedBox = { min: [5, 0, 0] as Cell, max: [5, 0, 1] as Cell }
+    const turnedBed = transformed(bedBox, at({ turns: 1 }), r, meta)
+    expect(turnedBed).toEqual([
+      [[5, 0, 0], `Furniture_Bed@r=${rotationIndex(3)}`],
+      [[4, 0, 0], `Furniture_Bed@r=${rotationIndex(3)},f=${packFiller(-1, 0, 0)}`]
+    ])
   })
 })

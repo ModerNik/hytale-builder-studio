@@ -353,12 +353,13 @@ export function rotateRotation(
   variantRotation: string | null | undefined = 'All'
 ): number {
   const vr = parseVariantRotation(variantRotation)
-  const { yaw, pitch } = unpackRotation(rot)
+  const { yaw, pitch, roll } = unpackRotation(rot)
   const r = ((turnsCCW % 4) + 4) & 3
+  const keptRoll = vr === 'All' ? roll : 0
   if (axis === 'Y') {
-    return verifyRotation(rotationIndex((yaw + r) & 3, pitch), vr)
+    return verifyRotation(rotationIndex((yaw + r) & 3, pitch, keptRoll), vr)
   }
-  const pair = rotationIndex(yaw, pitch)
+  const pair = rotationIndex(yaw, pitch, keptRoll)
   if (axis === 'X') {
     switch (vr) {
       case 'None':
@@ -370,7 +371,7 @@ export function rotateRotation(
         if ((yaw === 1 || yaw === 3) && pitch === 1) return pair
         return cycleRing(DOUBLE_PIPE_X_RING, pair, r)
       default:
-        return rotationIndex(yaw, (pitch + r) & 3)
+        return rotationIndex(yaw, (pitch + r) & 3, keptRoll)
     }
   }
   // axis === 'Z'

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { BlockInfo, HitboxBox } from '@shared/api'
+import { packFiller } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Block, Box, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
+import type { HitboxLookup } from '@/entities/block-edit/model/multiblock'
 import { MAX_SCAN, fillAt } from './fill'
 
 const STONE = 'Rock_Stone'
@@ -92,5 +95,31 @@ describe('fillAt', () => {
         MAX_SCAN
       )
     ).toBeNull()
+  })
+
+  it('cleans up multi-block fillers outside a layer limit when replacing a multi-block', () => {
+    const doorInfo: BlockInfo = {
+      id: 'Furniture_Door',
+      label: 'Door',
+      props: [],
+      defaults: {},
+      hitboxType: 'Door_1x2',
+      variantRotation: 'NESW'
+    }
+    const lookup: HitboxLookup = {
+      byId: new Map([[doorInfo.id, doorInfo]]),
+      hitboxes: { Door_1x2: [[0, 0, 0, 1, 2, 0.25]] as HitboxBox[] }
+    }
+    const read = world({
+      '0,0,0': 'Furniture_Door',
+      '0,1,0': `Furniture_Door@f=${packFiller(0, 1, 0)}`
+    })
+    const layer = box([0, 0, 0], [3, 0, 3])
+    expect(
+      fillAt({ ...opts, mode: 'replace' }, [0, 0, 0], read, glass, layer, 100, lookup)
+    ).toEqual([
+      [[0, 1, 0], null],
+      [[0, 0, 0], GLASS]
+    ])
   })
 })

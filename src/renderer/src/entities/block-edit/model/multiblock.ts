@@ -17,12 +17,18 @@ import {
   type Vec3
 } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
+import { keyCell } from '@/entities/viewer/model/edits'
 import type { Box, Change, Read } from './edit'
 import { cellKey } from './geometry'
 
 export interface HitboxLookup {
   byId: ReadonlyMap<string, BlockInfo>
   hitboxes: Readonly<Record<string, readonly HitboxBox[]>>
+}
+
+export const EMPTY_HITBOX_LOOKUP: HitboxLookup = {
+  byId: new Map(),
+  hitboxes: {}
 }
 
 /** Occupied `(dx, dy, dz)` offsets around origin for `blockId` at `rot` (`[0, 0, 0]` always first). */
@@ -213,6 +219,125 @@ export function buildAtomicEraseChanges(
     } else {
       erase(c)
     }
+  }
+  return out
+}
+
+/** Stamp `state` into empty cells from `cells`, ensuring multi-block footprints fit in air without overlapping. */
+export function buildAtomicAirStampChanges(
+  cells: readonly Cell[],
+  state: EditState,
+  read: Read,
+  lookup: HitboxLookup = EMPTY_HITBOX_LOOKUP,
+  limit?: Box
+): Change[] {
+  const rot = (state.rot ?? 0) & 63
+  const offsets = isEmptyBlockName(state.name)
+    ? ([[0, 0, 0]] as Vec3[])
+    : blockFootprint(state.name, rot, lookup)
+  const insideLimit = (c: Cell): boolean =>
+    !limit || c.every((v, i) => v >= limit.min[i] && v <= limit.max[i])
+
+  if (offsets.length <= 1) {
+    const encoded = formatCellState({ ...state, rot, filler: 0 })
+    const out: Change[] = []
+    for (const c of cells) {
+      if (read(c) === null && insideLimit(c)) out.push([c, encoded])
+    }
+    return out
+  }
+
+  const claimed = new Set<string>()
+  const out: Change[] = []
+  for (const c of cells) {
+    let fits = true
+    const targets: { cell: Cell; dx: number; dy: number; dz: number; key: string }[] = []
+    for (const [dx, dy, dz] of offsets) {
+      const target: Cell = [c[0] + dx, c[1] + dy, c[2] + dz]
+      const k = cellKey(target)
+      if (claimed.has(k) || read(target) !== null || !insideLimit(target)) {
+        fits = false
+        break
+      }
+      targets.push({ cell: target, dx, dy, dz, key: k })
+    }
+    if (!fits) continue
+    for (const { cell, dx, dy, dz, key: k } of targets) {
+      claimed.add(k)
+      const filler = dx === 0 && dy === 0 && dz === 0 ? 0 : packFiller(dx, dy, dz)
+      const encoded = formatCellState({
+        name: state.name,
+        rot,
+        filler,
+        fluid: filler === 0 ? (state.fluid ?? null) : null
+      })
+      out.push([cell, encoded])
+    }
+  }
+  return out
+}
+
+/** Overwrite existing cells atomically, cleaning up clobbered multi-blocks and stamping multi-block replacements. */
+export function buildAtomicOverwriteChanges(
+  entries: readonly { cell: Cell; to: string }[],
+  read: Read,
+  lookup: HitboxLookup = EMPTY_HITBOX_LOOKUP
+): Change[] {
+  if (!entries.length) return []
+  const entryKeys = new Set(entries.map((e) => cellKey(e.cell)))
+  const staged = new Map<string, string | null>()
+  const claimed = new Set<string>()
+  const stagedRead: Read = (c) => {
+    const k = cellKey(c)
+    return staged.has(k) ? staged.get(k)! : read(c)
+  }
+
+  for (const { cell, to } of entries) {
+    const k = cellKey(cell)
+    if (claimed.has(k)) continue
+    const parsed = parseCellState(to)
+    const rot = (parsed.rot ?? 0) & 63
+    const offsets = isEmptyBlockName(parsed.name)
+      ? ([[0, 0, 0]] as Vec3[])
+      : blockFootprint(parsed.name, rot, lookup)
+
+    if (offsets.length > 1) {
+      // If replacing an existing multi-block with another multi-block and its origin is also in this batch,
+      // defer to the origin so the replacement lands at the original anchor rather than a filler cell.
+      const existingRaw = read(cell)
+      if (existingRaw) {
+        const existingParsed = parseCellState(existingRaw)
+        if (existingParsed.filler) {
+          const [fx, fy, fz] = unpackFiller(existingParsed.filler)
+          const originKey = cellKey([cell[0] - fx, cell[1] - fy, cell[2] - fz])
+          if (entryKeys.has(originKey)) continue
+        }
+      }
+      let overlapsClaimed = false
+      for (const [dx, dy, dz] of offsets) {
+        if (claimed.has(cellKey([cell[0] + dx, cell[1] + dy, cell[2] + dz]))) {
+          overlapsClaimed = true
+          break
+        }
+      }
+      if (overlapsClaimed) continue
+    }
+
+    const changes = buildAtomicPlaceChanges(cell, { ...parsed, rot, filler: 0 }, stagedRead, lookup)
+    for (const [chCell, chVal] of changes) {
+      staged.set(cellKey(chCell), chVal)
+    }
+    if (offsets.length > 1) {
+      for (const [dx, dy, dz] of offsets) {
+        claimed.add(cellKey([cell[0] + dx, cell[1] + dy, cell[2] + dz]))
+      }
+    }
+  }
+
+  const out: Change[] = []
+  for (const [k, v] of staged) {
+    const c = keyCell(k)
+    if (v !== read(c)) out.push([c, v])
   }
   return out
 }

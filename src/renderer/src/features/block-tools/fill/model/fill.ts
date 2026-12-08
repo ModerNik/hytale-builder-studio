@@ -1,6 +1,6 @@
 // Fill (DESIGN › Tool options): what one click changes. Connected and Air spread from the clicked cell through
 // its six sides; Replace takes every block of the clicked kind. All stay inside the limit box.
-import { cellBlockId } from '@shared/hytale-edits'
+import { cellBlockId, parseCellState } from '@shared/hytale-edits'
 import { splitStateBlockId } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import {
@@ -11,6 +11,12 @@ import {
   type Read
 } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
+import {
+  EMPTY_HITBOX_LOOKUP,
+  buildAtomicAirStampChanges,
+  buildAtomicOverwriteChanges,
+  type HitboxLookup
+} from '@/entities/block-edit/model/multiblock'
 
 export interface FillOptions {
   mode: 'connected' | 'air' | 'replace'
@@ -33,7 +39,8 @@ export function fillAt(
   read: Read,
   block: Block,
   limit: Box,
-  cap: number
+  cap: number,
+  lookup: HitboxLookup = EMPTY_HITBOX_LOOKUP
 ): Change[] | null {
   const from = read(at)
   if (!inside(at, limit) || (o.mode === 'air') !== (from === null)) return []
@@ -59,11 +66,14 @@ export function fillAt(
         if (same(read(n)) && cells.push(n) > cap) return null
       }
   }
-  const out: Change[] = []
+  if (o.mode === 'air') {
+    return buildAtomicAirStampChanges(cells, parseCellState(block.state), read, lookup, limit)
+  }
+  const entries: { cell: Cell; to: string }[] = []
   for (const c of cells) {
     const s = read(c)
     const to = s !== null && o.keep ? block.swap(s) : block.state
-    if (to !== s) out.push([c, to])
+    if (to !== s) entries.push({ cell: c, to })
   }
-  return out
+  return buildAtomicOverwriteChanges(entries, read, lookup)
 }

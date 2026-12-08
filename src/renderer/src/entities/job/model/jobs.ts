@@ -39,7 +39,28 @@ export const useJobs = create<JobStore>((set) => ({
     })
 }))
 
-void studio.jobs.list().then((jobs) => useJobs.setState({ jobs }))
+/** Merge an initial jobs.list() snapshot with any live updates that arrived while list() was in flight. */
+export function mergeJobsSnapshot(current: Job[], snapshot: Job[]): Job[] {
+  const byId = new Map<number, Job>()
+  for (const j of snapshot) byId.set(j.id, j)
+  for (const j of current) {
+    const snap = byId.get(j.id)
+    if (!snap) {
+      byId.set(j.id, j)
+    } else {
+      const liveFresher =
+        (j.state !== 'running' && snap.state === 'running') ||
+        j.events.length > snap.events.length ||
+        j.log.length > snap.log.length
+      byId.set(j.id, liveFresher ? j : snap)
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_JOBS)
+}
+
+void studio.jobs
+  .list()
+  .then((snapshot) => useJobs.setState((s) => ({ jobs: mergeJobsSnapshot(s.jobs, snapshot) })))
 studio.jobs.onUpdate((u) => {
   useJobs.getState().apply(u)
   if (u.kind === 'end') void queryClient.invalidateQueries({ queryKey: ['builds'] })

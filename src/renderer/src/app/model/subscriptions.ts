@@ -19,18 +19,33 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
 
   // the agent asked for a review (MCP request_review): open it, also for requests made before a reload
   useEffect(() => {
+    let active = true
+    const seen = new Set<string>()
     const show = (r: ReviewRequest): void => {
+      if (!active) return
+      if (r.id) {
+        if (seen.has(r.id)) return
+        seen.add(r.id)
+      }
       useReview.getState().open(r)
       void navigate({ to: '/build/$name/review', params: { name: r.build } })
-      toast(`The agent asks for a review of ${buildLabel(r.build)}`, { description: r.question })
+      toast(`The agent asks for a review of ${buildLabel(r.build)}`, {
+        ...(r.id ? { id: `review:${r.id}` } : {}),
+        description: r.question
+      })
     }
-    void studio.review.pending().then((rs) => rs.forEach(show))
     const stopRequest = studio.review.onRequest(show)
     const stopClosed = studio.review.onClosed((id) => {
+      seen.delete(id)
       for (const [build, draft] of Object.entries(useReview.getState().drafts))
         if (draft.requestId === id) useReview.getState().set(build, { requestId: null })
     })
+    void studio.review.pending().then((rs) => {
+      if (!active) return
+      rs.forEach(show)
+    })
     return () => {
+      active = false
       stopRequest()
       stopClosed()
     }

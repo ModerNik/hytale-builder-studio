@@ -290,6 +290,7 @@ export class WorldStreamer {
     if (!this.mountQueue.length) return false
     const start = performance.now()
     let mountedAny = false
+    let skippedAny = false
     let mountedCount = 0
     let mountedRegions = 0
 
@@ -301,15 +302,24 @@ export class WorldStreamer {
       if (item.kind === 'lowres') {
         const existing = this.regions.get(item.key)
         // Skip meshes whose LOD is already mounted or no longer wanted at the current focus
-        if (existing?.reqLod === item.reqLod) continue
-        if (item.reqLod !== lowresLodFor(item.rx, item.rz, this.centerRx, this.centerRz)) continue
+        if (existing?.reqLod === item.reqLod) {
+          skippedAny = true
+          continue
+        }
+        if (item.reqLod !== lowresLodFor(item.rx, item.rz, this.centerRx, this.centerRz)) {
+          skippedAny = true
+          continue
+        }
         this.mountLowres(item.key, item.res, item.reqLod)
         mountedAny = true
         mountedRegions++
         mountedCount++
         if (item.res.lod === 0) this.lastFlushWasHeavy = true
       } else {
-        if (item.hGen !== this.hiresGen) continue
+        if (item.hGen !== this.hiresGen) {
+          skippedAny = true
+          continue
+        }
         this.mountHires(item.key, item.res)
         mountedAny = true
         mountedCount++
@@ -323,10 +333,10 @@ export class WorldStreamer {
       }
     }
 
-    if (mountedAny) {
+    if (mountedAny || skippedAny) {
       // Request a pump if mountQueue dropped below backpressure cap so streaming continues smoothly
       if (this.mountQueue.length < MAX_MOUNT_QUEUE) this.pumpRequested = true
-      this.emitStats()
+      if (mountedAny) this.emitStats()
     }
     return mountedAny
   }

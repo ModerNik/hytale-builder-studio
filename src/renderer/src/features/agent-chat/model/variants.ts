@@ -44,14 +44,17 @@ studio.variants.onAsk(({ lane, data: a }) =>
         : [...l.asks.filter((x) => x.id !== a.id), a]
   }))
 )
-void studio.variants.state().then((st) => {
+void studio.variants.state().then(async (st) => {
   const build = Object.values(st).find((s) => s.build)?.build ?? null
   for (const [lane, state] of Object.entries(st)) patch(lane, () => ({ state }))
-  useVariants.setState({ build })
+  if (build) useVariants.setState((s) => (s.build ? s : { build }))
+  const pending = await studio.variants.pending()
+  for (const { lane, ask } of pending) {
+    patch(lane, (l) => ({
+      asks: [...l.asks.filter((x) => x.id !== ask.id), ask]
+    }))
+  }
 })
-void studio.variants
-  .pending()
-  .then((p) => p.forEach(({ lane, ask }) => patch(lane, (l) => ({ asks: [...l.asks, ask] }))))
 
 /** Starts fresh transcripts for these lanes; main forks or starts their sessions. */
 export function begin(build: string, prompts: Record<string, string>, round?: Round): void {

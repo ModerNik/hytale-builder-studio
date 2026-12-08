@@ -8,7 +8,7 @@ import { WorkbenchShell } from '@/widgets/workbench-shell/ui/WorkbenchShell'
 import { ErrorDetails } from '@/shared/ui/feedback/ErrorState'
 import { SettingsPanel } from '@/entities/settings/ui/Settings'
 import { useUpdates } from '@/entities/update/model/updates'
-import { Updates } from '@/pages/settings/ui/General'
+import { Updates } from '@/entities/update/ui/Updates'
 
 const resetLayout = (): void => {
   try {

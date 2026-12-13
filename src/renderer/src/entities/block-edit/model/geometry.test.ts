@@ -7,7 +7,7 @@ describe('stamp', () => {
       expect(stamp(shape, 1, [4, 64, -2])).toEqual([[4, 64, -2]])
   })
 
-  it('centres odd sizes on the cell and rounds spheres and cylinders', () => {
+  it('centers odd sizes on the cell and rounds spheres and cylinders', () => {
     const cube = stamp('cube', 3, [0, 0, 0])
     expect(cube).toHaveLength(27)
     expect(cube).toContainEqual([-1, -1, -1])
@@ -71,7 +71,7 @@ describe('solid', () => {
 
   it('keeps a shell when hollow, and fills what is too thin to hollow', () => {
     expect(solid('box', [5, 5, 5], [0, 0, 0], 1)).toHaveLength(125 - 27)
-    expect(solid('box', [5, 5, 5], [0, 0, 0], 2)).toHaveLength(124) // only the centre is inside
+    expect(solid('box', [5, 5, 5], [0, 0, 0], 2)).toHaveLength(124) // only the center is inside
     expect(solid('box', [2, 2, 2], [0, 0, 0], 1)).toHaveLength(8)
   })
 })

@@ -61,7 +61,7 @@ export default function ToggleSection(): ReactElement {
             <ToggleGroupItem value="left" aria-label="Align left">
               <AlignLeftIcon />
             </ToggleGroupItem>
-            <ToggleGroupItem value="center" aria-label="Align centre">
+            <ToggleGroupItem value="center" aria-label="Align center">
               <AlignCenterIcon />
             </ToggleGroupItem>
             <ToggleGroupItem value="right" aria-label="Align right">

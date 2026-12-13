@@ -63,7 +63,7 @@ npm run lint
 npm test
 ```
 
-If you changed colour tokens, `src/renderer/src/app/styles/tokens.test.ts` automatically verifies WCAG 2.2 contrast ratios across both themes. If you changed user documentation in `src/renderer/src/pages/docs/content/`, `src/renderer/src/pages/docs/model/docs.test.ts` verifies all page links and heading anchors.
+If you changed color tokens, `src/renderer/src/app/styles/tokens.test.ts` automatically verifies WCAG 2.2 contrast ratios across both themes. If you changed user documentation in `src/renderer/src/pages/docs/content/`, `src/renderer/src/pages/docs/model/docs.test.ts` verifies all page links and heading anchors.
 
 ## Branches and commit messages
 

@@ -22,8 +22,8 @@ interface SkyPalette {
 
 function skyFor(dim: WorldDimension, lighting: LightingMode, dark: boolean): SkyPalette {
   if (lighting === 'game') {
-    const grey = dark ? 0x292929 : 0xe4e4e4
-    return { zenith: grey, horizon: grey, ground: grey }
+    const gray = dark ? 0x292929 : 0xe4e4e4
+    return { zenith: gray, horizon: gray, ground: gray }
   }
   if (dim === 'nether') {
     return { zenith: 0x260d10, horizon: 0x541f1c, ground: 0x220c0d }

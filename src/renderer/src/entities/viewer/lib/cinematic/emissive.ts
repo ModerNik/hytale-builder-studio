@@ -14,7 +14,7 @@ export interface EmissiveSpec {
   radius: number
   /** Normalized strength in (0, 1] derived from ColorLight peak/15. */
   strength: number
-  /** Per-channel vertex colour scale for HDR emissive overlay meshes. */
+  /** Per-channel vertex color scale for HDR emissive overlay meshes. */
   rgbScale: readonly [number, number, number]
 }
 

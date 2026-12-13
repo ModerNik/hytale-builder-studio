@@ -10,7 +10,7 @@ export const meta = { group: 'Layout', title: 'Splits, side nav and collections'
 const BUILDS = [
   'stone_bridge',
   'watch_tower',
-  'harbour_crane',
+  'harbor_crane',
   'mill_house',
   'lantern_row',
   'oak_gate'

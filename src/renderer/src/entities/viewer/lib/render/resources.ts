@@ -242,7 +242,7 @@ export function resolveFaceTint(
   }
 
   if (explicit) {
-    // Neutral grey tint paired with BiomeTint modulates the biome gradient color.
+    // Neutral gray tint paired with BiomeTint modulates the biome gradient color.
     if (
       typeof biomePct === 'number' &&
       biomePct > 0 &&

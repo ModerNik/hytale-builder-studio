@@ -28,7 +28,7 @@ function Items(): ReactElement {
         </CommandItem>
         <CommandItem>
           <BoxIcon />
-          harbour_crane
+          harbor_crane
         </CommandItem>
       </CommandGroup>
       <CommandSeparator />

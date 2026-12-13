@@ -167,7 +167,7 @@ describe('runtime activation', () => {
     await rejected
     expect(f.saved.runtime).toBe(f.old)
     expect(await readdir(f.home)).toEqual(['old'])
-    expect(f.service.state.stage).toBe('cancelled')
+    expect(f.service.state.stage).toBe('canceled')
     await f.service.install('engine')
   })
 
@@ -371,7 +371,7 @@ it('terminates timed-out subprocesses and reports cancellation', async () => {
   const run = command(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], {
     signal: controller.signal
   })
-  const result = expect(run).rejects.toThrow('cancelled')
+  const result = expect(run).rejects.toThrow('canceled')
   controller.abort()
   await result
 })

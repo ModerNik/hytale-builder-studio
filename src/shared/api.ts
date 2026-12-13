@@ -423,7 +423,7 @@ export type McbEvent =
   | { v: number; event: 'copied'; path: string }
   | { v: number; event: 'done'; seconds: number }
 
-export type JobState = 'running' | 'done' | 'failed' | 'cancelled'
+export type JobState = 'running' | 'done' | 'failed' | 'canceled'
 
 export interface Job {
   patchline?: HytalePatchline

@@ -1,4 +1,4 @@
-// WCAG 2.2 contrast of the colour tokens in main.css, both themes: text 4.5:1, UI parts and focus 3:1.
+// WCAG 2.2 contrast of the color tokens in main.css, both themes: text 4.5:1, UI parts and focus 3:1.
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
@@ -32,7 +32,7 @@ function srgb(L: number, C: number, h: number): number[] {
 }
 function parse(value: string): { rgb: number[]; alpha: number } {
   const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/.exec(value)
-  if (!m) throw new Error(`not an oklch() colour: ${value}`)
+  if (!m) throw new Error(`not an oklch() color: ${value}`)
   return { rgb: srgb(+m[1], +m[2], +m[3]), alpha: m[4] == null ? 1 : m[5] ? +m[4] / 100 : +m[4] }
 }
 const luminance = (rgb: number[]): number => {
@@ -86,7 +86,7 @@ on(['primary-on-solid'], ['primary-solid', 'primary-solid-hover', 'primary-solid
 for (const k of [...SEM, 'neutral']) on([`${k}-on-solid`], [`${k}-solid`, `${k}-solid-hover`], 4.5)
 for (const k of SEM) on([`${k}-text`], [`${k}-subtle-bg`], 4.5)
 for (const k of DIFF) on([`diff-${k}-fg`], [`diff-${k}-bg`], 4.5)
-for (const s of ['idle', 'queued', 'running', 'awaiting-approval', 'done', 'failed', 'cancelled'])
+for (const s of ['idle', 'queued', 'running', 'awaiting-approval', 'done', 'failed', 'canceled'])
   on([`state-${s}-fg`], [`state-${s}-bg`, 'surface-panel', 'surface-raised'], 4.5)
 for (const p of ['open', 'selected', 'resolved']) on([`pin-${p}-text`], [`pin-${p}-fill`], 4.5)
 on(['border-strong', 'focus-ring', 'primary-solid', 'danger-solid'], SURF, 3)

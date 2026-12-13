@@ -48,7 +48,7 @@ export function stageProgress(
         ? at
           ? `Failed at ${at.label}`
           : 'Failed before it started'
-        : state === 'cancelled'
+        : state === 'canceled'
           ? at
             ? `Stopped at ${at.label}`
             : 'Stopped'

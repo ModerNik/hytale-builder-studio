@@ -23,12 +23,12 @@ const screenRules = [
   },
   {
     selector: 'JSXAttribute[name.name=/^(className|style)$/] Literal[value=/#[0-9a-fA-F]{3,8}\\b/]',
-    message: 'Use a colour token instead of a hex literal.'
+    message: 'Use a color token instead of a hex literal.'
   },
   {
     selector:
       'JSXAttribute[name.name=/^(className|style)$/] TemplateElement[value.raw=/#[0-9a-fA-F]{3,8}\\b/]',
-    message: 'Use a colour token instead of a hex literal.'
+    message: 'Use a color token instead of a hex literal.'
   }
 ]
 // ui/ renders from props and model hooks (type imports and zustand/react/shallow selectors are fine)
@@ -91,7 +91,7 @@ export default defineConfig(
     }
   },
   {
-    // Kit sections export `meta` for the catalogue glob; ui primitives export their cva variants and field hook
+    // Kit sections export `meta` for the catalog glob; ui primitives export their cva variants and field hook
     files: [
       'src/renderer/src/pages/kit/sections/*.tsx',
       'src/renderer/src/shared/ui/primitives/*.tsx'
@@ -119,7 +119,7 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': ['warn', ...pixelFontSizes] }
   },
   {
-    // Kit rules for everything above shared/ (the /kit catalogue excepted): use the ui primitives and tokens
+    // Kit rules for everything above shared/ (the /kit catalog excepted): use the ui primitives and tokens
     // instead (a later block replaces the rule's options, so the earlier selectors are repeated)
     files: ['src/renderer/src/{entities,features,widgets,pages,app}/**/*.tsx'],
     ignores: ['src/renderer/src/pages/kit/**'],

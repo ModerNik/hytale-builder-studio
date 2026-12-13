@@ -76,7 +76,7 @@ export function Stat({
   )
 }
 
-/** A block's colour; `color` comes from the measured block colours, missing means unknown (dashed outline). */
+/** A block's color; `color` comes from the measured block colors, missing means unknown (dashed outline). */
 export function Swatch({
   color,
   size = 'sm',
@@ -95,7 +95,7 @@ export function Swatch({
         !color && 'border-dashed border-fg-muted',
         className
       )}
-      // block colours are data, not chrome, so they come in as values
+      // block colors are data, not chrome, so they come in as values
       style={{ background: color ?? 'transparent' }}
     />
   )
@@ -144,7 +144,7 @@ const AXES = [
   ['z', 'text-axis-z']
 ] as const
 
-/** x / y / z in mono with the axis colours, and a copy button that copies "x y z" (game command order). */
+/** x / y / z in mono with the axis colors, and a copy button that copies "x y z" (game command order). */
 export function CoordinateReadout({
   value,
   label,

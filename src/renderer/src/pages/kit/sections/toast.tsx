@@ -98,7 +98,7 @@ export default function ToastSection(): ReactElement {
       </div>
       <Guidance>
         Toasts confirm what just happened and offer one undo; they never carry the only copy of an
-        error the user must fix (show that inline too). Type is an icon and words, not colour alone.
+        error the user must fix (show that inline too). Type is an icon and words, not color alone.
       </Guidance>
     </div>
   )

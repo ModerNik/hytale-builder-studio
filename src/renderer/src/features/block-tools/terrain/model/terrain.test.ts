@@ -47,7 +47,7 @@ describe('terrainAt', () => {
     ])
   })
 
-  it('smooths a spike toward its neighbours', () => {
+  it('smooths a spike toward its neighbors', () => {
     const spike = ground({ 0: 3 })
     // the mean of the 3×3 tops around it is 3/9 ≈ 0, so it comes down by the strength
     expect(terrainAt({ ...one, mode: 'smooth' }, [0, 3, 0], spike)).toHaveLength(2)

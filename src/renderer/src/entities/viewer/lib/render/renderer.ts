@@ -31,7 +31,7 @@ export interface SSAOPreset {
   intensity: number
 }
 
-/** One loaded prefab: its block volume and the group its meshes hang in (cell centres on integer coordinates). */
+/** One loaded prefab: its block volume and the group its meshes hang in (cell centers on integer coordinates). */
 export class PrefabObject {
   readonly group = new THREE.Group()
   readonly materials: THREE.MeshLambertMaterial[]
@@ -183,12 +183,12 @@ export class PrefabObject {
 /** Compute dynamic near/far clip planes so depth precision and far visibility hold for any build size. */
 export function computeClipPlanes(
   projection: Projection,
-  distToCentre: number,
+  distToCenter: number,
   distToTarget: number,
   radius: number
 ): { near: number; far: number } {
   const safeR = Math.max(radius, 1) * 1.2 + 4
-  const reach = Math.max(distToCentre, distToTarget)
+  const reach = Math.max(distToCenter, distToTarget)
   if (projection === 'isometric') {
     // Keep near > 0 for N8AO's depth shader while ensuring panned/zoomed large builds never clip.
     return {
@@ -196,10 +196,10 @@ export function computeClipPlanes(
       far: Math.max(safeR * 6, reach + safeR * 2.5)
     }
   }
-  const clearance = distToCentre - safeR
+  const clearance = distToCenter - safeR
   const near =
     clearance > 1
-      ? Math.max(0.05, Math.min(clearance * 0.4, distToCentre * 0.02))
+      ? Math.max(0.05, Math.min(clearance * 0.4, distToCenter * 0.02))
       : Math.max(0.05, Math.min(0.5, distToTarget * 0.005))
   const far = Math.max(200, reach + safeR * 2.5, near * 20)
   return { near, far }
@@ -212,7 +212,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   readonly controls: OrbitControls
   active: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
   private aspect = 1
-  private bounds: { centre: THREE.Vector3; radius: number } | null = null
+  private bounds: { center: THREE.Vector3; radius: number } | null = null
   private autoClip = true
 
   constructor(dom: HTMLElement) {
@@ -239,7 +239,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
       return
     }
     this.bounds = {
-      centre: box.getCenter(new THREE.Vector3()),
+      center: box.getCenter(new THREE.Vector3()),
       radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
     }
     this.updateClipPlanes()
@@ -248,10 +248,10 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     if (!this.autoClip) return
     const cam = this.active
     const distToTarget = cam.position.distanceTo(this.controls.target)
-    const centre = this.bounds?.centre ?? this.controls.target
+    const center = this.bounds?.center ?? this.controls.target
     const radius = this.bounds?.radius ?? Math.max(distToTarget * 0.5, 10)
-    const distToCentre = cam.position.distanceTo(centre)
-    const { near, far } = computeClipPlanes(this.projection, distToCentre, distToTarget, radius)
+    const distToCenter = cam.position.distanceTo(center)
+    const { near, far } = computeClipPlanes(this.projection, distToCenter, distToTarget, radius)
     if (
       Math.abs(cam.near - near) > Math.max(1e-4, cam.near * 1e-3) ||
       Math.abs(cam.far - far) > Math.max(1e-2, cam.far * 1e-3)
@@ -282,7 +282,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
       // Pull the orthographic camera outside the build's bounding sphere so ortho.near never clips the front.
       const back = new THREE.Vector3(0, 0, 1).applyQuaternion(next.quaternion).normalize()
       const minDist = this.bounds.radius * 2.5
-      const along = next.position.clone().sub(this.bounds.centre).dot(back)
+      const along = next.position.clone().sub(this.bounds.center).dot(back)
       if (along < minDist) next.position.addScaledVector(back, minDist - along)
     }
     this.active = next
@@ -296,13 +296,13 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.autoClip = true
     this.setProjection(projection)
     const d = dir.clone().normalize()
-    const centre = box.getCenter(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
-    this.bounds = { centre: centre.clone(), radius }
+    this.bounds = { center: center.clone(), radius }
     const cam = this.active
     cam.up.set(0, 1, 0)
-    cam.position.copy(centre).addScaledVector(d, radius * 2.5)
-    cam.lookAt(centre)
+    cam.position.copy(center).addScaledVector(d, radius * 2.5)
+    cam.lookAt(center)
     cam.updateMatrixWorld(true)
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
@@ -311,7 +311,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
         i & 1 ? box.max.x : box.min.x,
         i & 2 ? box.max.y : box.min.y,
         i & 4 ? box.max.z : box.min.z
-      ).sub(centre)
+      ).sub(center)
     )
     if (cam instanceof THREE.OrthographicCamera) {
       const w = Math.max(...corners.map((c) => Math.abs(c.dot(right))))
@@ -329,10 +329,10 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
           (c) => c.dot(d) + Math.max(Math.abs(c.dot(right)) / th, Math.abs(c.dot(up)) / tv)
         )
       )
-      cam.position.copy(centre).addScaledVector(d, dist * 1.05)
+      cam.position.copy(center).addScaledVector(d, dist * 1.05)
       this.controls.maxDistance = Infinity
     }
-    this.controls.target.copy(centre)
+    this.controls.target.copy(center)
     this.updateClipPlanes()
     this.setAspect(this.aspect)
     this.controls.update()
@@ -365,7 +365,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
 }
 
 export interface RendererOptions {
-  resources: HytaleResources | null // null: colour-only cubes from `colors`
+  resources: HytaleResources | null // null: color-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
 }

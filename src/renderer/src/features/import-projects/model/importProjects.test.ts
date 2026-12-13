@@ -79,7 +79,7 @@ describe('importProjects helpers', () => {
     ).toEqual({ error: 'Git unavailable', errorKind: 'action' })
   })
 
-  it('serializes cancel and replacement preview so the next call waits for the cancelled scan to unwind', async () => {
+  it('serializes cancel and replacement preview so the next call waits for the canceled scan to unwind', async () => {
     const events: string[] = []
     let finishFirst!: () => void
     let secondStarted = false
@@ -133,7 +133,7 @@ describe('importProjects helpers', () => {
     ])
   })
 
-  it('settles checking state when cancelled with no replacement scan', async () => {
+  it('settles checking state when canceled with no replacement scan', async () => {
     let finish!: () => void
     const settled = vi.fn()
     const onError = vi.fn()
@@ -159,7 +159,7 @@ describe('importProjects helpers', () => {
     expect(onError).not.toHaveBeenCalled()
   })
 
-  it('waits for a cancelled scan to finish unwinding before cancelAndWait resolves', async () => {
+  it('waits for a canceled scan to finish unwinding before cancelAndWait resolves', async () => {
     let finish!: () => void
     const cancelSpy = vi.fn()
     const settled = vi.fn()

@@ -102,7 +102,7 @@ describe('WorldWorkerPool', () => {
 })
 
 describe('WorldWorkerPool lifecycle', () => {
-  it('keeps a slot busy until a cancelled request replies, and stops idle workers', async () => {
+  it('keeps a slot busy until a canceled request replies, and stops idle workers', async () => {
     vi.useFakeTimers()
     const threads: FakeThread[] = []
     const pool = new WorldWorkerPool({
@@ -119,7 +119,7 @@ describe('WorldWorkerPool lifecycle', () => {
     const p2 = pool.readLowres('/saves/w', 'overworld', 1, 0, '/cache')
     ac.abort()
     await expect(p1).rejects.toThrow(/aborted/i)
-    expect(threads[0].requests).toHaveLength(1) // p2 waits for the cancelled read to finish
+    expect(threads[0].requests).toHaveLength(1) // p2 waits for the canceled read to finish
     threads[0].emitMessage({ id: threads[0].requests[0].id, ok: true, buffer: null })
     expect(threads[0].requests).toHaveLength(2)
     threads[0].emitMessage({ id: threads[0].requests[1].id, ok: true, buffer: null })

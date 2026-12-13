@@ -465,7 +465,7 @@ function RefNoteEditor({
   onDone: () => void
 }): ReactElement {
   const [text, setText] = useState(note)
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
   const saved = useRef(false)
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -477,7 +477,7 @@ function RefNoteEditor({
   }, [])
 
   const commit = async (): Promise<void> => {
-    if (cancelled.current || saved.current) return
+    if (canceled.current || saved.current) return
     saved.current = true
     const trimmed = text.trim()
     if (trimmed !== note.trim()) {
@@ -499,7 +499,7 @@ function RefNoteEditor({
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
-            cancelled.current = true
+            canceled.current = true
             onDone()
           } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()

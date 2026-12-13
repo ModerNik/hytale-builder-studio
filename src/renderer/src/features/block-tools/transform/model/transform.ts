@@ -1,5 +1,5 @@
 // Transform (DESIGN › Tool options): the selected box moved, turned and flipped, worked out as the cells it
-// changes. Flips come first, then the quarter turns about the box's centre, then the offset. Air in the box is
+// changes. Flips come first, then the quarter turns about the box's center, then the offset. Air in the box is
 // left out, so the blocks land among what is already there.
 import { formatCellState, parseCellState } from '@shared/hytale-edits'
 import { packFiller } from '@shared/hytale-math'
@@ -44,7 +44,7 @@ const quarter = (turns: number): number => ((turns % 4) + 4) % 4
 export const moved = (m: Moves): boolean =>
   quarter(m.turns) !== 0 || m.flip.some(Boolean) || m.offset.some((v) => v !== 0)
 export const sizeOf = (b: Box): Cell => b.max.map((v, i) => v - b.min[i] + 1) as Cell
-/** The cell the handles sit on before the box moves: its centre, rounded down. */
+/** The cell the handles sit on before the box moves: its center, rounded down. */
 export const pivotOf = (b: Box): Cell => b.min.map((v, i) => Math.floor((v + b.max[i]) / 2)) as Cell
 
 /** The Edit tab's Transform controls (DESIGN › Tool options). */
@@ -86,7 +86,7 @@ export function flipped(m: Moves, axis: FlipAxis): Moves {
   return { ...m, flip: m.flip.map((f, i) => (i === a ? !f : f)) as Moves['flip'] }
 }
 
-/** Where the box lands: its size turned about its centre, then moved by the offset. */
+/** Where the box lands: its size turned about its center, then moved by the offset. */
 export function landing(box: Box, m: Moves): Box {
   const size = sizeOf(box)
   const to: Cell = quarter(m.turns) % 2 ? [size[2], size[1], size[0]] : size

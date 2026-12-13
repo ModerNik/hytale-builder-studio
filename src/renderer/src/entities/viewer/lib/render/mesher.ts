@@ -21,7 +21,7 @@ export const BUCKETS = [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID]
 const CHUNK = 16
 const STRIDE = 11 // per vertex: x y z, nx ny nz, u v, r g b
 
-// Neighbour bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
+// Neighbor bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
 const DIRS = [
   ['up', 0, 1, 0],
   ['down', 0, -1, 0],
@@ -57,7 +57,7 @@ interface BlockInfo {
 
 type Template = Float32Array[] // 4 buckets, quads of 4 vertices (STRIDE = 11)
 
-/** Block colours by id (0..1 rgb), for the colour-only fallback. */
+/** Block colors by id (0..1 rgb), for the color-only fallback. */
 export type BlockColorMap = Record<string, number[]>
 
 class Buf {
@@ -229,9 +229,9 @@ export class HytaleMesher {
     public volume: HytaleVolume,
     private res: HytaleResources | null,
     private colors: BlockColorMap | null,
-    /** Optional full-grid block ids for neighbour face culling (used by partial/emissive sub-volumes). */
+    /** Optional full-grid block ids for neighbor face culling (used by partial/emissive sub-volumes). */
     private cullData?: Uint16Array,
-    /** Optional per-block/fluid RGB vertex colour multiplier (used by HDR emissive overlays). */
+    /** Optional per-block/fluid RGB vertex color multiplier (used by HDR emissive overlays). */
     private colorScale?: (id: string, isFluid: boolean) => readonly [number, number, number] | null
   ) {}
 
@@ -732,7 +732,7 @@ export class HytaleMesher {
     if (meshes.length) group?.add(...meshes)
   }
 
-  /** Mesh every chunk into `group` (cell centres on integer world coordinates). */
+  /** Mesh every chunk into `group` (cell centers on integer world coordinates). */
   async build(
     group: THREE.Group,
     materials: THREE.Material[],

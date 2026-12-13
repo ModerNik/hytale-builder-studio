@@ -40,8 +40,8 @@ export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : 
 export const partSources = (p: PartInfo): string[] =>
   p.sources.map(([f, l, fn]) => `${f}:${l} in ${fn}()`)
 
-/** A part's centre cell, for Locate. */
-export const partCentre = (p: PartInfo): Cell =>
+/** A part's center cell, for Locate. */
+export const partCenter = (p: PartInfo): Cell =>
   p.box[0].map((lo, i) => Math.round((lo + p.box[1][i]) / 2)) as Cell
 
 /** The preview sheet of a version: the one it recorded, else the renderer's default next to the file. */

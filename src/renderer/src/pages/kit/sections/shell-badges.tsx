@@ -30,7 +30,7 @@ export default function BadgesDemo(): ReactElement {
             <TabBadge badge={2} label="2 asks need you" tone="attention" />
           </span>
         </Specimen>
-        <Specimen label="Chat toggle, labelled (desktop / wide)">
+        <Specimen label="Chat toggle, labeled (desktop / wide)">
           <PanelToggle
             showLabel
             panel={{

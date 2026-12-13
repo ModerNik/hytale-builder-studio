@@ -67,7 +67,7 @@ const BOX_TONES = {
   erase: '--danger-solid',
   select: '--primary-solid'
 } as const
-/** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is cancelled. */
+/** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is canceled. */
 export type StrokePhase = 'start' | 'move' | 'end' | 'cancel'
 /** A cell a tool is about to change (DESIGN › Edit ghost): tinted with `color`, or removed. */
 export interface GhostCell {
@@ -154,14 +154,14 @@ interface Props {
 const MARKERS = 'studio-markers'
 type Box = CellBounds
 
-/** Handles in the axis colours, the hovered one in the focus ring's. */
+/** Handles in the axis colors, the hovered one in the focus ring's. */
 function axisColors(controls: TransformControls): void {
   const color = (token: string): THREE.Color =>
     new THREE.Color().setStyle(cssColor(token), THREE.LinearSRGBColorSpace)
   controls.setColors(color('--axis-x'), color('--axis-y'), color('--axis-z'), color('--focus-ring'))
 }
 
-/** The cells' extent in world units: cell centres sit on integer coordinates. */
+/** The cells' extent in world units: cell centers sit on integer coordinates. */
 const cellBox = (b: Box): THREE.Box3 =>
   new THREE.Box3(
     new THREE.Vector3(...b.min).subScalar(0.5),
@@ -184,7 +184,7 @@ function focusCell(renderer: Renderer, cell: Cell): void {
   cm.lookAt(target.clone().addScaledVector(dir, 24), target)
 }
 
-/** Block colours for the colour-only fallback (no texture pack), from the cached pack or installed resource. */
+/** Block colors for the color-only fallback (no texture pack), from the cached pack or installed resource. */
 async function blockColors(): Promise<BlockColorMap | null> {
   for (const url of [
     'hypack://colors/release.json',
@@ -486,7 +486,7 @@ export function BuildViewer({
     const resources = shared ? acquireResources(`pack:${pack}`, load) : load()
     void resources
       .catch((e) => {
-        console.warn('viewer: no texture pack, drawing block colours', e)
+        console.warn('viewer: no texture pack, drawing block colors', e)
         return null
       })
       .then(async (res) => {
@@ -758,7 +758,7 @@ export function BuildViewer({
       ray.setFromCamera(ndc, cameras.active)
       level.constant = -target.position.y
       const p = ray.ray.intersectPlane(level, new THREE.Vector3())
-      // from +Z towards +X: a clockwise turn seen from above makes it smaller
+      // from +Z toward +X: a clockwise turn seen from above makes it smaller
       return p && Math.atan2(p.x - target.position.x, p.z - target.position.z)
     }
     let pressed: PointerEvent | null = null
@@ -931,7 +931,7 @@ export function BuildViewer({
   useEffect(() => {
     const renderer = r.current
     if (!renderer || !main() || !loaded) return
-    // cells are centred on integer coordinates: cell y spans [y - 0.5, y + 0.5]; the plane sits a hair above
+    // cells are centered on integer coordinates: cell y spans [y - 0.5, y + 0.5]; the plane sits a hair above
     // the top faces it keeps, or depth precision clips them in streaks
     const planes =
       clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), clipY + 0.501)] : []
@@ -1021,7 +1021,7 @@ export function BuildViewer({
     renderer.invalidate()
   }, [visibleKey, overlaid, overlayKey, hideBuild, loaded, clipY, look, theme])
 
-  // markers (lint cells): small coloured cubes in the schematic group
+  // markers (lint cells): small colored cubes in the schematic group
   // keyed by content: callers rebuild the array every render, and each rebuild makes new GPU objects
   const markerKey = JSON.stringify(markers)
   useEffect(() => {
@@ -1357,7 +1357,7 @@ export function BuildViewer({
     ghostPool.current?.sync(renderer, ghost)
   }, [ghost, theme, rendererRev])
 
-  // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colours, then a dashed straight line
+  // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colors, then a dashed straight line
   const measureKey = measure ? JSON.stringify(measure) : null
   useEffect(() => {
     const renderer = r.current

@@ -5,7 +5,7 @@ vi.hoisted(() => {
   const api: object = new Proxy(() => Promise.resolve([]), { get: () => api })
   Object.assign(globalThis, { window: { studio: api, location: {} } })
 })
-const { groupMaterials, locatableChecks, partCentre, shiftedChecks, versionName } =
+const { groupMaterials, locatableChecks, partCenter, shiftedChecks, versionName } =
   await import('./workspace')
 
 describe('workspace helpers', () => {
@@ -57,11 +57,11 @@ describe('workspace helpers', () => {
     ).toEqual([])
   })
 
-  it('names Hytale prefab versions and centres parts', () => {
+  it('names Hytale prefab versions and centers parts', () => {
     expect(versionName('builds/a/out/v4_arch.prefab.json')).toBe('v4_arch')
     expect(versionName('builds/a/out/v4_arch.lpf')).toBe('v4_arch')
     expect(
-      partCentre({
+      partCenter({
         name: 'deck',
         blocks: 1,
         box: [

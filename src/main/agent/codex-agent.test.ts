@@ -655,7 +655,7 @@ describe('Codex app-server provider', () => {
     expect(t.agent.state.status).toBe('starting')
     await t.agent.interrupt()
     release({})
-    await expect(sending).rejects.toThrow('cancelled')
+    await expect(sending).rejects.toThrow('canceled')
     expect(t.agent.state).toMatchObject({ status: 'off', sessionId: null })
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/start', expect.anything())
   })

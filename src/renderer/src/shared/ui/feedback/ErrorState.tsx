@@ -40,7 +40,7 @@ export function ErrorDetails({
 
 /**
  * Something failed: what failed (title), why and how to recover (children), a retry, and the raw
- * error behind Technical details. Inline in a panel, or centred when it replaces a whole view.
+ * error behind Technical details. Inline in a panel, or centered when it replaces a whole view.
  */
 export function ErrorState({
   title,

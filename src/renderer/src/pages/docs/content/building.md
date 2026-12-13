@@ -148,7 +148,7 @@ the Edit tab shows how many blocks you changed and whether they are saved.
 - **Block** configures Hytale **State** variants, **Rotation** constrained to the block's
   `VariantRotation` (Yaw/Pitch/Roll), and optional **Fluid** overlays (Water, Lava, Fire, etc.).
   Multi-block furniture and doors stamp and erase their entire footprint atomically. The star makes a
-  block a favourite, first in Recent.
+  block a favorite, first in Recent.
 - **History** lists every edit. Click a row to undo or redo to it; **Start** is the build as you
   opened it. **Ctrl Z** undoes and **Ctrl Y** (or Ctrl Shift Z) redoes; in a text field they edit
   the text instead. History lasts until you close the Workspace. **Discard hand edits…** in its ⋯

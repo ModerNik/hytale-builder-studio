@@ -4,7 +4,7 @@ import { splitStateBlockId } from '@shared/hytale-math'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { resourceUrl } from '@/shared/lib/urls'
 
-/** The block's mean texture colour, from the cached Hytale pack (falling back to the resource dir). */
+/** The block's mean texture color, from the cached Hytale pack (falling back to the resource dir). */
 export function useBlockColors(
   patchline: string = DEFAULT_HYTALE_PATCHLINE
 ): UseQueryResult<Record<string, number[]>> {
@@ -30,13 +30,13 @@ export function useBlockColors(
   })
 }
 
-/** A lookup of a block's CSS colour for the kit's Swatch and BlockChip; accepts Hytale IDs or encoded cell states. */
+/** A lookup of a block's CSS color for the kit's Swatch and BlockChip; accepts Hytale IDs or encoded cell states. */
 export function useBlockColor(patchline?: string): (id: string) => string | null {
   const colors = useBlockColors(patchline).data
   return (id) => blockColor(colors, id)
 }
 
-/** A block's CSS colour from the measured colours, or null when it has none. */
+/** A block's CSS color from the measured colors, or null when it has none. */
 export function blockColor(
   colors: Record<string, number[]> | undefined,
   id: string

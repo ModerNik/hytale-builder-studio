@@ -82,7 +82,7 @@ export class CinematicRenderer {
   private sheenWaterMaterial: THREE.MeshStandardMaterial | null = null
   private emissiveLayer: EmissiveLayer | null = null
   private box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1))
-  private centre = new THREE.Vector3()
+  private center = new THREE.Vector3()
   private radius = 1
   private currentLook: LookPresetSettings | null = null
   private clipY: number | null = null
@@ -270,14 +270,14 @@ export class CinematicRenderer {
       new THREE.Vector3(...obj.box.min).subScalar(0.5),
       new THREE.Vector3(...obj.box.max).addScalar(0.5)
     )
-    this.centre = this.box.getCenter(new THREE.Vector3())
+    this.center = this.box.getCenter(new THREE.Vector3())
     this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
     this.cameras.setBounds(this.box)
 
     // Position the invisible shadow catcher right under the schematic floor
     const span = Math.max(this.radius * 8, 64)
     this.shadowCatcher.scale.set(span, span, 1)
-    this.shadowCatcher.position.set(this.centre.x, this.box.min.y - 0.002, this.centre.z)
+    this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
 
     this.applyClip()
     if (this.currentLook) this.applyLook(this.currentLook)
@@ -392,14 +392,14 @@ export class CinematicRenderer {
     ): THREE.DirectionalLight => {
       const l = new THREE.DirectionalLight(color, intensity * K)
       l.position.copy(pos)
-      l.target.position.copy(this.centre)
+      l.target.position.copy(this.center)
       return l
     }
 
     if (look.lightingMode === 'flat') {
       this.lights.add(new THREE.AmbientLight(0xffffff, K))
     } else if (look.lightingMode === 'game') {
-      const c = this.centre
+      const c = this.center
       this.lights.add(
         new THREE.AmbientLight(0xffffff, 0.5 * K),
         dirLight(0.5, new THREE.Vector3(c.x, c.y + 1, c.z)),
@@ -413,7 +413,7 @@ export class CinematicRenderer {
       const lightDir = dir.clone()
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
-      const sunPos = this.centre.clone().addScaledVector(lightDir, this.radius * 2.5)
+      const sunPos = this.center.clone().addScaledVector(lightDir, this.radius * 2.5)
       const sun = dirLight(0.68 * look.sunIntensity * palette.sunStrength, sunPos, palette.sunColor)
       sun.castShadow = true
       const mapSize = Math.min(look.shadowMapSize, this.gl.capabilities.maxTextureSize)
@@ -423,7 +423,7 @@ export class CinematicRenderer {
         palette.hemiGround,
         (look.backdrop === 'sky' ? 0.56 : 0.62) * K
       )
-      const rimPos = this.centre
+      const rimPos = this.center
         .clone()
         .addScaledVector(lightDir.clone().negate().setY(0.35).normalize(), this.radius * 2)
       const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky)
@@ -540,7 +540,7 @@ export class CinematicRenderer {
       look.backdrop !== 'transparent' &&
       cam instanceof THREE.PerspectiveCamera
     ) {
-      const dist = cam.position.distanceTo(this.centre)
+      const dist = cam.position.distanceTo(this.center)
       const fogCol =
         look.backdrop === 'sky'
           ? skyPalette(look.sunElevation).fogColor

@@ -99,7 +99,7 @@ export function loadWorldColors(
   return pending
 }
 
-/** Resolve multiplicative RGB tint for a block face, honouring per-face `tintFaces` / `biomeTintFaces`
+/** Resolve multiplicative RGB tint for a block face, honoring per-face `tintFaces` / `biomeTintFaces`
  * so faces omitted from a per-face map (e.g. `Soil_Grass` bottom dirt) stay untinted. */
 function resolveWorldFaceTint(def: HytaleBlockDef, face: 'up' | 'down' | 'side'): Rgb | undefined {
   let tintList: string[] | null | undefined

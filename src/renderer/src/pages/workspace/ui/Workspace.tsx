@@ -94,7 +94,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     !!importDraft &&
     job?.spec.part === 'proto' &&
     job.spec.name === importDraft &&
-    (job.state === 'failed' || job.state === 'cancelled')
+    (job.state === 'failed' || job.state === 'canceled')
   useEffect(() => {
     if (importDraftFailed)
       toast.error('Part imported. Generate a draft to see it in 3D.', { id: importDraft })

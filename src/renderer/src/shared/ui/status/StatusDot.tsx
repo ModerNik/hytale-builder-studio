@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { STATE, type JobState } from './state'
 
-/** A job or agent state as a small shape in its colour, with the state's name for screen readers. */
+/** A job or agent state as a small shape in its color, with the state's name for screen readers. */
 export function StatusDot({
   state,
   label,

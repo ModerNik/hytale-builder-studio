@@ -104,7 +104,7 @@ export interface SheetTile {
   canvas: HTMLCanvasElement
 }
 
-/** Tile multiple angle canvases into one crisp labelled contact sheet (2 cols up to 4 views, else 3). */
+/** Tile multiple angle canvases into one crisp labeled contact sheet (2 cols up to 4 views, else 3). */
 export function composeContactSheet(
   tiles: SheetTile[],
   opts: { width?: number; background?: string | null; labels?: boolean } = {}

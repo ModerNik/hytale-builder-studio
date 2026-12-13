@@ -1,4 +1,4 @@
-// Layout helpers for kit sections: a labelled specimen and a wrapping row of them.
+// Layout helpers for kit sections: a labeled specimen and a wrapping row of them.
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 

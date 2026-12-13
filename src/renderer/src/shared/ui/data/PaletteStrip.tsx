@@ -12,7 +12,7 @@ import { shadeSteps } from './palette'
 export interface PaletteBlock {
   /** Hytale block id, e.g. "Rock_Stone_Brick". */
   id: string
-  /** The block's colour (from the measured block colours); missing draws a dashed tile. */
+  /** The block's color (from the measured block colors); missing draws a dashed tile. */
   color?: string | null
   /** OKLab lightness, 0–1. */
   l?: number
@@ -62,7 +62,7 @@ export function PaletteTile({
             ? 'shadow-[inset_0_0_0_1px_var(--color-border-strong)]'
             : 'border border-dashed border-fg-muted'
         )}
-        // block colours are data, not chrome, so they come in as values
+        // block colors are data, not chrome, so they come in as values
         style={block.color ? { background: block.color } : undefined}
       >
         {copied && (

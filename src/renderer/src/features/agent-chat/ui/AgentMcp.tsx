@@ -33,7 +33,7 @@ const STATE: Record<string, JobState> = {
   failed: 'failed',
   'needs-auth': 'awaiting-approval',
   pending: 'queued',
-  disabled: 'cancelled'
+  disabled: 'canceled'
 }
 
 const POPOVER_CLIENTS: readonly McpClientId[] = ['claude', 'codex', 'desktop']

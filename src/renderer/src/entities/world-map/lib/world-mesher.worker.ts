@@ -493,7 +493,7 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   // Pre-resolve palette short names
   const shorts = palette.map(shortName)
 
-  // Precompute per-cell ground height, packed base colour, terrain top key, and water key
+  // Precompute per-cell ground height, packed base color, terrain top key, and water key
   const groundYArr = new Int16Array(cells).fill(NO_HEIGHT)
   const baseRgbArr = new Int32Array(cells)
   const terrainKeyArr = new Int32Array(cells).fill(-1)

@@ -69,14 +69,14 @@ function DialogContent({
   children,
   showCloseButton = true,
   size = 'default',
-  phone = 'centred',
+  phone = 'centered',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   /** sm 384px, default 480px (max-w-dialog), lg 720px (max-w-dialog-lg), full nearly the window. */
   size?: keyof typeof dialogSizes
-  /** Below 640px: a centred card, or a full-height sheet with the footer at the bottom (long forms). */
-  phone?: 'centred' | 'sheet'
+  /** Below 640px: a centered card, or a full-height sheet with the footer at the bottom (long forms). */
+  phone?: 'centered' | 'sheet'
 }): React.ReactElement {
   const focus = useModalFocus(props)
   return (

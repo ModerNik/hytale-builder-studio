@@ -49,7 +49,7 @@ Work with **Claude** (using your own Anthropic API key), **Codex** (ChatGPT sign
 
 ### 📌 Visual reviews
 
-Compare up to four versions side by side, pick a favourite, approve finished parts so later drafts preserve them, and drop numbered pins directly on blocks or preview sheets with notes. Saving a review writes structured feedback (`round_N.json` + `DESIGN.md` gist) and sends it straight back to the assistant.
+Compare up to four versions side by side, pick a favorite, approve finished parts so later drafts preserve them, and drop numbered pins directly on blocks or preview sheets with notes. Saving a review writes structured feedback (`round_N.json` + `DESIGN.md` gist) and sends it straight back to the assistant.
 
 ### 🔀 Parallel variants
 
@@ -61,11 +61,11 @@ Open a Hytale world save in the 3D **Location** map, scout the terrain, and plac
 
 ### 🧩 Parts, checks, and materials
 
-Browse builds by named parts, colour-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles, and inspect full material counts.
+Browse builds by named parts, color-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles, and inspect full material counts.
 
 ### 🎨 Reference board and Labs
 
-Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** to explore block palettes, colour gradients with shade checks, kit catalogs, and prefab libraries.
+Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** to explore block palettes, color gradients with shade checks, kit catalogs, and prefab libraries.
 
 ### 🚀 One-click automatic export
 

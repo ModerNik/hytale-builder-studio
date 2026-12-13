@@ -5,7 +5,7 @@ export type BrushShape = 'sphere' | 'cube' | 'cylinder'
 
 export const cellKey = (c: readonly number[]): string => c.join(',')
 
-/** The cells of a brush `size` blocks across, centred on `at` (an even size leans toward plus). */
+/** The cells of a brush `size` blocks across, centered on `at` (an even size leans toward plus). */
 export function stamp(shape: BrushShape, size: number, at: Cell): Cell[] {
   const lo = -Math.floor((size - 1) / 2)
   const mid = lo + (size - 1) / 2

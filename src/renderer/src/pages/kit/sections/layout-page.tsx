@@ -58,8 +58,8 @@ const GROUPS: ToolbarGroup[] = [
   {
     id: 'align',
     label: 'Align',
-    content: [button(AlignCenter, 'Centre on site')],
-    overflow: [item(AlignCenter, 'Centre on site')]
+    content: [button(AlignCenter, 'Center on site')],
+    overflow: [item(AlignCenter, 'Center on site')]
   }
 ]
 

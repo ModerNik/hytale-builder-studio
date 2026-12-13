@@ -313,8 +313,8 @@ export function BlockStateEditor({
   hitboxes,
   icon,
   color,
-  favourite,
-  onFavourite,
+  favorite,
+  onFavorite,
   className
 }: {
   block: BlockInfo
@@ -324,8 +324,8 @@ export function BlockStateEditor({
   hitboxes?: Readonly<Record<string, readonly HitboxBox[]>>
   icon?: string
   color?: string | null
-  favourite: boolean
-  onFavourite: () => void
+  favorite: boolean
+  onFavorite: () => void
   className?: string
 }): ReactElement {
   const base = useId()
@@ -365,12 +365,12 @@ export function BlockStateEditor({
         </div>
         <Toggle
           size="sm"
-          aria-label="Favourite"
-          pressed={favourite}
-          onPressedChange={onFavourite}
+          aria-label="Favorite"
+          pressed={favorite}
+          onPressedChange={onFavorite}
           className="data-[state=on]:text-primary-text"
         >
-          <Star aria-hidden="true" className={cn(favourite && 'fill-current')} />
+          <Star aria-hidden="true" className={cn(favorite && 'fill-current')} />
         </Toggle>
       </div>
 

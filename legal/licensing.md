@@ -39,7 +39,7 @@ uses it; its exact source and build instructions accompany the engine's copy.
   unresolved placeholders before a release is built.
 - **Complete third-party notices:** every release generates `THIRD_PARTY_NOTICES.txt` from the
   exact installed npm dependencies, staged runtime packages, fonts, and native subcomponents
-  (`npm run licences`).
+  (`npm run licenses`).
 - **Corresponding Source:** each release publishes the corresponding application and renderer
   source, build scripts, and license files in this repository. Proprietary engine source stays
   private.

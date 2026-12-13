@@ -197,7 +197,7 @@ describe('world-mesher winding and greedy optimization', () => {
     expect(assertOutwardWinding(cubeRes.buckets[0], 'hires 3x3x3 cube')).toBe(108)
   })
 
-  it('culls faces between neighbouring leaf blocks of any kind (fast leaves)', () => {
+  it('culls faces between neighboring leaf blocks of any kind (fast leaves)', () => {
     // 3x3x3 leaves mixing two leaf types: only the 54 outer faces remain, inner shared faces are culled
     const blocks = new Uint16Array(16 * 5 * 16)
     for (let y = 1; y <= 3; y++) {

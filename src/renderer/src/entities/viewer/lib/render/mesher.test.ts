@@ -282,7 +282,7 @@ describe('chunksAround', () => {
     expect([...chunksAround([40, 20, 40], [[15, 16, 0]])].sort((a, b) => a - b)).toEqual([0, 9, 10])
   })
 
-  it('ignores neighbours outside the grid', () => {
+  it('ignores neighbors outside the grid', () => {
     expect([...chunksAround([16, 16, 16], [[0, 0, 0]])]).toEqual([0])
   })
 })

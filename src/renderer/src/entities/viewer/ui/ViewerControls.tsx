@@ -1,4 +1,4 @@
-// Viewer controls: the parts toolbar (colour by Blocks or Parts, Isolate, n selected) and the
+// Viewer controls: the parts toolbar (color by Blocks or Parts, Isolate, n selected) and the
 // clip height control ([ and ] step a layer).
 import type { ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'

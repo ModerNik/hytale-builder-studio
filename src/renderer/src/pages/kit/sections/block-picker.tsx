@@ -114,7 +114,7 @@ export default function BlockPickerSection(): ReactElement {
         <Specimen label="selected">
           <BlockTile label="Wood Oak Planks" color={color('Wood_Oak_Planks')} selected />
         </Specimen>
-        <Specimen label="no colour known">
+        <Specimen label="no color known">
           <BlockTile label="Editor Marker" />
         </Specimen>
       </Specimens>
@@ -141,8 +141,8 @@ export default function BlockPickerSection(): ReactElement {
             fluids={FLUIDS}
             hitboxes={HITBOXES}
             color={color(picked.id)}
-            favourite={star}
-            onFavourite={() => setStar((s) => !s)}
+            favorite={star}
+            onFavorite={() => setStar((s) => !s)}
             className="w-full"
           />
         </Specimen>
@@ -155,8 +155,8 @@ export default function BlockPickerSection(): ReactElement {
               fluids={FLUIDS}
               hitboxes={HITBOXES}
               color={color(DOOR.id)}
-              favourite
-              onFavourite={() => {}}
+              favorite
+              onFavorite={() => {}}
             />
             <BlockStateEditor
               block={BEAM}
@@ -165,15 +165,15 @@ export default function BlockPickerSection(): ReactElement {
               fluids={FLUIDS}
               hitboxes={HITBOXES}
               color={color(BEAM.id)}
-              favourite={false}
-              onFavourite={() => {}}
+              favorite={false}
+              onFavorite={() => {}}
             />
           </div>
         </Specimen>
       </Specimens>
       <Guidance>
         In the app, tiles show native Hytale item icons via hypack://icon/ with WebGL snapshots for
-        custom states and rotations, or measured colours without a pack. Search spans every
+        custom states and rotations, or measured colors without a pack. Search spans every
         namespace, set and category. Namespace chips pair with a dynamic subcategory dropdown and
         shape filters.
       </Guidance>

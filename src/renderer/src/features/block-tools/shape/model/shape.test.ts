@@ -21,7 +21,7 @@ describe('shapes', () => {
     state: STONE
   })
 
-  it('stands a shape on a top face, centred across it', () => {
+  it('stands a shape on a top face, centered across it', () => {
     expect(cornerOf([5, 3, 4], hit([10, 0, 10], [0, 1, 0]))).toEqual([8, 1, 9])
   })
 

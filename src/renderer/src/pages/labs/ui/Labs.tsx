@@ -11,7 +11,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { NumberField } from '@/shared/ui/primitives/number-field'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import {
   Card,
@@ -111,7 +111,7 @@ const words = (s: string): string[] =>
 const copy = (s: string): void =>
   void navigator.clipboard.writeText(s).then(() => toast.success(`Copied ${s}`))
 
-/** Blocks as a palette strip with their measured colours; a tile click copies the name. */
+/** Blocks as a palette strip with their measured colors; a tile click copies the name. */
 function Strip({
   blocks,
   L,
@@ -265,7 +265,7 @@ function Palette(): ReactElement {
       <div className="grid gap-6 lg:grid-cols-2">
         <Tool title="Nearest" description="Blocks closest to a color or to another block.">
           <div className="flex flex-wrap items-center gap-2">
-            <ColourField value={hex} onChange={setHex} />
+            <ColorField value={hex} onChange={setHex} />
             <span className="text-sm text-fg-muted">or</span>
             <Input
               aria-label="Block"

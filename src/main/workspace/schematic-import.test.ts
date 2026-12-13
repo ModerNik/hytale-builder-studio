@@ -99,7 +99,7 @@ function fixture(
   return { root, workspace, cache, settings, calls, run, service }
 }
 
-it('returns null when the file picker is cancelled without starting an import', async () => {
+it('returns null when the file picker is canceled without starting an import', async () => {
   const f = fixture({ chooseFile: async () => null })
   await expect(f.service.choose()).resolves.toBeNull()
   expect(f.run).not.toHaveBeenCalled()
@@ -137,7 +137,7 @@ it('requires a fresh review when the build changes between placement and confirm
   expect(next.baseUrl).not.toBe(preview.baseUrl)
 })
 
-it('publishes independent numbered parts and cleans a cancelled staged source', async () => {
+it('publishes independent numbered parts and cleans a canceled staged source', async () => {
   const f = fixture()
   const position = [-2, 0, 0] as [number, number, number]
   for (const entry of ['000001', '000002']) {

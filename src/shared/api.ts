@@ -33,7 +33,6 @@ export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameI
 /** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
 export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
-export type ProjectMeta = z.infer<typeof ProjectMetaSchema>
 // plain constants live in ./constants so the renderer can use them without loading zod
 export {
   CAPABILITIES,
@@ -107,7 +106,7 @@ export interface Availability {
 export type LintRule = (typeof LINT_RULES)[number]
 export type LintRuleToggles = Record<LintRule, boolean>
 
-export const LinterSettingsSchema = z.object({
+const LinterSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   rules: z
     .object({
@@ -475,17 +474,17 @@ export interface BuildSummary {
   mtime: number
 }
 
-export interface SetupItem {
+interface SetupItem {
   path: string | null
   ok: boolean
 }
 
 export type LintWhere = [string, number, [number, number, number]][]
-export interface LintResult {
+interface LintResult {
   counts: Record<string, number>
   where: Record<string, LintWhere>
 }
-export interface BillResult {
+interface BillResult {
   total: number
   top: [string, number][]
 }

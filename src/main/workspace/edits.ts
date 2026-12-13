@@ -6,7 +6,7 @@ import { EditsFileSchema, type EditsFile } from '@shared/api'
 import { buildDir } from './projects'
 import { writeAtomic } from './review'
 
-export const MAX_EDIT_CELLS = 1_000_000
+const MAX_EDIT_CELLS = 1_000_000
 
 const file = (repo: string, build: string): string =>
   join(buildDir(repo, build), 'data', 'edits.json')

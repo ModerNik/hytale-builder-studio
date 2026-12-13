@@ -20,7 +20,7 @@ import { claudePrerequisites, ollamaModels, providerExecutable } from './provide
 import { AgentCheckpoints } from './agent-checkpoints'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
-export const MAX_LIVE = 4
+const MAX_LIVE = 4
 export type Service = AgentService | CodexAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 

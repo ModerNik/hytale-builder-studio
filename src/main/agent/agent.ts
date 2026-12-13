@@ -89,7 +89,7 @@ const MODELS = [
 ]
 
 /** init apiKeySource values that mean a Claude subscription or claude.ai login: never used here. */
-export const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
+const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
 export const NO_KEY =
   'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'

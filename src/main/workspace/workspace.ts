@@ -44,7 +44,7 @@ export async function noLinks(path: string): Promise<void> {
   }
 }
 
-export const WORKSPACE_IGNORE = `# Builder Studio workspace data
+const WORKSPACE_IGNORE = `# Builder Studio workspace data
 **/out/
 **/__pycache__/
 **/.cache/

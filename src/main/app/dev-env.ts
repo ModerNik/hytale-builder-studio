@@ -13,12 +13,7 @@ import {
 } from '@shared/api'
 
 /** Highest-to-lowest precedence, matching Vite's development env lookup. */
-export const DEV_ENV_FILES = [
-  '.env.development.local',
-  '.env.development',
-  '.env.local',
-  '.env'
-] as const
+const DEV_ENV_FILES = ['.env.development.local', '.env.development', '.env.local', '.env'] as const
 
 type StringSettingKey = {
   [K in keyof Settings]-?: Settings[K] extends string ? K : never

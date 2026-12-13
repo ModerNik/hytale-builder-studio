@@ -21,7 +21,7 @@ const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso
 export const isPrefabFile = (name: string): boolean => PREFAB_EXT_RE.test(name)
 export const prefabStem = (path: string): string => posix.basename(path).replace(PREFAB_EXT_RE, '')
 
-export function readProjectDisplayName(repo: string, name: string): string {
+function readProjectDisplayName(repo: string, name: string): string {
   try {
     const file = toolPath(repo, posix.join('builds', name, PROJECT_META_FILE))
     const parsed = ProjectMetaSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
@@ -68,17 +68,6 @@ export function projectPatchline(repo: string, name: string): HytalePatchline {
 export function draftPatchline(repo: string, path: string): HytalePatchline {
   if (!isPrefabFile(path)) return DEFAULT_HYTALE_PATCHLINE
   return readHytalePatchline(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')))
-}
-
-/** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.hytale.json. */
-export function draftOrigin(repo: string, path: string): [number, number, number] | undefined {
-  try {
-    return originOf(
-      readFileSync(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')), 'utf8')
-    )
-  } catch {
-    return undefined
-  }
 }
 
 function originOf(content: string): [number, number, number] | undefined {

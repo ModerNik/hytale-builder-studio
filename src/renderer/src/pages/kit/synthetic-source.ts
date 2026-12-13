@@ -12,7 +12,7 @@ import {
   LOWRES_GRID,
   LOWRES_STEP
 } from '@shared/world-tiles'
-import type { WorldDataSource } from '../model/types'
+import type { WorldDataSource } from '@/entities/world-map/model/types'
 
 function sampleTerrain(
   wx: number,

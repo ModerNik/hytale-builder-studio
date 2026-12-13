@@ -238,10 +238,11 @@ export function Stepper({
                   aria-hidden
                   className={cn(
                     'absolute',
+                    // vertical: from this dot's bottom edge (6px padding + 24px dot) to the next dot's top edge
                     vertical
                       ? compact
-                        ? 'top-9 bottom-0 left-1/2 w-0.5 -translate-x-1/2'
-                        : 'top-8 bottom-0 left-[0.6875rem] w-0.5'
+                        ? 'top-7.5 -bottom-1.5 left-1/2 w-0.5 -translate-x-1/2'
+                        : 'top-7.5 -bottom-1.5 left-[0.6875rem] w-0.5'
                       : 'top-[0.6875rem] left-1/2 h-0.5 w-full',
                     s.status === 'done' ? 'bg-accent-solid' : 'bg-border-default'
                   )}

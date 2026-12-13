@@ -153,7 +153,7 @@ export function Composer({
   maxFiles?: number
   /** Context chips sent with the next message: selected parts, refs. */
   context?: ReactNode
-  /** Turns the clip into a menu: Files…, then these items to tick (the screen shows what is ticked as context). */
+  /** Turns the clip into a menu: Files, then these items to tick (the screen shows what is ticked as context). */
   picks?: { label: string; items: AttachPick[]; onToggle: (id: string) => void }
   /** Required by the default variant; compact has no mode picker. */
   modes?: Option[]
@@ -505,7 +505,7 @@ export function Composer({
                 {onAttach && (
                   <>
                     <DropdownMenuItem disabled={attachments.length >= maxFiles} onSelect={pick}>
-                      <Paperclip aria-hidden /> Files…
+                      <Paperclip aria-hidden /> Files
                       <DropdownMenuShortcut>up to {maxFiles}</DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />

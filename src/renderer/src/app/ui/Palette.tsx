@@ -123,11 +123,11 @@ export default function Palette({
         <CommandGroup heading="Commands">
           <CommandItem onSelect={go(() => gallery('new'))}>
             <Plus aria-hidden="true" />
-            New build…
+            New build
           </CommandItem>
           <CommandItem onSelect={go(() => gallery('import'))}>
             <Download aria-hidden="true" />
-            Import builds…
+            Import builds
           </CommandItem>
           <CommandItem onSelect={go(() => void navigate({ to: '/settings' }))}>
             <SettingsIcon aria-hidden="true" />

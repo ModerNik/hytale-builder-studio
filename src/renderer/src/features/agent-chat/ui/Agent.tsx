@@ -269,7 +269,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem disabled={running} onSelect={() => void brief.openBrief()}>
-              <FileText aria-hidden /> Brief…
+              <FileText aria-hidden /> Brief
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void newThread(build)}>
               <Plus aria-hidden /> New thread

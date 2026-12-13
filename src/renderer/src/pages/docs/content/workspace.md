@@ -89,7 +89,7 @@ on disk since you opened it.
 `builds/_archive/<name>/`, so they stay in Git history. Only `out/` (drafts and renders) goes to the
 Recycle Bin. Full builds already exported to your Hytale world or Asset Pack folder are not touched.
 
-**⋯ → Delete selected version…** in a build sends one version to the Recycle Bin.
+**⋯ → Delete selected version** in a build sends one version to the Recycle Bin.
 
 ## Git
 

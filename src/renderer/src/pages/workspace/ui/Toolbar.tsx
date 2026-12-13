@@ -253,13 +253,13 @@ export function WorkspaceToolbar({
               Generate draft
               <DropdownMenuShortcut>Ctrl Enter</DropdownMenuShortcut>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>
-              Import schematic…
+              Import schematic
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={onDelete}>
-              Delete selected version…
+              Delete selected version
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

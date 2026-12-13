@@ -27,18 +27,18 @@ panels.
 
 ### Header
 
-| Control                        | Does                                                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default           |
-| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                   |
-| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                       |
-| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets       |
-| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                               |
-| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings…**, **Import prefab…**, **Delete selected version…** |
+| Control                        | Does                                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default        |
+| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                |
+| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                    |
+| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets    |
+| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                            |
+| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import prefab**, **Delete selected version** |
 
 ### Importing a prefab as a part
 
-In a build’s **⋯** menu, choose **Import prefab…** and select a Hytale prefab (`.prefab.json` v8 or
+In a build’s **⋯** menu, choose **Import prefab** and select a Hytale prefab (`.prefab.json` v8 or
 binary `.lpf` v22) file.
 Drag an axis arrow to move the incoming prefab by whole blocks. The X, Y and Z fields give
 the position of its minimum corner in build-local coordinates. You can place it beyond the
@@ -66,7 +66,7 @@ hidden blocks, saving the schematic, creating preview images), the result, time 
 size in blocks, the full job log, and **Copy paste position**, which copies where the file goes in
 the world. **Esc** stops a running job after a confirm.
 
-**Draft settings…** limits the draft to an area and names the output. Empty fields use the build's
+**Draft settings** limits the draft to an area and names the output. Empty fields use the build's
 defaults, and your choices are remembered per build.
 
 | Field                         | Meaning                           |

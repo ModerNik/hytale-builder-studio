@@ -74,7 +74,10 @@ function solidRgba(w: number, h: number, r: number, g: number, b: number, a: num
 }
 
 function findLocalSlimPack(): string | null {
-  const dir = 'd:/Code/Games/Hytale/hytale-builder-studio-engine/out/cache/packs'
+  // BS_CACHE is the app cache folder; slim packs live in its packs/ subfolder.
+  const cache = process.env.BS_CACHE
+  if (!cache) return null
+  const dir = join(cache, 'packs')
   if (!existsSync(dir)) return null
   const hit = readdirSync(dir).find((f) => f.startsWith('vanilla-') && f.endsWith('.zip'))
   return hit ? join(dir, hit) : null

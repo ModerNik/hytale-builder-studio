@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import { WorldMapViewport } from '@/entities/world-map/ui/WorldMapViewport'
-import { createSyntheticWorldSource } from '@/entities/world-map/lib/synthetic-source'
+import { createSyntheticWorldSource } from '../synthetic-source'
 import type {
   Box2D,
   CameraMode,

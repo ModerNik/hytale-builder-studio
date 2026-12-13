@@ -62,7 +62,7 @@ const tools = {
   request_review: { shape: SHAPES.request_review, description: DESCRIPTIONS.request_review },
   log_round: { shape: SHAPES.log_round, description: DESCRIPTIONS.log_round }
 }
-export const codexTools = Object.entries(tools).map(([name, t]) => ({
+const codexTools = Object.entries(tools).map(([name, t]) => ({
   type: 'function',
   name,
   description: t.description,

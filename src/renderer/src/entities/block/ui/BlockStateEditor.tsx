@@ -368,7 +368,7 @@ export function BlockStateEditor({
           aria-label="Favourite"
           pressed={favourite}
           onPressedChange={onFavourite}
-          className="data-[state=on]:text-accent-text"
+          className="data-[state=on]:text-primary-text"
         >
           <Star aria-hidden="true" className={cn(favourite && 'fill-current')} />
         </Toggle>

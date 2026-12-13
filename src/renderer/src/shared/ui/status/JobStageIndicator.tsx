@@ -9,8 +9,8 @@ import '@/shared/ui/common/composites.css'
 import { stageProgress, type SegmentState, type Stage } from './stages'
 
 const SEGMENT: Record<SegmentState, string> = {
-  done: 'bg-accent-solid',
-  current: 'stage-sweep bg-accent-subtle-border',
+  done: 'bg-primary-solid',
+  current: 'stage-sweep bg-primary-subtle-border',
   failed: 'bg-danger-solid',
   pending: 'bg-surface-active'
 }

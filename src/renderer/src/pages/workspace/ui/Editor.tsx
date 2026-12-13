@@ -349,7 +349,7 @@ function PartsList({
                 key={p.name}
                 className={cn(
                   'flex min-h-(--density-row) items-center gap-2 rounded-md px-1',
-                  on ? 'bg-accent-subtle' : 'can-hover:hover:bg-surface-hover'
+                  on ? 'bg-primary-subtle' : 'can-hover:hover:bg-surface-hover'
                 )}
               >
                 <Checkbox

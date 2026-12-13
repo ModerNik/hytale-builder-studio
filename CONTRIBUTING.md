@@ -45,7 +45,7 @@ shared < entities < features < widgets < pages < app
 
 ### Design system and UI kit
 
-All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Neutral Surface & Primary Accent** OKLCH token system in `src/renderer/src/app/styles/main.css`.
+All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Neutral Surface & Primary** OKLCH token system in `src/renderer/src/app/styles/main.css`.
 
 When adding or changing a component, variant, state, or token:
 

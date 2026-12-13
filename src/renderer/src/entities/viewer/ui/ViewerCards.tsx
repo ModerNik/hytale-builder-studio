@@ -24,7 +24,7 @@ export function ViewerLoadingCard({
         <div role="status" className="flex items-center gap-2">
           <Loader2
             aria-hidden="true"
-            className="size-3.5 shrink-0 animate-spin text-accent-text motion-reduce:animate-none"
+            className="size-3.5 shrink-0 animate-spin text-primary-text motion-reduce:animate-none"
           />
           <span className="truncate">{label}</span>
           {pct !== undefined && (
@@ -43,11 +43,11 @@ export function ViewerLoadingCard({
         >
           {pct !== undefined ? (
             <div
-              className="h-full rounded-full bg-accent-solid transition-[width] duration-slow ease-standard"
+              className="h-full rounded-full bg-primary-solid transition-[width] duration-slow ease-standard"
               style={{ width: `${pct}%` }}
             />
           ) : (
-            <div className="viewer-sweep h-full w-1/3 rounded-full bg-accent-solid" />
+            <div className="viewer-sweep h-full w-1/3 rounded-full bg-primary-solid" />
           )}
         </div>
       </ViewerOverlay>

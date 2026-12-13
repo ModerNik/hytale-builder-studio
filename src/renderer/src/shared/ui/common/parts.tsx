@@ -34,7 +34,7 @@ export function TabBadge({
                 ? 'bg-warning-solid'
                 : tone === 'danger'
                   ? 'bg-danger-solid'
-                  : 'bg-accent-solid'
+                  : 'bg-primary-solid'
             )
       )}
       role="img"

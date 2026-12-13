@@ -49,7 +49,7 @@ export function LaneSwitcher({
               className={cn(
                 focusRing,
                 'flex h-(--density-control-sm) min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 font-mono text-sm font-semibold text-fg-secondary transition-colors duration-fast ease-standard can-hover:hover:bg-surface-hover can-hover:hover:text-fg',
-                'aria-[current=true]:bg-surface-raised aria-[current=true]:text-fg aria-[current=true]:shadow-[inset_0_-2px_0_var(--color-accent-solid)]'
+                'aria-[current=true]:bg-surface-raised aria-[current=true]:text-fg aria-[current=true]:shadow-[inset_0_-2px_0_var(--color-primary-solid)]'
               )}
             >
               {l.letter}

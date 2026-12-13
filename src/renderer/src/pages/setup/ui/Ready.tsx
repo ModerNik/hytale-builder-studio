@@ -21,9 +21,9 @@ export function Ready({
   const ready = data && SETUP_REQUIREMENTS.every((r) => data.requirements[r].ok)
   return (
     <div className="flex flex-col gap-6">
-      <span className="grid size-12 place-items-center rounded-full bg-accent-subtle">
+      <span className="grid size-12 place-items-center rounded-full bg-primary-subtle">
         {ready ? (
-          <Check className="size-6 text-accent-text" aria-hidden />
+          <Check className="size-6 text-primary-text" aria-hidden />
         ) : (
           <TriangleAlert className="size-6 text-warning-text" aria-hidden />
         )}

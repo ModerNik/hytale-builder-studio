@@ -37,7 +37,7 @@ export function LiveStatusPill({
   )
   const cls = cn(
     'inline-flex h-5 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-border-subtle px-2 text-xs whitespace-nowrap',
-    live ? 'border-accent-subtle-border bg-accent-subtle text-accent-text' : STATE[state].fg,
+    live ? 'border-primary-subtle-border bg-primary-subtle text-primary-text' : STATE[state].fg,
     onClick &&
       'cursor-pointer transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className

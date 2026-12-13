@@ -8,7 +8,7 @@ export const meta = { group: 'Actions', title: 'Button' }
 const variants = ['primary', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const
 // static stand-ins for pointer states, so every state is visible at once
 const hover: Record<(typeof variants)[number], string> = {
-  primary: 'bg-accent-solid-hover',
+  primary: 'bg-primary-solid-hover',
   secondary: 'bg-surface-active',
   outline: 'bg-surface-hover',
   ghost: 'bg-surface-hover text-fg',
@@ -16,7 +16,7 @@ const hover: Record<(typeof variants)[number], string> = {
   link: 'underline'
 }
 const pressed: Record<(typeof variants)[number], string> = {
-  primary: 'bg-accent-solid-active scale-(--press-scale-primary)',
+  primary: 'bg-primary-solid-active scale-(--press-scale-primary)',
   secondary: 'bg-surface-active',
   outline: 'bg-surface-active',
   ghost: 'bg-surface-active text-fg',
@@ -142,7 +142,7 @@ export default function ButtonSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        One primary button per view (the Accent Budget Rule). Press is colour-only; only primary
+        One primary button per view (the Primary Budget Rule). Press is colour-only; only primary
         scales to 0.97. Loading keeps the button focusable and its width, sets aria-busy and ignores
         clicks. Name the action: “Generate draft”, not “OK”.
       </Guidance>

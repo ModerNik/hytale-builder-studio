@@ -132,7 +132,7 @@ export function ExportDestinationPicker({
               className={cn(
                 'focus-ring flex flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
                 selected
-                  ? 'border-accent-solid bg-accent-subtle text-fg'
+                  ? 'border-primary-solid bg-primary-subtle text-fg'
                   : 'border-border-default bg-surface-sunken text-fg-secondary can-hover:border-border-strong can-hover:text-fg'
               )}
             >

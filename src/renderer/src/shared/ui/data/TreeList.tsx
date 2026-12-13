@@ -97,7 +97,7 @@ export function TreeList({
               'group flex min-h-(--density-row) cursor-default items-center gap-1.5 rounded-md pr-2 select-none',
               'transition-colors duration-(--dur-fast) hover:bg-surface-hover',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-              isSelected && 'bg-accent-subtle text-fg hover:bg-accent-subtle'
+              isSelected && 'bg-primary-subtle text-fg hover:bg-primary-subtle'
             )}
           >
             {hasChildren ? (
@@ -124,7 +124,7 @@ export function TreeList({
                 aria-hidden
                 className={cn(
                   'size-3.5 shrink-0',
-                  isSelected ? 'text-accent-text' : 'text-fg-muted'
+                  isSelected ? 'text-primary-text' : 'text-fg-muted'
                 )}
               />
             )}

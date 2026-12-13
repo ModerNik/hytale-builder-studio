@@ -79,7 +79,7 @@ export default function PageOutlineSection(): ReactElement {
       <Guidance>
         Documentation and the Design log show it beside the reading column from 1280px; narrower,
         the outline is left out (the page list menu still jumps between pages). The heading in view
-        has the primary accent bar and medium weight, and aria-current for screen readers.
+        has the primary bar and medium weight, and aria-current for screen readers.
       </Guidance>
     </div>
   )

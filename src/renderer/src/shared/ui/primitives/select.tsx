@@ -152,7 +152,7 @@ function SelectItem({
       </span>
       <span className={cn(menuTrailingIndicator, description && 'top-2')}>
         <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </SelectPrimitive.ItemIndicator>
       </span>
     </SelectPrimitive.Item>

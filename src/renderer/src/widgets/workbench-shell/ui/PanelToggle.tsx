@@ -49,7 +49,7 @@ export function PanelToggle({
         >
           <Icon
             aria-hidden="true"
-            className={cn('shrink-0', open ? 'text-accent-text' : 'text-fg-muted')}
+            className={cn('shrink-0', open ? 'text-primary-text' : 'text-fg-muted')}
           />
           <span>{panel.title}</span>
           {badge !== undefined && <TabBadge badge={badge} tone={panel.badgeTone} />}

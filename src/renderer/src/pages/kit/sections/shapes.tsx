@@ -76,7 +76,7 @@ export default function ShapesSection(): ReactElement {
 
         <Specimen label="Menu: xl (14) − p-1.5 (6) = md (8)" className="w-56">
           <div className="flex w-full flex-col gap-0.5 rounded-xl border border-border-default bg-surface-overlay p-1.5 shadow-lg">
-            <div className="flex min-h-(--density-row) items-center rounded-md bg-accent-subtle/60 px-2.5 text-sm font-medium text-fg">
+            <div className="flex min-h-(--density-row) items-center rounded-md bg-primary-subtle/60 px-2.5 text-sm font-medium text-fg">
               Selected item
             </div>
             <div className="flex min-h-(--density-row) items-center rounded-md bg-surface-hover px-2.5 text-sm text-fg">

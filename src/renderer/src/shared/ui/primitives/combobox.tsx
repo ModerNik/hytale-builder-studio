@@ -121,7 +121,7 @@ function Combobox({
                   <CheckIcon
                     aria-hidden
                     className={cn(
-                      'text-accent-text!',
+                      'text-primary-text!',
                       o.value === value ? 'opacity-100' : 'opacity-0'
                     )}
                   />

@@ -182,7 +182,7 @@ export async function encodeCanvas(
   quality = 0.92
 ): Promise<Uint8Array> {
   const mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png'
-  // JPEG has no alpha channel: flatten transparent pixels onto dark viewer grey if needed
+  // JPEG has no alpha channel: flatten transparent pixels onto dark viewer backdrop if needed
   let target = canvas
   if (format === 'jpeg') {
     const flat = document.createElement('canvas')

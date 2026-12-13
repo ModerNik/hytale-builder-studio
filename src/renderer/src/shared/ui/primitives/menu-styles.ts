@@ -10,8 +10,8 @@ export const menuItem =
 /** A checkbox or radio row: room at the start for the indicator. */
 export const menuChoiceItem = `${menuItem} ps-8`
 
-/** A select choice row: leading icon/label flush at start, check indicator at trailing end, patina fill when active. */
-export const menuTrailingChoiceItem = `${menuItem} pe-8 data-[state=checked]:bg-accent-subtle/60 data-[state=checked]:text-fg`
+/** A select choice row: leading icon/label flush at start, check indicator at trailing end, primary-subtle fill when active. */
+export const menuTrailingChoiceItem = `${menuItem} pe-8 data-[state=checked]:bg-primary-subtle/60 data-[state=checked]:text-fg`
 
 export const menuIndicator =
   'pointer-events-none absolute start-2 flex size-4 items-center justify-center'

@@ -68,7 +68,7 @@ on(
     'fg',
     'fg-secondary',
     'fg-muted',
-    'accent-text',
+    'primary-text',
     ...SEM.map((k) => `${k}-text`),
     ...DIFF.map((k) => `diff-${k}-fg`),
     'lint-hint'
@@ -81,32 +81,103 @@ on(['axis-x', 'axis-y', 'axis-z'], ['surface-viewer', 'surface-panel', 'surface-
 on(['fg'], ['selection-bg', 'surface-active'], 4.5)
 on(['fg-inverse'], ['surface-inverse'], 4.5)
 on(['fg-inverse'], ['axis-x', 'axis-y', 'axis-z'], 4.5) // the axis gizmo's letters
-on(['accent-text'], ['accent-subtle-bg'], 4.5)
-on(['accent-on-solid'], ['accent-solid', 'accent-solid-hover', 'accent-solid-active'], 4.5)
+on(['primary-text'], ['primary-subtle-bg'], 4.5)
+on(['primary-on-solid'], ['primary-solid', 'primary-solid-hover', 'primary-solid-active'], 4.5)
 for (const k of [...SEM, 'neutral']) on([`${k}-on-solid`], [`${k}-solid`, `${k}-solid-hover`], 4.5)
 for (const k of SEM) on([`${k}-text`], [`${k}-subtle-bg`], 4.5)
 for (const k of DIFF) on([`diff-${k}-fg`], [`diff-${k}-bg`], 4.5)
 for (const s of ['idle', 'queued', 'running', 'awaiting-approval', 'done', 'failed', 'cancelled'])
   on([`state-${s}-fg`], [`state-${s}-bg`, 'surface-panel', 'surface-raised'], 4.5)
 for (const p of ['open', 'selected', 'resolved']) on([`pin-${p}-text`], [`pin-${p}-fill`], 4.5)
-on(['border-strong', 'focus-ring', 'accent-solid', 'danger-solid'], SURF, 3)
+on(['border-strong', 'focus-ring', 'primary-solid', 'danger-solid'], SURF, 3)
 on(
   ['diff-added-mark', 'diff-removed-mark', 'diff-changed-mark', 'focus-ring'],
   ['surface-viewer'],
   3
 )
 on(['pin-selected-ring'], ['pin-selected-fill'], 3)
-// shadcn names, as the kit and current screens use them
-on(
-  ['foreground', 'muted-foreground', 'card-foreground', 'popover-foreground'],
-  ['background', 'card', 'popover', 'muted'],
-  4.5
-)
-on(['primary-foreground'], ['primary'], 4.5)
-on(['destructive-foreground'], ['destructive'], 4.5)
-on(['sidebar-foreground'], ['sidebar', 'sidebar-accent'], 4.5)
-on(['ring', 'input'], ['background', 'card', 'popover'], 3)
-on(['ok', 'warn'], ['background', 'card'], 4.5)
+
+const NEUTRAL_STEPS = [
+  '0',
+  '50',
+  '100',
+  '150',
+  '200',
+  '300',
+  '400',
+  '500',
+  '600',
+  '700',
+  '750',
+  '800',
+  '850',
+  '900',
+  '925',
+  '950',
+  '975'
+]
+
+const FORBIDDEN_TOKENS = [
+  'background',
+  'foreground',
+  'card',
+  'card-foreground',
+  'popover',
+  'popover-foreground',
+  'primary',
+  'primary-foreground',
+  'secondary',
+  'secondary-foreground',
+  'muted',
+  'muted-foreground',
+  'accent',
+  'accent-foreground',
+  'accent-solid',
+  'accent-solid-hover',
+  'accent-solid-active',
+  'accent-subtle-bg',
+  'accent-subtle-border',
+  'accent-on-solid',
+  'accent-text',
+  'destructive',
+  'destructive-foreground',
+  'border',
+  'input',
+  'ring',
+  'chart-1',
+  'chart-2',
+  'chart-3',
+  'chart-4',
+  'chart-5',
+  'sidebar',
+  'sidebar-foreground',
+  'sidebar-primary',
+  'sidebar-primary-foreground',
+  'sidebar-accent',
+  'sidebar-accent-foreground',
+  'sidebar-border',
+  'sidebar-ring',
+  'ok',
+  'warn'
+]
+
+describe('semantic token hygiene', () => {
+  it('defines the full neutral scale as valid oklch values', () => {
+    for (const step of NEUTRAL_STEPS) {
+      const value = light[`neutral-${step}`]
+      expect(value, `missing --neutral-${step}`).toBeDefined()
+      expect(() => parse(value)).not.toThrow()
+    }
+  })
+
+  it('has no material-named deepslate tokens or removed legacy aliases', () => {
+    expect(css).not.toMatch(/--(?:color-)?deepslate-\d+/)
+    for (const name of FORBIDDEN_TOKENS) {
+      expect(light[name], `unexpected legacy token --${name} in :root`).toBeUndefined()
+      expect(themes.dark[name], `unexpected legacy token --${name} in .dark`).toBeUndefined()
+    }
+  })
+})
 
 describe('radius scale and concentric geometry', () => {
   const themeStatic = props('@theme static')

@@ -124,7 +124,7 @@ function ContextPill({
       ? { text: 'text-danger-text', stroke: 'stroke-danger-solid' }
       : pct >= 75
         ? { text: 'text-warning-text', stroke: 'stroke-warning-solid' }
-        : { text: 'text-fg-secondary', stroke: 'stroke-accent-solid' }
+        : { text: 'text-fg-secondary', stroke: 'stroke-primary-solid' }
   return (
     <Tip
       label={`Context usage: ${context.tokens.toLocaleString()} / ${context.max.toLocaleString()} tokens (${pct}%)`}

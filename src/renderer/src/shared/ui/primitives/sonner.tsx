@@ -48,7 +48,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
           description: 'text-sm! text-fg-secondary! wrap-anywhere',
           icon: 'mt-0.5!',
           actionButton:
-            'h-(--density-control-sm)! rounded-md! bg-accent-solid! px-2.5! text-sm! font-medium! text-accent-on-solid! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-focus!',
+            'h-(--density-control-sm)! rounded-md! bg-primary-solid! px-2.5! text-sm! font-medium! text-primary-on-solid! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-focus!',
           cancelButton:
             'h-(--density-control-sm)! rounded-md! bg-surface-hover! px-2.5! text-sm! font-medium! text-fg!',
           closeButton:

@@ -1,6 +1,6 @@
 // Labs (G6-4-LB, tool cards on page tabs): tools for looking things up while designing. Palette puts each
 // tool in its own card (Ramp first and full width, Nearest and Blend side by side, Styles folded under them)
-// with results as palette strips on viewer grey; Kit catalog is docs/catalog.md beside tools/catalog.py's scene
+// with results as palette strips on viewer backdrop; Kit catalog is docs/catalog.md beside tools/catalog.py's scene
 // sheets; Prefabs is assets/index.json as copyable tiles. Everything is read-only.
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'

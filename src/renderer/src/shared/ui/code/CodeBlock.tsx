@@ -72,7 +72,7 @@ export function CodeBlock({
           {lines.map((line, i) => {
             const n = startLine + i
             return (
-              <span key={i} className={cn('flex px-3', marked.has(n) && 'bg-accent-subtle')}>
+              <span key={i} className={cn('flex px-3', marked.has(n) && 'bg-primary-subtle')}>
                 {lineNumbers && (
                   <span
                     aria-hidden

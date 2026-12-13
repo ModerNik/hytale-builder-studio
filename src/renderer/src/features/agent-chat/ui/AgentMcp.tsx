@@ -133,7 +133,7 @@ export function McpPopoverContent({
                   className={cn(
                     'focus-ring cursor-pointer rounded-sm px-1.5 py-0.5 text-2xs font-medium transition-colors duration-fast ease-standard',
                     active
-                      ? 'bg-accent-subtle text-accent-text'
+                      ? 'bg-primary-subtle text-primary-text'
                       : 'text-fg-muted can-hover:bg-surface-hover can-hover:text-fg'
                   )}
                 >
@@ -155,7 +155,7 @@ export function McpPopoverContent({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-accent-text can-hover:underline"
+              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-primary-text can-hover:underline"
             >
               External agents <ExternalLink aria-hidden className="size-3" />
             </button>

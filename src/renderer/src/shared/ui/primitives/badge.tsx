@@ -9,17 +9,17 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-accent-solid text-accent-on-solid [a&]:can-hover:bg-accent-solid-hover',
+        default: 'bg-primary-solid text-primary-on-solid [a&]:can-hover:bg-primary-solid-hover',
         secondary: 'bg-surface-hover text-fg-secondary [a&]:can-hover:bg-surface-active',
         destructive: 'bg-danger-solid text-danger-on-solid [a&]:can-hover:bg-danger-solid-hover',
         outline: 'border-border-default text-fg-secondary [a&]:can-hover:bg-surface-hover',
         ghost: 'text-fg-secondary [a&]:can-hover:bg-surface-hover',
-        link: 'text-accent-text underline-offset-4 [a&]:can-hover:underline',
+        link: 'text-primary-text underline-offset-4 [a&]:can-hover:underline',
         success: 'border-success-subtle-border bg-success-subtle text-success-text',
         warning: 'border-warning-subtle-border bg-warning-subtle text-warning-text',
         danger: 'border-danger-subtle-border bg-danger-subtle text-danger-text',
         info: 'border-info-subtle-border bg-info-subtle text-info-text',
-        accent: 'border-accent-subtle-border bg-accent-subtle text-accent-text'
+        accent: 'border-primary-subtle-border bg-primary-subtle text-primary-text'
       }
     },
     defaultVariants: {

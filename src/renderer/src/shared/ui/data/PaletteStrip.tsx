@@ -1,4 +1,4 @@
-// Palette strip: block tiles in a row on viewer grey, the result of every Palette tool and the Styles
+// Palette strip: block tiles in a row on viewer backdrop, the result of every Palette tool and the Styles
 // keys. Each tile is a button that copies its block id. With `check`, bars under the tiles show each one's
 // lightness and the step from the tile before; steps that read badly turn amber and say why.
 import type { ReactElement, ReactNode } from 'react'
@@ -51,7 +51,7 @@ export function PaletteTile({
         onSelect?.()
       }}
       className={cn(
-        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-accent-solid aria-pressed:bg-surface-overlay',
+        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-primary-solid aria-pressed:bg-surface-overlay',
         SIZES[size]
       )}
     >

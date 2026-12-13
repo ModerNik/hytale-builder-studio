@@ -19,7 +19,7 @@ function Chip({
       aria-pressed={selected}
       className={cn(
         chipBase,
-        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-accent-subtle-border aria-pressed:bg-accent-subtle aria-pressed:text-accent-text',
+        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary-subtle-border aria-pressed:bg-primary-subtle aria-pressed:text-primary-text',
         className
       )}
       {...props}

@@ -51,7 +51,7 @@ export function PartsToolbar({
         disabled={none}
         onClick={() => onIsolate(!isolate)}
         title={none ? 'Pick a part to isolate it' : 'Show only the selected parts'}
-        className={cn(viewerToolButton, 'aria-pressed:bg-accent-subtle')}
+        className={cn(viewerToolButton, 'aria-pressed:bg-primary-subtle')}
       >
         <Focus aria-hidden="true" />
         Isolate

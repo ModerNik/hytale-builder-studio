@@ -1,4 +1,4 @@
-// Image cards: a preview on viewer grey with text under it. BuildCard (Gallery; with a row variant for the
+// Image cards: a preview on viewer backdrop with text under it. BuildCard (Gallery; with a row variant for the
 // list view), PrefabTile (Labs prefab sheets) and RefTile (References images). Each takes data and
 // callbacks; copying, opening and saving are the screen's.
 import {
@@ -22,7 +22,7 @@ const cardFocus =
   'has-[[data-slot=card-open]:focus-visible]:outline-(length:--focus-width) has-[[data-slot=card-open]:focus-visible]:outline-offset-(--focus-offset) has-[[data-slot=card-open]:focus-visible]:outline-focus has-[[data-slot=card-open]:focus-visible]:outline-solid'
 const stretched = 'outline-none after:absolute after:inset-0 after:content-[""]'
 
-/** A preview image on viewer grey at a fixed aspect; a missing or broken image shows `fallback`. */
+/** A preview image on viewer backdrop at a fixed aspect; a missing or broken image shows `fallback`. */
 export function ImageMedia({
   src,
   alt = '',
@@ -95,7 +95,7 @@ function ImageProgress({ value, label }: { value: number | null; label: string }
     >
       <div
         className={cn(
-          'h-full bg-accent-solid transition-[width] duration-base ease-standard',
+          'h-full bg-primary-solid transition-[width] duration-base ease-standard',
           value == null && 'w-1/3 animate-pulse motion-reduce:animate-none'
         )}
         style={value == null ? undefined : { width: `${value}%` }}
@@ -367,7 +367,7 @@ export function RefTile({
       className={cn(
         'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-surface-raised transition-[border-color] duration-fast ease-standard',
         attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
+          ? 'border-primary-solid ring-1 ring-primary-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong',
         className
       )}
@@ -407,7 +407,7 @@ export function RefTile({
                 tip={attached ? 'Remove from chat' : 'Attach to chat'}
                 icon={attached ? Check : MessageSquarePlus}
                 size="xs"
-                className={attached ? 'text-accent-text' : undefined}
+                className={attached ? 'text-primary-text' : undefined}
                 onClick={onToggleAttach}
               />
             )}

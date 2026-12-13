@@ -30,8 +30,8 @@ export function Welcome({
 }): ReactElement {
   return (
     <div className="flex flex-col gap-6">
-      <span className="grid size-12 place-items-center rounded-2xl bg-accent-subtle">
-        <Boxes className="size-6 text-accent-text" aria-hidden />
+      <span className="grid size-12 place-items-center rounded-2xl bg-primary-subtle">
+        <Boxes className="size-6 text-primary-text" aria-hidden />
       </span>
       <div className="flex flex-col gap-2">
         <h1 id="setup-heading" tabIndex={-1} className="text-3xl font-semibold outline-none">

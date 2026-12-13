@@ -79,7 +79,7 @@ export default function PageLayoutDemo(): ReactElement {
           meta={
             <>
               <span className="font-mono">stone_bridge</span>
-              <span className="rounded-full border border-accent-subtle-border bg-accent-subtle px-2 text-xs text-accent-text">
+              <span className="rounded-full border border-primary-subtle-border bg-primary-subtle px-2 text-xs text-primary-text">
                 The agent is waiting
               </span>
             </>

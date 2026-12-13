@@ -108,7 +108,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className={menuIndicator}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -133,9 +133,9 @@ function DropdownMenuRadioItem({
       <span className={menuIndicator}>
         <DropdownMenuPrimitive.ItemIndicator>
           {check ? (
-            <CheckIcon className="text-accent-text!" />
+            <CheckIcon className="text-primary-text!" />
           ) : (
-            <CircleIcon className="size-2 fill-current text-accent-text!" />
+            <CircleIcon className="size-2 fill-current text-primary-text!" />
           )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>

@@ -107,7 +107,7 @@
   --border-strong-width: 1.5px;
   --focus-width: 2px;
   --focus-offset: 2px;
-  /* Motion (M1 Calm): durations, travel distance; press is colour-only except primary buttons */
+  /* Motion (M1 Calm): durations, travel distance; press is color-only except primary buttons */
   --dur-instant: 0ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;
@@ -173,7 +173,7 @@
   --density-text: 1rem;
 }
 
-/* Reduced motion: no travel or scale, colour and opacity only, 120ms at most */
+/* Reduced motion: no travel or scale, color and opacity only, 120ms at most */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;
@@ -381,8 +381,8 @@
   --state-done-bg: var(--success-subtle-bg);
   --state-failed-fg: var(--danger-text);
   --state-failed-bg: var(--danger-subtle-bg);
-  --state-cancelled-fg: var(--fg-muted);
-  --state-cancelled-bg: var(--neutral-subtle-bg);
+  --state-canceled-fg: var(--fg-muted);
+  --state-canceled-bg: var(--neutral-subtle-bg);
   /* Diff: text, row tint, 3D/gutter mark */
   --diff-added-fg: oklch(0.48 0.124 128);
   --diff-added-bg: oklch(0.955 0.04 128);
@@ -616,8 +616,8 @@
   --color-state-done-bg: var(--state-done-bg);
   --color-state-failed: var(--state-failed-fg);
   --color-state-failed-bg: var(--state-failed-bg);
-  --color-state-cancelled: var(--state-cancelled-fg);
-  --color-state-cancelled-bg: var(--state-cancelled-bg);
+  --color-state-canceled: var(--state-canceled-fg);
+  --color-state-canceled-bg: var(--state-canceled-bg);
   --color-diff-added: var(--diff-added-fg);
   --color-diff-added-bg: var(--diff-added-bg);
   --color-diff-added-mark: var(--diff-added-mark);
@@ -722,7 +722,7 @@
   }
 }
 
-/* slim scrollbars: the thumb only, tinted from the text colour */
+/* slim scrollbars: the thumb only, tinted from the text color */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

@@ -52,7 +52,7 @@ export function JobStrip({
       ? (p?.label ?? 'Working')
       : state === 'failed'
         ? `${title} failed`
-        : state === 'cancelled'
+        : state === 'canceled'
           ? `${title} stopped`
           : state === 'queued'
             ? `${title} queued`

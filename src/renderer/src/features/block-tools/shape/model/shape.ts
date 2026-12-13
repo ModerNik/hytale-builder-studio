@@ -19,7 +19,7 @@ export interface ShapeOptions {
   width: number
 }
 
-/** A shape's min corner so it stands out from the hovered face: centred across it, rising from it on a
+/** A shape's min corner so it stands out from the hovered face: centered across it, rising from it on a
  *  side face, and hanging from it under a block. */
 export const cornerOf = (size: Cell, h: ViewerHit): Cell =>
   h.adjacent.map((v, i) =>

@@ -93,7 +93,7 @@ const ROUND: ReviewRound = {
 }
 
 describe('round schema', () => {
-  it('takes the finalised shape and refuses paths outside builds/', () => {
+  it('takes the finalized shape and refuses paths outside builds/', () => {
     expect(ReviewRoundSchema.parse(ROUND)).toEqual(ROUND)
     const bad = { ...ROUND, files: [{ ...ROUND.files[0], path: 'builds/../secret.prefab.json' }] }
     expect(() => ReviewRoundSchema.parse(bad)).toThrow()

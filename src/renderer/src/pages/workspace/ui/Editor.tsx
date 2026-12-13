@@ -20,7 +20,7 @@ import {
   CHECK_COLORS,
   checkLabel,
   groupMaterials,
-  partCentre,
+  partCenter,
   partLabel,
   partSources,
   shiftedChecks,
@@ -365,7 +365,7 @@ function PartsList({
                 <IconButton
                   size="icon-sm"
                   label={`Locate ${label} in 3D`}
-                  onClick={() => onLocate(partCentre(p))}
+                  onClick={() => onLocate(partCenter(p))}
                 >
                   <LocateFixed aria-hidden="true" />
                 </IconButton>

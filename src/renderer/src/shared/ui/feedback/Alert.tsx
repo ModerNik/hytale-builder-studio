@@ -76,7 +76,7 @@ export function Alert({
   )
 }
 
-/** A one-line status beside a control or under a field: icon and text in the tone's colour. */
+/** A one-line status beside a control or under a field: icon and text in the tone's color. */
 export function InlineNotice({
   tone = 'info',
   children,

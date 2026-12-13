@@ -69,7 +69,7 @@ export function command(
       (err, stdout, stderr) => {
         options.signal?.removeEventListener('abort', stop)
         clearTimeout(timer)
-        if (options.signal?.aborted) reject(new Error('Installation cancelled'))
+        if (options.signal?.aborted) reject(new Error('Installation canceled'))
         else if (timedOut) reject(new Error(`${file}: operation timed out`))
         else if (err) reject(new Error(`${file}: ${stderr || err.message}`))
         else resolve(stdout.trim())
@@ -378,8 +378,8 @@ export class RuntimeService {
       this.update({
         busy: true,
         action,
-        stage: signal.aborted ? 'cancelled' : 'failed',
-        error: signal.aborted ? 'Installation cancelled; retry when ready' : String(e)
+        stage: signal.aborted ? 'canceled' : 'failed',
+        error: signal.aborted ? 'Installation canceled; retry when ready' : String(e)
       })
       throw e
     } finally {

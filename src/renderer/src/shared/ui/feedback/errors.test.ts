@@ -24,7 +24,7 @@ describe('errorMessage', () => {
 })
 
 describe('errorDetails', () => {
-  it('keeps the stack, and serialises plain objects', () => {
+  it('keeps the stack, and serializes plain objects', () => {
     const e = new Error('boom')
     expect(errorDetails(e)).toContain('boom')
     expect(errorDetails(e)).toContain('errors.test')

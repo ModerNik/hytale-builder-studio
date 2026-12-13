@@ -17,14 +17,14 @@ export function towerSketch(sky: string, bands: [string, string], w = 320, h = 2
   )
 }
 
-/** A pixel sprite: a w×h grid of block colours. */
-export function sprite(colours: string[], seed: number, n = 12): string {
+/** A pixel sprite: a w×h grid of block colors. */
+export function sprite(colors: string[], seed: number, n = 12): string {
   let cells = ''
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const v = Math.abs(Math.sin(seed * 31 + x * 7 + y * 13))
       if (y > 2 && Math.abs(x - n / 2) < 3 + y / 3)
-        cells += `<rect x="${x}" y="${y}" width="1" height="1" fill="${colours[Math.floor(v * colours.length)]}"/>`
+        cells += `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[Math.floor(v * colors.length)]}"/>`
     }
   return url(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">${cells}</svg>`

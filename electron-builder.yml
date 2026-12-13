@@ -28,7 +28,7 @@ extraResources:
     filter:
       - '*.json'
       - '*.zip'
-  - from: out/THIRD_PARTY_NOTICES.txt # written by npm run licences
+  - from: out/THIRD_PARTY_NOTICES.txt # written by npm run licenses
     to: THIRD_PARTY_NOTICES.txt
   - from: runtime
     to: runtime

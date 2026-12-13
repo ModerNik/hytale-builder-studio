@@ -43,7 +43,7 @@ export function Grid({
   )
 }
 
-/** One labelled specimen on the panel surface. */
+/** One labeled specimen on the panel surface. */
 export function Cell({
   label,
   children,

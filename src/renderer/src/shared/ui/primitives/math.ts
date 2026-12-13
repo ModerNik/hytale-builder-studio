@@ -18,7 +18,7 @@ export function parseNumber(text: string): number | null {
   return Number(t)
 }
 
-/** The pages to show: first, last, the current one and its neighbours, with null for a gap. */
+/** The pages to show: first, last, the current one and its neighbors, with null for a gap. */
 export function pageWindow(page: number, count: number): (number | null)[] {
   const keep = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count))
   const sorted = [...keep].sort((a, b) => a - b)

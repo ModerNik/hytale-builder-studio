@@ -80,13 +80,13 @@ describe('CameraManager', () => {
   it('pulls the orthographic camera outside the build bounds when switching from a close perspective view', () => {
     const cm = new CameraManager(fakeDom())
     const box = new THREE.Box3(new THREE.Vector3(-200, 0, -200), new THREE.Vector3(200, 100, 200))
-    const centre = box.getCenter(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     const radius = box.getSize(new THREE.Vector3()).length() / 2
     cm.setBounds(box)
-    cm.lookAt(new THREE.Vector3(10, 20, 10), centre)
+    cm.lookAt(new THREE.Vector3(10, 20, 10), center)
     cm.setProjection('isometric')
-    expect(cm.ortho.position.distanceTo(centre)).toBeGreaterThanOrEqual(radius * 2.49)
-    expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(centre) + radius)
+    expect(cm.ortho.position.distanceTo(center)).toBeGreaterThanOrEqual(radius * 2.49)
+    expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(center) + radius)
     cm.dispose()
   })
 })

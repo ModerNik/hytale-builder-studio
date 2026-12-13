@@ -1,5 +1,5 @@
 // Minimal studio title bar (Header C): framed app mark + active build switcher on the left,
-// open drag area in the centre, and compact search + setup + global actions on the right.
+// open drag area in the center, and compact search + setup + global actions on the right.
 import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
@@ -158,7 +158,7 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Open centre drag region */}
+      {/* Open center drag region */}
       <div aria-hidden="true" className="min-w-2 flex-1" />
 
       <div className="workbench-title-actions flex shrink-0 items-center gap-2">

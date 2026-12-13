@@ -1,14 +1,14 @@
 import * as React from 'react'
 import { cn } from '@/shared/lib/utils'
 import { Input } from '@/shared/ui/primitives/input'
-import { normaliseHex } from './colour'
+import { normalizeHex } from './color'
 
 /**
- * A colour as a swatch button plus a hex Input (Labs › Nearest). The swatch is the native colour input,
- * so it opens the system colour picker and works from the keyboard. Typed text is kept as typed until it
- * is a hex colour (#rgb or #rrggbb); on blur a bad value is marked invalid. `value` is "#rrggbb".
+ * A color as a swatch button plus a hex Input (Labs › Nearest). The swatch is the native color input,
+ * so it opens the system color picker and works from the keyboard. Typed text is kept as typed until it
+ * is a hex color (#rgb or #rrggbb); on blur a bad value is marked invalid. `value` is "#rrggbb".
  */
-function ColourField({
+function ColorField({
   value,
   onChange,
   label = 'Color',
@@ -18,7 +18,7 @@ function ColourField({
 }: Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & {
   value: string
   onChange: (hex: string) => void
-  /** Names both the swatch ("Pick colour") and the text field. */
+  /** Names both the swatch ("Pick color") and the text field. */
   label?: string
 }): React.ReactElement {
   const [text, setText] = React.useState(value)
@@ -43,19 +43,19 @@ function ColourField({
       className={cn('w-40 font-mono', className)}
       onChange={(e) => {
         setText(e.target.value)
-        const hex = normaliseHex(e.target.value)
+        const hex = normalizeHex(e.target.value)
         if (hex) {
           setBad(false)
           onChange(hex)
         }
       }}
-      onBlur={() => setBad(text.trim() !== '' && !normaliseHex(text))}
+      onBlur={() => setBad(text.trim() !== '' && !normalizeHex(text))}
       leading={
         <input
           type="color"
           aria-label={`Pick ${label.toLowerCase()}`}
           disabled={disabled}
-          value={normaliseHex(value) ?? '#000000'}
+          value={normalizeHex(value) ?? '#000000'}
           onChange={(e) => onChange(e.target.value)}
           className="focus-ring -ms-1 size-(--density-control-xs) shrink-0 cursor-pointer rounded-sm border border-fg/20 bg-transparent p-0 disabled:cursor-not-allowed [&::-webkit-color-swatch]:rounded-xs [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
         />
@@ -64,4 +64,4 @@ function ColourField({
   )
 }
 
-export { ColourField }
+export { ColorField }

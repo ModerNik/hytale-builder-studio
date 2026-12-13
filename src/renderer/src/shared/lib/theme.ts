@@ -1,4 +1,4 @@
-// The light/dark class on <html>, and token colours for code that needs a JS colour (three.js, canvas).
+// The light/dark class on <html>, and token colors for code that needs a JS color (three.js, canvas).
 // Main sets nativeTheme.themeSource from Settings → Appearance, so prefers-color-scheme is the user's choice;
 // public/theme.js applies it before first paint, this keeps it in step afterwards.
 import { useSyncExternalStore } from 'react'

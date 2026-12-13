@@ -23,7 +23,7 @@ export interface Screen {
   badgeTone?: TabBadgeTone
 }
 
-const MORE_WIDTH = 92 // px kept for the labelled More button (icon + label + optional dot) when tabs overflow
+const MORE_WIDTH = 92 // px kept for the labeled More button (icon + label + optional dot) when tabs overflow
 const MORE_ICON_WIDTH = 40 // px kept for the icon-only More button on compact viewports
 const DIVIDER_EXTRA = 13 // px reserved when a swapped-in active tab introduces a group divider
 const DIVIDER_EXTRA_COMPACT = 9

@@ -37,7 +37,7 @@ export const CAMERA_VIEWS: { view: ViewName; label: string; group: string }[] = 
 ]
 
 export type Axis = 'x' | 'y' | 'z'
-/** One end of an axis on the gizmo: x and y from its centre in SVG units, depth toward the camera (-1..1). */
+/** One end of an axis on the gizmo: x and y from its center in SVG units, depth toward the camera (-1..1). */
 export interface AxisEnd {
   axis: Axis
   sign: 1 | -1

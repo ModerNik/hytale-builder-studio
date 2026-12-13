@@ -418,7 +418,7 @@ export function AssistantMessage({
   )
 }
 
-/** A line from the app, not a person: session started, compacted, an error. Centred, mono, quiet. */
+/** A line from the app, not a person: session started, compacted, an error. Centered, mono, quiet. */
 export function SystemNote({
   children,
   tone = 'neutral',

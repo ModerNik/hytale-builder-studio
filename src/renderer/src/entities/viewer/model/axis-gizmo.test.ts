@@ -31,7 +31,7 @@ test('a camera looking north from the south sees +X right, +Y up and +Z toward i
   expect(end(ends, 'z', -1).depth).toBeCloseTo(-1)
 })
 
-test('turning the camera moves the ends instead of relabelling them', () => {
+test('turning the camera moves the ends instead of relabeling them', () => {
   const east = projectAxes(orientation(0, Math.PI / 2)) // looking west from the east
   expect(end(east, 'x', 1).depth).toBeCloseTo(1)
   expect(end(east, 'z', 1).x).toBeCloseTo(-32)

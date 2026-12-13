@@ -226,7 +226,7 @@ export class AgentService {
       const q = this.start(a, lib)
       // the account is known before any prompt is sent: a subscription login never gets a turn
       const { apiKeySource } = await q.accountInfo()
-      if (q !== this.q) throw new Error('Agent start cancelled')
+      if (q !== this.q) throw new Error('Agent start canceled')
       if (SUBSCRIPTION.includes(apiKeySource ?? 'none')) {
         this.close()
         this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })

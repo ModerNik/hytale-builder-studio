@@ -17,7 +17,7 @@ import { BUCKETS, HytaleMesher } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
 const SIZE = 64 // pixels; tiles show them at 36 to 48
-const STRIDE = 11 // the mesher's vertex layout: position, normal, uv, colour
+const STRIDE = 11 // the mesher's vertex layout: position, normal, uv, color
 const BUDGET = 8 // milliseconds of drawing per frame
 const IDLE_MS = 10_000 // the drawing context is freed this long after the last icon
 // the game shades faces by direction: top, bottom, north and south, east and west

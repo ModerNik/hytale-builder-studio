@@ -208,12 +208,12 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
   handle('updater:check', none, () => checkForUpdate())
   handle('updater:install', none, () => installUpdate())
   handle('updater:notices', none, async () => {
-    // written by npm run licences; packaged builds carry it beside app.asar
+    // written by npm run licenses; packaged builds carry it beside app.asar
     const file = app.isPackaged
       ? join(process.resourcesPath, 'THIRD_PARTY_NOTICES.txt')
       : join(app.getAppPath(), 'out', 'THIRD_PARTY_NOTICES.txt')
     const error = await shell.openPath(file)
-    if (error) throw new Error(`${error} (${file}; run npm run licences in development)`)
+    if (error) throw new Error(`${error} (${file}; run npm run licenses in development)`)
   })
   handle('app:report', AppStateSchema, (s) => void (state.appState = s))
 }

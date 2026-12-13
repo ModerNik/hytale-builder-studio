@@ -38,7 +38,7 @@ export interface PreviewQueue<T> {
   cancel: () => void
   /** Cancels any active scan and waits for its unwinding promise to settle before running another workspace operation. */
   cancelAndWait: () => Promise<void>
-  /** Runs `fn` only after any previously cancelled scan has settled, ignoring stale results. */
+  /** Runs `fn` only after any previously canceled scan has settled, ignoring stale results. */
   enqueue: (
     fn: () => Promise<T>,
     callbacks: {
@@ -51,7 +51,7 @@ export interface PreviewQueue<T> {
 }
 
 /**
- * Serializes workspace:preview calls so cancelling a running preview waits for main's
+ * Serializes workspace:preview calls so canceling a running preview waits for main's
  * workspaceOperation lock to release before launching the replacement preview.
  */
 export function createPreviewQueue<T>(onCancel: () => void): PreviewQueue<T> {

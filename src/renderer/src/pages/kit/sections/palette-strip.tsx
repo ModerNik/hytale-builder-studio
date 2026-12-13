@@ -48,7 +48,7 @@ export default function PaletteStripSection(): ReactElement {
       <Specimens title="Tool result: click a tile to copy its id">
         <Specimen label="selectable" className="w-full max-w-3xl">
           <PaletteStrip
-            label="Copper ageing"
+            label="Copper aging"
             blocks={COPPER}
             selected={picked}
             onSelect={setPicked}

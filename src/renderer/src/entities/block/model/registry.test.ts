@@ -158,7 +158,7 @@ describe('filterBlocks', () => {
   it('lists Recent with starred blocks first', () => {
     const recent = recentIds({
       recent: ['Furniture_Tavern_Lamp', 'Rock_Stone'],
-      favourites: ['Rock_Stone']
+      favorites: ['Rock_Stone']
     })
     expect(recent).toEqual(['Rock_Stone', 'Furniture_Tavern_Lamp'])
     expect(

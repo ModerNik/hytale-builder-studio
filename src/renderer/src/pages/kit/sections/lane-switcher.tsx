@@ -120,7 +120,7 @@ export default function LaneSwitcherSection(): ReactElement {
       </Resizable>
       <Guidance>
         The switcher shows when lanes do not all fit; on phone it picks the one lane shown. Each
-        lane is named with its status for screen readers; status is shape and colour. The compact
+        lane is named with its status for screen readers; status is shape and color. The compact
         composer keeps Enter to send and skills, and leaves the mode and model to the lane’s thread.
       </Guidance>
     </div>

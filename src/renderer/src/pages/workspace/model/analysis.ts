@@ -48,7 +48,7 @@ export function useVersionAnalysis({
   /** The writing job's check counts, when this session generated the version. */
   jobCounts?: Record<string, number>
   anchor?: 'edges'
-  /** Read the marker colours again when it changes. */
+  /** Read the marker colors again when it changes. */
   theme: string
   linter?: LinterSettings
 }) {
@@ -248,7 +248,7 @@ export function useVersionAnalysis({
             return rows.map(([, , cell]) => ({ cell, color }))
           })
         : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colours again when the theme changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colors again when the theme changes
     [highlightChecks, where, theme]
   )
 

@@ -57,7 +57,7 @@ const TOUCH = {
   '--density-gap': '0.75rem'
 } as CSSProperties
 
-const BUILDS = ['stone_bridge', 'harbour_tower', 'spruce_mill']
+const BUILDS = ['stone_bridge', 'harbor_tower', 'spruce_mill']
 
 /** A frame that renders its child at `w`×`h` and scales it down to the column width. */
 export function DeviceFrame({

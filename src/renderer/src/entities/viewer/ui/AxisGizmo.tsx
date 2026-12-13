@@ -97,7 +97,7 @@ export function AxisGizmo({
       <circle className="axis-gizmo-backdrop" cx={C} cy={C} r={C - 1} />
       {drawn.map((end) => {
         const r = end.sign > 0 ? 9.5 : 7
-        const colour = `var(--axis-${end.axis})`
+        const color = `var(--axis-${end.axis})`
         return (
           <g key={id(end)}>
             {end.sign > 0 && (
@@ -106,7 +106,7 @@ export function AxisGizmo({
                 y1={C}
                 x2={C + end.x}
                 y2={C + end.y}
-                style={{ stroke: colour }}
+                style={{ stroke: color }}
                 strokeWidth={2}
                 strokeLinecap="round"
                 aria-hidden="true"
@@ -139,7 +139,7 @@ export function AxisGizmo({
               <circle
                 className="axis-gizmo-dot"
                 r={r}
-                style={{ fill: colour, stroke: colour }}
+                style={{ fill: color, stroke: color }}
                 strokeWidth={end.sign > 0 ? 0 : 1}
               />
               <text

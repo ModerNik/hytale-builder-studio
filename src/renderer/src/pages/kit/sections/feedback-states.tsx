@@ -97,7 +97,7 @@ export default function FeedbackStates(): ReactElement {
               tools, then try again.
             </ErrorState>
           </Cell>
-          <Cell label="Centred, replacing a view">
+          <Cell label="Centered, replacing a view">
             <ErrorState
               layout="centered"
               title="Could not open builds/stone_watchtower"

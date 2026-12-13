@@ -127,7 +127,7 @@ export type PathKey = Exclude<
   | 'exportMode'
 >
 
-/** What the app uses when a field is empty: shown as the grey placeholder. Detected first, else the resolved path. */
+/** What the app uses when a field is empty: shown as the gray placeholder. Detected first, else the resolved path. */
 export function useLocations(): Partial<Record<PathKey, string>> {
   const paths = useQuery({ queryKey: ['paths'], queryFn: () => studio.settings.checkPaths() })
   const detected = useDetected().data ?? {}

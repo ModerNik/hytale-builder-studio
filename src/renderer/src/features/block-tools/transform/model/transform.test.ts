@@ -55,7 +55,7 @@ describe('transform', () => {
     expect(moved(at({ flip: [false, true, false] }))).toBe(true)
   })
 
-  it('turns the box about its centre and moves it by the offset', () => {
+  it('turns the box about its center and moves it by the offset', () => {
     expect(landing(box, at({ turns: 1 }))).toEqual({ min: [10, 5, 19], max: [11, 5, 21] })
     expect(landing(box, at({ offset: [1, 2, 3] }))).toEqual({ min: [11, 7, 23], max: [13, 7, 24] })
   })
@@ -104,7 +104,7 @@ describe('transform', () => {
     expect(flipped(at({ turns: 1 }), 1).flip).toEqual([false, true, false])
   })
 
-  it('summarises the move for the tool HUD', () => {
+  it('summarizes the move for the tool HUD', () => {
     expect(transformSummary('move', null, STILL)).toMatch(/Select a box/)
     expect(transformSummary('copy', [3, 1, 2], at({ offset: [1, 0, -2], turns: -1 }))).toBe(
       'Copy 3×1×2 · offset 1 0 -2 · 270°'

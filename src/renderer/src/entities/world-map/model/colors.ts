@@ -97,7 +97,7 @@ export const BIOME_TINTS: Record<number, BiomeTint> = {
   }
 }
 
-/** Fallback colours for common Hytale terrain blocks (used offline / in /kit or before block_colors.json loads). */
+/** Fallback colors for common Hytale terrain blocks (used offline / in /kit or before block_colors.json loads). */
 export const FALLBACK_COLORS: Record<string, Rgb> = {
   // Soils & grass
   Soil_Grass: [0.38, 0.67, 0.17],

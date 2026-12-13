@@ -243,7 +243,7 @@ it('cancels during staging, removes its stage and preserves existing destination
   await expect(service.run(preview.id)).rejects.toThrow(/cancel|abort/i)
   expect(readdirSync(f.destination)).toEqual(['keep.txt'])
   expect(tree(f.source)).toEqual(before)
-  expect(service.state).toMatchObject({ busy: false, stage: 'cancelled' })
+  expect(service.state).toMatchObject({ busy: false, stage: 'canceled' })
 })
 
 it('rolls back partially activated files and keeps a racing collision and existing directories', async () => {

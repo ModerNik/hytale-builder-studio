@@ -227,7 +227,7 @@ export class CodexAgent {
         },
         capabilities: { experimentalApi: true }
       })
-      if (epoch !== this.epoch) throw new Error('Provider connection cancelled')
+      if (epoch !== this.epoch) throw new Error('Provider connection canceled')
       rpc.initialized()
       return rpc
     })()
@@ -271,7 +271,7 @@ export class CodexAgent {
         'account/login/start',
         { type: 'chatgpt' }
       )
-      if (epoch !== this.epoch) throw new Error('Codex sign-in cancelled')
+      if (epoch !== this.epoch) throw new Error('Codex sign-in canceled')
       this.loginId = z.string().min(1).parse(result.loginId)
       try {
         const url = new URL(result.authUrl)
@@ -336,7 +336,7 @@ export class CodexAgent {
         throw new Error(
           'Codex is not signed in to Builder Studio. Use Sign in with ChatGPT in Settings.'
         )
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       const live =
         this.state.sessionId &&
         this.state.build === a.build &&
@@ -355,7 +355,7 @@ export class CodexAgent {
                 dynamicTools: this.lane ? codexTools.filter((t) => t.name === 'status') : codexTools
               }
         )
-        if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+        if (epoch !== this.epoch) throw new Error('Agent start canceled')
         const id = z.uuid().parse(result.thread.id)
         const title = a.resume ? this.owned(id).title : (a.title ?? a.text.slice(0, 100))
         this.remember(id, tag, title)
@@ -376,7 +376,7 @@ export class CodexAgent {
       }
       const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))
       const skills = names.size ? (await this.skills(rpc)).filter((k) => names.has(k.name)) : []
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       const mode = a.mode ?? 'default'
       // Collaboration mode sticks to the thread, so leaving plan mode is sent too — even when
       // setMode() already updated state.mode before this turn, or a resumed thread ended in plan mode.
@@ -662,7 +662,7 @@ export class CodexAgent {
     if (m.method === 'account/login/completed') {
       this.loginId = null
       if (p.success) await this.account()
-      else this.set({ error: String(p.error ?? 'Codex sign-in cancelled') })
+      else this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
       return
     }
     if (m.id !== undefined) {
@@ -961,7 +961,7 @@ export class CodexAgent {
         ...this.threadOptions(mode, model, s),
         threadId: sessionId
       })
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       this.threadPlanMode = wasPlan
       this.set({ status: 'idle', build, sessionId, mode, model: result.model, effort })
     } catch (e) {

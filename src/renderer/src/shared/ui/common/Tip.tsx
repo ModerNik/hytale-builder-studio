@@ -1,4 +1,4 @@
-// Tooltip and labelled icon button for the composites, on the kit's Tooltip.
+// Tooltip and labeled icon button for the composites, on the kit's Tooltip.
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
 import type { LucideIcon } from 'lucide-react'

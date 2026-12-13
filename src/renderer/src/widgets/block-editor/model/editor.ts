@@ -114,8 +114,8 @@ export interface BlockEditor {
   icon: (state: string) => string | undefined
   color: (id: string) => string | null
   recent: string[]
-  favourites: string[]
-  toggleFavourite: (id: string) => void
+  favorites: string[]
+  toggleFavorite: (id: string) => void
   /** The Ruler's two cells in build coordinates, the second following the pointer until it is clicked. */
   ruler: Measure | null
   clearRuler: () => void
@@ -169,7 +169,7 @@ export function useBlockEditor({
   pack: string | null | undefined
   /** A click the Select tool passes on (inspecting a block, picking parts). */
   onSelect?: (p: ViewerPick) => void
-  /** Coloured by parts: Select clicks only pick parts and leave no block or box selected. */
+  /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
   selectParts?: boolean
 }): BlockEditor {
   const catalog = useBlockCatalog(patchline)
@@ -519,7 +519,7 @@ export function useBlockEditor({
       stroke.current = { tool, at, from: at, opts, pending: new Map(), full: false }
       return drawPoints([at])
     }
-    if (!s) return // cancelled with Esc
+    if (!s) return // canceled with Esc
     if (phase === 'move') {
       if (!hit) return
       const at = anchorOf(s.tool, s.opts, hit)
@@ -796,8 +796,8 @@ export function useBlockEditor({
     icon,
     color,
     recent: recentIds(picks),
-    favourites: picks.favourites,
-    toggleFavourite: picks.toggleFavourite,
+    favorites: picks.favorites,
+    toggleFavorite: picks.toggleFavorite,
     ruler: measure && {
       from: measure.from.map((v, i) => v + origin[i]) as Cell,
       to: measure.to.map((v, i) => v + origin[i]) as Cell

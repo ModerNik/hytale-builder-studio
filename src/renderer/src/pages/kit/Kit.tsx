@@ -1,4 +1,4 @@
-// The UI kit catalogue (/kit): every component of the design system in every state, both themes.
+// The UI kit catalog (/kit): every component of the design system in every state, both themes.
 // Each file in ./sections adds one entry: `export const meta = { group, title }` and a default component.
 import { useEffect, useMemo, useState, type ComponentType, type ReactElement } from 'react'
 import { Link } from '@tanstack/react-router'

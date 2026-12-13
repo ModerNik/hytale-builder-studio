@@ -50,7 +50,7 @@ describe('toolLook', () => {
 
 describe('matchCommands', () => {
   const cmds = [
-    { name: 'compact', description: 'Summarise the conversation' },
+    { name: 'compact', description: 'Summarize the conversation' },
     { name: 'build-review', description: 'Review a draft' },
     { name: 'review', description: 'Open Review and wait' }
   ]

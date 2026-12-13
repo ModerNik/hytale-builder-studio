@@ -178,7 +178,7 @@ function Row({
         className={cn(
           'relative flex min-h-(--density-row) w-full items-center gap-2 rounded-md px-2 text-start text-sm',
           'can-hover:hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-fg-secondary',
-          'aria-[current=step]:bg-surface-active aria-[current=step]:before:absolute aria-[current=step]:before:inset-y-1 aria-[current=step]:before:start-0 aria-[current=step]:before:w-0.5 aria-[current=step]:before:rounded-full aria-[current=step]:before:bg-accent-solid',
+          'aria-[current=step]:bg-surface-active aria-[current=step]:before:absolute aria-[current=step]:before:inset-y-1 aria-[current=step]:before:start-0 aria-[current=step]:before:w-0.5 aria-[current=step]:before:rounded-full aria-[current=step]:before:bg-primary-solid',
           undone && 'text-fg-muted line-through',
           focusRing
         )}

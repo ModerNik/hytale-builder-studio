@@ -104,7 +104,7 @@ function ContextMenuCheckboxItem({
     >
       <span className={menuIndicator}>
         <ContextMenuPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -125,7 +125,7 @@ function ContextMenuRadioItem({
     >
       <span className={menuIndicator}>
         <ContextMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-accent-text!" />
+          <CircleIcon className="size-2 fill-current text-primary-text!" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}

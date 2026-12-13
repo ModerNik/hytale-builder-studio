@@ -31,7 +31,7 @@ export default function ButtonGroupSection(): ReactElement {
               <IconButton
                 label="More export options"
                 variant="default"
-                className="border-s border-s-accent-on-solid/25"
+                className="border-s border-s-primary-on-solid/25"
               >
                 <ChevronDownIcon />
               </IconButton>

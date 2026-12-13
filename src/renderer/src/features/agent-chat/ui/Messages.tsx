@@ -111,8 +111,8 @@ export function ContextChip({
   removeLabel?: string
 }): ReactElement {
   return (
-    <span className="relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-accent-subtle-border bg-accent-subtle px-2 text-sm text-fg">
-      <Icon aria-hidden className="size-3.5 shrink-0 text-accent-text" />
+    <span className="relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-primary-subtle-border bg-primary-subtle px-2 text-sm text-fg">
+      <Icon aria-hidden className="size-3.5 shrink-0 text-primary-text" />
       {title ? (
         <Tip label={<span className="whitespace-pre-line">{title}</span>}>
           <span

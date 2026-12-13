@@ -81,7 +81,7 @@ export function JobStrip({
           aria-live="polite"
           className={cn(
             'truncate',
-            running && 'text-accent-text',
+            running && 'text-primary-text',
             state === 'failed' && 'text-danger-text'
           )}
         >

@@ -98,7 +98,7 @@ function Picker({
 }
 
 // the permission modes and their tones: Auto runs without asking, so it reads as a warning; Plan is the accent
-const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-accent-text' }
+const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-primary-text' }
 
 /**
  * The assistant's input. Enter sends, Shift Enter adds a line, Shift Tab cycles the permission mode, and
@@ -474,7 +474,7 @@ export function Composer({
             disabled={!canSend}
             onClick={send}
             tip={disabledReason ?? 'Send (Enter)'}
-            className="size-(--density-control) text-accent-text hover:text-accent-text"
+            className="size-(--density-control) text-primary-text hover:text-primary-text"
           />
         ))}
       {disabledReason && (

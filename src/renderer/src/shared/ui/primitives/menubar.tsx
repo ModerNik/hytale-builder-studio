@@ -130,7 +130,7 @@ function MenubarCheckboxItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}
@@ -151,7 +151,7 @@ function MenubarRadioItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-accent-text!" />
+          <CircleIcon className="size-2 fill-current text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}

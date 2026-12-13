@@ -51,7 +51,7 @@ export function BlockTile({
           aria-label={label}
           aria-pressed={selected}
           className={cn(
-            'focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-surface-viewer p-1 transition-[background-color,box-shadow] duration-fast ease-standard can-hover:bg-surface-hover aria-pressed:shadow-[inset_0_0_0_1.5px_var(--accent-solid)]',
+            'focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-surface-viewer p-1 transition-[background-color,box-shadow] duration-fast ease-standard can-hover:bg-surface-hover aria-pressed:shadow-[inset_0_0_0_1.5px_var(--primary-solid)]',
             className
           )}
           {...props}

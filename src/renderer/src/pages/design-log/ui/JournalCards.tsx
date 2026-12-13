@@ -233,7 +233,7 @@ export function RoundCard({
                         className="flex flex-col gap-0.5 px-3 py-2 text-sm"
                       >
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="font-mono text-xs font-medium text-accent-text tabular-nums">
+                          <span className="font-mono text-xs font-medium text-primary-text tabular-nums">
                             #{pin.n}
                           </span>
                           <span className="font-mono text-xs text-fg-muted">

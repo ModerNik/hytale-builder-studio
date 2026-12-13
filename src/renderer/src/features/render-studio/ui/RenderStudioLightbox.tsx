@@ -244,7 +244,7 @@ export function RenderStudioLightbox({
         {/* Top bar */}
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-panel px-4 py-2.5 pe-12">
           <div className="flex min-w-0 items-center gap-2">
-            <Camera aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+            <Camera aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
             <DialogTitle className="truncate text-base font-semibold">Render Studio</DialogTitle>
             <DialogDescription className="sr-only">
               Configure cinematic lighting, shaders, framing, and export high-resolution renders of{' '}

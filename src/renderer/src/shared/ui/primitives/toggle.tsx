@@ -9,7 +9,7 @@ const toggleVariants = cva(
     variants: {
       variant: {
         default: '',
-        outline: 'border-border-strong data-[state=on]:border-accent-subtle-border'
+        outline: 'border-border-strong data-[state=on]:border-primary-subtle-border'
       },
       size: {
         default: 'h-(--density-control) min-w-(--density-control) px-2',

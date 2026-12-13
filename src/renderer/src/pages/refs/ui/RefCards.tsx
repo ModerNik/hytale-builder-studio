@@ -107,7 +107,7 @@ export function LinkCard({
       className={cn(
         'group/ref flex items-start gap-3 rounded-2xl border bg-surface-raised px-3.5 py-3 transition-[border-color] duration-fast ease-standard',
         attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
+          ? 'border-primary-solid ring-1 ring-primary-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong'
       )}
     >
@@ -142,7 +142,7 @@ export function LinkCard({
           label={attached ? `Remove ${host} from chat` : `Attach ${host} to chat`}
           tip={attached ? 'Remove from chat' : 'Attach to chat'}
           size="xs"
-          className={attached ? 'text-accent-text' : undefined}
+          className={attached ? 'text-primary-text' : undefined}
           onClick={onToggleAttach}
         />
         {refItem.url && <CopyButton text={refItem.url} label={`Copy ${host}`} size="xs" />}
@@ -251,7 +251,7 @@ export function NoteCard({
       className={cn(
         'group/ref flex flex-col justify-between gap-3 rounded-2xl border bg-surface-raised p-3.5 transition-[border-color] duration-fast ease-standard',
         attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
+          ? 'border-primary-solid ring-1 ring-primary-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong'
       )}
     >
@@ -279,7 +279,7 @@ export function NoteCard({
             label={attached ? 'Remove note from chat' : 'Attach note to chat'}
             tip={attached ? 'Remove from chat' : 'Attach to chat'}
             size="xs"
-            className={attached ? 'text-accent-text' : undefined}
+            className={attached ? 'text-primary-text' : undefined}
             onClick={onToggleAttach}
           />
           <CopyButton text={refItem.note} label="Copy note" size="xs" />

@@ -174,7 +174,7 @@ export function JobCard({
   return (
     <div
       aria-busy={status === 'running' || undefined}
-      className="min-w-0 rounded-2xl border border-accent-subtle-border bg-accent-subtle/40 p-1.5"
+      className="min-w-0 rounded-2xl border border-primary-subtle-border bg-primary-subtle/40 p-1.5"
     >
       <ToolCallRow name="Bash" input={{ command }} status={status}>
         {children}
@@ -245,7 +245,7 @@ export function SubagentCard({
       status={status}
       defaultOpen
     >
-      <div className="flex min-w-0 flex-col gap-1 border-l border-accent-subtle-border pl-2">
+      <div className="flex min-w-0 flex-col gap-1 border-l border-primary-subtle-border pl-2">
         {children}
       </div>
       {result}

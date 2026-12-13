@@ -165,7 +165,7 @@ function Assistant(): ReactElement {
           aria-label="Message the assistant"
           placeholder="Message the assistant"
           rows={2}
-          className="w-full resize-none rounded-md border border-border-strong bg-surface-sunken p-2 outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-ring"
+          className="w-full resize-none rounded-md border border-border-strong bg-surface-sunken p-2 outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-focus"
         />
       </div>
     </div>

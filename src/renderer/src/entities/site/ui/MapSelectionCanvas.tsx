@@ -143,14 +143,14 @@ export function MapSelectionCanvas({
         {m && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute border-(length:--border-strong-width) border-dashed border-accent-solid"
+            className="pointer-events-none absolute border-(length:--border-strong-width) border-dashed border-primary-solid"
             style={rect(m)}
           />
         )}
         {b && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute border-(length:--border-strong-width) border-accent-solid bg-accent-solid/15"
+            className="pointer-events-none absolute border-(length:--border-strong-width) border-primary-solid bg-primary-solid/15"
             style={rect(b)}
           />
         )}

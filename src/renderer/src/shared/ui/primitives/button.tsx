@@ -12,9 +12,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-accent-solid text-accent-on-solid can-hover:bg-accent-solid-hover can-press:scale-(--press-scale-primary) can-press:bg-accent-solid-active',
+          'bg-primary-solid text-primary-on-solid can-hover:bg-primary-solid-hover can-press:scale-(--press-scale-primary) can-press:bg-primary-solid-active',
         primary:
-          'bg-accent-solid text-accent-on-solid can-hover:bg-accent-solid-hover can-press:scale-(--press-scale-primary) can-press:bg-accent-solid-active',
+          'bg-primary-solid text-primary-on-solid can-hover:bg-primary-solid-hover can-press:scale-(--press-scale-primary) can-press:bg-primary-solid-active',
         secondary:
           'bg-surface-hover text-fg can-hover:bg-surface-active can-press:bg-surface-active',
         outline:
@@ -23,7 +23,7 @@ const buttonVariants = cva(
           'text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg can-press:bg-surface-active data-[state=open]:bg-surface-hover data-[state=open]:text-fg',
         destructive:
           'bg-danger-solid text-danger-on-solid can-hover:bg-danger-solid-hover can-press:bg-danger-solid-hover',
-        link: 'h-auto! border-0 px-0! text-accent-text underline-offset-4 can-hover:underline'
+        link: 'h-auto! border-0 px-0! text-primary-text underline-offset-4 can-hover:underline'
       },
       size: {
         default: 'h-(--density-control) px-3 has-[>svg]:px-2.5',

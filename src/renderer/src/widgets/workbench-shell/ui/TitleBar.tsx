@@ -126,7 +126,7 @@ export function TitleBar({
           >
             <span
               className={cn(
-                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-accent-text transition-colors duration-fast ease-standard',
+                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
                 'group-hover:border-border-default group-hover:bg-surface-hover'
               )}
             >

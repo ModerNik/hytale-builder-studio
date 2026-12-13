@@ -14,7 +14,7 @@ export default function SpinnerSection(): ReactElement {
         <Spinner className="size-3 text-fg-muted" />
       </Specimen>
       <Specimen label="accent, 24px">
-        <Spinner className="size-6 text-accent-text" />
+        <Spinner className="size-6 text-primary-text" />
       </Specimen>
       <Specimen label="with text">
         <span className="flex items-center gap-2 text-sm text-fg-secondary">

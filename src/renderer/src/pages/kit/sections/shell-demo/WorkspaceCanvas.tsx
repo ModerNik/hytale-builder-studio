@@ -76,7 +76,7 @@ export function WorkspaceCanvas({
           />
           <ViewerToolbarSeparator />
           <span className="truncate px-1.5 font-mono text-xs text-fg-secondary">{build}_v3</span>
-          <ViewerToolbarButton className="ml-auto bg-accent-solid text-accent-on-solid hover:bg-accent-solid-hover hover:text-accent-on-solid">
+          <ViewerToolbarButton className="ml-auto bg-primary-solid text-primary-on-solid hover:bg-primary-solid-hover hover:text-primary-on-solid">
             <Sparkles aria-hidden="true" />
             Generate draft
           </ViewerToolbarButton>

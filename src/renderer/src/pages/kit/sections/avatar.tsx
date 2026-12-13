@@ -23,7 +23,7 @@ export default function AvatarSection(): ReactElement {
       </Specimen>
       <Specimen label="agent icon">
         <Avatar>
-          <AvatarFallback className="bg-accent-subtle text-accent-text">
+          <AvatarFallback className="bg-primary-subtle text-primary-text">
             <BotIcon aria-label="Assistant" />
           </AvatarFallback>
         </Avatar>

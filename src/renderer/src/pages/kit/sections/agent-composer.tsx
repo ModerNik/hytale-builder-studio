@@ -35,7 +35,7 @@ const MODES: Option[] = [
     value: 'plan',
     label: 'Plan',
     description: 'Plans first and asks before it edits',
-    icon: <Compass aria-hidden className="size-3.5 text-accent-text" />
+    icon: <Compass aria-hidden className="size-3.5 text-primary-text" />
   }
 ]
 const MODELS: Option[] = [

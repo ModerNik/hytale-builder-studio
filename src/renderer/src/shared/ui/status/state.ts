@@ -66,10 +66,10 @@ export const TONE: Record<Tone, { text: string; bg: string; border: string; soli
     solid: 'bg-neutral-solid'
   },
   accent: {
-    text: 'text-accent-text',
-    bg: 'bg-accent-subtle',
-    border: 'border-accent-subtle-border',
-    solid: 'bg-accent-solid'
+    text: 'text-primary-text',
+    bg: 'bg-primary-subtle',
+    border: 'border-primary-subtle-border',
+    solid: 'bg-primary-solid'
   },
   info: {
     text: 'text-info-text',

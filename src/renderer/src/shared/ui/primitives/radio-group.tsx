@@ -26,14 +26,14 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        'peer focus-ring relative flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface-sunken transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[""] can-hover:border-fg-secondary aria-invalid:border-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-accent-solid',
+        'peer focus-ring relative flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface-sunken transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[""] can-hover:border-fg-secondary aria-invalid:border-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary-solid',
         className
       )}
       {...props}
     >
       <RadioGroupPrimitive.Indicator
         data-slot="radio-group-indicator"
-        className="size-2 rounded-full bg-accent-solid"
+        className="size-2 rounded-full bg-primary-solid"
       />
     </RadioGroupPrimitive.Item>
   )
@@ -65,7 +65,7 @@ function RadioCard({
     <div
       data-slot="radio-card"
       className={cn(
-        'group/radio-card flex min-w-0 flex-col rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color,background-color] duration-fast ease-standard can-hover:has-[[data-slot=radio-card-item]:enabled:hover]:border-border-strong has-[[data-state=checked]]:border-accent-solid has-[[data-state=checked]]:bg-accent-subtle has-[:disabled]:opacity-50',
+        'group/radio-card flex min-w-0 flex-col rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color,background-color] duration-fast ease-standard can-hover:has-[[data-slot=radio-card-item]:enabled:hover]:border-border-strong has-[[data-state=checked]]:border-primary-solid has-[[data-state=checked]]:bg-primary-subtle has-[:disabled]:opacity-50',
         className
       )}
     >
@@ -77,9 +77,9 @@ function RadioCard({
       >
         <span
           aria-hidden
-          className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-border-strong bg-surface-sunken group-has-[[data-state=checked]]/radio-card:border-accent-solid"
+          className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-border-strong bg-surface-sunken group-has-[[data-state=checked]]/radio-card:border-primary-solid"
         >
-          <RadioGroupPrimitive.Indicator className="size-2 rounded-full bg-accent-solid" />
+          <RadioGroupPrimitive.Indicator className="size-2 rounded-full bg-primary-solid" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-base font-medium text-fg">{title}</span>

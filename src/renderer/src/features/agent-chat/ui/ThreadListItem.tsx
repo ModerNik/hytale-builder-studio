@@ -61,7 +61,7 @@ export function ThreadListItem({
           {title}
         </span>
         {unread && (
-          <span className="size-1.5 shrink-0 rounded-full bg-accent-solid">
+          <span className="size-1.5 shrink-0 rounded-full bg-primary-solid">
             <span className="sr-only">Unread replies</span>
           </span>
         )}

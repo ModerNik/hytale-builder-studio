@@ -323,7 +323,7 @@ export class PlacementOverlay {
     this.clearGroup(this.boxGroup)
     this.clearGroup(this.handlesGroup)
 
-    const accent = tokenColor('--accent-solid')
+    const accent = tokenColor('--primary-solid')
     const box =
       this.mode === 'build'
         ? buildBoxFromOrigin(this.origin, this.buildSize, this.rotation)

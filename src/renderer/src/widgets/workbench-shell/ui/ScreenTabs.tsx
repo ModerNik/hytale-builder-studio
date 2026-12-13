@@ -1,5 +1,5 @@
 // Workflow-grouped soft-pill screen tabs (Tabs 3): one Tab stop with arrow keys inside, hairline
-// dividers between workflow groups, patina active pill, compact icon-only mode for tablet/phone,
+// dividers between workflow groups, primary-subtle active pill, compact icon-only mode for tablet/phone,
 // and More overflow (the current screen always stays visible).
 import { useRef, type KeyboardEvent, type ReactElement } from 'react'
 import { DropdownMenu } from 'radix-ui'
@@ -32,7 +32,7 @@ const pillBase = cn(
   'group relative inline-flex h-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border text-sm font-medium whitespace-nowrap',
   'border-transparent text-fg-secondary transition-colors duration-fast ease-standard',
   'hover:bg-surface-hover hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0',
-  'aria-[current=page]:border-accent-subtle-border aria-[current=page]:bg-accent-subtle aria-[current=page]:text-fg',
+  'aria-[current=page]:border-primary-subtle-border aria-[current=page]:bg-primary-subtle aria-[current=page]:text-fg',
   focusRing,
   'focus-visible:-outline-offset-2'
 )
@@ -41,7 +41,7 @@ const tabPillClass = cn(pillBase, 'gap-1.5 px-2.5')
 const iconPillClass = cn(pillBase, 'w-[max(2rem,var(--density-control-sm))] px-0')
 
 const iconTone =
-  'text-fg-muted transition-colors duration-fast group-hover:text-fg-secondary group-aria-[current=page]:text-accent-text'
+  'text-fg-muted transition-colors duration-fast group-hover:text-fg-secondary group-aria-[current=page]:text-primary-text'
 
 function hasDividerBefore(list: Screen[], index: number): boolean {
   if (index <= 0) return false
@@ -161,12 +161,12 @@ export function ScreenTabs({
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             className={cn(
-              'inline-flex h-[max(2rem,var(--density-control-sm))] min-w-0 items-center gap-1.5 rounded-lg border border-accent-subtle-border bg-accent-subtle px-2.5 text-sm font-medium text-fg hover:bg-surface-hover aria-expanded:bg-surface-hover',
+              'inline-flex h-[max(2rem,var(--density-control-sm))] min-w-0 items-center gap-1.5 rounded-lg border border-primary-subtle-border bg-primary-subtle px-2.5 text-sm font-medium text-fg hover:bg-surface-hover aria-expanded:bg-surface-hover',
               focusRing
             )}
           >
             {CurrentIcon && (
-              <CurrentIcon aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+              <CurrentIcon aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
             )}
             <span className="truncate">{current?.label ?? 'Screens'}</span>
             {current?.badge !== undefined && (

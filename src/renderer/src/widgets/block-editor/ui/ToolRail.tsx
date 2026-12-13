@@ -85,7 +85,7 @@ function RailButton({
         aria-keyshortcuts={keys?.replace('Ctrl', 'Control')}
         disabled={disabled}
         onClick={onClick}
-        className="relative w-(--density-control-sm) px-0 aria-pressed:bg-accent-subtle"
+        className="relative w-(--density-control-sm) px-0 aria-pressed:bg-primary-subtle"
       >
         <Icon aria-hidden="true" />
         {variants && (

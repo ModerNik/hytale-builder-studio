@@ -12,7 +12,7 @@ type ProgressProps = Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, '
   tone?: 'accent' | 'success' | 'danger'
 }
 
-const tones = { accent: 'bg-accent-solid', success: 'bg-success-solid', danger: 'bg-danger-solid' }
+const tones = { accent: 'bg-primary-solid', success: 'bg-success-solid', danger: 'bg-danger-solid' }
 
 /** A determinate or indeterminate bar. Without a label, pass aria-label. */
 function Progress({

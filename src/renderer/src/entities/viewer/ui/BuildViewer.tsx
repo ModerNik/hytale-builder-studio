@@ -141,7 +141,7 @@ interface Props {
   // more files drawn over the build, cell for cell from the min corner (the voxel diff's tinted glass)
   overlays?: ViewerOverlayFile[]
   onOverlayProgress?: (key: string, progress: BridgeProgress | null) => void
-  /** Incoming schematic, positioned by its destination minimum corner. */
+  /** Incoming prefab, positioned by its destination minimum corner. */
   placement?: {
     src: string
     position: Cell
@@ -184,7 +184,7 @@ function focusCell(renderer: Renderer, cell: Cell): void {
   cm.lookAt(target.clone().addScaledVector(dir, 24), target)
 }
 
-/** Block colors for the color-only fallback (no texture pack), from the cached pack or installed resource. */
+/** Block colors for the color-only fallback (no Hytale assets), from the cached pack or installed resource. */
 async function blockColors(): Promise<BlockColorMap | null> {
   for (const url of [
     'hypack://colors/release.json',
@@ -479,14 +479,14 @@ export function BuildViewer({
     let cleanup = (): void => {}
     const load = async (): Promise<HytaleResources> => {
       const res = await fetch(pack)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
+      if (!res.ok) throw new Error(`Hytale assets: ${res.status}`)
       return loadResources(await res.arrayBuffer())
     }
     // the pack is parsed and the atlas built once for every shared viewer
     const resources = shared ? acquireResources(`pack:${pack}`, load) : load()
     void resources
       .catch((e) => {
-        console.warn('viewer: no texture pack, drawing block colors', e)
+        console.warn('viewer: no Hytale assets, drawing block colors', e)
         return null
       })
       .then(async (res) => {
@@ -1456,7 +1456,7 @@ export function BuildViewer({
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
       {(!ready || progress) && (
         <ViewerLoadingCard
-          label={!ready ? 'Loading texture pack…' : progress!.label}
+          label={!ready ? 'Loading Hytale assets…' : progress!.label}
           value={ready ? progress?.frac : undefined}
         />
       )}

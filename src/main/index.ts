@@ -257,7 +257,7 @@ const schematicImports = new SchematicImports({
   }
 })
 const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
-  servicesIdle(closeAgents ? undefined : 'importing a schematic')
+  servicesIdle(closeAgents ? undefined : 'importing a prefab')
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
   if (closeAgents) agent.closeAll() // idle threads end; their sessions stay resumable
   state.workspaceBusy = true

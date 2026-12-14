@@ -38,7 +38,7 @@ export default function ButtonGroupSection(): ReactElement {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem>Export .prefab.json</DropdownMenuItem>
-              <DropdownMenuItem>Export .schem</DropdownMenuItem>
+              <DropdownMenuItem>Export .prefab.json</DropdownMenuItem>
               <DropdownMenuItem>Export preview sheet</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

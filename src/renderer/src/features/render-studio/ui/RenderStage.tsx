@@ -176,7 +176,7 @@ export const RenderStage = forwardRef<
 
     const load = async (): Promise<HytaleResources> => {
       const res = await fetch(packUrl)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
+      if (!res.ok) throw new Error(`Hytale assets: ${res.status}`)
       return loadResources(await res.arrayBuffer())
     }
 
@@ -226,7 +226,7 @@ export const RenderStage = forwardRef<
     setLoadingLabel('Preparing cinematic scene…')
     void (async () => {
       const res = await fetch(sourceUrl)
-      if (!res.ok) throw new Error(`Could not load schematic (${res.status})`)
+      if (!res.ok) throw new Error(`Could not load prefab (${res.status})`)
       const buf = await res.arrayBuffer()
       if (stale) return
       const ok = await renderer.loadPrefab(buf, {
@@ -444,7 +444,7 @@ export const RenderStage = forwardRef<
         )}
       </div>
 
-      {/* Pack / schematic loading & error states */}
+      {/* Pack / prefab loading & error states */}
       {!packUrl && packLoading && (
         <ViewerLoadingCard label={`Preparing Hytale ${patchline} textures…`} />
       )}

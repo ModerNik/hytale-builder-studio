@@ -259,7 +259,7 @@ export function WorkspaceToolbar({
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>
-              Import schematic
+              Import prefab
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
               Change version

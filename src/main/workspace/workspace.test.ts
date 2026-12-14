@@ -43,7 +43,7 @@ it('initializes a fresh workspace with exclusions, no source history and a local
   expect(readFileSync(global, 'utf8')).toBe('')
   const paths = [
     'builds/starter/out/proto.prefab.json',
-    'assets/library/a.schem',
+    'assets/library/a.lpf',
     '.cache/x',
     '.venv/x',
     'builds/starter/__pycache__/x.pyc',

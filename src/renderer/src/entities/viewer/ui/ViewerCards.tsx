@@ -11,7 +11,7 @@ export function ViewerLoadingCard({
   value,
   progressLabel = 'Loading preview'
 }: {
-  /** What is loading, e.g. "Loading texture pack…". */
+  /** What is loading, e.g. "Loading Hytale assets…". */
   label: string
   /** 0 to 1; leave out while the size of the work is unknown. */
   value?: number

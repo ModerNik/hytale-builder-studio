@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react'
 import { SchematicPlacementControls } from '@/entities/viewer/ui/SchematicPlacementControls'
 import { Specimen } from '../specimen'
 
-export const meta = { group: 'Viewer', title: 'Schematic placement' }
+export const meta = { group: 'Viewer', title: 'Prefab placement' }
 
 const overlaps = [
   { owner: 'foundation', label: 'Foundation', count: 24 },

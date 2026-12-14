@@ -13,7 +13,7 @@ export interface LookOptions {
   aoradius?: number // SSAO radius in blocks (0 or unset: the per-camera default)
   bg: string // background color (the PNG sheets use the game's plains sky, 78a7ff)
   fog: number
-  glass?: 'blend' | 'opaque' // opaque: stained glass drawn as tinted panes
+  glass?: 'blend' | 'opaque' // opaque: glass drawn as tinted panes
 }
 
 export const DEFAULT_LOOK: LookOptions = {

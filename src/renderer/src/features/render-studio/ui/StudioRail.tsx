@@ -421,10 +421,10 @@ export function StudioRail({
             </>
           )}
 
-          <Field label="Stained glass">
+          <Field label="Glass">
             <SegmentedControl
               size="sm"
-              aria-label="Stained glass rendering"
+              aria-label="Glass rendering"
               value={settings.glass}
               onValueChange={(v) => v && onPatch({ glass: v as 'blend' | 'opaque' }, true)}
               className="w-full"

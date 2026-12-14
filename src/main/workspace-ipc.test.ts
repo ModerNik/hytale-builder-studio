@@ -213,7 +213,8 @@ vi.mock('./runtime/runtime', () => ({
     if (state.unavailable.has('browser')) throw new Error('Install Chromium')
   },
   packCheck: async () => {
-    if (state.unavailable.has('pack')) throw new Error('Select a texture pack')
+    if (state.unavailable.has('pack'))
+      throw new Error('Select a usable Hytale installation or render pack zip')
   }
 }))
 vi.mock('./runtime/setup', async (original) => ({
@@ -569,14 +570,14 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   state.unavailable.delete('ai')
   await invoke('availability:get', true)
   await expect(invoke('jobs:run', { build: 'starter', part: 'proto' })).rejects.toThrow(
-    'texture pack'
+    'render pack'
   )
   await expect(
     invoke('bridge:call', {
       method: 'render',
       params: { path: 'builds/starter/out/proto.prefab.json' }
     })
-  ).rejects.toThrow('texture pack')
+  ).rejects.toThrow('render pack')
   await expect(
     invoke('jobs:run', { build: 'starter', part: 'proto', noRender: true })
   ).resolves.toBe(1)
@@ -610,11 +611,11 @@ it('gates companion and application viewer tools while keeping existing sheets a
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
     const h = handlers(state.tools!)
     await expect(h.show({ path: 'builds/starter/out/draft.prefab.json' })).rejects.toThrow(
-      'texture pack'
+      'render pack'
     )
     await expect(
       h.request_review({ build: 'starter', question: '?', variants: ['draft'] })
-    ).rejects.toThrow('texture pack')
+    ).rejects.toThrow('render pack')
     await expect(h.sheet({ path: 'builds/starter/out/sheet.png' })).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })

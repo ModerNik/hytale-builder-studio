@@ -33,7 +33,7 @@
 
 Every build is a small Python script executed by a dedicated build engine. Because the geometry lives in code, builds stay exact, editable, and repeatable: change a roof pitch, wall height, or material palette and regenerate in seconds.
 
-You can write and edit the script yourself, collaborate with an AI assistant directly inside the app, or connect an external agent over MCP. Builder Studio is where you inspect every version in 3D, make hand edits, compare drafts, record feedback, and export safely to your game.
+You can write and edit the script yourself, collaborate with an AI assistant directly inside the app, or connect an external agent over MCP. Hytale Builder Studio is where you inspect every version in 3D, make hand edits, compare drafts, record feedback, and export safely to your game.
 
 ---
 
@@ -73,7 +73,7 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
-There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7341/mcp` so external agents can view builds and open reviews directly inside the app.
+There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Hytale Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7342/mcp` so external agents can view builds and open reviews directly inside the app.
 
 ---
 

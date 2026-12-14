@@ -1,4 +1,4 @@
-# Builder Studio documentation
+# Hytale Builder Studio documentation
 
 Hytale Builder Studio is a Windows desktop app for designing Hytale builds with code and AI: it runs
 the `hyb` build engine on your PC, shows every version in a live 3D view, collects your review

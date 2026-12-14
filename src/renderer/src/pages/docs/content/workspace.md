@@ -1,10 +1,10 @@
 # Workspace and files
 
-> Where Builder Studio keeps your builds, what each file is for, and how Git history works.
+> Where Hytale Builder Studio keeps your builds, what each file is for, and how Git history works.
 
 ## Files are the source of truth
 
-Builder Studio has no database. Everything it shows comes from plain files in your workspace, and a
+Hytale Builder Studio has no database. Everything it shows comes from plain files in your workspace, and a
 file watcher refreshes the app when they change. That means you, the in-app assistant, and an
 external agent such as Claude Code in its own terminal can all work on the same build at once
 (**companion mode**): the app watches the files while the agent edits them.
@@ -16,7 +16,7 @@ App settings are separate, in `%APPDATA%\hytale-builder-studio\settings.json` (s
 
 ```
 <workspace>/
-  .git/                       created by Builder Studio when Git is available
+  .git/                       created by Hytale Builder Studio when Git is available
   assets/                     prefab library (Labs → Prefabs); not tracked by Git
   builds/
     <name>/                   one build
@@ -56,7 +56,7 @@ default.
 
 Each build also has a **Hytale patchline** (`release` or `pre-release`) in `hytale.json`. Choose it
 when creating a project; new drafts and exports resolve assets from that patchline's cached pack. To
-move a project to the other patchline, open it and choose **⋯ → Change version**. Builder Studio
+move a project to the other patchline, open it and choose **⋯ → Change version**. Hytale Builder Studio
 checks the generator and imported prefabs against the new patchline before saving the change. New
 drafts and exports use the new patchline. Existing drafts keep theirs.
 
@@ -97,7 +97,7 @@ Recycle Bin. Full builds already exported to your Hytale world or Asset Pack fol
 ## Git
 
 When Git is available, choosing a workspace, importing, or creating a build initializes a repository
-if there is none. Builder Studio:
+if there is none. Hytale Builder Studio:
 
 - never resets a repository, inherits a parent repository, or changes your global Git identity;
 - adds its exclusions to `.git/info/exclude`, not your `.gitignore`, so `out/`, caches, `.venv/`,

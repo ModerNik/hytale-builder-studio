@@ -43,7 +43,7 @@ export function Crashed({ error }: ErrorComponentProps): ReactElement {
     <div className="h-full overflow-auto">
       <div className="mx-auto flex max-w-dialog-lg flex-col gap-6 px-4 py-10 sm:px-8 sm:py-14">
         <header className="flex flex-col gap-1">
-          <h1 className="text-2xl">Builder Studio hit an error</h1>
+          <h1 className="text-2xl">Hytale Builder Studio hit an error</h1>
           <p className="text-fg-secondary">
             Your builds and settings are safe. If an update is ready, installing it may fix this.
           </p>

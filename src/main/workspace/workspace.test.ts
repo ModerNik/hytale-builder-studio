@@ -38,8 +38,8 @@ it('initializes a fresh workspace with exclusions, no source history and a local
   )
   await expect(command(git, ['rev-parse', 'HEAD'], { cwd: s })).rejects.toThrow()
   const config = readFileSync(join(s, '.git/config'), 'utf8')
-  expect(config).toContain('Builder Studio User')
-  expect(config).toContain('user@builder-studio.invalid')
+  expect(config).toContain('Hytale Builder Studio User')
+  expect(config).toContain('user@hytale-builder-studio.invalid')
   expect(readFileSync(global, 'utf8')).toBe('')
   const paths = [
     'builds/starter/out/proto.prefab.json',
@@ -74,7 +74,7 @@ it('keeps inherited identity and fills only a missing email in local config', as
   await bootstrapWorkspace(dir)
   const local = readFileSync(join(dir, '.git/config'), 'utf8')
   expect(local).not.toContain('name =')
-  expect(local).toContain('user@builder-studio.invalid')
+  expect(local).toContain('user@hytale-builder-studio.invalid')
   expect(readFileSync(global, 'utf8')).toBe(content)
 })
 

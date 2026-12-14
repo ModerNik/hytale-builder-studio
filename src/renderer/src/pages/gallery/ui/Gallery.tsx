@@ -176,7 +176,7 @@ export function Gallery(): ReactElement {
           </Button>
         }
       >
-        Builder Studio keeps your builds in a workspace folder. Choose one to start.
+        Hytale Builder Studio keeps your builds in a workspace folder. Choose one to start.
       </EmptyState>
     )
   else if (builds.isError)

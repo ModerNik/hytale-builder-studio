@@ -1,25 +1,25 @@
 # AI assistant
 
 > The embedded assistant: which AI providers work, how the Agent panel works, what it may do without
-> asking, and the tools it gets inside Builder Studio.
+> asking, and the tools it gets inside Hytale Builder Studio.
 
-AI is optional. Everything else in Builder Studio works without it.
+AI is optional. Everything else in Hytale Builder Studio works without it.
 
 ## Providers
 
 Choose one in **Settings → AI assistant** (or setup step 5).
 
-| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                             |
-| ---------- | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude** | Online (Anthropic) | Your own Anthropic API key, entered in Settings → AI | Default. Runs through the `claude` CLI                                                                                                                                                            |
-| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                              |
-| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
+| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                                    |
+| ---------- | ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude** | Online (Anthropic) | Your own Anthropic API key, entered in Settings → AI | Default. Runs through the `claude` CLI                                                                                                                                                                   |
+| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                                     |
+| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Hytale Builder Studio never downloads models |
 
 Each provider card shows **Ready**, **API key needed**, **Sign-in needed** or **Not connected**, with
 **Check again**.
 
 To use a Claude Pro or Max subscription instead of an API key, keep Claude Code or Claude Desktop
-outside the app and connect it over MCP ([External agents](external-agents.md)). Builder Studio never
+outside the app and connect it over MCP ([External agents](external-agents.md)). Hytale Builder Studio never
 offers a Claude.ai sign-in and never uses subscription credentials.
 
 ### Credentials and isolation
@@ -113,7 +113,7 @@ add arguments. Claude skills appear in the same menu. Use `$` for Codex and Olla
 | `/rename [name]` | Name the current conversation. With no name, opens the rename dialog.                                                                                            |
 | `/model`         | Open the model and effort menu. Choose the Ollama model in AI settings.                                                                                          |
 
-File rewind uses checkpoints from up to eight recent turns captured while Builder Studio is open.
+File rewind uses checkpoints from up to eight recent turns captured while Hytale Builder Studio is open.
 It covers regular source files inside the build folder, including changes made by shell tools during
 those turns. Generated output, attachments, references, review files, hidden paths and links are
 outside the checkpoint. Later edits to a file that would be restored block the file action. Chat

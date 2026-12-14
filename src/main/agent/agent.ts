@@ -45,7 +45,7 @@ import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
-const DISALLOWED = ['mcp__builder-studio']
+const DISALLOWED = ['mcp__hytale-builder-studio']
 
 function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
   if (!Array.isArray(input.questions)) return []
@@ -92,7 +92,7 @@ const MODELS = [
 const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
 export const NO_KEY =
-  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'
+  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Hytale Builder Studio over MCP to use your subscription.'
 
 const OFF: AgentState = {
   provider: 'claude',
@@ -501,7 +501,7 @@ export class AgentService {
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: 'deny',
-          permissionDecisionReason: `Builder Studio: ${own}`
+          permissionDecisionReason: `Hytale Builder Studio: ${own}`
         }
       }
     const g = guard(
@@ -514,7 +514,7 @@ export class AgentService {
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'ask',
-            permissionDecisionReason: `Builder Studio asks every time: ${g}`
+            permissionDecisionReason: `Hytale Builder Studio asks every time: ${g}`
           }
         }
       : {}
@@ -524,7 +524,7 @@ export class AgentService {
     const s = this.d.settings()
     const build = this.state.build ?? ''
     const own = this.laneDenies(tool, input)
-    if (own) return { behavior: 'deny', message: `Builder Studio: ${own}` }
+    if (own) return { behavior: 'deny', message: `Hytale Builder Studio: ${own}` }
     const allow = (): { behavior: 'allow'; updatedInput: Record<string, unknown> } => {
       if (tool === 'EnterPlanMode' && this.state.mode !== 'plan') this.set({ mode: 'plan' })
       return { behavior: 'allow', updatedInput: input }
@@ -598,7 +598,7 @@ export class AgentService {
         message: plan
           ? feedback?.trim() ||
             'The user wants to keep planning. Wait for their feedback before you change the plan.'
-          : 'The user denied this in Builder Studio.'
+          : 'The user denied this in Hytale Builder Studio.'
       }
     if (decision === 'always' && ask.rule) this.d.addRule(build, ask.rule)
     if (!plan) return allow()

@@ -89,8 +89,8 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
     await writeFile(file, `${prefix}${WORKSPACE_IGNORE}`, { flag: 'a' })
   }
   for (const [key, value] of [
-    ['user.name', 'Builder Studio User'],
-    ['user.email', 'user@builder-studio.invalid']
+    ['user.name', 'Hytale Builder Studio User'],
+    ['user.email', 'user@hytale-builder-studio.invalid']
   ]) {
     const existing = await command(git, ['config', '--get', key], { cwd: workspace }).catch(
       () => ''

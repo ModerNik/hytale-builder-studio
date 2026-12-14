@@ -705,7 +705,7 @@ describe('Codex app-server provider', () => {
     )
     expect(t.conn.reject).toHaveBeenCalledWith(
       99,
-      expect.stringContaining('active Builder Studio turn')
+      expect.stringContaining('active Hytale Builder Studio turn')
     )
     expect(t.deps.tools.show).not.toHaveBeenCalled()
   })

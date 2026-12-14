@@ -23,11 +23,12 @@ export function SetupGate({ children }: { children: ReactNode }): ReactElement {
         Nothing was changed.
       </ErrorState>
     )
-  if (!settings.data) return <LoadingState label="Loading Builder Studio…" className="h-full" />
+  if (!settings.data)
+    return <LoadingState label="Loading Hytale Builder Studio…" className="h-full" />
   return settings.data.setup.completed ? (
     <>{children}</>
   ) : (
-    <Suspense fallback={<LoadingState label="Loading Builder Studio…" className="h-full" />}>
+    <Suspense fallback={<LoadingState label="Loading Hytale Builder Studio…" className="h-full" />}>
       <Setup />
     </Suspense>
   )

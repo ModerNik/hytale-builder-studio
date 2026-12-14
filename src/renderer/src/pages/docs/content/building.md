@@ -8,7 +8,7 @@ The home screen lists every build in the workspace with its full isometric previ
 shipped build, full build, or latest draft), sorted by the most recent change.
 
 - **New build** creates the engine's starter scaffold in `builds/<slug>/` and opens it. Project
-  names can use spaces, numbers, Unicode and printable symbols up to 100 characters; Builder Studio
+  names can use spaces, numbers, Unicode and printable symbols up to 100 characters; Hytale Builder Studio
   saves the display name in `project.json` and generates a safe folder slug automatically. Needs the
   build engine and Git.
 - **Rename** updates the project's display name in `project.json` without moving its folder on disk.
@@ -54,7 +54,7 @@ Imports require an engine with prefab import support and a build that uses the s
 `hyb.cli.run` entry point. The source file can be up to 32 MiB. The app retains the original
 file and flags any data that generated versions omit.
 
-Builder Studio validates every block ID and rotation against the active Hytale patchline catalog
+Hytale Builder Studio validates every block ID and rotation against the active Hytale patchline catalog
 before importing.
 
 ### Generating a draft

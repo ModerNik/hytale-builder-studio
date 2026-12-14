@@ -1,6 +1,6 @@
 # Getting started
 
-> Install Builder Studio, run first-run setup, and create your first build.
+> Install Hytale Builder Studio, run first-run setup, and create your first build.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ A failed or canceled install keeps the tools that already worked. See
 ### Hytale
 
 - **Hytale installation & patchline**: auto-detected from your Hytale install (`release` or
-  `pre-release`). Builder Studio extracts a slim local render pack (~17 MB) from your own
+  `pre-release`). Hytale Builder Studio extracts a slim local render pack (~17 MB) from your own
   `Assets.zip`. No Hytale assets ship with the app.
 - **Extra Asset Packs**: optional mod Asset Pack folders or ZIPs layered on top of vanilla assets.
 - **Export destination**: choose a **World Save** (`<World>/prefabs/<Build>/`, immediately visible in
@@ -62,7 +62,7 @@ A failed or canceled install keeps the tools that already worked. See
   To use a Claude subscription instead, connect Claude Code or Claude Desktop over
   [MCP](external-agents.md).
 - **Codex** signs in with **Sign in with ChatGPT**, which opens your browser.
-- **Ollama** uses a server you already run and a model you already installed. Builder Studio never
+- **Ollama** uses a server you already run and a model you already installed. Hytale Builder Studio never
   downloads models.
 
 Details: [AI assistant](ai-assistant.md).
@@ -76,7 +76,7 @@ Details: [AI assistant](ai-assistant.md).
    `project.json`) and the build opens.
 3. Press **Ctrl Enter** (or **⋯ → Generate draft**) to build a draft and see it in 3D.
 4. Open the AI assistant with **Ctrl J** and describe what you want, or edit `builds/<slug>/build.py`
-   yourself. Builder Studio picks up file changes automatically.
+   yourself. Hytale Builder Studio picks up file changes automatically.
 5. When a version looks right, use **Review** to compare and give feedback, and **Export** to
    finalize it into your Hytale world or Asset Pack.
 

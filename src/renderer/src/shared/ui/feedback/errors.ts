@@ -9,7 +9,7 @@ export function errorMessage(e: unknown): string {
     .trim()
   if (/\b(?:ENOENT|ENOTDIR)\b/.test(message)) return 'A required file or folder is missing.'
   if (/\b(?:EACCES|EPERM)\b/.test(message))
-    return 'Builder Studio couldn’t access a file or folder.'
+    return 'Hytale Builder Studio couldn’t access a file or folder.'
   if (!message || httpDump.test(message) || /^[{[]|^Traceback\b/.test(message)) return fallback
   const line = message.split(/\r?\n/, 1)[0]
   if (!line || /\S{100}/.test(line)) return fallback

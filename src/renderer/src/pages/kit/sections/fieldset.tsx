@@ -14,7 +14,7 @@ export default function FieldsetSection(): ReactElement {
     <div className="flex max-w-settings flex-col gap-6">
       <FormSection
         title="Build location"
-        description="Where the schematic will be pasted. Builder Studio never writes to the world."
+        description="Where the schematic will be pasted. Hytale Builder Studio never writes to the world."
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="X">

@@ -84,7 +84,7 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     () =>
       studio.updater.onState((s) => {
         if (s.s === 'ready')
-          toast(`Builder Studio ${s.version} is ready`, {
+          toast(`Hytale Builder Studio ${s.version} is ready`, {
             id: 'update',
             duration: Infinity,
             action: { label: 'Restart to update', onClick: () => void studio.updater.install() }

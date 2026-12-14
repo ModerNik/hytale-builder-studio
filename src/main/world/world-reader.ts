@@ -113,7 +113,7 @@ export async function inspectWorld(worldPath: string): Promise<WorldInfo> {
     player,
     playerDimension: player ? 'overworld' : null,
     dimensions: ['overworld'],
-    regions: { overworld: tiles, nether: [], end: [] }
+    regions: { overworld: tiles }
   }
 }
 

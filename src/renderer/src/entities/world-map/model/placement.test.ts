@@ -53,7 +53,7 @@ describe('world-map placement math', () => {
       player: [200, 72, -300],
       playerDimension: 'overworld',
       dimensions: ['overworld'],
-      regions: { overworld: [[0, -1]], nether: [], end: [] }
+      regions: { overworld: [[0, -1]] }
     }
     expect(defaultAnchor(base, 'overworld')).toEqual([200, 72, -300])
 
@@ -64,9 +64,7 @@ describe('world-map placement math', () => {
         overworld: [
           [10, -5],
           [4, 2]
-        ],
-        nether: [],
-        end: []
+        ]
       }
     }
     expect(defaultAnchor(pruned, 'overworld')).toEqual([4 * 512 + 256, 68, 2 * 512 + 256])

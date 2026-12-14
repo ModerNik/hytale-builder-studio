@@ -8,7 +8,7 @@ const Vec3Schema = z.tuple([z.int32(), z.int32(), z.int32()])
 export const SiteStoredStateSchema = z.object({
   version: z.literal(1),
   world: z.string().min(1),
-  dimension: WorldDimensionSchema.nullable().default(null),
+  dimension: WorldDimensionSchema.nullable().catch(null),
   mode: z.enum(['area', 'build']).nullable().default(null),
   versionPath: z.string().nullable().default(null),
   cameraMode: z.enum(['3d', 'iso', 'top']).default('3d'),

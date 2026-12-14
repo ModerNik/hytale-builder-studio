@@ -1144,7 +1144,8 @@ export type AgentMsg =
   | { type: 'suggestion'; id: string; text: string | null }
 
 /** What each empty settings path field resolves to on this machine; null when nothing is found. */
-export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
+// Hytale worlds have one dimension; the field stays so the world-map code keeps its shape
+export const WORLD_DIMENSIONS = ['overworld'] as const
 export const WorldDimensionSchema = z.enum(WORLD_DIMENSIONS)
 export type WorldDimension = z.infer<typeof WorldDimensionSchema>
 
@@ -1162,7 +1163,7 @@ export interface WorldInfo {
 export const SitePlacementSchema = z.object({
   version: z.literal(1),
   world: z.string().min(1),
-  dimension: WorldDimensionSchema.default('overworld'),
+  dimension: WorldDimensionSchema.catch('overworld'),
   mode: z.enum(['area', 'build']),
   box: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]),
   areaBox: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]).optional(),

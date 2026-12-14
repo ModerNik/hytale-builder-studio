@@ -416,10 +416,9 @@ export function WorldMapViewport({
 
   // Sync atmosphere & theme colors
   useEffect(() => {
-    const dim = source?.dimension ?? 'overworld'
-    sceneRef.current?.setAtmosphere(dim, lighting, dark)
+    sceneRef.current?.setAtmosphere(lighting, dark)
     overlayRef.current?.applyAxisColors()
-  }, [source?.dimension, lighting, dark])
+  }, [lighting, dark])
 
   // Sync camera mode
   useEffect(() => {

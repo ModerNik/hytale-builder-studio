@@ -303,7 +303,7 @@ describe('readPrefab (.prefab.json v8 & .lpf v22)', () => {
     )
   })
 
-  const assetsZip = 'D:/Games/Hytale/install/release/package/game/latest/Assets.zip'
+  const assetsZip = process.env.BS_ASSETS_ZIP ?? ''
   describe.skipIf(!existsSync(assetsZip))('vanilla Assets.zip .prefab.json corpus', () => {
     it('parses 50 real vanilla .prefab.json files cleanly from Assets.zip', async () => {
       const fd = openSync(assetsZip, 'r')

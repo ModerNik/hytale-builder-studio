@@ -8,6 +8,8 @@ export const useBlockPicks = create<{
   recent: string[] // block ids, newest first
   favorites: string[]
   use: (id: string) => void
+  forget: (id: string) => void
+  clearRecent: () => void
   toggleFavorite: (id: string) => void
 }>()(
   persist(
@@ -16,6 +18,8 @@ export const useBlockPicks = create<{
       favorites: [],
       use: (id) =>
         set((s) => ({ recent: [id, ...s.recent.filter((r) => r !== id)].slice(0, KEEP) })),
+      forget: (id) => set((s) => ({ recent: s.recent.filter((r) => r !== id) })),
+      clearRecent: () => set({ recent: [] }),
       toggleFavorite: (id) =>
         set((s) => ({
           favorites: s.favorites.includes(id)
@@ -38,9 +42,3 @@ export const useBlockPicks = create<{
     }
   )
 )
-
-/** The Recent category: starred blocks first, then the latest placed. */
-export const recentIds = (s: { recent: string[]; favorites: string[] }): string[] => [
-  ...s.favorites,
-  ...s.recent.filter((id) => !s.favorites.includes(id))
-]

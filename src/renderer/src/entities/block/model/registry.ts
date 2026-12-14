@@ -7,13 +7,18 @@ import { splitStateBlockId, stateBlockId, verifyRotation } from '@shared/hytale-
 export type { BlockInfo, BlockProp, FluidInfo, HitboxBox } from '@shared/api'
 
 export const NAMESPACES = [
+  { id: 'starred', label: 'Starred' },
   { id: 'recent', label: 'Recent' },
+  { id: 'all', label: 'All' },
   { id: 'blocks', label: 'Blocks' },
   { id: 'furniture', label: 'Furniture' },
   { id: 'items', label: 'Items' },
   { id: 'tools', label: 'Tools' }
 ] as const
-export type Namespace = Exclude<(typeof NAMESPACES)[number]['id'], 'recent'>
+/** The picker's chips; Starred, Recent and All are lists rather than a block's own namespace. */
+export type NamespaceId = (typeof NAMESPACES)[number]['id']
+export type Namespace = Exclude<NamespaceId, 'starred' | 'recent' | 'all'>
+const isList = (id: string): boolean => id === 'starred' || id === 'recent' || id === 'all'
 
 export const SHAPES = [
   { id: 'full', label: 'Full' },
@@ -24,9 +29,17 @@ export const SHAPES = [
   { id: 'fence', label: 'Fence' },
   { id: 'beam', label: 'Beam' },
   { id: 'door', label: 'Door' },
-  { id: 'model', label: 'Model' }
+  { id: 'model', label: 'Model' },
+  { id: 'other', label: 'Other' }
 ] as const
-export type Shape = (typeof SHAPES)[number]['id'] | 'other'
+export type Shape = (typeof SHAPES)[number]['id']
+
+export const SORTS = [
+  { id: 'game', label: 'Game order' },
+  { id: 'name', label: 'Name' },
+  { id: 'color', label: 'Color' }
+] as const
+export type Sort = (typeof SORTS)[number]['id']
 
 export interface SubcategoryOption {
   id: string // e.g. 'Blocks.Rocks'
@@ -83,7 +96,7 @@ export function subcategoryLabel(category: string): string {
 
 /** Sorted subcategory options for one namespace, derived dynamically from the loaded catalog. */
 export function subcategoriesFor(blocks: BlockInfo[], namespace: string): SubcategoryOption[] {
-  if (namespace === 'recent') return []
+  if (isList(namespace)) return []
   const counts = new Map<string, number>()
   for (const b of blocks) {
     for (const c of b.categories ?? []) {
@@ -152,7 +165,25 @@ export function parseHytaleSelection(encoded: string): {
   }
 }
 
-/** The blocks a picker shows: search across all namespaces, or namespace + optional subcategory + shapes. */
+// colors by hue then lightness, grays after them by lightness, blocks of unknown color last
+function colorKey(css: string | null): number[] {
+  const [r, g, b] = css?.match(/\d+/g)?.map((v) => Number(v) / 255) ?? []
+  if (b === undefined) return [2, 0]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  if (d < 0.08) return [1, max]
+  const hue = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [0, Math.round(hue * 2), max + min]
+}
+
+const byKey = (a: number[], b: number[]): number => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
+/** The blocks a picker shows: one namespace (or the starred, recent or all list) narrowed by subcategory,
+ * search and shapes, then sorted. */
 export function filterBlocks(
   blocks: BlockInfo[],
   {
@@ -160,35 +191,45 @@ export function filterBlocks(
     subcategory = 'all',
     shapes,
     search,
-    recent
+    recent,
+    starred = [],
+    sort = 'game',
+    color
   }: {
-    namespace: string
+    namespace: NamespaceId
     subcategory?: string
     shapes: Shape[]
     search: string
     recent: string[]
+    starred?: string[]
+    sort?: Sort
+    color?: (id: string) => string | null
   }
 ): BlockInfo[] {
+  const byId = new Map(blocks.map((b) => [b.id, b]))
+  const pick = (ids: string[]): BlockInfo[] => ids.flatMap((id) => byId.get(id) ?? [])
+  const scope =
+    namespace === 'recent'
+      ? pick(recent)
+      : namespace === 'starred'
+        ? pick(starred)
+        : namespace === 'all'
+          ? blocks
+          : subcategory !== 'all'
+            ? blocks.filter((b) => (b.categories ?? []).includes(subcategory))
+            : blocks.filter((b) => namespacesOf(b).includes(namespace))
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shaped = (b: BlockInfo): boolean => !shapes.length || shapes.includes(shapeOf(b))
-  if (words.length) {
-    return blocks.filter((b) => {
-      const text = [b.id, b.label, b.set ?? '', b.group ?? '', ...(b.categories ?? [])]
-        .join(' ')
-        .toLowerCase()
-        .replace(/[_.]/g, ' ')
-      return words.every((w) => text.includes(w)) && shaped(b)
-    })
-  }
-  if (namespace === 'recent') {
-    const byId = new Map(blocks.map((b) => [b.id, b]))
-    return recent.flatMap((id) => byId.get(id) ?? []).filter(shaped)
-  }
-  return blocks.filter((b) => {
-    if (!shaped(b)) return false
-    if (subcategory && subcategory !== 'all') {
-      return (b.categories ?? []).includes(subcategory)
-    }
-    return namespacesOf(b).includes(namespace as Namespace)
+  const shown = scope.filter((b) => {
+    if (shapes.length && !shapes.includes(shapeOf(b))) return false
+    const text = [b.id, b.label, b.set ?? '', b.group ?? '', ...(b.categories ?? [])]
+      .join(' ')
+      .toLowerCase()
+      .replace(/[_.]/g, ' ')
+    return words.every((w) => text.includes(w))
   })
+  // Recent stays newest first whatever the sort
+  if (namespace === 'recent' || sort === 'game') return shown
+  if (sort === 'name') return [...shown].sort((a, b) => a.label.localeCompare(b.label))
+  const keys = new Map(shown.map((b) => [b.id, colorKey(color?.(b.id) ?? null)]))
+  return [...shown].sort((a, b) => byKey(keys.get(a.id)!, keys.get(b.id)!))
 }

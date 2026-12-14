@@ -154,7 +154,6 @@ describe('Hytale world reader', () => {
     const save = await makeSave()
     const chunks = join(save, 'universe', 'worlds', 'default', 'chunks')
     expect(resolveRegionDir(save, 'overworld')).toBe(chunks)
-    expect(resolveRegionDir(save, 'nether')).toBeNull()
     const info = await inspectWorld(save)
     expect(info.name).toBe('My Save / default')
     expect(info.spawn).toEqual([0, 200, -4])
@@ -181,7 +180,6 @@ describe('Hytale world reader', () => {
     expect(tile.oceanFloorY[cell(-30, -32)]).toBe(9)
     expect(tile.surfaceY[cell(-64, -64)]).toBe(NO_HEIGHT)
     expect(await readLowresTile(save, 'overworld', 0, 0, '')).toBeNull()
-    expect(await readLowresTile(save, 'nether', -1, -1, '')).toBeNull()
   })
 
   it('cuts hires chunks from a quarter Hytale chunk', async () => {

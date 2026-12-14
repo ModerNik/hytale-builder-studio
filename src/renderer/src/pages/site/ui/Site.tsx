@@ -15,7 +15,6 @@ import {
   Sun,
   User
 } from 'lucide-react'
-import type { WorldDimension } from '@shared/api'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { useBuild } from '@/entities/build/model/builds'
 import { errorText, versionName } from '@/entities/build/model/workspace'
@@ -50,12 +49,6 @@ import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/t
 import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { useSiteLocation } from '../model/location'
-
-const DIM_LABELS: Record<WorldDimension, string> = {
-  overworld: 'Overworld',
-  nether: 'Nether',
-  end: 'End'
-}
 
 const AXES = [
   ['X', 'text-axis-x'],
@@ -160,33 +153,14 @@ function Location({ name }: { name: string }): ReactElement {
               </SegmentedControl>
             )}
 
-            {/* Dimension & folder picker */}
-            <div className="flex items-center gap-1.5">
-              <Select
-                value={loc.dimension}
-                onValueChange={(v) => loc.setDimension(v as WorldDimension)}
-                disabled={loc.availableDimensions.length <= 1}
-              >
-                <SelectTrigger size="sm" aria-label="Dimension" className="min-w-0 flex-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {loc.availableDimensions.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {DIM_LABELS[d]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <IconButton
-                size="icon-sm"
-                variant="outline"
-                label="Choose world folder…"
-                onClick={() => void loc.pickWorldFolder()}
-              >
-                <FolderOpen />
-              </IconButton>
-            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="self-start"
+              onClick={() => void loc.pickWorldFolder()}
+            >
+              <FolderOpen /> Choose world folder…
+            </Button>
 
             <hr className="border-border-subtle" />
 
@@ -520,7 +494,7 @@ function Location({ name }: { name: string }): ReactElement {
 
             <ViewerToolbarSeparator />
 
-            {loc.worldInfo.data?.spawn && loc.dimension === 'overworld' && (
+            {loc.worldInfo.data?.spawn && (
               <IconButton
                 size="icon-sm"
                 variant="ghost"
@@ -530,18 +504,16 @@ function Location({ name }: { name: string }): ReactElement {
                 <Compass />
               </IconButton>
             )}
-            {loc.worldInfo.data?.player &&
-              (!loc.worldInfo.data.playerDimension ||
-                loc.worldInfo.data.playerDimension === loc.dimension) && (
-                <IconButton
-                  size="icon-sm"
-                  variant="ghost"
-                  label="Jump to player position"
-                  onClick={loc.jumpToPlayer}
-                >
-                  <User />
-                </IconButton>
-              )}
+            {loc.worldInfo.data?.player && (
+              <IconButton
+                size="icon-sm"
+                variant="ghost"
+                label="Jump to player position"
+                onClick={loc.jumpToPlayer}
+              >
+                <User />
+              </IconButton>
+            )}
 
             <Popover
               open={jumpOpen}

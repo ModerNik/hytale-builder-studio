@@ -1,4 +1,5 @@
-// Workspace dialogs (G6.1 A): Draft settings, the delete-version confirm and the stop-job confirm.
+// Workspace dialogs (G6.1 A): Draft settings, the delete-version confirm, the stop-job confirm and
+// Change version.
 import { type ReactElement } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -31,6 +32,9 @@ import { stem } from '@/entities/review/model/review'
 import { CAMERA_LABELS } from '@/entities/build/model/workspace'
 import { VIEWS, type ViewName } from '@/entities/viewer/model/look'
 import type { RunOptions } from '@/entities/job/model/run'
+import { HytalePatchlineSelect } from '@/entities/settings/ui/HytalePatchlineSelect'
+import { HYTALE_PATCHLINE_LABELS, type HytalePatchline } from '@shared/hytale'
+import { useUpgradeTarget } from '../model/actions'
 
 const AREA = [
   ['x0', 'West edge (X)'],
@@ -229,5 +233,63 @@ export function StopJob({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/** ⋯ › Change version: moves the project to another Hytale patchline once its generator validates there. */
+export function UpgradeTarget({
+  name,
+  current,
+  open,
+  onOpenChange,
+  onClosed
+}: {
+  name: string
+  current: HytalePatchline
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onClosed: () => void
+}): ReactElement {
+  const { patchline, setSelected, busy, close, upgrade } = useUpgradeTarget(
+    name,
+    current,
+    onOpenChange
+  )
+  return (
+    <Dialog open={open} onOpenChange={(next) => !busy && (next ? onOpenChange(true) : close())}>
+      <DialogContent
+        phone="sheet"
+        showCloseButton={!busy}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onClosed()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Change Hytale version</DialogTitle>
+          <DialogDescription>
+            New drafts and exports will use the Hytale {HYTALE_PATCHLINE_LABELS[patchline]}{' '}
+            patchline. Existing drafts keep their patchline.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <Field label="New target">
+            <HytalePatchlineSelect value={patchline} onChange={setSelected} disabled={busy} />
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" disabled={busy} onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy || patchline === current}
+            onClick={() => void upgrade()}
+          >
+            {busy ? 'Changing…' : 'Change version'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

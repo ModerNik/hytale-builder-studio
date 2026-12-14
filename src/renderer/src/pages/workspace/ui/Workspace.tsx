@@ -36,7 +36,7 @@ import { WorkspaceToolbar, type WorkspaceView } from './Toolbar'
 import { CanvasState, Stage3D } from './Canvas'
 import { Editor, type EditorTab } from './Editor'
 import { ActivityPane } from './Activity'
-import { DeleteVersion, DraftSettings, StopJob } from './dialogs'
+import { DeleteVersion, DraftSettings, StopJob, UpgradeTarget } from './dialogs'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { ImportSchematicDialog } from '@/features/import-schematic/ui/ImportSchematic'
 import { useBlockEditor } from '@/widgets/block-editor/model/editor'
@@ -86,6 +86,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const [focus, setFocus] = useState<Ping>(null)
   const [editorTab, setEditorTab] = useState<EditorTab>('edit')
   const [draftOpen, setDraftOpen] = useState(false)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importDraft, setImportDraft] = useState<string>()
   const [doomed, setDoomed] = useState<string | null>(null)
@@ -358,10 +359,12 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         onDraftSettings={() => setDraftOpen(true)}
         canImport={!!build && engine && !running}
         onImport={() => setImportOpen(true)}
+        onUpgradeTarget={() => setUpgradeOpen(true)}
+        canUpgradeTarget={!!build && !running}
         canDelete={!!version && !running}
         onDelete={() => version && setDoomed(version.path)}
         moreRef={moreTrigger}
-        onMenuCloseFocus={() => draftOpen || importOpen || !!doomed}
+        onMenuCloseFocus={() => draftOpen || importOpen || upgradeOpen || !!doomed}
       />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -409,6 +412,13 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         onChange={(value) => setRun(name, value)}
         onRun={() => start('proto')}
         canRun={canDraft}
+        onClosed={() => moreTrigger.current?.focus()}
+      />
+      <UpgradeTarget
+        name={name}
+        current={patchline}
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
         onClosed={() => moreTrigger.current?.focus()}
       />
       <ImportSchematicDialog

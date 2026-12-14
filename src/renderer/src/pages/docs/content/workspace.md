@@ -55,7 +55,10 @@ Every `.prefab.json` or `.lpf` in `out/` is a **version** of the build; the newe
 default.
 
 Each build also has a **Hytale patchline** (`release` or `pre-release`) in `hytale.json`. Choose it
-when creating a project; new drafts and exports resolve assets from that patchline's cached pack.
+when creating a project; new drafts and exports resolve assets from that patchline's cached pack. To
+move a project to the other patchline, open it and choose **⋯ → Change version**. Builder Studio
+checks the generator and imported prefabs against the new patchline before saving the change. New
+drafts and exports use the new patchline. Existing drafts keep theirs.
 
 ### What the app writes
 
@@ -67,7 +70,7 @@ when creating a project; new drafts and exports resolve assets from that patchli
 | `review/round_N.json`            | **Review**                                                                    |
 | `refs/`                          | The **References** board                                                      |
 | `project.json`                   | **New build** and **Rename**                                                  |
-| `hytale.json`                    | **New build**                                                                 |
+| `hytale.json`                    | **New build** and **⋯ → Change version**                                      |
 | `data/edits.json`                | The **Editor** (hand block edits, rotations, fillers, fluids)                 |
 | `data/terrain.npz`               | **Build location → Write terrain.npz** (confirms before overwriting)          |
 | `data/schematics/`               | **New build → Start from a prefab** and **Import prefab…**                    |

@@ -683,7 +683,7 @@ function DeleteBuild({
         {size.data !== undefined ? `, ${(size.data / 1e6).toFixed(1)} MB` : ''}) goes to the Recycle
         Bin.
       </p>
-      <p>Full builds already copied to the game’s schematics folder are not touched.</p>
+      <p>Full builds already copied to the prefabs folder are not touched.</p>
     </ConfirmDestructive>
   )
 }

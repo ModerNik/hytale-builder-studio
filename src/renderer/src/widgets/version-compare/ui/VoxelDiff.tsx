@@ -1,4 +1,4 @@
-// Voxel diff: the bridge's diff(a, b, tint) writes lime (added), red (removed) and yellow (changed) stained glass
+// Voxel diff: the bridge's diff(a, b, tint) writes lime (added), red (removed) and yellow (changed) glass
 // into builds/<name>/out/.diff/<a>__<b>/, drawn over b in the same viewer, each kind toggled on its own.
 import { useState, type ReactElement } from 'react'
 import { Link } from '@tanstack/react-router'

@@ -61,7 +61,7 @@ export async function runJob(
     if (part === 'full') {
       if (
         !confirm(
-          `Full build of ${build}: the whole build, a bill, and a copy into the schematics folder. Run it?`
+          `Full build of ${build}: the whole build, a bill, and a copy into the prefabs folder. Run it?`
         )
       )
         return

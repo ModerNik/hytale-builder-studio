@@ -1,6 +1,6 @@
 // Read-only Hytale world save inspector and dual-LOD binary tile extractor.
 // A world is `Saves/<Save>/universe/worlds/<world>` (a save root means its `default` world). Hytale regions are
-// 1024 blocks and chunks 32, but the renderer's WLO1/WHI1 tiles stay Minecraft-sized (512-block tiles,
+// 1024 blocks and chunks 32, but the renderer's WLO1/WHI1 tiles keep the original 512-block size (512-block tiles,
 // 16-block chunks), so each tile is cut from a quarter of a Hytale region and each hires chunk from a quarter
 // of a Hytale chunk. Region files are read whole in one go and never written.
 import { createHash } from 'crypto'

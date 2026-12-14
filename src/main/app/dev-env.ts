@@ -36,7 +36,6 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_PACK', 'pack'],
   ['BS_SAVES', 'saves'],
   ['BS_PREFABS', 'prefabs'],
-  ['BS_SCHEMATICS', 'prefabs'],
   ['BS_EXPORT_WORLD', 'exportWorld'],
   ['BS_EXPORT_ASSET_PACK', 'exportAssetPack'],
   ['BS_EXPORT_MODS_DIR', 'exportModsDir'],
@@ -97,10 +96,6 @@ export function applyDevEnvSettings(
     const value = readValue(env, envKey)
     if (value !== undefined) next[settingKey] = value
   }
-  // BS_PREFABS takes precedence over legacy BS_SCHEMATICS when both are present
-  const prefabs = readValue(env, 'BS_PREFABS')
-  if (prefabs !== undefined) next.prefabs = prefabs
-
   const patchlineRaw = readValue(env, 'BS_PATCHLINE')
   if (patchlineRaw !== undefined) {
     const parsed = HytalePatchlineSchema.safeParse(patchlineRaw)

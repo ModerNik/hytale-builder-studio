@@ -141,14 +141,6 @@ describe('applyDevEnvSettings', () => {
     })
   })
 
-  it('supports legacy BS_SCHEMATICS fallback when BS_PREFABS is absent', () => {
-    const merged = applyDevEnvSettings(base(), {
-      BS_SCHEMATICS: 'D:\\Files\\legacy-prefabs'
-    })
-    const parsed = SettingsSchema.parse(merged)
-    expect(parsed.prefabs).toBe('D:\\Files\\legacy-prefabs')
-  })
-
   it('ignores invalid enum, boolean and numeric values instead of failing', () => {
     const merged = applyDevEnvSettings(base(), {
       BS_SETUP_COMPLETED: 'maybe',

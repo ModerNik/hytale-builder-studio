@@ -124,10 +124,10 @@ export class SchematicImports {
         throw new Error('Choose a file outside links and junctions', { cause: error })
       })
       const source = await lstat(file).catch((error) => {
-        throw new Error('The selected schematic is no longer available', { cause: error })
+        throw new Error('The selected prefab is no longer available', { cause: error })
       })
       if (!source.isFile() || source.size > MAX_FILE)
-        throw new Error('Choose a schematic file up to 32 MiB')
+        throw new Error('Choose a prefab file up to 32 MiB')
       const s = this.options.target?.(build, patchline) ?? this.options.settings()
       if (build) await noLinks(join(buildDir(s.workspace, build), 'build.py'))
       const id = randomUUID()
@@ -179,7 +179,7 @@ export class SchematicImports {
 
   private get(id: string): Staged {
     const stage = this.session
-    if (!stage || stage.info.id !== id) throw new Error('Choose the schematic again')
+    if (!stage || stage.info.id !== id) throw new Error('Choose the prefab again')
     const s = this.options.target?.(stage.build, stage.info.patchline) ?? this.options.settings()
     if (
       s.workspace !== stage.settings.workspace ||
@@ -187,7 +187,7 @@ export class SchematicImports {
       s.python !== stage.settings.python ||
       s.patchline !== stage.settings.patchline
     )
-      throw new Error('Settings changed. Choose the schematic again.')
+      throw new Error('Settings changed. Choose the prefab again.')
     if (stage.running || this.choosing) throw new Error('Wait for the current import operation')
     return stage
   }
@@ -319,9 +319,9 @@ export class SchematicImports {
           throw new Error('Review the current overlaps')
         const kept = fresh.overlaps.filter((o) => !meta.replace.includes(o.owner))
         if (kept.reduce((count, row) => count + row.count, 0) >= fresh.blocks)
-          throw new Error('Move the schematic or let it win an overlap so it adds blocks')
+          throw new Error('Move the prefab or let it win an overlap so it adds blocks')
         const part = await this.publishPart(stage, stage.build, meta)
-        // the draft's version name: "tower-part2" for the second part, from tower.schem
+        // the draft's version name: "tower-part2" for the second part, from tower.prefab.json
         // a leading - or . would read as a CLI flag or a hidden file
         const stem =
           meta.name
@@ -347,7 +347,7 @@ export class SchematicImports {
     const exists = async (path: string): Promise<boolean> =>
       lstat(path)
         .then((entry) => {
-          if (!entry.isDirectory()) throw new Error('The schematic destination must be a folder')
+          if (!entry.isDirectory()) throw new Error('The prefab destination must be a folder')
           return true
         })
         .catch((e: NodeJS.ErrnoException) => {
@@ -361,7 +361,7 @@ export class SchematicImports {
       ...(await numberedPartsIn(legacyDir))
     ]
     const next = entries.reduce((max, name) => Math.max(max, Number(name)), 0) + 1
-    if (next > 999999) throw new Error('This build has reached the schematic part limit')
+    if (next > 999999) throw new Error('This build has reached the prefab part limit')
     const part = String(next).padStart(6, '0')
     const target = hasDir ? join(dir, part) : hasData ? dir : dirname(dir)
     const temp = await mkdtemp(join(stage.settings.workspace, '.builder-schematic-'))

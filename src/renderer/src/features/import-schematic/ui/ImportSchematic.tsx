@@ -291,7 +291,7 @@ function Placement({
           />
         )}
         {current && kept === current.blocks && (
-          <Alert tone="info">Move the schematic or replace an overlap to add blocks.</Alert>
+          <Alert tone="info">Move the prefab or replace an overlap to add blocks.</Alert>
         )}
       </DialogBody>
       <DialogFooter>

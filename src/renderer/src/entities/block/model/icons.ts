@@ -212,7 +212,7 @@ export function useBlockIcons(
     painter.retain()
     acquireResources(key, async () => {
       const res = await fetch(pack)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
+      if (!res.ok) throw new Error(`Hytale assets: ${res.status}`)
       return loadResources(await res.arrayBuffer())
     }).then(
       (res) => live && painter.attach(res),

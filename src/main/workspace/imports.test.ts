@@ -62,7 +62,7 @@ function fixture(emit: (s: ImportState) => void = () => {}): {
   put(source, 'builds/alpha/out/proto.prefab.json')
   put(source, 'builds/beta/helper.py')
   put(source, 'builds/_archive/old/build.py')
-  put(source, 'assets/library/item.schem')
+  put(source, 'assets/library/item.lpf')
   put(source, 'root_helper.py')
   for (const path of [
     '.git/config',
@@ -122,7 +122,7 @@ it('previews and imports archives, dependencies, support files and optional asse
   expect(tree(f.destination)).toEqual({ 'keep.txt': Buffer.from('existing').toString('hex') })
   expect(await f.service.run(preview.id)).toBe(f.destination)
   expect(Object.keys(tree(f.destination)).sort()).toEqual([
-    'assets/library/item.schem',
+    'assets/library/item.lpf',
     'builds/_archive/old/build.py',
     'builds/alpha/DESIGN.md',
     'builds/alpha/build.py',

@@ -41,7 +41,7 @@ const EXPORT = [
   { n: 5, label: 'Bill of materials', status: 'warning', detail: '2 rare blocks' }
 ] as const
 const FOUND: Record<number, string> = {
-  1: 'Engine bridge answered in 0.4s. Python 3.12, WorldEdit schematic writer ok.',
+  1: 'Engine bridge answered in 0.4s. Python 3.12, prefab writer ok.',
   2: 'gravity: sand at 12 64 -3 and 13 64 -3 has air under it. halves: one slab faces the wrong way.',
   3: 'Building 4 of 7 modules… 18,204 blocks so far.',
   5: 'lodestone ×4 and sculk_catalyst ×1 are rare in survival; the BOM marks them.'

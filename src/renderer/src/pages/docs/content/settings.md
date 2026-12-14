@@ -24,7 +24,7 @@ are preserved when setup is run again.
 
 ## Hytale
 
-Leave a field empty to use what Builder Studio detects automatically, shown in gray.
+Leave a field empty to use what Hytale Builder Studio detects automatically, shown in gray.
 
 | Field              | Default when empty                                                          | Needed for                                      |
 | ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------- |
@@ -53,7 +53,7 @@ The MCP server address and copyable setup snippets for Claude Code, Codex CLI an
 
 ## Build tools
 
-Tools Builder Studio installs and manages in its own folder.
+Tools Hytale Builder Studio installs and manages in its own folder.
 
 | Tool            | Does                                   | Actions                                       |
 | --------------- | -------------------------------------- | --------------------------------------------- |
@@ -67,7 +67,7 @@ Tools Builder Studio installs and manages in its own folder.
 - **Repair** always creates a new folder; older versions are kept.
 - **Restore previous** checks and reactivates the version that was active before.
 - Setup preserves an existing Git identity and fills missing values locally with
-  `Builder Studio User <user@builder-studio.invalid>`. The identity form intentionally changes the
+  `Hytale Builder Studio User <user@hytale-builder-studio.invalid>`. The identity form intentionally changes the
   workspace's name and email; global Git configuration is never changed.
 - **Initialize workspace Git** retries repository setup after Git is installed.
 

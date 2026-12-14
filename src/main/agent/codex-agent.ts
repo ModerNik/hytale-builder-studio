@@ -328,13 +328,13 @@ export class CodexAgent {
         const models = await ollamaModels(s)
         if (!s.ollamaModel || !models.includes(s.ollamaModel))
           throw new Error(
-            'Select an already-installed Ollama model in Settings. Builder Studio does not download models.'
+            'Select an already-installed Ollama model in Settings. Hytale Builder Studio does not download models.'
           )
         if (a.model && a.model !== s.ollamaModel)
           throw new Error('Change the Ollama model in Settings first.')
       } else if (!(await this.account()))
         throw new Error(
-          'Codex is not signed in to Builder Studio. Use Sign in with ChatGPT in Settings.'
+          'Codex is not signed in to Hytale Builder Studio. Use Sign in with ChatGPT in Settings.'
         )
       if (epoch !== this.epoch) throw new Error('Agent start canceled')
       const live =
@@ -671,7 +671,7 @@ export class CodexAgent {
         (p.turnId && this.turn && p.turnId !== this.turn) ||
         this.abort.signal.aborted
       ) {
-        rpc.reject(m.id, 'Request is not for the active Builder Studio turn')
+        rpc.reject(m.id, 'Request is not for the active Hytale Builder Studio turn')
         return
       }
       if (m.method === 'item/tool/call') {

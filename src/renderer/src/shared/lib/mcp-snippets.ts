@@ -18,21 +18,21 @@ export const MCP_CLIENT_SNIPPETS: readonly McpClientSnippet[] = [
     name: 'Claude Code',
     shortName: 'Claude Code',
     where: 'Run in a terminal, from the workspace.',
-    snippet: `claude mcp add --transport http builder-studio ${MCP_URL}`
+    snippet: `claude mcp add --transport http hytale-builder-studio ${MCP_URL}`
   },
   {
     id: 'codex',
     name: 'Codex CLI',
     shortName: 'Codex',
     where: 'Run in a terminal.',
-    snippet: `codex mcp add builder-studio --url ${MCP_URL}`
+    snippet: `codex mcp add hytale-builder-studio --url ${MCP_URL}`
   },
   {
     id: 'codex-timeout',
     name: 'Codex CLI: review timeout',
     shortName: 'Codex timeout',
     where: 'In ~/.codex/config.toml, so request_review can wait for you.',
-    snippet: `[mcp_servers.builder-studio]\nurl = "${MCP_URL}"\ntool_timeout_sec = 86400`
+    snippet: `[mcp_servers.hytale-builder-studio]\nurl = "${MCP_URL}"\ntool_timeout_sec = 86400`
   },
   {
     id: 'desktop',
@@ -42,7 +42,11 @@ export const MCP_CLIENT_SNIPPETS: readonly McpClientSnippet[] = [
       'In %APPDATA%\\Claude\\claude_desktop_config.json (needs Node), then restart Claude Desktop. It only ' +
       'launches local servers, so mcp-remote bridges to this one.',
     snippet: JSON.stringify(
-      { mcpServers: { 'builder-studio': { command: 'npx', args: ['-y', 'mcp-remote', MCP_URL] } } },
+      {
+        mcpServers: {
+          'hytale-builder-studio': { command: 'npx', args: ['-y', 'mcp-remote', MCP_URL] }
+        }
+      },
       null,
       2
     )
@@ -53,9 +57,9 @@ export const MCP_CLIENT_SNIPPETS: readonly McpClientSnippet[] = [
 export function buildAgentChatPrompt(buildName?: string | null): string {
   const target = buildName?.trim()
   if (target) {
-    return `Use the builder-studio MCP server (${MCP_URL}). Call guide() first, then help me work on build "${target}".`
+    return `Use the hytale-builder-studio MCP server (${MCP_URL}). Call guide() first, then help me work on build "${target}".`
   }
-  return `Use the builder-studio MCP server (${MCP_URL}). Call guide() first, then help me with my current build in Builder Studio.`
+  return `Use the hytale-builder-studio MCP server (${MCP_URL}). Call guide() first, then help me with my current build in Hytale Builder Studio.`
 }
 
 /** Workspace-relative or absolute path to the embedded agent's .mcp.json configuration file. */

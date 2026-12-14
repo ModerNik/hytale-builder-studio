@@ -65,8 +65,8 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
               {id === 'ollama' && (
                 <>
                   <p className="text-sm text-fg-secondary">
-                    Builder Studio connects to an Ollama server you already run. It doesn’t install
-                    Ollama or models.
+                    Hytale Builder Studio connects to an Ollama server you already run. It doesn’t
+                    install Ollama or models.
                   </p>
                   <div className="flex flex-wrap items-end gap-2">
                     <Field label="Ollama server address" className="flex-[2_1_14rem]">

@@ -322,7 +322,7 @@ export class ProviderAgent {
             const models = await ollamaModels(s)
             if (!s.ollamaModel || !models.includes(s.ollamaModel))
               throw new Error(
-                'Set an already-installed Ollama model in Settings. No models are downloaded by Builder Studio.'
+                'Set an already-installed Ollama model in Settings. No models are downloaded by Hytale Builder Studio.'
               )
           }
           probe = new CodexAgent(
@@ -333,7 +333,7 @@ export class ProviderAgent {
           await probe.checkConnection()
           if (provider === 'codex' && !(await probe.account()))
             throw new Error(
-              'Codex executable works. Sign in with ChatGPT below; Builder Studio uses its own Codex credentials and sessions.'
+              'Codex executable works. Sign in with ChatGPT below; Hytale Builder Studio uses its own Codex credentials and sessions.'
             )
           return {
             provider,

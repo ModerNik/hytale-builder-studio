@@ -1,5 +1,5 @@
 // The Agent panel's MCP button & single-view quick-connect popover:
-// - Shows live companion MCP server address (127.0.0.1:7341/mcp) with instant copy
+// - Shows live companion MCP server address (127.0.0.1:7342/mcp) with instant copy
 // - Offers a build-aware copyable chat prompt for external AI agents
 // - Offers one-click client setup commands (Claude Code, Codex, Claude Desktop JSON)
 // - Lists the active embedded thread's live MCP servers from <workspace>/.mcp.json (plus built-in studio) with toggles

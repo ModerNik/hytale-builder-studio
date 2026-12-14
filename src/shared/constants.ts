@@ -4,7 +4,7 @@ import type { AgentCapabilities, LinterSettings, LintRuleToggles, Provider } fro
 export const PROJECT_NAME_MAX_LENGTH = 100
 
 /** The companion MCP server for external agents (src/main/agent/mcp.ts), loopback only. */
-export const MCP_PORT = 7341
+export const MCP_PORT = 7342
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
 export const PROVIDERS = ['claude', 'codex', 'ollama'] as const

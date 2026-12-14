@@ -117,7 +117,7 @@ export function TitleBar({
           <button
             type="button"
             onClick={onHome}
-            aria-label="Builder Studio: all builds"
+            aria-label="Hytale Builder Studio: all builds"
             className={cn(
               'group inline-flex min-w-0 shrink items-center gap-2 rounded-lg text-left transition-colors duration-fast ease-standard',
               showBrandWordmark && 'pe-1.5 hover:bg-surface-hover',
@@ -133,7 +133,7 @@ export function TitleBar({
               <Boxes aria-hidden="true" className="size-4" />
             </span>
             {showBrandWordmark && (
-              <span className="truncate text-sm font-semibold text-fg">Builder Studio</span>
+              <span className="truncate text-sm font-semibold text-fg">Hytale Builder Studio</span>
             )}
           </button>
         </Tip>

@@ -72,7 +72,7 @@ export function CanvasState({
         title="This build is no longer in your project folder"
         variant="error"
       >
-        It was moved, renamed or deleted outside Builder Studio.
+        It was moved, renamed or deleted outside Hytale Builder Studio.
       </EmptyState>
     )
   if (empty)

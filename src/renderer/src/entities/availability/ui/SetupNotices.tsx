@@ -28,7 +28,7 @@ const count = (n: number): string => `${n} to set up`
 export function SetupNoticesChip({
   notices,
   title = 'Finish setting up',
-  description = 'Builder Studio works now. These unlock more.',
+  description = 'Hytale Builder Studio works now. These unlock more.',
   className
 }: {
   notices: SetupNotice[]

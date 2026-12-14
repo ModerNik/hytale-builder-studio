@@ -31,7 +31,7 @@ export function Ready({
       <StepHeader title={ready ? 'You’re ready to build' : 'Let’s finish getting ready'}>
         {ready
           ? 'Your folders and tools are ready. You can create and export prefabs; connect Hytale Assets.zip whenever you want the 3D view. AI can be connected later in Settings.'
-          : 'Return to any step that needs attention. We check everything required before opening Builder Studio.'}
+          : 'Return to any step that needs attention. We check everything required before opening Hytale Builder Studio.'}
       </StepHeader>
       <SettingsPanel>
         {SUMMARY.map((step) => {

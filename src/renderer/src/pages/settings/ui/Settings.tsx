@@ -40,7 +40,7 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
   hytale: {
     label: 'Hytale',
     icon: Gamepad2,
-    lead: 'Leave a field empty to use what Builder Studio detects, shown in gray.'
+    lead: 'Leave a field empty to use what Hytale Builder Studio detects, shown in gray.'
   },
   linter: {
     label: 'Linter',
@@ -55,12 +55,12 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
   agents: {
     label: 'External agents',
     icon: Cable,
-    lead: 'While Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask you to review variants.'
+    lead: 'While Hytale Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask you to review variants.'
   },
   tools: {
     label: 'Build tools',
     icon: Wrench,
-    lead: 'Tools Builder Studio installs and manages in its own folder.'
+    lead: 'Tools Hytale Builder Studio installs and manages in its own folder.'
   },
   advanced: {
     label: 'Advanced',

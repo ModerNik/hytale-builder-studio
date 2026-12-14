@@ -264,7 +264,7 @@ export function ExportDestinationPicker({
       {value.mode === 'folder' && (
         <Field
           label="Prefabs folder"
-          hint="Leave empty to use Builder Studio’s default prefabs folder."
+          hint="Leave empty to use Hytale Builder Studio’s default prefabs folder."
         >
           <div className="flex min-w-0 gap-2">
             <Input

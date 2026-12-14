@@ -1,6 +1,6 @@
-# Contributing to Builder Studio
+# Contributing to Hytale Builder Studio
 
-Thank you for your interest in contributing to Builder Studio! This guide explains how to set up your environment, follow our architecture and UI rules, and submit pull requests.
+Thank you for your interest in contributing to Hytale Builder Studio! This guide explains how to set up your environment, follow our architecture and UI rules, and submit pull requests.
 
 ## Prerequisites
 
@@ -73,4 +73,4 @@ If you changed color tokens, `src/renderer/src/app/styles/tokens.test.ts` automa
 
 ## Licensing of contributions
 
-By submitting a contribution to Builder Studio, you agree that your contribution is licensed under **AGPL-3.0-only**, together with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the additional terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE) and [legal/licensing.md](legal/licensing.md) for details.
+By submitting a contribution to Hytale Builder Studio, you agree that your contribution is licensed under **AGPL-3.0-only**, together with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the additional terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE) and [legal/licensing.md](legal/licensing.md) for details.

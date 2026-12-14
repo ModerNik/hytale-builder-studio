@@ -192,7 +192,7 @@ function main(): void {
   const sources = JSON.parse(fs.readFileSync(path.join(root, 'runtime/sources.json'), 'utf8'))
   const gitTag = sources.git.url.match(/\/download\/([^/]+)\//)[1]
   const head = [
-    'Builder Studio licenses and notices',
+    'Hytale Builder Studio licenses and notices',
     fs.readFileSync(path.join(root, 'NOTICE'), 'utf8'),
     fs.readFileSync(path.join(root, 'LICENSE'), 'utf8'),
     fs.readFileSync(path.join(root, 'legal/ADDITIONAL_PERMISSIONS.md'), 'utf8'),

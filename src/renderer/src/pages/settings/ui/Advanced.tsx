@@ -37,7 +37,7 @@ const FIELDS: {
   { key: 'claude', label: 'Claude Code program' },
   { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: RELOADS },
   { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: RELOADS },
-  { key: 'python', label: 'Python runtime', empty: 'Managed by Builder Studio' },
+  { key: 'python', label: 'Python runtime', empty: 'Managed by Hytale Builder Studio' },
   {
     key: 'runtimeHome',
     label: 'Build tools folder',
@@ -46,7 +46,7 @@ const FIELDS: {
   { key: 'runtime', label: 'Active build tools', empty: 'Filled in when tools are installed' },
   { key: 'cache', label: 'Cache folder' },
   { key: 'assets', label: 'Assets folder', empty: 'The assets folder in your workspace' },
-  { key: 'resources', label: 'App resources folder', empty: 'Bundled with Builder Studio' }
+  { key: 'resources', label: 'App resources folder', empty: 'Bundled with Hytale Builder Studio' }
 ]
 
 export function Advanced({ settings }: { settings: Settings }): ReactElement {

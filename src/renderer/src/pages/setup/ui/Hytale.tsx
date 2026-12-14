@@ -45,8 +45,8 @@ export function Hytale({ form, patch, act, save }: StepProps): ReactElement {
   return (
     <div className="flex flex-col gap-6">
       <StepHeader eyebrow="Step 4 of 6" title="Connect Hytale">
-        Choose your Hytale installation, patchline, and where exported prefabs go. Builder Studio
-        reads your game assets for block models, textures, and icons.
+        Choose your Hytale installation, patchline, and where exported prefabs go. Hytale Builder
+        Studio reads your game assets for block models, textures, and icons.
       </StepHeader>
       <SettingsPanel>
         <SettingsRow

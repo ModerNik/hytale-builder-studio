@@ -408,7 +408,7 @@ export async function browserCheck(
       'from playwright.sync_api import sync_playwright; from tools.render.render import browser_options; ' +
         'p=sync_playwright().start(); b=p.chromium.launch(headless=True, ' +
         (managedOnly ? '' : '**browser_options(), ') +
-        'args=["--disable-gpu"]); page=b.new_page(); page.set_content("<p>Builder Studio</p>"); ' +
+        'args=["--disable-gpu"]); page=b.new_page(); page.set_content("<p>Hytale Builder Studio</p>"); ' +
         'assert page.screenshot().hex().startswith("89504e47"); print(b.version); b.close(); p.stop()'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }
@@ -548,7 +548,7 @@ export function packagedSource(
         .parse(JSON.parse(await readFile(join(directory, 'delivery.json'), 'utf8')))
     } catch (e) {
       throw new Error(
-        'Installer delivery information is missing or invalid. Reinstall Builder Studio (in development, run prepare:delivery).',
+        'Installer delivery information is missing or invalid. Reinstall Hytale Builder Studio (in development, run prepare:delivery).',
         { cause: e }
       )
     }

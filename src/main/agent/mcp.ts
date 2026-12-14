@@ -138,14 +138,14 @@ function tools(
 ): McpServer {
   const h = handlers(d)
   const s = new McpServerClass(
-    { name: 'builder-studio', version: '0.3.0' },
+    { name: 'hytale-builder-studio', version: '0.3.0' },
     { instructions: INSTRUCTIONS }
   )
   s.registerTool(
     'guide',
     {
       description:
-        'How to work in Builder Studio: absolute workspace and runtime paths, the Python command, and the ' +
+        'How to work in Hytale Builder Studio: absolute workspace and runtime paths, the Python command, and the ' +
         'build workflow and its rules. Read it before you start a build.'
     },
     async () => text(guide())

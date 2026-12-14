@@ -64,7 +64,11 @@ export function Setup(): ReactElement {
           : undefined
   }))
   const primary =
-    step === 'welcome' ? 'Get started' : step === 'verify' ? 'Open Builder Studio' : 'Continue'
+    step === 'welcome'
+      ? 'Get started'
+      : step === 'verify'
+        ? 'Open Hytale Builder Studio'
+        : 'Continue'
 
   return (
     <WorkbenchShell

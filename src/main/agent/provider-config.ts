@@ -43,7 +43,7 @@ export function claudePrerequisites(s: Settings): string | null {
   const bash = findGitBash(s.git)
   if (!bash)
     throw new Error(
-      'Claude Code on Windows needs Git for Windows (git-scm.com), which includes Git Bash. Install it, or select its bash.exe in Settings. The Git that Builder Studio installs (MinGit) has no Bash.'
+      'Claude Code on Windows needs Git for Windows (git-scm.com), which includes Git Bash. Install it, or select its bash.exe in Settings. The Git that Hytale Builder Studio installs (MinGit) has no Bash.'
     )
   return bash
 }
@@ -106,7 +106,7 @@ export function codexArgs(s: Settings, local: boolean): string[] {
   if (local)
     Object.assign(config, {
       model: s.ollamaModel,
-      'model_providers.builder_ollama.name': 'Builder Studio Ollama',
+      'model_providers.builder_ollama.name': 'Hytale Builder Studio Ollama',
       'model_providers.builder_ollama.base_url': new URL('/v1', ollamaEndpoint(s.ollamaEndpoint))
         .href,
       'model_providers.builder_ollama.wire_api': 'responses',

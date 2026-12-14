@@ -57,11 +57,11 @@ Explore 2 to 6 directions simultaneously from a single brief or review. Each lan
 
 ### 🗺️ Fit builds to your world
 
-Open a Hytale world save in the 3D **Location** map, scout the terrain, and place the build on it. Saving the placement records the ground heights in `data/terrain.npz` and sets `ORIGIN` in `build.py`. World saves are only read, never written.
+Pick a Hytale world save in **Location** to explore it in an interactive 3D world map (**3D**, **Iso**, or **2D**). Scout a terrain footprint before drafting or preview your latest prefab draft directly on the terrain with position handles, ground snap, and 90° rotation, then save `terrain.npz`, `site.json`, and `ORIGIN = (x, y, z)` in `build.py` with one click. Hytale Builder Studio only reads world saves and never writes to them.
 
 ### 🧩 Parts, checks, and materials
 
-Browse builds by named parts, color-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles, and inspect full material counts.
+Browse builds by named parts, color-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles (invalid blocks, missing support, dark areas, broken or overlapping multi-blocks, hitbox gaps and clips), and inspect full material counts.
 
 ### 🎨 Reference board and Labs
 
@@ -69,7 +69,7 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 ### 🚀 One-click automatic export
 
-**Export** (at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
@@ -166,7 +166,9 @@ npm run build:win
 
 In **Settings → Advanced**, set **Python runtime** to `out/runtime/engine/runtime/python.exe` (or set `BS_ENGINE_PYTHON` in your environment to enable engine-backed tests).
 
-Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`) makes `.github/workflows/release.yml` build the release from `main` and upload it as a draft GitHub release. Publish the draft by hand as a full release marked latest: installed copies only update from the latest published release.
+Releases ship from `main`: merge the release pull request from `development` (a merge commit titled `release <version>`), then push an annotated `v<version>` tag on that commit. `.github/workflows/release.yml` builds the installer, runs the tests and the runtime acceptance check, and uploads everything to a draft GitHub release. The workflow needs the `BS_ENGINE_TOKEN` secret, a token that can read the private engine releases.
+
+Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pre-release, and 0.x installs also update from pre-releases. Publish each draft by hand: as a pre-release while the version is 0.x, and from 1.0.0 as a full release marked latest. For the first release, tag the version already in `package.json` (`0.1.0`). After that, bump it with `npm version <patch|minor|major>` in the release pull request.
 
 ---
 

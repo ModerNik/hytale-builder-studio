@@ -8,7 +8,6 @@ import {
   subcategoriesFor,
   type BlockInfo
 } from './registry'
-import { recentIds } from './recent'
 
 const mk = (id: string, extra: Partial<BlockInfo> = {}): BlockInfo => ({
   id,
@@ -145,24 +144,69 @@ describe('filterBlocks', () => {
     ).toEqual(['Furniture_Tavern_Door'])
   })
 
-  it('searches across id, set, and categories regardless of namespace', () => {
-    const ids = (search: string): string[] =>
-      filterBlocks(blocks, { namespace: 'furniture', shapes: [], search, recent: [] }).map(
-        (b) => b.id
-      )
-    expect(ids('oak stairs')).toEqual(['Wood_Oak_Stairs'])
-    expect(ids('tavern')).toEqual(['Furniture_Tavern_Door', 'Furniture_Tavern_Lamp'])
-    expect(ids('lighting')).toEqual(['Furniture_Tavern_Lamp'])
+  it('searches id, set and categories only inside the chosen namespace', () => {
+    const ids = (namespace: 'all' | 'furniture' | 'blocks', search: string): string[] =>
+      filterBlocks(blocks, { namespace, shapes: [], search, recent: [] }).map((b) => b.id)
+    expect(ids('all', 'oak stairs')).toEqual(['Wood_Oak_Stairs'])
+    expect(ids('furniture', 'oak stairs')).toEqual([])
+    expect(ids('furniture', 'tavern')).toEqual(['Furniture_Tavern_Door', 'Furniture_Tavern_Lamp'])
+    expect(ids('all', 'lighting')).toEqual(['Furniture_Tavern_Lamp'])
   })
 
-  it('lists Recent with starred blocks first', () => {
-    const recent = recentIds({
-      recent: ['Furniture_Tavern_Lamp', 'Rock_Stone'],
-      favorites: ['Rock_Stone']
-    })
-    expect(recent).toEqual(['Rock_Stone', 'Furniture_Tavern_Lamp'])
+  it('lists Starred and Recent in their own order', () => {
+    const recent = ['Furniture_Tavern_Lamp', 'Rock_Stone']
+    const list = (namespace: 'recent' | 'starred'): string[] =>
+      filterBlocks(blocks, {
+        namespace,
+        shapes: [],
+        search: '',
+        recent,
+        starred: ['Wood_Oak_Stairs'],
+        sort: 'name'
+      }).map((b) => b.id)
+    expect(list('recent')).toEqual(['Furniture_Tavern_Lamp', 'Rock_Stone'])
+    expect(list('starred')).toEqual(['Wood_Oak_Stairs'])
+  })
+
+  it('filters by variant, Other included', () => {
+    const other = mk('Plant_Grass', { drawType: 'Foliage', categories: ['Blocks.Plants'] })
     expect(
-      filterBlocks(blocks, { namespace: 'recent', shapes: [], search: '', recent }).map((b) => b.id)
-    ).toEqual(['Rock_Stone', 'Furniture_Tavern_Lamp'])
+      filterBlocks([...blocks, other], {
+        namespace: 'all',
+        shapes: ['other'],
+        search: '',
+        recent: []
+      }).map((b) => b.id)
+    ).toEqual(['Plant_Grass'])
+  })
+
+  it('sorts by name and by color', () => {
+    const colors: Record<string, string> = {
+      Rock_Stone: 'rgb(125,125,125)',
+      Wood_Oak_Stairs: 'rgb(160,110,60)',
+      Furniture_Tavern_Door: 'rgb(53,57,157)'
+    }
+    const sorted = (sort: 'name' | 'color'): string[] =>
+      filterBlocks(blocks, {
+        namespace: 'all',
+        shapes: [],
+        search: '',
+        recent: [],
+        sort,
+        color: (id) => colors[id] ?? null
+      }).map((b) => b.id)
+    expect(sorted('name')).toEqual([
+      'Furniture_Tavern_Door',
+      'Furniture_Tavern_Lamp',
+      'Rock_Stone',
+      'Wood_Oak_Stairs'
+    ])
+    // colors by hue, then grays, then unknown in game order
+    expect(sorted('color')).toEqual([
+      'Wood_Oak_Stairs',
+      'Furniture_Tavern_Door',
+      'Rock_Stone',
+      'Furniture_Tavern_Lamp'
+    ])
   })
 })

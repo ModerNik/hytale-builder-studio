@@ -104,6 +104,7 @@ export default function BlockPickerSection(): ReactElement {
     fluid: null
   })
   const [star, setStar] = useState(false)
+  const [recent, setRecent] = useState(['Wood_Oak_Stairs', 'Rock_Stone_Brick'])
   const none = (): undefined => undefined
   return (
     <div className="flex flex-col gap-6">
@@ -117,17 +118,27 @@ export default function BlockPickerSection(): ReactElement {
         <Specimen label="no color known">
           <BlockTile label="Editor Marker" />
         </Specimen>
+        <Specimen label="removable (hover)">
+          <BlockTile
+            label="Rock Stone Brick"
+            color={color('Rock_Stone_Brick')}
+            onRemove={() => {}}
+          />
+        </Specimen>
       </Specimens>
       <Specimens>
         <Specimen label="Block picker, in a 300px dock" className="w-[18.75rem] max-w-full">
           <BlockPicker
             blocks={BLOCKS}
-            recent={['Wood_Oak_Stairs', 'Rock_Stone_Brick']}
+            recent={recent}
+            starred={star ? [picked.id] : []}
             value={picked.id}
             onChange={(b) => {
               setPicked(b)
               setInspector({ state: 'default', rot: 0, fluid: null })
             }}
+            onForget={(id) => setRecent((r) => r.filter((x) => x !== id))}
+            onClearRecent={() => setRecent([])}
             icon={none}
             color={color}
             className="w-full"
@@ -173,9 +184,12 @@ export default function BlockPickerSection(): ReactElement {
       </Specimens>
       <Guidance>
         In the app, tiles show native Hytale item icons via hypack://icon/ with WebGL snapshots for
-        custom states and rotations, or measured colors without a pack. Search spans every
-        namespace, set and category. Namespace chips pair with a dynamic subcategory dropdown and
-        shape filters.
+        custom states and rotations, or measured colors without a pack. Namespace chips pick one at
+        a time, with a subcategory dropdown for Blocks, Furniture, Items and Tools, and search looks
+        only inside the chosen namespace (ids, sets and categories). Variant takes any number of
+        shapes, Sort reorders every list but Recent. Recent tiles show a × on hover and Delete
+        removes the focused one. Starred stays empty until you star the block in the state editor.
+        The grid is one tab stop: arrow keys move through it.
       </Guidance>
     </div>
   )

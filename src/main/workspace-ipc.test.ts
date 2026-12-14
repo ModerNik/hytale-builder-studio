@@ -45,6 +45,7 @@ const state = vi.hoisted(() => ({
   unavailable: new Set<Requirement>(),
   validate: vi.fn<(workspace: string, protectedPaths?: string[]) => Promise<void>>(),
   jobRun: vi.fn(() => 1),
+  patchline: 'release',
   checkOutput: 'Hytale target validated',
   writeAtomic: vi.fn(),
   bridgeCall: vi.fn(async () => ({})),
@@ -122,7 +123,7 @@ vi.mock('./app/settings', () => ({
 vi.mock('./workspace/projects', async (original) => ({
   ...(await original<typeof import('./workspace/projects')>()),
   buildDir: (workspace: string, name: string) => join(workspace, 'builds', name),
-  projectPatchline: () => 'release',
+  projectPatchline: () => state.patchline,
   draftPatchline: () => 'release',
   listBuilds: async () => [
     { name: 'starter', versions: [{ path: 'builds/starter/out/draft.prefab.json' }] }
@@ -219,6 +220,10 @@ vi.mock('./runtime/setup', async (original) => ({
   ...(await original<typeof import('./runtime/setup')>()),
   prepareFolders: state.prepareFolders
 }))
+vi.mock('./workspace/paths', async (original) => ({
+  ...(await original<typeof import('./workspace/paths')>()),
+  writeAtomic: state.writeAtomic
+}))
 vi.mock('./workspace/workspace', () => ({
   noLinks: async () => {},
   bootstrapWorkspace: state.bootstrap,
@@ -269,7 +274,9 @@ beforeEach(async () => {
   state.reviews = []
   state.runtimeBusy = false
   state.gitRoot = ''
+  state.patchline = 'release'
   state.checkOutput = 'Hytale target validated'
+  state.writeAtomic.mockClear()
   state.unavailable.clear()
   state.validate.mockImplementation(async (workspace, protectedPaths = []) => {
     if (!workspace || state.unavailable.has('workspace'))
@@ -280,6 +287,28 @@ beforeEach(async () => {
   state.run.mockResolvedValue('D:/new workspace')
   await import('./index')
   await vi.waitFor(() => expect(state.handlers.has('workspace:import')).toBe(true))
+})
+
+it('changes version only after the generator validates and rejects the current patchline', async () => {
+  await expect(invoke('builds:upgrade', { name: 'starter', patchline: 'release' })).rejects.toThrow(
+    'already uses release'
+  )
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'nightly' })
+  ).rejects.toThrow()
+  state.checkOutput = ''
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
+  ).rejects.toThrow('hyb.cli.run')
+  expect(state.writeAtomic).not.toHaveBeenCalled()
+  state.checkOutput = 'Hytale target validated'
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
+  ).resolves.toBeUndefined()
+  expect(state.writeAtomic).toHaveBeenCalledWith(
+    join(state.settings!.workspace, 'builds', 'starter', 'hytale.json'),
+    '{"patchline":"pre-release"}\n'
+  )
 })
 
 it('paints the window background for explicit themes and live system changes, and handles window controls IPC', async () => {

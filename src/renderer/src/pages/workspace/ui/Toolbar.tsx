@@ -124,6 +124,8 @@ export function WorkspaceToolbar({
   onDraftSettings,
   canImport,
   onImport,
+  onUpgradeTarget,
+  canUpgradeTarget,
   canDelete,
   onDelete,
   moreRef,
@@ -147,6 +149,8 @@ export function WorkspaceToolbar({
   onDraftSettings: () => void
   canImport: boolean
   onImport: () => void
+  onUpgradeTarget: () => void
+  canUpgradeTarget: boolean
   canDelete: boolean
   onDelete: () => void
   moreRef: Ref<HTMLButtonElement>
@@ -256,6 +260,9 @@ export function WorkspaceToolbar({
             <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>
               Import schematic
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
+              Change version
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={onDelete}>

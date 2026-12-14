@@ -59,6 +59,7 @@ const studio: StudioApi = {
   },
   builds: {
     create: (name, patchline) => invoke('builds:create', { name, patchline }),
+    upgrade: (name, patchline) => invoke('builds:upgrade', { name, patchline }),
     list: () => invoke('builds:list'),
     onChanged: (cb) => on('builds:changed', cb),
     deleteVersion: (path) => invoke('builds:deleteVersion', path),

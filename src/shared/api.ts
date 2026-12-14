@@ -1330,6 +1330,7 @@ export interface StudioApi {
   }
   builds: {
     create(name: string, patchline?: HytalePatchline): Promise<string>
+    upgrade(name: string, patchline: HytalePatchline): Promise<void> // switch the project's patchline after validating it
     list(): Promise<BuildSummary[]>
     onChanged(cb: () => void): () => void
     deleteVersion(path: string): Promise<void> // the prefab and its _3d/ renders, to the Recycle Bin
@@ -1542,6 +1543,7 @@ export const CHANNELS = [
   'workspace:recover',
   'workspace:state',
   'builds:create',
+  'builds:upgrade',
   'hytale:installations',
   'hytale:pack',
   'hytale:worlds',

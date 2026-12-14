@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'fs'
+import { join } from 'path'
 import { dialog, shell } from 'electron'
 import { z } from 'zod'
 import {
@@ -19,15 +21,16 @@ import {
   isPrefabFile,
   listBuilds,
   outSize,
+  projectPatchline,
   renameBuild
 } from '../workspace/projects'
-import { toolPath } from '../workspace/paths'
+import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
 import { listWorlds, savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
-import { installedGit } from '../runtime/runtime'
-import { bootstrapWorkspace, createBuild } from '../workspace/workspace'
+import { command, installedGit } from '../runtime/runtime'
+import { bootstrapWorkspace, createBuild, noLinks } from '../workspace/workspace'
 import { hasSchematicParts, requireSchematicEngine } from '../workspace/schematic-import'
 import type { IpcContext } from '../index'
 import type { Handle } from './guard'
@@ -106,6 +109,41 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         const { name, patchline } = typeof input === 'string' ? { name: input } : input
         const s = resolved(getSettings(), patchline ?? getSettings().patchline)
         return createBuild(s, name, pythonEnv(s))
+      })
+  )
+  handle(
+    'builds:upgrade',
+    z.object({ name: z.string(), patchline: HytalePatchlineSchema }),
+    ({ name, patchline }) =>
+      workspaceOperation(async () => {
+        const { workspace } = resolved()
+        const previous = projectPatchline(workspace, name)
+        if (patchline === previous) throw new Error(`This project already uses ${previous}`)
+        const dir = buildDir(workspace, name)
+        const file = join(dir, 'hytale.json')
+        await noLinks(file)
+        const s = resolved(getSettings(), patchline)
+        const result = await command(
+          s.python,
+          [join(dir, 'build.py'), 'check', '--validate-target'],
+          {
+            cwd: workspace,
+            env: pythonEnv(s),
+            timeout: 120000
+          }
+        )
+        if (!result.includes('Hytale target validated'))
+          throw new Error(
+            'This project needs the standard hyb.cli.run build entry point to change version'
+          )
+        if (projectPatchline(workspace, name) !== previous)
+          throw new Error('The project target changed during validation. Try again.')
+        await noLinks(file)
+        // keep the engine's other fields (version, blockIdVersion, assetPacks)
+        const meta = existsSync(file)
+          ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
+          : {}
+        writeAtomic(file, JSON.stringify({ ...meta, patchline }) + '\n')
       })
   )
   handle('schematic:choose', SchematicChooseSchema, ({ build, patchline }) =>

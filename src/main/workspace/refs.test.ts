@@ -49,10 +49,10 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
 
   // updateRef updates link URL + note and refuses empty note-kind updates or bad URLs
   const updatedLink = updateRef(dir, link.id, {
-    url: 'https://minecraft.wiki/w/Castle',
+    url: 'https://hytale.fandom.com/wiki/Castle',
     note: 'tower silhouette'
   })
-  expect(updatedLink.url).toBe('https://minecraft.wiki/w/Castle')
+  expect(updatedLink.url).toBe('https://hytale.fandom.com/wiki/Castle')
   expect(updatedLink.note).toBe('tower silhouette')
   expect(() => updateRef(dir, link.id, { url: 'javascript:alert(1)' })).toThrow(/not a web link/)
   expect(() => updateRef(dir, note.id, { note: '   ' })).toThrow(/cannot be empty/)

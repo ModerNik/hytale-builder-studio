@@ -107,7 +107,7 @@ export function DiffView({
       aria-label={`Changes to ${label}`}
       tabIndex={0}
       className={cn(
-        'min-w-0 overflow-auto rounded-md border border-border-default bg-surface-sunken focus-visible:outline-2 focus-visible:outline-focus',
+        'min-w-0 overflow-auto rounded-lg border border-border-default/80 bg-surface-sunken focus-visible:outline-2 focus-visible:outline-focus',
         maxHeight,
         className
       )}

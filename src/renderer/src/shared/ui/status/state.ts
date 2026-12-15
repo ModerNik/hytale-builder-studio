@@ -11,7 +11,7 @@ import {
 
 /** Job and agent states (docs/DESIGN.md "Job and agent states"). */
 export type JobState =
-  'idle' | 'queued' | 'running' | 'awaiting-approval' | 'done' | 'failed' | 'cancelled'
+  'idle' | 'queued' | 'running' | 'awaiting-approval' | 'done' | 'failed' | 'canceled'
 
 export const JOB_STATES: JobState[] = [
   'idle',
@@ -20,10 +20,10 @@ export const JOB_STATES: JobState[] = [
   'awaiting-approval',
   'done',
   'failed',
-  'cancelled'
+  'canceled'
 ]
 
-// each state differs by shape as well as colour; class names stay literal for Tailwind
+// each state differs by shape as well as color; class names stay literal for Tailwind
 export const STATE: Record<JobState, { label: string; icon: LucideIcon; fg: string; bg: string }> =
   {
     idle: { label: 'Idle', icon: Circle, fg: 'text-state-idle', bg: 'bg-state-idle-bg' },
@@ -47,11 +47,11 @@ export const STATE: Record<JobState, { label: string; icon: LucideIcon; fg: stri
     },
     done: { label: 'Done', icon: CircleCheck, fg: 'text-state-done', bg: 'bg-state-done-bg' },
     failed: { label: 'Failed', icon: CircleX, fg: 'text-state-failed', bg: 'bg-state-failed-bg' },
-    cancelled: {
+    canceled: {
       label: 'Canceled',
       icon: CircleSlash,
-      fg: 'text-state-cancelled',
-      bg: 'bg-state-cancelled-bg'
+      fg: 'text-state-canceled',
+      bg: 'bg-state-canceled-bg'
     }
   }
 
@@ -66,10 +66,10 @@ export const TONE: Record<Tone, { text: string; bg: string; border: string; soli
     solid: 'bg-neutral-solid'
   },
   accent: {
-    text: 'text-accent-text',
-    bg: 'bg-accent-subtle',
-    border: 'border-accent-subtle-border',
-    solid: 'bg-accent-solid'
+    text: 'text-primary-text',
+    bg: 'bg-primary-subtle',
+    border: 'border-primary-subtle-border',
+    solid: 'bg-primary-solid'
   },
   info: {
     text: 'text-info-text',

@@ -1,6 +1,6 @@
 // App settings as a query that follows changes made in the main process.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import type { Settings } from '@shared/api'
+import type { HytalePatchline, Settings } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 
 studio.settings.onChanged((s) => queryClient.setQueryData(['settings'], s))
@@ -14,11 +14,11 @@ export function reloadWorkspace(): void {
   window.location.reload()
 }
 
-export function useMinecraftPack(version?: string): UseQueryResult<string> {
+export function useHytalePack(patchline?: HytalePatchline): UseQueryResult<string> {
   return useQuery({
-    queryKey: ['minecraft-pack', version],
-    queryFn: async () => (await studio.minecraft.pack(version)).url,
-    enabled: !!version,
+    queryKey: ['hytale-pack', patchline],
+    queryFn: async () => (await studio.hytale.pack(patchline)).url,
+    enabled: !!patchline,
     staleTime: 60_000
   })
 }

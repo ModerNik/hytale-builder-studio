@@ -1,4 +1,4 @@
-// PythonBridge: one long-lived `python -u -m mcb.bridge` speaking NDJSON. Stops when idle; respawns on the next call after that or a crash.
+// PythonBridge: one long-lived `python -u -m hyb.bridge` speaking NDJSON. Stops when idle; respawns on the next call after that or a crash.
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { lineSplitter } from '@shared/events'
 import { killTree } from './jobs'
@@ -7,13 +7,16 @@ import { BridgeProgressSchema, type BridgeProgress } from '@shared/api'
 import type { Settings } from '@shared/api'
 
 interface Pending {
+  method: string
   resolve: (data: unknown) => void
   reject: (e: Error) => void
   progress?: (data: BridgeProgress) => void
+  timer?: NodeJS.Timeout
 }
 
 const MAX_LOG = 500
 const IDLE_MS = 5 * 60_000 // an unused worker keeps Python and its imports in RAM
+const CALL_TIMEOUT_MS = 5 * 60_000 // abort a wedged bridge call that stops responding or sending progress
 
 export class PythonBridge {
   private proc: ChildProcessWithoutNullStreams | null = null
@@ -29,7 +32,8 @@ export class PythonBridge {
   constructor(
     private readonly singleThreaded = false,
     private readonly settings: () => Settings = resolved,
-    private readonly idleMs = IDLE_MS
+    private readonly idleMs = IDLE_MS,
+    private readonly callTimeoutMs = CALL_TIMEOUT_MS
   ) {}
 
   private note(line: string): void {
@@ -48,9 +52,33 @@ export class PythonBridge {
         : undefined
   }
 
+  private armTimeout(id: number, p: Pending): void {
+    clearTimeout(p.timer)
+    if (this.callTimeoutMs <= 0) return
+    p.timer = setTimeout(() => {
+      if (this.pending.get(id) !== p) return
+      const proc = this.proc
+      this.proc = null
+      this.pending.delete(id)
+      const tail = this.log.slice(-8).join('\n')
+      p.reject(
+        new Error(
+          `bridge ${p.method} timed out after ${this.callTimeoutMs}ms${tail ? `:\n${tail}` : ''}`
+        )
+      )
+      for (const other of this.pending.values()) {
+        clearTimeout(other.timer)
+        other.reject(new Error(`bridge reset after ${p.method} timed out`))
+      }
+      this.pending.clear()
+      this.rest()
+      if (proc) killTree(proc)
+    }, this.callTimeoutMs)
+  }
+
   private start(): ChildProcessWithoutNullStreams {
     const s = this.settings()
-    const proc = spawn(s.python, ['-u', '-m', 'mcb.bridge'], {
+    const proc = spawn(s.python, ['-u', '-m', 'hyb.bridge'], {
       cwd: s.workspace,
       // Parts uses array operations, not BLAS; extra BLAS threads reserve ~1 GB on large CPUs.
       env: { ...pythonEnv(s), ...(this.singleThreaded ? { OPENBLAS_NUM_THREADS: '1' } : {}) },
@@ -66,15 +94,20 @@ export class PythonBridge {
       .on('data', (c: string) => err.feed(c).forEach((l) => this.note(l)))
     const down = (why: string): void => {
       if (this.proc !== proc) return
+      out.flush().forEach((l) => this.reply(l))
+      err.flush().forEach((l) => this.note(l))
       this.proc = null
       const tail = this.log.slice(-8).join('\n')
-      for (const p of this.pending.values())
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer)
         p.reject(new Error(`bridge ${why}${tail ? `:\n${tail}` : ''}`))
+      }
       this.pending.clear()
       this.rest()
     }
+    proc.stdin.on?.('error', (e: Error) => down(`stdin error: ${e.message}`))
     proc.on('error', (e) => down(`failed to start (${s.python}): ${e.message}`))
-    proc.on('exit', (code) => down(`exited with code ${code}`))
+    proc.on('close', (code) => down(`exited with code ${code}`))
     return proc
   }
 
@@ -96,11 +129,13 @@ export class PythonBridge {
     const p = this.pending.get(msg.id)
     if (!p) return
     if (msg.type === 'progress') {
+      this.armTimeout(msg.id, p)
       const progress = BridgeProgressSchema.safeParse(msg.data)
       if (progress.success) p.progress?.(progress.data)
       return
     }
     if (msg.type !== 'result' && msg.type !== 'error') return
+    clearTimeout(p.timer)
     this.pending.delete(msg.id)
     this.rest()
     if (msg.type === 'result') p.resolve(msg.data)
@@ -115,7 +150,9 @@ export class PythonBridge {
     this.proc ??= this.start()
     const id = this.next++
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, progress })
+      const entry: Pending = { method, resolve, reject, progress }
+      this.pending.set(id, entry)
+      this.armTimeout(id, entry)
       this.rest()
       progress?.({ stage: 'waiting', fraction: null })
       this.proc!.stdin.write(
@@ -128,8 +165,10 @@ export class PythonBridge {
   dispose(): void {
     const proc = this.proc
     this.proc = null
-    for (const p of this.pending.values())
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer)
       p.reject(new Error('bridge settings changed or app closed'))
+    }
     this.pending.clear()
     this.rest()
     if (proc) killTree(proc)

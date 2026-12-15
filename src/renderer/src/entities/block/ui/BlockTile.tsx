@@ -1,8 +1,10 @@
-// A block as a square button: its isometric icon from the game's textures, or its colour without them.
+// A block as a square button: its native Hytale item icon (or WebGL snapshot), or its color without them.
 import type { ComponentProps, ReactElement } from 'react'
+import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
+import { reportFailedIcon } from '@/entities/block/model/icons'
 
 /** The block's icon or swatch alone, for headers and rows. */
 export function BlockIcon({
@@ -10,7 +12,7 @@ export function BlockIcon({
   color,
   className
 }: {
-  /** An image URL; '' or undefined falls back to the colour. */
+  /** An image URL; '' or undefined falls back to the color. */
   icon?: string
   color?: string | null
   className?: string
@@ -20,6 +22,7 @@ export function BlockIcon({
       src={icon}
       alt=""
       draggable={false}
+      onError={() => reportFailedIcon(icon)}
       className={cn('size-full object-contain [image-rendering:pixelated]', className)}
     />
   ) : (
@@ -32,6 +35,7 @@ export function BlockTile({
   icon,
   color,
   selected = false,
+  onRemove,
   className,
   ...props
 }: Omit<ComponentProps<'button'>, 'children' | 'color'> & {
@@ -40,17 +44,20 @@ export function BlockTile({
   icon?: string
   color?: string | null
   selected?: boolean
+  /** Shows a × on hover; the owner handles Delete on the focused tile. */
+  onRemove?: () => void
 }): ReactElement {
-  return (
+  const tile = (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
           aria-label={label}
           aria-pressed={selected}
+          aria-keyshortcuts={onRemove ? 'Delete' : undefined}
           className={cn(
-            'focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-viewer p-1 transition-[background-color,box-shadow] duration-fast ease-standard can-hover:bg-surface-hover aria-pressed:shadow-[inset_0_0_0_1.5px_var(--accent-solid)]',
-            className
+            'focus-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-surface-viewer p-1 transition-[background-color,box-shadow] duration-fast ease-standard can-hover:bg-surface-hover aria-pressed:shadow-[inset_0_0_0_1.5px_var(--primary-solid)]',
+            onRemove ? 'size-full' : className
           )}
           {...props}
         >
@@ -59,5 +66,21 @@ export function BlockTile({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+  if (!onRemove) return tile
+  // a sibling of the tile, since a button can't hold a button
+  return (
+    <div className={cn('group/tile relative size-9 shrink-0', className)}>
+      {tile}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`Remove ${label}`}
+        onClick={onRemove}
+        className="absolute -end-1 -top-1 hidden size-4 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-active text-fg group-hover/tile:flex can-hover:bg-surface-hover"
+      >
+        <X aria-hidden="true" className="size-2.5" />
+      </button>
+    </div>
   )
 }

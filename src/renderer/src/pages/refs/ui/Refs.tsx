@@ -216,7 +216,7 @@ function Board({ name }: { name: string }): ReactElement {
     board = (
       <CardGrid min="13rem" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="aspect-[4/3] w-full rounded-lg" />
+          <Skeleton key={i} className="aspect-[4/3] w-full rounded-2xl" />
         ))}
       </CardGrid>
     )

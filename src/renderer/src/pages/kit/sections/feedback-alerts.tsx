@@ -18,8 +18,8 @@ export default function FeedbackAlerts(): ReactElement {
       >
         <div className="flex flex-col gap-3">
           <Alert tone="info" title="Dry run is on">
-            Finalize copies into the cache instead of your schematics folder, and Git commit only
-            shows git status.
+            Finalize copies into the cache instead of your prefabs folder, and Git commit only shows
+            git status.
           </Alert>
           <Alert
             tone="success"
@@ -52,14 +52,14 @@ export default function FeedbackAlerts(): ReactElement {
           )}
           <Alert
             tone="danger"
-            title="Finalize needs a schematics folder"
+            title="Finalize needs a prefabs folder"
             action={
               <Button size="sm" variant="outline">
-                Open Settings → Minecraft
+                Open Settings → Hytale
               </Button>
             }
           >
-            Set Exported schematics folder before turning dry run off.
+            Set Exported prefabs folder before turning dry run off.
           </Alert>
           <Cell label="Banner" surface="none" className="overflow-hidden">
             <Alert
@@ -128,9 +128,9 @@ export default function FeedbackAlerts(): ReactElement {
         <ConfirmDestructive
           open={confirm === 'plain'}
           onOpenChange={(o) => !o && setConfirm(null)}
-          title="Delete v3.litematic?"
+          title="Delete v3.prefab.json?"
           action="Move to Recycle Bin"
-          onConfirm={() => setDone('v3.litematic moved to the Recycle Bin (demo).')}
+          onConfirm={() => setDone('v3.prefab.json moved to the Recycle Bin (demo).')}
         >
           <p>
             The file and its renders in out/v3_3d/ go to the Recycle Bin. build.py and the design

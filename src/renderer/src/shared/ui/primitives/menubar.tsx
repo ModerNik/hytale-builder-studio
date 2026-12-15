@@ -26,7 +26,9 @@ function Menubar({
   )
 }
 
-function MenubarMenu(props: React.ComponentProps<typeof MenubarPrimitive.Menu>): React.ReactElement {
+function MenubarMenu(
+  props: React.ComponentProps<typeof MenubarPrimitive.Menu>
+): React.ReactElement {
   return <MenubarPrimitive.Menu data-slot="menubar-menu" {...props} />
 }
 
@@ -38,7 +40,7 @@ function MenubarTrigger({
     <MenubarPrimitive.Trigger
       data-slot="menubar-trigger"
       className={cn(
-        'flex h-(--density-control-sm) cursor-pointer items-center rounded-sm px-2 text-(length:--density-text) font-medium text-fg-secondary outline-none select-none data-highlighted:bg-surface-hover data-highlighted:text-fg data-[state=open]:bg-surface-hover data-[state=open]:text-fg focus-visible:outline-(length:--focus-width) focus-visible:outline-focus',
+        'flex h-(--density-control-sm) cursor-pointer items-center rounded-md px-2 text-(length:--density-text) font-medium text-fg-secondary outline-none select-none data-highlighted:bg-surface-hover data-highlighted:text-fg data-[state=open]:bg-surface-hover data-[state=open]:text-fg focus-visible:outline-(length:--focus-width) focus-visible:outline-focus',
         className
       )}
       {...props}
@@ -46,7 +48,9 @@ function MenubarTrigger({
   )
 }
 
-function MenubarGroup(props: React.ComponentProps<typeof MenubarPrimitive.Group>): React.ReactElement {
+function MenubarGroup(
+  props: React.ComponentProps<typeof MenubarPrimitive.Group>
+): React.ReactElement {
   return <MenubarPrimitive.Group data-slot="menubar-group" {...props} />
 }
 
@@ -126,7 +130,7 @@ function MenubarCheckboxItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}
@@ -147,7 +151,7 @@ function MenubarRadioItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-accent-text!" />
+          <CircleIcon className="size-2 fill-current text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}
@@ -184,7 +188,10 @@ function MenubarSeparator({
 }
 
 /** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
-function MenubarShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
+function MenubarShortcut({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="menubar-shortcut" className={cn(menuShortcut, className)} {...props} />
 }
 

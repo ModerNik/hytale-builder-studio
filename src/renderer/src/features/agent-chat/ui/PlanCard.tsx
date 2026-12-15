@@ -126,8 +126,8 @@ export function PlanCard({
     <section
       aria-labelledby={id}
       className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-lg border bg-surface-raised p-3',
-        interactive ? 'border-accent-subtle-border' : 'border-border-default',
+        'flex min-w-0 flex-col gap-2 rounded-2xl border bg-surface-raised p-2',
+        interactive ? 'border-primary-subtle-border' : 'border-border-default',
         className
       )}
     >
@@ -136,7 +136,7 @@ export function PlanCard({
           id={id}
           className={cn(
             'flex items-center gap-1.5 text-base font-medium',
-            interactive ? 'text-accent-text' : 'text-fg-secondary'
+            interactive ? 'text-primary-text' : 'text-fg-secondary'
           )}
         >
           <ListTodo aria-hidden className="size-3.5 shrink-0" />
@@ -215,12 +215,12 @@ export function PlanCard({
           {selection && (
             <div
               style={{ top: selection.top, left: selection.left }}
-              className="absolute z-(--z-floating) rounded-md border border-border-default bg-surface-overlay p-0.5 shadow-md"
+              className="absolute z-(--z-floating) rounded-lg border border-border-default bg-surface-overlay p-0.5 shadow-md"
             >
               <Button
                 size="xs"
                 variant="ghost"
-                className="h-(--density-control-sm)"
+                className="h-(--density-control-sm) rounded-md"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={startComment}
               >
@@ -232,8 +232,8 @@ export function PlanCard({
       )}
 
       {pendingQuote && (
-        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent-subtle-border bg-surface-sunken p-2">
-          <blockquote className="line-clamp-2 border-l-2 border-accent-solid pl-2 text-sm text-fg-secondary">
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-primary-subtle-border bg-surface-sunken p-2">
+          <blockquote className="line-clamp-2 border-l-2 border-primary-solid pl-2 text-sm text-fg-secondary">
             {pendingQuote}
           </blockquote>
           <Input
@@ -282,7 +282,7 @@ export function PlanCard({
               className="flex min-w-0 items-start gap-1.5 rounded-md border border-border-subtle bg-surface-sunken p-2"
             >
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <blockquote className="line-clamp-2 border-l-2 border-accent-solid pl-2 text-xs text-fg-secondary">
+                <blockquote className="line-clamp-2 border-l-2 border-primary-solid pl-2 text-xs text-fg-secondary">
                   {c.quote}
                 </blockquote>
                 <p className="text-sm wrap-anywhere text-fg">{c.text}</p>

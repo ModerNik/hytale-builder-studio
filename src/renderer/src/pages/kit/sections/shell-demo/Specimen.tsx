@@ -1,4 +1,4 @@
-// A labelled specimen on the kit page; `resizable` lets the reader drag its width to see container breakpoints.
+// A labeled specimen on the kit page; `resizable` lets the reader drag its width to see container breakpoints.
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 

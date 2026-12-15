@@ -1,5 +1,5 @@
 // Build location (Variant B — Slim Inspector Rail): interactive BlueMap-style 3D world map with
-// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a .litematic exists).
+// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a prefab draft exists).
 import { useEffect, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from '@tanstack/react-router'
@@ -15,11 +15,10 @@ import {
   Sun,
   User
 } from 'lucide-react'
-import type { WorldDimension } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { useBuild } from '@/entities/build/model/builds'
 import { errorText, versionName } from '@/entities/build/model/workspace'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { ClipHeightControl } from '@/entities/viewer/ui/ViewerControls'
 import { ViewerToolbar, ViewerToolbarSeparator } from '@/entities/viewer/ui/ViewerOverlay'
 import { boxDimensions, formatOriginLine, normalizeBox } from '@/entities/world-map/model/placement'
@@ -51,12 +50,6 @@ import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/mo
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { useSiteLocation } from '../model/location'
 
-const DIM_LABELS: Record<WorldDimension, string> = {
-  overworld: 'Overworld',
-  nether: 'Nether',
-  end: 'End'
-}
-
 const AXES = [
   ['X', 'text-axis-x'],
   ['Y', 'text-axis-y'],
@@ -72,8 +65,8 @@ function Location({ name }: { name: string }): ReactElement {
   const navigate = useNavigate()
   const build = useBuild(name).data
   const settings = useSettings().data
-  const target = build?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pack = useMinecraftPack(target)
+  const target = build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const pack = useHytalePack(target)
   const versions = build?.versions ?? []
 
   const loc = useSiteLocation(name, target, versions)
@@ -139,14 +132,14 @@ function Location({ name }: { name: string }): ReactElement {
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
         {!loc.world ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-3 text-sm text-fg-secondary">
-            <p>Choose a Minecraft world to inspect terrain and configure placement settings.</p>
+            <p>Choose a Hytale world to inspect terrain and configure placement settings.</p>
             <Button size="sm" variant="outline" onClick={() => void loc.pickWorldFolder()}>
               <FolderOpen /> Choose world folder…
             </Button>
           </div>
         ) : (
           <>
-            {/* Auto-adaptive mode switch: only shown once a .litematic draft exists */}
+            {/* Auto-adaptive mode switch: only shown once a prefab draft exists */}
             {loc.hasDrafts && (
               <SegmentedControl
                 size="sm"
@@ -160,33 +153,14 @@ function Location({ name }: { name: string }): ReactElement {
               </SegmentedControl>
             )}
 
-            {/* Dimension & folder picker */}
-            <div className="flex items-center gap-1.5">
-              <Select
-                value={loc.dimension}
-                onValueChange={(v) => loc.setDimension(v as WorldDimension)}
-                disabled={loc.availableDimensions.length <= 1}
-              >
-                <SelectTrigger size="sm" aria-label="Dimension" className="min-w-0 flex-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {loc.availableDimensions.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {DIM_LABELS[d]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <IconButton
-                size="icon-sm"
-                variant="outline"
-                label="Choose world folder…"
-                onClick={() => void loc.pickWorldFolder()}
-              >
-                <FolderOpen />
-              </IconButton>
-            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="self-start"
+              onClick={() => void loc.pickWorldFolder()}
+            >
+              <FolderOpen /> Choose world folder…
+            </Button>
 
             <hr className="border-border-subtle" />
 
@@ -327,7 +301,7 @@ function Location({ name }: { name: string }): ReactElement {
             )}
 
             {/* Copyable ORIGIN chip */}
-            <div className="flex items-center gap-1 rounded-md border border-border-subtle bg-surface-sunken ps-2.5">
+            <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-2.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-fg">
                 {originLine}
               </code>
@@ -360,14 +334,14 @@ function Location({ name }: { name: string }): ReactElement {
         </div>
       ) : noWorlds ? (
         <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="No Minecraft worlds found">
+          <EmptyState icon={Globe} size="panel" title="No Hytale worlds found">
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <Button variant="default" onClick={() => void loc.pickWorldFolder()}>
                 <FolderOpen /> Choose world folder…
               </Button>
               <Button
                 variant="outline"
-                onClick={() => void navigate({ to: '/settings', search: { section: 'minecraft' } })}
+                onClick={() => void navigate({ to: '/settings', search: { section: 'hytale' } })}
               >
                 Settings
               </Button>
@@ -376,7 +350,7 @@ function Location({ name }: { name: string }): ReactElement {
         </div>
       ) : needsWorldChoice ? (
         <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="Choose a Minecraft world">
+          <EmptyState icon={Globe} size="panel" title="Choose a Hytale world">
             <p className="text-sm text-fg-secondary">
               Select a world save to explore terrain and place this build. Your choice and settings
               are remembered automatically.
@@ -429,6 +403,7 @@ function Location({ name }: { name: string }): ReactElement {
         <WorldMapViewport
           source={loc.source}
           pack={pack.data ?? null}
+          patchline={target}
           cameraMode={loc.cameraMode}
           onCameraModeChange={loc.setCameraMode}
           lighting={loc.lighting}
@@ -519,7 +494,7 @@ function Location({ name }: { name: string }): ReactElement {
 
             <ViewerToolbarSeparator />
 
-            {loc.worldInfo.data?.spawn && loc.dimension === 'overworld' && (
+            {loc.worldInfo.data?.spawn && (
               <IconButton
                 size="icon-sm"
                 variant="ghost"
@@ -529,18 +504,16 @@ function Location({ name }: { name: string }): ReactElement {
                 <Compass />
               </IconButton>
             )}
-            {loc.worldInfo.data?.player &&
-              (!loc.worldInfo.data.playerDimension ||
-                loc.worldInfo.data.playerDimension === loc.dimension) && (
-                <IconButton
-                  size="icon-sm"
-                  variant="ghost"
-                  label="Jump to player position"
-                  onClick={loc.jumpToPlayer}
-                >
-                  <User />
-                </IconButton>
-              )}
+            {loc.worldInfo.data?.player && (
+              <IconButton
+                size="icon-sm"
+                variant="ghost"
+                label="Jump to player position"
+                onClick={loc.jumpToPlayer}
+              >
+                <User />
+              </IconButton>
+            )}
 
             <Popover
               open={jumpOpen}

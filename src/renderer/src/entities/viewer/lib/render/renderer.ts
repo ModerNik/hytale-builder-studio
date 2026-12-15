@@ -8,17 +8,21 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js'
 import { selectionPass } from './selection'
 import { N8AOPass } from 'n8ao'
-import { BUCKETS, Mesher, type BlockColorMap } from './mesher'
-import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
+import { BUCKETS, HytaleMesher, type BlockColorMap } from './mesher'
+import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type HytaleResources } from './resources'
 import {
   blockAt,
+  cellAt,
   grow,
   isAir,
-  readSchematic,
+  readPrefab,
+  resolveOrigin,
   setBlock,
-  type Schematic,
-  type Vec3
-} from './schematic'
+  setFluid,
+  type HytaleVolume,
+  type Vec3,
+  type VolumeCell
+} from './prefab'
 
 export type Projection = 'perspective' | 'isometric'
 export interface SSAOPreset {
@@ -27,11 +31,11 @@ export interface SSAOPreset {
   intensity: number
 }
 
-/** One loaded file: its block grid and the group its meshes hang in (cell centres on integer coordinates). */
-export class SchematicObject {
+/** One loaded prefab: its block volume and the group its meshes hang in (cell centers on integer coordinates). */
+export class PrefabObject {
   readonly group = new THREE.Group()
   readonly materials: THREE.MeshLambertMaterial[]
-  mesher: Mesher | null = null // set once meshed: builds the clip cap
+  mesher: HytaleMesher | null = null // set once meshed: builds the clip cap
   private caps: THREE.Mesh[] = []
   private onlyMask = false
   private extent: { min: Vec3; max: Vec3 } // the file's cells and every block set since
@@ -46,16 +50,19 @@ export class SchematicObject {
       m.depthWrite = !value && !m.transparent
     })
     this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = !value
+      if (o instanceof THREE.Mesh) {
+        const isLiquid = !Array.isArray(o.material) && Boolean(o.material.userData?.isLiquid)
+        o.castShadow = !value && !isLiquid
+      }
     })
   }
 
   constructor(
     readonly id: string,
-    public schematic: Schematic,
-    res: Resources | null
+    public volume: HytaleVolume,
+    res: HytaleResources | null
   ) {
-    const { min, size } = schematic
+    const { min, size } = volume
     this.extent = { min: [...min], max: min.map((m, i) => m + size[i] - 1) as Vec3 }
     const map = res?.texture ?? null
     this.materials = BUCKETS.map(
@@ -76,28 +83,42 @@ export class SchematicObject {
   get box(): { min: Vec3; max: Vec3 } {
     return { min: [...this.extent.min], max: [...this.extent.max] }
   }
-  /** Set cells (schematic coordinates) to block states and re-mesh the chunks they touch. A cell outside the
-   *  grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
-  async apply(cells: [number, number, number, string][]): Promise<void> {
+  /** Set cells (world coordinates) to block ids (+ optional rot, filler, fluid) and re-mesh touched chunks.
+   *  A cell outside the grid grows it, with a margin, and re-meshes everything. Wait for one call before the next. */
+  async apply(
+    cells: [
+      number,
+      number,
+      number,
+      string,
+      number?,
+      number?,
+      ({ name: string; level: number } | null)?
+    ][]
+  ): Promise<void> {
     if (!this.mesher || !cells.length) return
-    const outside = cells.filter(([x, y, z]) => blockAt(this.schematic, x, y, z) === null)
+    const outside = cells.filter(([x, y, z]) => blockAt(this.volume, x, y, z) === null)
     if (outside.length) {
-      this.schematic = grow(
-        this.schematic,
+      this.volume = grow(
+        this.volume,
         outside.map(([x, y, z]) => [x, y, z])
       )
-      this.mesher.reset(this.schematic)
+      this.mesher.reset(this.volume)
     }
     const { min, max } = this.extent
-    for (const [x, y, z, state] of cells) {
-      setBlock(this.schematic, x, y, z, state)
-      if (isAir(state)) continue
+    for (const [x, y, z, state, rotation = 0, filler = 0, fluid] of cells) {
+      setBlock(this.volume, x, y, z, state, rotation, filler)
+      if (fluid !== undefined) {
+        setFluid(this.volume, x, y, z, fluid ? fluid.name : null, fluid ? fluid.level : 0)
+      }
+      const hasFluid = Boolean(fluid && !isAir(fluid.name) && fluid.level > 0)
+      if (isAir(state) && !hasFluid) continue
       ;[x, y, z].forEach((v, i) => {
         min[i] = Math.min(min[i], v)
         max[i] = Math.max(max[i], v)
       })
     }
-    const at = this.schematic.min
+    const at = this.volume.min
     if (outside.length) await this.mesher.build(this.group, this.materials)
     else
       this.mesher.rebuild(
@@ -109,7 +130,13 @@ export class SchematicObject {
     this.clippingPlanes = this.materials[0].clippingPlanes ?? [] // the clip cap follows the cells
   }
   blockAt(x: number, y: number, z: number): string | null {
-    return blockAt(this.schematic, x, y, z)
+    return blockAt(this.volume, x, y, z)
+  }
+  cellAt(x: number, y: number, z: number): VolumeCell | null {
+    return cellAt(this.volume, x, y, z)
+  }
+  resolveOrigin(x: number, y: number, z: number): Vec3 | null {
+    return resolveOrigin(this.volume, x, y, z)
   }
   get visible(): boolean {
     return this.group.visible
@@ -138,7 +165,7 @@ export class SchematicObject {
       capLayer !== undefined
         ? capLayer
         : top
-          ? Math.round(top.constant - 0.5) - this.schematic.min[1]
+          ? Math.round(top.constant - 0.5) - this.volume.min[1]
           : null
     this.caps = ly !== null && this.mesher ? this.mesher.cap(ly, this.materials) : []
     if (this.caps.length) this.group.add(...this.caps)
@@ -156,12 +183,12 @@ export class SchematicObject {
 /** Compute dynamic near/far clip planes so depth precision and far visibility hold for any build size. */
 export function computeClipPlanes(
   projection: Projection,
-  distToCentre: number,
+  distToCenter: number,
   distToTarget: number,
   radius: number
 ): { near: number; far: number } {
   const safeR = Math.max(radius, 1) * 1.2 + 4
-  const reach = Math.max(distToCentre, distToTarget)
+  const reach = Math.max(distToCenter, distToTarget)
   if (projection === 'isometric') {
     // Keep near > 0 for N8AO's depth shader while ensuring panned/zoomed large builds never clip.
     return {
@@ -169,10 +196,10 @@ export function computeClipPlanes(
       far: Math.max(safeR * 6, reach + safeR * 2.5)
     }
   }
-  const clearance = distToCentre - safeR
+  const clearance = distToCenter - safeR
   const near =
     clearance > 1
-      ? Math.max(0.05, Math.min(clearance * 0.4, distToCentre * 0.02))
+      ? Math.max(0.05, Math.min(clearance * 0.4, distToCenter * 0.02))
       : Math.max(0.05, Math.min(0.5, distToTarget * 0.005))
   const far = Math.max(200, reach + safeR * 2.5, near * 20)
   return { near, far }
@@ -185,7 +212,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   readonly controls: OrbitControls
   active: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
   private aspect = 1
-  private bounds: { centre: THREE.Vector3; radius: number } | null = null
+  private bounds: { center: THREE.Vector3; radius: number } | null = null
   private autoClip = true
 
   constructor(dom: HTMLElement) {
@@ -212,7 +239,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
       return
     }
     this.bounds = {
-      centre: box.getCenter(new THREE.Vector3()),
+      center: box.getCenter(new THREE.Vector3()),
       radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
     }
     this.updateClipPlanes()
@@ -221,10 +248,10 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     if (!this.autoClip) return
     const cam = this.active
     const distToTarget = cam.position.distanceTo(this.controls.target)
-    const centre = this.bounds?.centre ?? this.controls.target
+    const center = this.bounds?.center ?? this.controls.target
     const radius = this.bounds?.radius ?? Math.max(distToTarget * 0.5, 10)
-    const distToCentre = cam.position.distanceTo(centre)
-    const { near, far } = computeClipPlanes(this.projection, distToCentre, distToTarget, radius)
+    const distToCenter = cam.position.distanceTo(center)
+    const { near, far } = computeClipPlanes(this.projection, distToCenter, distToTarget, radius)
     if (
       Math.abs(cam.near - near) > Math.max(1e-4, cam.near * 1e-3) ||
       Math.abs(cam.far - far) > Math.max(1e-2, cam.far * 1e-3)
@@ -255,7 +282,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
       // Pull the orthographic camera outside the build's bounding sphere so ortho.near never clips the front.
       const back = new THREE.Vector3(0, 0, 1).applyQuaternion(next.quaternion).normalize()
       const minDist = this.bounds.radius * 2.5
-      const along = next.position.clone().sub(this.bounds.centre).dot(back)
+      const along = next.position.clone().sub(this.bounds.center).dot(back)
       if (along < minDist) next.position.addScaledVector(back, minDist - along)
     }
     this.active = next
@@ -269,13 +296,13 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.autoClip = true
     this.setProjection(projection)
     const d = dir.clone().normalize()
-    const centre = box.getCenter(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
-    this.bounds = { centre: centre.clone(), radius }
+    this.bounds = { center: center.clone(), radius }
     const cam = this.active
     cam.up.set(0, 1, 0)
-    cam.position.copy(centre).addScaledVector(d, radius * 2.5)
-    cam.lookAt(centre)
+    cam.position.copy(center).addScaledVector(d, radius * 2.5)
+    cam.lookAt(center)
     cam.updateMatrixWorld(true)
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
@@ -284,7 +311,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
         i & 1 ? box.max.x : box.min.x,
         i & 2 ? box.max.y : box.min.y,
         i & 4 ? box.max.z : box.min.z
-      ).sub(centre)
+      ).sub(center)
     )
     if (cam instanceof THREE.OrthographicCamera) {
       const w = Math.max(...corners.map((c) => Math.abs(c.dot(right))))
@@ -302,10 +329,10 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
           (c) => c.dot(d) + Math.max(Math.abs(c.dot(right)) / th, Math.abs(c.dot(up)) / tv)
         )
       )
-      cam.position.copy(centre).addScaledVector(d, dist * 1.05)
+      cam.position.copy(center).addScaledVector(d, dist * 1.05)
       this.controls.maxDistance = Infinity
     }
-    this.controls.target.copy(centre)
+    this.controls.target.copy(center)
     this.updateClipPlanes()
     this.setAspect(this.aspect)
     this.controls.update()
@@ -338,7 +365,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
 }
 
 export interface RendererOptions {
-  resources: Resources | null // null: colour-only cubes from `colors`
+  resources: HytaleResources | null // null: color-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
 }
@@ -348,10 +375,10 @@ export class Renderer {
   readonly scene = new THREE.Scene()
   readonly cameras: CameraManager
   readonly lights = new THREE.Group() // the look's lights
-  resources: Resources | null
+  resources: HytaleResources | null
   colors: BlockColorMap | null
   fps = 0
-  private objects = new Map<string, SchematicObject>()
+  private objects = new Map<string, PrefabObject>()
   private dirty = true
   private raf = 0
   private frames: number[] = []
@@ -493,22 +520,22 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
-  /** Read a file and mesh it into the scene under `id` (replacing any object of that id). */
-  async loadSchematic(
+  /** Read a prefab file and mesh it into the scene under `id` (replacing any object of that id). */
+  async loadPrefab(
     id: string,
     buf: ArrayBuffer | Uint8Array,
     opts: { onProgress?: (frac: number) => void; stale?: () => boolean } = {}
-  ): Promise<SchematicObject | null> {
-    const schematic = await readSchematic(buf)
+  ): Promise<PrefabObject | null> {
+    const volume = await readPrefab(buf)
     if (opts.stale?.()) return null
-    const obj = new SchematicObject(id, schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
+    const obj = new PrefabObject(id, volume, this.resources)
+    obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
     const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
     if (!done || opts.stale?.()) {
       obj.dispose()
       return null
     }
-    this.removeSchematic(id)
+    this.removePrefab(id)
     this.objects.set(id, obj)
     this.scene.add(obj.group)
     this.syncCameraBounds()
@@ -520,20 +547,20 @@ export class Renderer {
     for (const o of this.objects.values()) box.expandByObject(o.group)
     this.cameras.setBounds(box)
   }
-  getSchematic(id: string): SchematicObject | undefined {
+  getPrefab(id: string): PrefabObject | undefined {
     return this.objects.get(id)
   }
-  getAllSchematics(): SchematicObject[] {
+  getAllPrefabs(): PrefabObject[] {
     return [...this.objects.values()]
   }
-  removeSchematic(id: string): void {
+  removePrefab(id: string): void {
     this.objects.get(id)?.dispose()
     this.objects.delete(id)
     this.syncCameraBounds()
     this.invalidate()
   }
   removeAll(): void {
-    for (const id of [...this.objects.keys()]) this.removeSchematic(id)
+    for (const id of [...this.objects.keys()]) this.removePrefab(id)
   }
 
   /** Render one frame at width x height and encode it (the on-screen size is restored after). */

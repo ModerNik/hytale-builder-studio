@@ -15,7 +15,9 @@ export default function AccordionSection(): ReactElement {
       <Accordion type="single" collapsible defaultValue="a">
         <AccordionItem value="a">
           <AccordionTrigger>What does Draft do?</AccordionTrigger>
-          <AccordionContent>Runs build.py in the engine and saves a new version you can compare.</AccordionContent>
+          <AccordionContent>
+            Runs build.py in the engine and saves a new version you can compare.
+          </AccordionContent>
         </AccordionItem>
         <AccordionItem value="b">
           <AccordionTrigger>{LONG}</AccordionTrigger>

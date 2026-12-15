@@ -11,14 +11,14 @@ import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Values and read-outs' }
 
-// measured block colours as the app reads them from block_colors.json (sample values)
+// measured block colors as the app reads them from block_colors.json (sample values)
 const BLOCKS: [string, string | null, number][] = [
-  ['minecraft:stone_bricks', 'rgb(122,121,122)', 4210],
-  ['minecraft:spruce_planks', 'rgb(115,85,49)', 1876],
-  ['minecraft:oak_stairs[facing=east,half=top,shape=straight]', 'rgb(162,131,79)', 412],
-  ['minecraft:dark_oak_log[axis=y]', 'rgb(60,46,26)', 288],
-  ['minecraft:cobblestone_wall', 'rgb(128,127,128)', 96],
-  ['minecraft:lantern[hanging=true]', 'rgb(106,91,67)', 12],
+  ['Rock_Stone_Brick', 'rgb(122,121,122)', 4210],
+  ['Wood_Softwood_Planks', 'rgb(115,85,49)', 1876],
+  ['Wood_Oak_Stairs@r=34', 'rgb(162,131,79)', 412],
+  ['Wood_Dark_Trunk', 'rgb(60,46,26)', 288],
+  ['Rock_Stone_Cobble_Wall', 'rgb(128,127,128)', 96],
+  ['Deco_Lantern', 'rgb(106,91,67)', 12],
   ['mymod:mystery_block', null, 3]
 ]
 
@@ -36,11 +36,7 @@ export default function DataValues(): ReactElement {
                 {
                   label: 'Block',
                   value: (
-                    <BlockChip
-                      state="minecraft:oak_stairs[facing=east,half=top]"
-                      color="rgb(162,131,79)"
-                      showProps
-                    />
+                    <BlockChip state="Wood_Oak_Stairs@r=34" color="rgb(162,131,79)" showProps />
                   )
                 },
                 { label: 'Cell', value: '12 4 -7', mono: true, copy: '12 4 -7' },
@@ -53,7 +49,7 @@ export default function DataValues(): ReactElement {
             <Narrow width={13.75}>
               <KeyValueList
                 items={[
-                  { label: 'Version', value: 'stone_watchtower_v3.litematic', mono: true },
+                  { label: 'Version', value: 'stone_watchtower_v3.prefab.json', mono: true },
                   { label: 'Size', value: '48 × 31 × 52 blocks', mono: true },
                   { label: 'Paste at', value: '-212 64 1408', mono: true, copy: '-212 64 1408' }
                 ]}
@@ -75,7 +71,7 @@ export default function DataValues(): ReactElement {
       </Sub>
       <Sub
         title="BlockChip and Swatch"
-        note="A block's measured colour beside its short id; the full state is the tooltip. An unknown colour shows a dashed outline."
+        note="A block's measured color beside its short id; the full state is the tooltip. An unknown color shows a dashed outline."
       >
         <Grid min="18rem">
           <Cell label="Material list rows">
@@ -89,11 +85,7 @@ export default function DataValues(): ReactElement {
           </Cell>
           <Cell label="With properties, and swatch sizes">
             <div className="flex flex-col gap-3">
-              <BlockChip
-                state="minecraft:oak_stairs[facing=east,half=top,shape=straight]"
-                color="rgb(162,131,79)"
-                showProps
-              />
+              <BlockChip state="Wood_Oak_Stairs@r=34" color="rgb(162,131,79)" showProps />
               <div className="flex items-center gap-2">
                 <Swatch color="rgb(122,121,122)" />
                 <Swatch color="rgb(122,121,122)" size="md" />
@@ -106,7 +98,7 @@ export default function DataValues(): ReactElement {
       </Sub>
       <Sub
         title="CoordinateReadout"
-        note="x / y / z with the axis colours; copy puts “x y z” on the clipboard in game order."
+        note="x / y / z with the axis colors; copy puts “x y z” on the clipboard in game order."
       >
         <Cell label="Paste position and a picked cell">
           <div className="flex flex-col gap-2">
@@ -126,7 +118,7 @@ export default function DataValues(): ReactElement {
         <Grid min="18rem">
           <Cell label="Reveal and open">
             <FileRef
-              path="builds/stone_watchtower/out/stone_watchtower_v3.litematic"
+              path="builds/stone_watchtower/out/stone_watchtower_v3.prefab.json"
               onReveal={() => undefined}
               onOpen={() => undefined}
             />
@@ -134,7 +126,7 @@ export default function DataValues(): ReactElement {
           <Cell label="Narrow, Windows path">
             <Narrow width={15}>
               <FileRef
-                path="C:\Users\you\AppData\Roaming\.minecraft\schematics\stone_watchtower.litematic"
+                path="D:\Games\Hytale\UserData\Saves\Creative\prefabs\stone_watchtower.prefab.json"
                 onReveal={() => undefined}
               />
             </Narrow>

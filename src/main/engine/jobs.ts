@@ -10,12 +10,15 @@ import {
 } from '@shared/api'
 import { lineSplitter, parseEvent } from '@shared/events'
 import { pythonEnv, resolved } from '../app/settings'
+import { killTree } from '../app/process'
 import { stagingDir } from '../workspace/ship'
 
+export { killTree }
+
 const LOG_BATCH_MS = 100 // one IPC message per batch: a chatty build sent thousands per second
-// build.py has no dump part: call mcb.dump the way the bridge does, in its own process
+// build.py has no dump part: call hyb.dump the way the bridge does, in its own process
 const DUMP =
-  "import sys; from mcb.bridge import dump; print(dump(sys.argv[1], sys.argv[2], int(sys.argv[3]))['text'])"
+  "import sys; from hyb.bridge import dump; print(dump(sys.argv[1], sys.argv[2], int(sys.argv[3]))['text'])"
 
 export function jobArgs(spec: JobSpec): string[] {
   if (spec.part === 'dump') return ['-c', DUMP, spec.path, spec.axis, String(spec.index)]
@@ -37,13 +40,6 @@ export function jobArgs(spec: JobSpec): string[] {
   return args
 }
 
-export function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return
-  if (process.platform === 'win32')
-    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
-  else child.kill('SIGKILL')
-}
-
 export class JobService {
   private jobs: Job[] = []
   private procs = new Map<number, ChildProcess>()
@@ -57,7 +53,7 @@ export class JobService {
 
   run(spec: JobSpec, s: Settings = resolved()): number {
     const job: Job = {
-      minecraftVersion: s.minecraftVersion,
+      patchline: s.patchline,
       id: this.next++,
       spec,
       state: 'running',
@@ -85,7 +81,7 @@ export class JobService {
     }
     const env = pythonEnv(s)
     if (spec.part === 'full' && spec.ship)
-      env.MCB_SCHEMATICS = job.staging = stagingDir(s.cache, spec.build)
+      env.HYB_PREFABS = env.HYB_SCHEMATICS = job.staging = stagingDir(s.cache, spec.build)
     const child = spawn(s.python, jobArgs(spec), { cwd: s.workspace, env, windowsHide: true })
     this.procs.set(job.id, child)
     const out = lineSplitter()
@@ -118,7 +114,7 @@ export class JobService {
     const child = this.procs.get(id)
     const job = this.jobs.find((j) => j.id === id)
     if (!child || !job) return
-    job.state = 'cancelled'
+    job.state = 'canceled'
     killTree(child)
   }
 

@@ -24,7 +24,7 @@ vi.mock('./provider-config', async (original) => ({
 
 const ID = '019abcde-1234-7000-8000-000000000001'
 const ID2 = '019abcde-1234-7000-8000-000000000002'
-const VERSION = 'builds/tower/out/a.litematic'
+const VERSION = 'builds/tower/out/a.prefab.json'
 const SHEET = 'builds/tower/out/a_3d/sheet.png'
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -217,7 +217,7 @@ describe('Codex app-server provider', () => {
         type: 'commandExecution',
         id: 'shell-1',
         command: 'python builds/tower/build.py check',
-        aggregatedOutput: '@mcb {"v":1,"event":"done","seconds":1}',
+        aggregatedOutput: '@hyb {"v":1,"event":"done","seconds":1}',
         exitCode: 0,
         status: 'completed'
       }
@@ -364,6 +364,14 @@ describe('Codex app-server provider', () => {
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(66, expect.objectContaining({ success: false }))
     )
+
+    // completing a lane turn preserves its `build#lane` ownership so it never leaks into main Chat
+    // and can be resumed on subsequent variant turns
+    t.complete()
+    expect(await t.agent.sessions('tower')).toEqual([])
+    await expect(
+      t.agent.send({ ...t.send, text: 'follow up', resume: { provider: 'codex', id: ID } })
+    ).resolves.toBe('turn-1')
   })
 
   it('lets go of a fork when the forking agent has no session of its own', async () => {
@@ -509,9 +517,9 @@ describe('Codex app-server provider', () => {
     )
     await t.agent.send(t.send)
     const [, args, options] = vi.mocked(t.deps.connect!).mock.calls[0]
-    expect(args).toContain('mcp_servers.docs.env_http_headers.Auth="MCB_MCP_DOCS_0"')
+    expect(args).toContain('mcp_servers.docs.env_http_headers.Auth="HYB_MCP_DOCS_0"')
     expect(args.join(' ')).not.toContain('secret')
-    expect(options.env.MCB_MCP_DOCS_0).toBe('secret')
+    expect(options.env.HYB_MCP_DOCS_0).toBe('secret')
     expect(await t.agent.commands()).toEqual([{ name: 'castle', description: 'Castles', hint: '' }])
     expect(await t.agent.mcp()).toEqual([
       { name: 'docs', status: 'notStarted', scope: 'config', error: 'boom' }
@@ -647,7 +655,7 @@ describe('Codex app-server provider', () => {
     expect(t.agent.state.status).toBe('starting')
     await t.agent.interrupt()
     release({})
-    await expect(sending).rejects.toThrow('cancelled')
+    await expect(sending).rejects.toThrow('canceled')
     expect(t.agent.state).toMatchObject({ status: 'off', sessionId: null })
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/start', expect.anything())
   })
@@ -697,7 +705,7 @@ describe('Codex app-server provider', () => {
     )
     expect(t.conn.reject).toHaveBeenCalledWith(
       99,
-      expect.stringContaining('active Builder Studio turn')
+      expect.stringContaining('active Hytale Builder Studio turn')
     )
     expect(t.deps.tools.show).not.toHaveBeenCalled()
   })
@@ -810,7 +818,7 @@ describe('Codex app-server provider', () => {
             question: 'Which stone?',
             isOther: true,
             isSecret: false,
-            options: [{ label: 'Deepslate', description: 'Dark slate' }]
+            options: [{ label: 'Basalt', description: 'Dark volcanic stone' }]
           },
           {
             id: 'secret_note',
@@ -836,11 +844,11 @@ describe('Codex app-server provider', () => {
     t.agent.permit({
       id: 'codex:71',
       decision: 'allow',
-      answers: { stone: ['Deepslate'], secret_note: ['abc'] }
+      answers: { stone: ['Basalt'], secret_note: ['abc'] }
     })
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(71, {
-        answers: { stone: { answers: ['Deepslate'] }, secret_note: { answers: ['abc'] } }
+        answers: { stone: { answers: ['Basalt'] }, secret_note: { answers: ['abc'] } }
       })
     )
 

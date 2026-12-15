@@ -11,10 +11,23 @@ export default function SliderSection(): ReactElement {
     <div className="flex flex-col gap-6">
       <Specimens className="*:w-64">
         <Specimen label="with value label">
-          <Slider aria-label="Clip height" value={clip} onValueChange={setClip} max={64} showValue formatValue={(v) => `y ${v}`} />
+          <Slider
+            aria-label="Clip height"
+            value={clip}
+            onValueChange={setClip}
+            max={64}
+            showValue
+            formatValue={(v) => `y ${v}`}
+          />
         </Specimen>
         <Specimen label="uncontrolled, step 5">
-          <Slider aria-label="Opacity" defaultValue={[60]} step={5} showValue formatValue={(v) => `${v}%`} />
+          <Slider
+            aria-label="Opacity"
+            defaultValue={[60]}
+            step={5}
+            showValue
+            formatValue={(v) => `${v}%`}
+          />
         </Specimen>
         <Specimen label="range (two thumbs)">
           <Slider aria-label="Layer range" defaultValue={[10, 48]} max={64} showValue />

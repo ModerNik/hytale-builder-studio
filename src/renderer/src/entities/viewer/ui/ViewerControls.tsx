@@ -1,4 +1,4 @@
-// Viewer controls: the parts toolbar (colour by Blocks or Parts, Isolate, n selected) and the
+// Viewer controls: the parts toolbar (color by Blocks or Parts, Isolate, n selected) and the
 // clip height control ([ and ] step a layer).
 import type { ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'
@@ -51,7 +51,7 @@ export function PartsToolbar({
         disabled={none}
         onClick={() => onIsolate(!isolate)}
         title={none ? 'Pick a part to isolate it' : 'Show only the selected parts'}
-        className={cn(viewerToolButton, 'aria-pressed:bg-accent-subtle')}
+        className={cn(viewerToolButton, 'aria-pressed:bg-primary-subtle')}
       >
         <Focus aria-hidden="true" />
         Isolate

@@ -1,7 +1,10 @@
 // The Edit tab and the tool rail: the tool, the block to place, the selection, what clicks and hovers in the
-// 3D view do, undo and redo, and saving the hand edits to builds/<b>/data/edits.json.
+// 3D view do, undo and redo, atomic multi-block editing, and saving hand edits to builds/<b>/data/edits.json.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { FluidInfo, HitboxBox } from '@shared/api'
+import { cellDisplayLabel, isAirCell, parseCellState, type EditFluid } from '@shared/hytale-edits'
+import { verifyRotation } from '@shared/hytale-math'
 import { studio } from '@/shared/api/studio'
 import { useShortcuts } from '@/shared/lib/shortcuts'
 import { errorMessage } from '@/shared/ui/feedback/errors'
@@ -16,10 +19,14 @@ import type {
   ViewerHit,
   ViewerPick
 } from '@/entities/viewer/ui/BuildViewer'
-import { useBlockRegistry } from '@/entities/block/model/blocks'
+import { useBlockCatalog } from '@/entities/block/model/blocks'
 import { useBlockIcons } from '@/entities/block/model/icons'
-import { recentIds, useBlockPicks } from '@/entities/block/model/recent'
-import { fullState, parseState, type BlockInfo } from '@/entities/block/model/registry'
+import { useBlockPicks } from '@/entities/block/model/recent'
+import {
+  formatHytaleSelection,
+  parseHytaleSelection,
+  type BlockInfo
+} from '@/entities/block/model/registry'
 import { blockColor, useBlockColor, useBlockColors } from '@/entities/build/model/blocks'
 import { MAX_CELLS, readOf, type Block, type ToolId } from '@/entities/block-edit/model/edit'
 import { along, every } from '@/entities/block-edit/model/geometry'
@@ -29,6 +36,13 @@ import {
   viewLayer,
   type History
 } from '@/entities/block-edit/model/history'
+import {
+  buildAtomicEraseChanges,
+  buildAtomicPlaceChanges,
+  footprintBoxAt,
+  resolveFootprintCells,
+  type HitboxLookup
+} from '@/entities/block-edit/model/multiblock'
 import { useEdits, type SaveState } from '@/entities/block-edit/model/store'
 import { fillAt } from '@/features/block-tools/fill/model/fill'
 import {
@@ -49,9 +63,10 @@ import { DEFAULT_OPTIONS, SIZED, resize, summary, type ToolOptions } from './opt
 import { TOOLS, toolOf } from './tools'
 
 const SAVE_MS = 500
-const AIR = /^minecraft:(?:cave_|void_)?air$/
 const HOVERED = new Set<ToolId>(['place', 'erase', 'pick', 'fill', 'ruler', ...STROKES])
 const ZERO = [0, 0, 0] as const
+const EMPTY_FLUIDS: FluidInfo[] = []
+const EMPTY_HITBOXES: Record<string, HitboxBox[]> = {}
 const sized = (t: ToolId): t is (typeof SIZED)[number] => (SIZED as readonly ToolId[]).includes(t)
 
 export interface Selection {
@@ -62,7 +77,9 @@ export interface Selection {
 }
 export interface PlaceBlock {
   info: BlockInfo
-  props: Record<string, string>
+  state: string // 'default' or a state name in info.states
+  rot: number // 0..63, valid for info.variantRotation
+  fluid: EditFluid | null
 }
 
 const key = (c: readonly number[]): string => c.join(',')
@@ -70,7 +87,7 @@ const key = (c: readonly number[]): string => c.join(',')
 const sameHit = (a: ViewerHit | null, b: ViewerHit | null): boolean =>
   a === b ||
   (!!a && !!b && a.cell.join() === b.cell.join() && a.adjacent.join() === b.adjacent.join())
-export const blockName = (state: string): string => parseState(state).id.replace(/^minecraft:/, '')
+export const blockName = (state: string): string => cellDisplayLabel(state)
 const boxOf = (a: Cell, b: Cell): { min: Cell; max: Cell } => ({
   min: a.map((v, i) => Math.min(v, b[i])) as Cell,
   max: a.map((v, i) => Math.max(v, b[i])) as Cell
@@ -83,6 +100,8 @@ export interface BlockEditor {
   tool: ToolId
   setTool: (tool: ToolId) => void
   blocks: BlockInfo[]
+  fluids: FluidInfo[]
+  hitboxes: Record<string, HitboxBox[]>
   place: PlaceBlock | null
   setPlace: (block: PlaceBlock) => void
   selection: Selection | null
@@ -94,9 +113,12 @@ export interface BlockEditor {
   save: SaveState
   icon: (state: string) => string | undefined
   color: (id: string) => string | null
+  /** Block ids placed lately, newest first. */
   recent: string[]
-  favourites: string[]
-  toggleFavourite: (id: string) => void
+  favorites: string[]
+  toggleFavorite: (id: string) => void
+  forget: (id: string) => void
+  clearRecent: () => void
   /** The Ruler's two cells in build coordinates, the second following the pointer until it is clicked. */
   ruler: Measure | null
   clearRuler: () => void
@@ -131,7 +153,7 @@ export function useBlockEditor({
   origin = ZERO,
   hasVersion,
   newest,
-  minecraftVersion,
+  patchline,
   pack,
   onSelect,
   selectParts = false
@@ -146,17 +168,23 @@ export function useBlockEditor({
   hasVersion: boolean
   /** The shown version is the newest: hand edits draw over it and can be made. */
   newest: boolean
-  minecraftVersion: string
+  patchline: string
   pack: string | null | undefined
   /** A click the Select tool passes on (inspecting a block, picking parts). */
   onSelect?: (p: ViewerPick) => void
-  /** Coloured by parts: Select clicks only pick parts and leave no block or box selected. */
+  /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
   selectParts?: boolean
 }): BlockEditor {
-  const registry = useBlockRegistry(minecraftVersion)
-  const icon = useBlockIcons(pack)
-  const color = useBlockColor()
-  const colors = useBlockColors().data
+  const catalog = useBlockCatalog(patchline)
+  const blocks = useMemo(() => catalog.data?.blocks ?? [], [catalog.data])
+  const fluids = useMemo(() => catalog.data?.fluids ?? EMPTY_FLUIDS, [catalog.data])
+  const hitboxes = useMemo(() => catalog.data?.hitboxes ?? EMPTY_HITBOXES, [catalog.data])
+  const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks])
+  const lookup = useMemo<HitboxLookup>(() => ({ byId, hitboxes }), [byId, hitboxes])
+
+  const icon = useBlockIcons(pack, byId)
+  const color = useBlockColor(patchline)
+  const colors = useBlockColors(patchline).data
   const picks = useBlockPicks()
   const history = useEdits((s) => s.history)
   const save = useEdits((s) => s.save)
@@ -181,7 +209,10 @@ export function useBlockEditor({
     pending: Map<string, string | null>
     full: boolean
   } | null>(null)
-  const [pending, setPending] = useState<ReadonlyMap<string, string | null> | null>(null)
+  const [pending, setPending] = useState<{
+    map: ReadonlyMap<string, string | null>
+    rev: number
+  } | null>(null)
   const [selectedIn, setSelectedIn] = useState(source)
   if (selectedIn !== source) {
     setSelectedIn(source)
@@ -197,8 +228,6 @@ export function useBlockEditor({
     setMovesFor(selection)
     setMoves(STILL)
   }
-  const blocks = useMemo(() => registry.data ?? [], [registry.data])
-  const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks])
 
   // load the build's hand edits once a session; a file that cannot be read is never overwritten
   useEffect(() => {
@@ -217,7 +246,7 @@ export function useBlockEditor({
     }
   }, [build])
 
-  // save half a second after the last change, and at once when the Workspace closes
+  // save half a second after the last change, on build switch, and at once when the Workspace closes
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveNow = useRef<(() => void) | null>(null)
   useEffect(() => {
@@ -227,7 +256,7 @@ export function useBlockEditor({
     saveNow.current = () => {
       clearTimeout(timer.current)
       saveNow.current = null
-      setSave('saving')
+      if (useEdits.getState().build === b) setSave('saving')
       studio.edits.save(b, encodeLayer(h.layer)).then(
         () => useEdits.getState().build === b && setSave('saved'),
         (e) => {
@@ -238,7 +267,14 @@ export function useBlockEditor({
     }
     timer.current = setTimeout(() => saveNow.current?.(), SAVE_MS)
   }, [changed])
-  useEffect(() => () => saveNow.current?.(), [])
+  useEffect(
+    () => () => {
+      saveNow.current?.()
+      stroke.current = null
+      setPending(null)
+    },
+    [build]
+  )
 
   const blocked: BlockEditor['blocked'] = !hasVersion
     ? 'no-version'
@@ -246,9 +282,9 @@ export function useBlockEditor({
       ? 'older'
       : unreadable === build
         ? 'unreadable'
-        : registry.isLoading || !loaded
+        : catalog.isLoading || !loaded
           ? 'loading'
-          : !registry.data
+          : !catalog.data
             ? 'no-tools'
             : null
   const editable = blocked === null
@@ -260,11 +296,15 @@ export function useBlockEditor({
       cells.map(([c, s]) => [toBuild(c), s])
     )
 
-  const infoOf = (state: string): PlaceBlock | null => {
-    const { id, props } = parseState(state)
-    const info = byId.get(id)
-    return info ? { info, props } : null
+  const infoOf = (encoded: string): PlaceBlock | null => {
+    const parsed = parseHytaleSelection(encoded)
+    const info = byId.get(parsed.baseId)
+    if (!info) return null
+    const state = info.states?.includes(parsed.state) ? parsed.state : 'default'
+    const rot = verifyRotation(parsed.rot, info.variantRotation)
+    return { info, state, rot, fluid: parsed.fluid }
   }
+
   // Select's HUD line: where the selection is, and the one block as it is now (hand edits included)
   const selected = ((): string => {
     if (!selection) return 'Click a block; Shift-click another for a box'
@@ -273,7 +313,7 @@ export function useBlockEditor({
       return `${min.join(' ')} – ${max.join(' ')} · ${sizeOf(selection).join('×')} · ${volume(selection).toLocaleString()} blocks`
     const entry = editable ? history.layer.get(toBuild(min)) : undefined
     const state = entry === undefined ? selection.state : entry
-    return `${min.join(' ')} · ${state ? state.replace(/^minecraft:/, '') : 'air'}`
+    return `${min.join(' ')} · ${state ? cellDisplayLabel(state) : 'Empty'}`
   })()
 
   const undo = (): void => useEdits.getState().moveTo(useEdits.getState().history.cursor - 1)
@@ -287,15 +327,19 @@ export function useBlockEditor({
       })
       return
     }
-    const cells: [Cell, null][] = []
+    const read = readOf(history.layer, reader, origin)
+    const boxCells: Cell[] = []
     const { min, max } = selection
     for (let y = min[1]; y <= max[1]; y++)
       for (let z = min[2]; z <= max[2]; z++)
-        for (let x = min[0]; x <= max[0]; x++) cells.push([[x, y, z], null])
+        for (let x = min[0]; x <= max[0]; x++) boxCells.push([x, y, z])
+    const changes = buildAtomicEraseChanges(boxCells, read, lookup)
     commit(
-      n === 1 && selection.state ? `Erase ${blockName(selection.state)}` : `Erase ${n} blocks`,
+      n === 1 && selection.state
+        ? `Erase ${blockName(selection.state)}`
+        : `Erase ${changes.length} blocks`,
       'select',
-      cells
+      changes
     )
   }
 
@@ -303,17 +347,32 @@ export function useBlockEditor({
   const block = useMemo(
     (): Block | null =>
       place && {
-        state: fullState(place.info, place.props),
-        // the old block's states win where the new block has them (fullState drops the rest)
-        swap: (from) => fullState(place.info, { ...place.props, ...parseState(from).props })
+        state: formatHytaleSelection(place.info, {
+          state: place.state,
+          rot: place.rot,
+          fluid: place.fluid
+        }),
+        // Keep the replaced block's rotation (verified for the new block's VariantRotation) and fluid
+        swap: (from) => {
+          const prev = parseCellState(from)
+          return formatHytaleSelection(place.info, {
+            state: place.state,
+            rot: verifyRotation(prev.rot ?? place.rot, place.info.variantRotation),
+            fluid: place.fluid ?? prev.fluid ?? null
+          })
+        }
       },
     [place]
   )
+
   const onPick = (p: ViewerPick): void => {
     if (p.button === -1) return onSelect?.(p) // inspectCell, not a click
     if (p.button !== 0) return
+    const read = readOf(history.layer, reader, origin)
     if (editable && (p.alt || tool === 'pick')) {
-      const picked = p.state && !AIR.test(p.state) ? infoOf(p.state) : null
+      const fp = resolveFootprintCells(p.cell, read, lookup)
+      const targetEncoded = fp ? read(fp.origin) : p.state
+      const picked = targetEncoded && !isAirCell(targetEncoded) ? infoOf(targetEncoded) : null
       if (picked) setPlace(picked)
       if (tool === 'pick') setTool('place')
       return
@@ -321,24 +380,42 @@ export function useBlockEditor({
     if (!editable || tool === 'select') {
       onSelect?.(p)
       if (selectParts) return
+      const fp = resolveFootprintCells(p.cell, read, lookup)
       setSelection((s) =>
         p.add && s
           ? { ...s, ...boxOf(s.anchor, p.cell) }
-          : { anchor: p.cell, min: p.cell, max: p.cell, state: p.state }
+          : fp && fp.cells.length > 1
+            ? {
+                anchor: fp.origin,
+                min: fp.box.min,
+                max: fp.box.max,
+                state: read(fp.origin) ?? p.state
+              }
+            : { anchor: p.cell, min: p.cell, max: p.cell, state: p.state }
       )
       return
     }
     if (tool === 'place' && place) {
-      const state = fullState(place.info, place.props)
-      commit(`Place ${blockName(state)}`, 'place', [[p.adjacent, state]])
+      const encoded = formatHytaleSelection(place.info, {
+        state: place.state,
+        rot: place.rot,
+        fluid: place.fluid
+      })
+      const changes = buildAtomicPlaceChanges(p.adjacent, parseCellState(encoded), read, lookup)
+      commit(`Place ${blockName(encoded)}`, 'place', changes)
       picks.use(place.info.id)
     }
-    if (tool === 'erase' && p.state && !AIR.test(p.state))
-      commit(`Erase ${blockName(p.state)}`, 'erase', [[p.cell, null]])
+    if (tool === 'erase' && p.state && !isAirCell(p.state)) {
+      const fp = resolveFootprintCells(p.cell, read, lookup)
+      const label = fp ? blockName(read(fp.origin) ?? p.state) : blockName(p.state)
+      const changes = buildAtomicEraseChanges([p.cell], read, lookup)
+      commit(`Erase ${label}`, 'erase', changes)
+    }
     if (tool === 'fill') fill(p)
     if (tool === 'ruler')
       setEnds((m) => (m && !m.to ? { ...m, to: p.cell } : { from: p.cell, to: null }))
   }
+
   const fill = (p: ViewerPick): void => {
     const o = options.fill
     // without a selection, Selection means the build; Layer is the clicked height inside that box
@@ -353,7 +430,7 @@ export function useBlockEditor({
           }
         : area
     const read = readOf(history.layer, reader, origin)
-    const cells = fillAt(o, at, read, block, limit, MAX_CELLS)
+    const cells = fillAt(o, at, read, block, limit, MAX_CELLS, lookup)
     if (!cells) {
       toast.error('The fill is too big', {
         description: `Fill changes up to ${MAX_CELLS.toLocaleString()} blocks at a time. Select a smaller box or use Layer.`
@@ -378,15 +455,16 @@ export function useBlockEditor({
   const tbox = transforming && selection && volume(selection) <= MAX_CELLS ? selection : null
   const copy = options.transform.mode === 'copy'
   const tblocks = useMemo(
-    () => (tbox ? transformed(tbox, STILL, readOf(history.layer, reader, origin)).length : null),
-    [tbox, history.layer, reader, origin]
+    () =>
+      tbox ? transformed(tbox, STILL, readOf(history.layer, reader, origin), lookup).length : null,
+    [tbox, history.layer, reader, origin, lookup]
   )
   const tchanges = useMemo(
     () =>
       tbox && moved(moves)
-        ? transformEdit(tbox, moves, readOf(history.layer, reader, origin), copy)
+        ? transformEdit(tbox, moves, readOf(history.layer, reader, origin), copy, lookup)
         : null,
-    [tbox, moves, history.layer, reader, origin, copy]
+    [tbox, moves, history.layer, reader, origin, copy, lookup]
   )
   const applyTransform = (): void => {
     if (!tbox || !tchanges) return
@@ -416,21 +494,20 @@ export function useBlockEditor({
     const name = t === 'shape' ? k[0].toUpperCase() + k.slice(1) : toolOf(t).label
     return `${name} ${placeState ? blockName(placeState) : ''}`.trim()
   }
-  // each frame draws into a copy of the stroke's cells, so the ghost sees the change
+  // Mutate the stroke's pending map in place so long drags stay O(N) instead of cloning the full Map every frame
   const drawPoints = (points: Cell[]): void => {
     const s = stroke.current
     if (!s) return
-    const cells = new Map(s.pending)
+    const cells = s.pending
     // Terrain reads the ground as the drag found it, so one drag is one pass however often it crosses a column
     const read = readOf(history.layer, reader, origin, s.tool === 'terrain' ? undefined : cells)
     for (const p of points)
-      for (const [c, v] of drawAt(s.tool, s.opts, p, read, block, s.from)) {
+      for (const [c, v] of drawAt(s.tool, s.opts, p, read, block, s.from, lookup)) {
         const k = key(c)
         if (!cells.has(k) && cells.size >= MAX_CELLS) s.full = true
         else cells.set(k, v)
       }
-    s.pending = cells
-    setPending(cells)
+    setPending((prev) => ({ map: cells, rev: (prev?.rev ?? 0) + 1 }))
   }
   const onStroke = (phase: StrokePhase, hit: ViewerHit | null, shift: boolean): void => {
     const s = stroke.current
@@ -445,7 +522,7 @@ export function useBlockEditor({
       stroke.current = { tool, at, from: at, opts, pending: new Map(), full: false }
       return drawPoints([at])
     }
-    if (!s) return // cancelled with Esc
+    if (!s) return // canceled with Esc
     if (phase === 'move') {
       if (!hit) return
       const at = anchorOf(s.tool, s.opts, hit)
@@ -487,17 +564,29 @@ export function useBlockEditor({
   // what the tool would change: the stroke being drawn, or one application where the pointer is
   const preview = useMemo(() => {
     if (pending) return pending
-    if (tchanges) return new Map(tchanges.map(([c, v]) => [key(c), v]))
+    if (tchanges) return { map: new Map(tchanges.map(([c, v]) => [key(c), v])), rev: 0 }
     if (!hovering || !hover || !STROKES.has(tool)) return null
     const read = readOf(history.layer, reader, origin)
     const at = anchorOf(tool, options, hover)
-    const cells = drawAt(tool, options, at, read, block).slice(0, MAX_CELLS)
-    return new Map(cells.map(([c, v]) => [key(c), v]))
-  }, [pending, tchanges, hovering, hover, tool, options, history.layer, reader, origin, block])
+    const cells = drawAt(tool, options, at, read, block, undefined, lookup).slice(0, MAX_CELLS)
+    return { map: new Map(cells.map(([c, v]) => [key(c), v])), rev: 0 }
+  }, [
+    pending,
+    tchanges,
+    hovering,
+    hover,
+    tool,
+    options,
+    history.layer,
+    reader,
+    origin,
+    block,
+    lookup
+  ])
   const ghost = useMemo(() => {
-    if (!preview?.size) return undefined
+    if (!preview?.map.size) return undefined
     const tint = new Map<string, string | undefined>()
-    return [...preview].map(([k, s]): GhostCell => {
+    return [...preview.map].map(([k, s]): GhostCell => {
       if (s === null) return { cell: keyCell(k), erase: true }
       if (!tint.has(s)) tint.set(s, blockColor(colors, s) ?? undefined)
       return { cell: keyCell(k), color: tint.get(s) }
@@ -508,13 +597,38 @@ export function useBlockEditor({
     if (selection) boxes.push({ min: selection.min, max: selection.max, tone: 'select' })
     if (tbox && moved(moves)) boxes.push({ ...landing(tbox, moves), tone: 'place' })
     if (hovering && hover && !STROKES.has(tool)) {
-      if ((tool === 'place' && place) || (tool === 'fill' && options.fill.mode === 'air'))
+      if (tool === 'place' && place) {
+        const fpBox = footprintBoxAt(hover.adjacent, place.info.id, place.rot, lookup)
+        boxes.push({ min: fpBox.min, max: fpBox.max, tone: 'place' })
+      } else if (tool === 'fill' && options.fill.mode === 'air') {
         boxes.push({ min: hover.adjacent, max: hover.adjacent, tone: 'place' })
-      else if (tool === 'erase') boxes.push({ min: hover.cell, max: hover.cell, tone: 'erase' })
-      else boxes.push({ min: hover.cell, max: hover.cell, tone: 'hover' })
+      } else if (tool === 'erase') {
+        const read = readOf(history.layer, reader, origin)
+        const fp = resolveFootprintCells(hover.cell, read, lookup)
+        boxes.push({
+          min: fp ? fp.box.min : hover.cell,
+          max: fp ? fp.box.max : hover.cell,
+          tone: 'erase'
+        })
+      } else {
+        boxes.push({ min: hover.cell, max: hover.cell, tone: 'hover' })
+      }
     }
     return boxes
-  }, [selection, tbox, moves, hovering, hover, tool, place, options.fill.mode])
+  }, [
+    selection,
+    tbox,
+    moves,
+    hovering,
+    hover,
+    tool,
+    place,
+    options.fill.mode,
+    lookup,
+    history.layer,
+    reader,
+    origin
+  ])
   const rulerTo = ends?.to ?? (tool === 'ruler' && hover ? hover.cell : null)
   const measure = useMemo(
     () => (ends && rulerTo ? { from: ends.from, to: rulerTo } : null),
@@ -666,6 +780,8 @@ export function useBlockEditor({
       setHover(null)
     },
     blocks,
+    fluids,
+    hitboxes,
     place,
     setPlace,
     selection,
@@ -682,9 +798,11 @@ export function useBlockEditor({
     save,
     icon,
     color,
-    recent: recentIds(picks),
-    favourites: picks.favourites,
-    toggleFavourite: picks.toggleFavourite,
+    recent: picks.recent,
+    favorites: picks.favorites,
+    toggleFavorite: picks.toggleFavorite,
+    forget: picks.forget,
+    clearRecent: picks.clearRecent,
     ruler: measure && {
       from: measure.from.map((v, i) => v + origin[i]) as Cell,
       to: measure.to.map((v, i) => v + origin[i]) as Cell

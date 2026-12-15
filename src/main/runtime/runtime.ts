@@ -14,8 +14,11 @@ import type {
   RuntimeState,
   Settings
 } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { runtimeEnv } from '../app/locations'
+import { killTree } from '../app/process'
+import { findCachedPack } from './blocks'
+import { listZipEntries, readZipEntry } from './zip-reader'
 import enginePin from '../../../runtime/engine.json'
 import runtimeSources from '../../../runtime/sources.json'
 
@@ -66,16 +69,14 @@ export function command(
       (err, stdout, stderr) => {
         options.signal?.removeEventListener('abort', stop)
         clearTimeout(timer)
-        if (options.signal?.aborted) reject(new Error('Installation cancelled'))
+        if (options.signal?.aborted) reject(new Error('Installation canceled'))
         else if (timedOut) reject(new Error(`${file}: operation timed out`))
         else if (err) reject(new Error(`${file}: ${stderr || err.message}`))
         else resolve(stdout.trim())
       }
     )
     const stop = (): void => {
-      if (process.platform === 'win32' && proc.pid)
-        execFile('taskkill.exe', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true })
-      else proc.kill()
+      killTree(proc)
     }
     const timer = setTimeout(() => {
       timedOut = true
@@ -180,20 +181,16 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
   const env = runtimeEnv(s)
   // Never use development imports to validate an installation, or load code from the workspace.
   env.PYTHONPATH = ''
-  env.SCHEMATICA_MINECRAFT_DATA = join(s.resources, '.claude/skills/schematica/minecraft_data')
   const output = await command(
     s.python,
     [
       '-s',
       '-c',
-      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
+      'import json,sys,pathlib,numpy,scipy,PIL,playwright,hyb; from tools import new_build; ' +
         'assert sys.version_info[:3]==(3,14,7); ' +
-        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (mcb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
-        'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))',
-      JSON.stringify(MINECRAFT_VERSIONS)
+        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (hyb,new_build,numpy,scipy,PIL,playwright)); ' +
+        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
+        'assert check_setup()["vendor"]["ok"]; print(json.dumps(ping()))'
     ],
     { cwd: s.runtime, env, signal }
   )
@@ -201,7 +198,7 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
   const reply = await new Promise<string>((resolve, reject) => {
     const proc = execFile(
       s.python,
-      ['-s', '-m', 'mcb.bridge'],
+      ['-s', '-m', 'hyb.bridge'],
       { cwd: s.runtime, env, windowsHide: true, timeout: 30000, signal },
       (err, stdout) => (err ? reject(err) : resolve(stdout))
     )
@@ -213,7 +210,7 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line))
-  if (lines.length !== 2 || lines[0].data?.protocol !== 1 || !lines[1].data?.blocks?.ok)
+  if (lines.length !== 2 || lines[0].data?.protocol !== 1 || !lines[1].data?.vendor?.ok)
     throw new Error('Runtime bridge smoke check failed')
 }
 
@@ -381,8 +378,8 @@ export class RuntimeService {
       this.update({
         busy: true,
         action,
-        stage: signal.aborted ? 'cancelled' : 'failed',
-        error: signal.aborted ? 'Installation cancelled; retry when ready' : String(e)
+        stage: signal.aborted ? 'canceled' : 'failed',
+        error: signal.aborted ? 'Installation canceled; retry when ready' : String(e)
       })
       throw e
     } finally {
@@ -411,7 +408,7 @@ export async function browserCheck(
       'from playwright.sync_api import sync_playwright; from tools.render.render import browser_options; ' +
         'p=sync_playwright().start(); b=p.chromium.launch(headless=True, ' +
         (managedOnly ? '' : '**browser_options(), ') +
-        'args=["--disable-gpu"]); page=b.new_page(); page.set_content("<p>Builder Studio</p>"); ' +
+        'args=["--disable-gpu"]); page=b.new_page(); page.set_content("<p>Hytale Builder Studio</p>"); ' +
         'assert page.screenshot().hex().startswith("89504e47"); print(b.version); b.close(); p.stop()'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }
@@ -430,42 +427,85 @@ export async function engineCheck(
     [
       '-s',
       '-c',
-      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]',
-      JSON.stringify(MINECRAFT_VERSIONS)
+      'import json,sys,numpy,scipy,PIL,playwright,hyb; from tools import new_build; ' +
+        'from hyb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["vendor"]["ok"]'
     ],
     { cwd: s.resources, env, signal, timeout: 30000 }
   )
 }
 
-export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<string> {
-  const version = s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  if (!existsSync(s.pack) && s.minecraftFiles?.[version]?.pack)
-    throw new Error(`The selected Minecraft ${version} texture pack could not be found`)
-  if (!existsSync(s.pack))
-    await command(
-      s.python,
-      ['-s', '-c', 'from tools.render.render import ensure_pack; print(ensure_pack())'],
-      { cwd: s.resources, env, timeout: 30000 }
-    )
-  // Windows supplies ZIP reading through .NET; an existing pack must not require Python.
-  await command(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
-        '$zip=[IO.Compression.ZipFile]::OpenRead($env:BS_CHECK_PACK); try { ' +
-        '$meta=$zip.GetEntry("pack.mcmeta"); if (!$meta -or !($zip.Entries | Where-Object { $_.FullName -like "assets/minecraft/textures/*.png" } | Select-Object -First 1)) { throw "Select a usable Minecraft texture pack or client jar" }; ' +
-        '$reader=[IO.StreamReader]::new($meta.Open()); try { $json=$reader.ReadToEnd() | ConvertFrom-Json; if (!$json.pack) { throw "Invalid pack metadata" } } finally { $reader.Dispose() }; ' +
-        'Write-Output $env:BS_CHECK_PACK } finally { $zip.Dispose() }'
-    ],
-    { env: { ...env, BS_CHECK_PACK: s.pack }, timeout: 30000 }
+/** Pure-Node validation of a slim Hytale render pack zip (`catalog.json` + render assets). */
+export function validateHytalePackZip(packPath: string): void {
+  if (!packPath || !existsSync(packPath)) {
+    throw new Error('Select a usable Hytale installation or render pack zip')
+  }
+  const rawCatalog = readZipEntry(packPath, 'catalog.json')
+  if (!rawCatalog) {
+    throw new Error('Invalid Hytale render pack: missing catalog.json')
+  }
+  let catalog: Record<string, unknown>
+  try {
+    catalog = JSON.parse(rawCatalog.toString('utf8')) as Record<string, unknown>
+  } catch (e) {
+    throw new Error(`Invalid Hytale render pack catalog.json: ${e}`, { cause: e })
+  }
+  if (
+    typeof catalog.schemaVersion !== 'number' ||
+    !catalog.blocks ||
+    typeof catalog.blocks !== 'object' ||
+    Object.keys(catalog.blocks as Record<string, unknown>).length === 0
+  ) {
+    throw new Error('Invalid Hytale render pack: catalog.json has no blocks')
+  }
+  const entries = listZipEntries(packPath)
+  const hasAsset = entries.some(
+    (e) => e.toLowerCase().endsWith('.png') || e.toLowerCase().endsWith('.blockymodel')
   )
-  return s.pack
+  if (!hasAsset) {
+    throw new Error('Invalid Hytale render pack: no textures or models found')
+  }
+}
+
+export async function packCheck(
+  s: Settings,
+  env = runtimeEnv(s),
+  explicitPack = false
+): Promise<string> {
+  const patchline = s.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  if (explicitPack && s.pack && !existsSync(s.pack)) {
+    throw new Error(`The selected Hytale ${patchline} render pack could not be found`)
+  }
+  let packPath =
+    s.pack && existsSync(s.pack)
+      ? s.pack
+      : s.extraPacks.length === 0
+        ? findCachedPack(s.cache, patchline)
+        : null
+
+  if (!packPath) {
+    const script =
+      'import json, os; from tools.hytale_pack import ensure_pack; ' +
+      'home = os.environ.get("HYB_PACK_SOURCE") or None; ' +
+      'pl = os.environ.get("HYB_PATCHLINE") or None; ' +
+      'extra = json.loads(os.environ.get("HYB_EXTRA_PACKS") or "[]"); ' +
+      'cache = os.environ.get("HYB_CACHE") or None; ' +
+      'print(ensure_pack(hytale_home=home, patchline=pl, extra_packs=extra, cache_dir=cache))'
+    const built = await command(s.python, ['-s', '-c', script], {
+      cwd: s.resources,
+      env: {
+        ...env,
+        HYB_PACK_SOURCE: s.assetsZip || s.hytaleHome || '',
+        HYB_PATCHLINE: patchline,
+        HYB_EXTRA_PACKS: JSON.stringify(s.extraPacks ?? []),
+        HYB_CACHE: s.cache
+      },
+      timeout: 180000
+    })
+    packPath = built.split(/\r?\n/).at(-1)?.trim() || ''
+  }
+
+  validateHytalePackZip(packPath)
+  return packPath
 }
 
 export async function diagnose(s: Settings, env = runtimeEnv(s)): Promise<RuntimeDiagnostics> {
@@ -508,7 +548,7 @@ export function packagedSource(
         .parse(JSON.parse(await readFile(join(directory, 'delivery.json'), 'utf8')))
     } catch (e) {
       throw new Error(
-        'Installer delivery information is missing or invalid. Reinstall Builder Studio (in development, run prepare:delivery).',
+        'Installer delivery information is missing or invalid. Reinstall Hytale Builder Studio (in development, run prepare:delivery).',
         { cause: e }
       )
     }
@@ -552,11 +592,11 @@ export function releaseSource(
   version: string,
   request: Fetcher = fetch
 ): Pick<RuntimeDeps, 'manifest' | 'asset'> {
-  const base = 'https://api.github.com/repos/ModerNik/builder-studio'
+  const base = 'https://api.github.com/repos/ModerNik/hytale-builder-studio'
   let assets: { name: string; url: string }[] = []
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'Builder-Studio'
+    'User-Agent': 'Hytale-Builder-Studio'
   }
   return {
     async manifest(signal) {

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import type { SitePlacement, WorldDimension } from '@shared/api'
+import type { HytalePatchline, SitePlacement, WorldDimension } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import { errorText, type BuildVersion } from '@/entities/build/model/workspace'
 import {
@@ -39,7 +39,7 @@ interface PlacementOverride {
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- screen reads full view model
-export function useSiteLocation(name: string, target: string, versions: BuildVersion[]) {
+export function useSiteLocation(name: string, target: HytalePatchline, versions: BuildVersion[]) {
   const qc = useQueryClient()
   const [initialStored] = useState(() => readSiteState(name))
 
@@ -51,9 +51,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
 
   const hasDrafts = versions.length > 0
   const [worldOverride, setWorldOverride] = useState<string | null>(initialStored?.world ?? null)
-  const [dimOverride, setDimOverride] = useState<WorldDimension | null>(
-    initialStored?.dimension ?? null
-  )
   const [modeOverride, setModeOverride] = useState<PlacementMode | null>(
     initialStored?.mode ?? null
   )
@@ -103,21 +100,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     enabled: !!world
   })
 
-  // Resolve active dimension automatically once a world is chosen
-  const availableDimensions: WorldDimension[] = worldInfo.data?.dimensions.length
-    ? worldInfo.data.dimensions
-    : ['overworld']
-  const dimension: WorldDimension =
-    dimOverride && availableDimensions.includes(dimOverride)
-      ? dimOverride
-      : savedMeta.data?.world === world &&
-          savedMeta.data.dimension &&
-          availableDimensions.includes(savedMeta.data.dimension)
-        ? savedMeta.data.dimension
-        : worldInfo.data?.playerDimension &&
-            availableDimensions.includes(worldInfo.data.playerDimension)
-          ? worldInfo.data.playerDimension
-          : availableDimensions[0]
+  const dimension: WorldDimension = 'overworld'
 
   const meta = !initialStored ? savedMeta.data : null
   const cameraMode: CameraMode = cameraModeOverride ?? meta?.cameraMode ?? '3d'
@@ -205,7 +188,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     writeSiteState(name, {
       version: 1,
       world,
-      dimension: worldInfo.data ? dimension : dimOverride,
+      dimension,
       mode: modeOverride,
       versionPath: versionOverride,
       cameraMode,
@@ -221,7 +204,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     world,
     worldInfo.data,
     dimension,
-    dimOverride,
     modeOverride,
     versionOverride,
     cameraMode,
@@ -323,7 +305,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     (w: string) => {
       if (!w || w === world) return
       setWorldOverride(w)
-      setDimOverride(null)
       setPlacementOverride({ key: null, origin: null, areaBox: null })
       setFlyState((prev) => ({ key: null, target: prev.target }))
       setGroundStats(null)
@@ -345,19 +326,15 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
       if (!world || !activeBox) throw new Error('Choose a location on the map first')
       const box = normalizeBox(activeBox)
 
-      let terrainWritten = false
-      // Overworld supports engine terrain.npz extraction via mcb.savefile
-      if (dimension === 'overworld') {
-        const terrainRes = await studio.bridge.call(
-          'site_terrain',
-          { world, box, build: name, margin, overwrite },
-          undefined,
-          target
-        )
-        if (terrainRes.exists) {
-          return { needsConfirm: true as const, originUpdated: false, terrainWritten: false }
-        }
-        terrainWritten = true
+      // Engine terrain.npz extraction via hyb.savefile
+      const terrainRes = await studio.bridge.call(
+        'site_terrain',
+        { world, box, build: name, margin, overwrite },
+        undefined,
+        target
+      )
+      if (terrainRes.exists) {
+        return { needsConfirm: true as const, originUpdated: false, terrainWritten: false }
       }
 
       const placement: SitePlacement = {
@@ -380,7 +357,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
       return {
         needsConfirm: false as const,
         originUpdated: metaRes.originUpdated,
-        terrainWritten
+        terrainWritten: true
       }
     },
     onSuccess: (res) => {
@@ -403,8 +380,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     setWorld: selectWorld,
     worldInfo,
     dimension,
-    availableDimensions,
-    setDimension: setDimOverride,
     hasDrafts,
     mode,
     setMode: setModeOverride,

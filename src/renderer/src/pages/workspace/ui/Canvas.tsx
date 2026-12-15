@@ -12,7 +12,7 @@ import { ClipHeightControl, PartsToolbar } from '@/entities/viewer/ui/ViewerCont
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerStage } from '@/entities/viewer/ui/ViewerOverlay'
 import { setFps, type VersionAnalysis } from '@/pages/workspace/model/analysis'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, HYTALE_PATCHLINE_LABELS } from '@shared/hytale'
 import { setPartsProgress, usePartsProgress } from '@/entities/parts/model/parts-progress'
 import { PartsProgress } from '@/entities/parts/ui/PartsProgress'
 import { BuildViewer, type Cell, type ViewerStats } from '@/entities/viewer/ui/BuildViewer'
@@ -72,7 +72,7 @@ export function CanvasState({
         title="This build is no longer in your project folder"
         variant="error"
       >
-        It was moved, renamed or deleted outside Builder Studio.
+        It was moved, renamed or deleted outside Hytale Builder Studio.
       </EmptyState>
     )
   if (empty)
@@ -121,7 +121,7 @@ export function Stage3D({
   edit: BlockEditor
 }): ReactElement {
   const top = Math.max(height - 1, 0)
-  const minecraftVersion = a.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
+  const patchlineLabel = HYTALE_PATCHLINE_LABELS[a.patchline ?? DEFAULT_HYTALE_PATCHLINE]
   const hint = a.partsView && !a.selected.length && !a.partsBusy
   return (
     <ViewerStage>
@@ -154,12 +154,12 @@ export function Stage3D({
           }
         />
       ) : a.packLoading ? (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
+        <ViewerLoadingCard label={`Preparing Hytale ${patchlineLabel} assets…`} />
       ) : (
         <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
+          title={`Hytale ${patchlineLabel} assets could not be prepared`}
           details={String(a.packError ?? '')}
-          actions={settingsLink('minecraft')}
+          actions={settingsLink('hytale')}
         />
       )}
       {a.pack && edit.blocked === null && (

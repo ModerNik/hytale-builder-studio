@@ -5,13 +5,13 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { type BridgeMethods, type LinterSettings } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import type { Cell, Marker, ViewerOverlayFile } from '@/entities/viewer/ui/BuildViewer'
 import { partsCall } from '@/entities/parts/model/parts-progress'
 import { pickPart } from '@/entities/parts/model/parts'
 import { queryClient, studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
-import { useMinecraftPack } from '@/entities/settings/model/settings'
+import { useHytalePack } from '@/entities/settings/model/settings'
 import { cssColor } from '@/shared/lib/theme'
 import { hasEnabledLintRule } from '@/shared/lib/format'
 import {
@@ -48,15 +48,13 @@ export function useVersionAnalysis({
   /** The writing job's check counts, when this session generated the version. */
   jobCounts?: Record<string, number>
   anchor?: 'edges'
-  /** Read the marker colours again when it changes. */
+  /** Read the marker colors again when it changes. */
   theme: string
   linter?: LinterSettings
 }) {
   const source = version ? buildUrl(version.path, Math.round(version.mtime)) : null
-  const minecraftVersion = version
-    ? (version.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION)
-    : undefined
-  const pack = useMinecraftPack(minecraftVersion)
+  const patchline = version ? (version.patchline ?? DEFAULT_HYTALE_PATCHLINE) : undefined
+  const pack = useHytalePack(patchline)
   const [force, setForce] = useState<string | null>(null)
   const [highlightChecks, setHighlightChecks] = useState(false)
   const auto = !!version && (version.size < AUTO_LINT_BYTES || force === source)
@@ -64,13 +62,12 @@ export function useVersionAnalysis({
   const wantDark = linter.rules.dark
   // Parts has its own serial worker so lint cannot delay selection.
   const canParts = !!version?.parts && engine
-  const key = [version?.path, version?.mtime, minecraftVersion]
+  const key = [version?.path, version?.mtime, patchline]
   const progressKey = (kind: string, subset?: string[]): string =>
     JSON.stringify([kind, ...key, subset])
   const parts = useQuery({
     queryKey: ['parts', ...key],
-    queryFn: () =>
-      partsCall(progressKey('parts'), 'parts', { path: version!.path }, minecraftVersion),
+    queryFn: () => partsCall(progressKey('parts'), 'parts', { path: version!.path }, patchline),
     enabled: canParts
   })
   const lint = useQuery({
@@ -80,14 +77,14 @@ export function useVersionAnalysis({
         'lint',
         { path: version!.path, n: 25, anchor, dark: wantDark },
         undefined,
-        minecraftVersion
+        patchline
       ),
     enabled: lintActive && auto && engine
   })
   const bill = useQuery({
     queryKey: ['bill', ...key],
     queryFn: () =>
-      studio.bridge.call('bill', { path: version!.path, top: 100000 }, undefined, minecraftVersion),
+      studio.bridge.call('bill', { path: version!.path, top: 100000 }, undefined, patchline),
     enabled: auto && engine
   })
 
@@ -127,7 +124,7 @@ export function useVersionAnalysis({
           output: 'isolated',
           crop: true
         },
-        minecraftVersion
+        patchline
       ),
     enabled: canParts && names.length > 0 && !partsView && settled
   })
@@ -142,7 +139,7 @@ export function useVersionAnalysis({
           names: subset ?? undefined,
           crop: !!subset
         },
-        minecraftVersion
+        patchline
       )
   })
   const colors = useQuery({
@@ -155,8 +152,7 @@ export function useVersionAnalysis({
   })
   const partAtQuery = (cell: Cell): Bridged<'parts'> => ({
     queryKey: ['part-at', ...key, cell],
-    queryFn: () =>
-      studio.bridge.call('parts', { path: version!.path, cell }, undefined, minecraftVersion)
+    queryFn: () => studio.bridge.call('parts', { path: version!.path, cell }, undefined, patchline)
   })
   const [pick, setPick] = useState<{ cell: Cell; state?: string } | null>(null)
   const [pickedIn, setPickedIn] = useState(source)
@@ -252,7 +248,7 @@ export function useVersionAnalysis({
             return rows.map(([, , cell]) => ({ cell, color }))
           })
         : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colours again when the theme changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colors again when the theme changes
     [highlightChecks, where, theme]
   )
 
@@ -260,7 +256,7 @@ export function useVersionAnalysis({
     source,
     /** Where the file's (0, 0, 0) sits in build coordinates. */
     origin: version?.origin,
-    minecraftVersion,
+    patchline,
     pack: pack.data,
     packLoading: pack.isLoading,
     packError: pack.error,

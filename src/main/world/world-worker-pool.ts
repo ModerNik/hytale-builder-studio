@@ -1,6 +1,6 @@
 // Region-affinity Node worker_threads pool for world:// tile extraction.
-// Routes all requests for the same (world, dim, rx, rz) region to one worker so each .mca file
-// stays cached in RAM once per shard, and drops AbortSignal-cancelled requests before dispatch.
+// Routes all requests for the same Hytale 1024-block (world, dim, regionX, regionZ) region to one worker so each
+// .region.bin file stays cached in RAM once per shard, and drops AbortSignal-canceled requests before dispatch.
 import { cpus } from 'node:os'
 import type { WorldDimension } from '@shared/api'
 import type { WorldWorkerRequest, WorldWorkerResponse } from './world-worker'
@@ -20,7 +20,7 @@ export interface WorldWorkerPoolOptions {
   idleMs?: number
 }
 
-// an idle worker holds its cached .mca regions (hundreds of MB): stop it, a new one starts on the next tile
+// an idle worker holds its cached .region.bin files (up to 64 MB): stop it, a new one starts on the next tile
 const IDLE_MS = 60_000
 
 interface PendingTask {
@@ -97,7 +97,8 @@ export class WorldWorkerPool {
     cacheRoot: string,
     signal?: AbortSignal
   ): Promise<Uint8Array | null> {
-    const shard = regionShard(worldPath, dim, rx, rz, this.poolSize)
+    // Each WLO1 lowres tile is 512 blocks, a quarter of a 1024-block Hytale region (rx >> 1, rz >> 1).
+    const shard = regionShard(worldPath, dim, rx >> 1, rz >> 1, this.poolSize)
     return this.enqueue(shard, { kind: 'lowres', worldPath, dim, x: rx, z: rz, cacheRoot }, signal)
   }
 
@@ -109,7 +110,8 @@ export class WorldWorkerPool {
     cacheRoot: string,
     signal?: AbortSignal
   ): Promise<Uint8Array | null> {
-    const shard = regionShard(worldPath, dim, cx >> 5, cz >> 5, this.poolSize)
+    // Each WHI1 hires chunk is 16 blocks; 64x64 WHI1 chunks cover one 1024-block Hytale region (cx >> 6, cz >> 6).
+    const shard = regionShard(worldPath, dim, cx >> 6, cz >> 6, this.poolSize)
     return this.enqueue(shard, { kind: 'hires', worldPath, dim, x: cx, z: cz, cacheRoot }, signal)
   }
 
@@ -139,7 +141,7 @@ export class WorldWorkerPool {
             if (idx >= 0) slot.queue.splice(idx, 1)
             task.reject(abortError())
           } else {
-            // Reject the caller now; the slot stays busy until the worker replies, so cancelled reads
+            // Reject the caller now; the slot stays busy until the worker replies, so canceled reads
             // never pile up in the worker's own message queue
             task.reject(abortError())
           }
@@ -166,6 +168,7 @@ export class WorldWorkerPool {
     slot.worker = w
 
     w.on('message', (msg: WorldWorkerResponse) => {
+      if (slot.worker !== w) return
       const task = slot.inflight.get(msg.id)
       if (!task) {
         // Task was aborted while in flight; pump next queued job
@@ -184,8 +187,9 @@ export class WorldWorkerPool {
     })
 
     const handleCrash = (err: Error): void => {
-      if (this.retired.has(w)) return
-      if (slot.worker === w) slot.worker = null
+      if (this.retired.has(w) || slot.worker !== w) return
+      this.retired.add(w)
+      slot.worker = null
       for (const task of slot.inflight.values()) {
         this.cleanupAbort(task)
         task.reject(err)

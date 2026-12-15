@@ -57,7 +57,7 @@ const TOUCH = {
   '--density-gap': '0.75rem'
 } as CSSProperties
 
-const BUILDS = ['stone_bridge', 'harbour_tower', 'spruce_mill']
+const BUILDS = ['stone_bridge', 'harbor_tower', 'spruce_mill']
 
 /** A frame that renders its child at `w`×`h` and scales it down to the column width. */
 export function DeviceFrame({
@@ -165,14 +165,14 @@ function Assistant(): ReactElement {
           aria-label="Message the assistant"
           placeholder="Message the assistant"
           rows={2}
-          className="w-full resize-none rounded-md border border-border-strong bg-surface-sunken p-2 outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-ring"
+          className="w-full resize-none rounded-md border border-border-strong bg-surface-sunken p-2 outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-focus"
         />
       </div>
     </div>
   )
 }
 const LOG = [
-  ['0:00', 'proto stone_bridge → out/stone_bridge_v4.litematic'],
+  ['0:00', 'proto stone_bridge → out/stone_bridge_v4.prefab.json'],
   ['0:03', 'Generating blocks · 176 placed'],
   ['0:12', 'Generating blocks done'],
   ['0:12', 'Checking blocks'],

@@ -47,7 +47,7 @@ export function PermissionCard({
     <section
       aria-labelledby={id}
       className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-lg border border-warning-subtle-border bg-warning-subtle p-3',
+        'flex min-w-0 flex-col gap-2 rounded-2xl border border-warning-subtle-border bg-warning-subtle p-2',
         className
       )}
     >

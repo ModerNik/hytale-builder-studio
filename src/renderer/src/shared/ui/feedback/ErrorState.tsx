@@ -23,11 +23,16 @@ export function ErrorDetails({
         />
         Technical details
       </summary>
-      <div className="relative mt-1 rounded-md border border-border-subtle bg-surface-sunken">
+      <div className="relative mt-1 rounded-lg border border-border-subtle bg-surface-sunken">
         <pre className="max-h-48 overflow-auto p-2 pr-10 font-mono text-sm break-words whitespace-pre-wrap select-text">
           {text}
         </pre>
-        <CopyButton text={text} label="Copy details" size="xs" className="absolute top-1 right-1" />
+        <CopyButton
+          text={text}
+          label="Copy details"
+          size="xs"
+          className="absolute top-1 right-1 rounded-sm"
+        />
       </div>
     </details>
   )
@@ -35,7 +40,7 @@ export function ErrorDetails({
 
 /**
  * Something failed: what failed (title), why and how to recover (children), a retry, and the raw
- * error behind Technical details. Inline in a panel, or centred when it replaces a whole view.
+ * error behind Technical details. Inline in a panel, or centered when it replaces a whole view.
  */
 export function ErrorState({
   title,

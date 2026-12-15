@@ -1,4 +1,4 @@
-// Image cards: a preview on viewer grey with text under it. BuildCard (Gallery; with a row variant for the
+// Image cards: a preview on viewer backdrop with text under it. BuildCard (Gallery; with a row variant for the
 // list view), PrefabTile (Labs prefab sheets) and RefTile (References images). Each takes data and
 // callbacks; copying, opening and saving are the screen's.
 import {
@@ -22,7 +22,7 @@ const cardFocus =
   'has-[[data-slot=card-open]:focus-visible]:outline-(length:--focus-width) has-[[data-slot=card-open]:focus-visible]:outline-offset-(--focus-offset) has-[[data-slot=card-open]:focus-visible]:outline-focus has-[[data-slot=card-open]:focus-visible]:outline-solid'
 const stretched = 'outline-none after:absolute after:inset-0 after:content-[""]'
 
-/** A preview image on viewer grey at a fixed aspect; a missing or broken image shows `fallback`. */
+/** A preview image on viewer backdrop at a fixed aspect; a missing or broken image shows `fallback`. */
 export function ImageMedia({
   src,
   alt = '',
@@ -95,7 +95,7 @@ function ImageProgress({ value, label }: { value: number | null; label: string }
     >
       <div
         className={cn(
-          'h-full bg-accent-solid transition-[width] duration-base ease-standard',
+          'h-full bg-primary-solid transition-[width] duration-base ease-standard',
           value == null && 'w-1/3 animate-pulse motion-reduce:animate-none'
         )}
         style={value == null ? undefined : { width: `${value}%` }}
@@ -152,7 +152,7 @@ export function BuildCard({
     return (
       <article
         className={cn(
-          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-lg border border-border-default bg-surface-raised p-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-2xl border border-border-default/80 bg-surface-raised p-2 pe-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
           cardFocus,
           className
         )}
@@ -196,7 +196,7 @@ export function BuildCard({
   return (
     <article
       className={cn(
-        'relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
+        'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
         cardFocus,
         className
       )}
@@ -270,7 +270,7 @@ export function PrefabTile({
       onClick={() => copy(copyText)}
       aria-label={`${name}${blocks != null ? `, ${blocks} blocks` : ''}${warnings ? `, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}, click to copy its id`}
       className={cn(
-        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
         className
       )}
     >
@@ -352,7 +352,7 @@ export function RefTile({
       <div
         aria-busy="true"
         className={cn(
-          'flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised',
+          'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised',
           className
         )}
       >
@@ -365,9 +365,9 @@ export function RefTile({
   return (
     <article
       className={cn(
-        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-raised transition-[border-color] duration-fast ease-standard',
+        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-surface-raised transition-[border-color] duration-fast ease-standard',
         attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
+          ? 'border-primary-solid ring-1 ring-primary-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong',
         className
       )}
@@ -400,14 +400,14 @@ export function RefTile({
           </Badge>
         )}
         {hasActions && (
-          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-md border border-border-subtle bg-surface-overlay/95 p-0.5 opacity-0 shadow-sm backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100">
+          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-overlay/95 p-0.5 opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100 [&_button]:rounded-md">
             {onToggleAttach && (
               <IconAction
                 label={attached ? `Remove ${name} from chat` : `Attach ${name} to chat`}
                 tip={attached ? 'Remove from chat' : 'Attach to chat'}
                 icon={attached ? Check : MessageSquarePlus}
                 size="xs"
-                className={attached ? 'text-accent-text' : undefined}
+                className={attached ? 'text-primary-text' : undefined}
                 onClick={onToggleAttach}
               />
             )}
@@ -465,7 +465,7 @@ function RefNoteEditor({
   onDone: () => void
 }): ReactElement {
   const [text, setText] = useState(note)
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
   const saved = useRef(false)
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -477,7 +477,7 @@ function RefNoteEditor({
   }, [])
 
   const commit = async (): Promise<void> => {
-    if (cancelled.current || saved.current) return
+    if (canceled.current || saved.current) return
     saved.current = true
     const trimmed = text.trim()
     if (trimmed !== note.trim()) {
@@ -499,7 +499,7 @@ function RefNoteEditor({
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
-            cancelled.current = true
+            canceled.current = true
             onDone()
           } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()

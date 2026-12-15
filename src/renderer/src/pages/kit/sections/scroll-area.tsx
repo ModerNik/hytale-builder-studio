@@ -4,13 +4,16 @@ import { Specimen, Specimens } from '../specimen'
 
 export const meta = { group: 'Display', title: 'Scroll area' }
 
-const rows = Array.from({ length: 40 }, (_, i) => `minecraft:block_${String(i + 1).padStart(2, '0')}`)
+const rows = Array.from({ length: 40 }, (_, i) => `Block_${String(i + 1).padStart(2, '0')}`)
 
 export default function ScrollAreaSection(): ReactElement {
   return (
     <Specimens>
       <Specimen label="vertical (Tab focuses it, arrows scroll)">
-        <ScrollArea className="h-48 w-56 rounded-md border border-border-default" aria-label="Blocks">
+        <ScrollArea
+          className="h-48 w-56 rounded-md border border-border-default"
+          aria-label="Blocks"
+        >
           <ul className="p-1">
             {rows.map((r) => (
               <li key={r} className="flex h-(--density-row) items-center px-2 font-mono text-sm">

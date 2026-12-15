@@ -2,7 +2,6 @@
 // demand-driven rAF scheduling, continuous paced streaming, and fast heightfield terrain picking.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import type { WorldDimension } from '@shared/api'
 import type { Orientation } from '@/entities/viewer/model/axis-gizmo'
 import type { CameraMode, LightingMode, WorldCursor } from '../model/types'
 import { raymarchHeightfield } from './raymarch'
@@ -20,16 +19,10 @@ interface SkyPalette {
   ground: number
 }
 
-function skyFor(dim: WorldDimension, lighting: LightingMode, dark: boolean): SkyPalette {
+function skyFor(lighting: LightingMode, dark: boolean): SkyPalette {
   if (lighting === 'game') {
-    const grey = dark ? 0x292929 : 0xe4e4e4
-    return { zenith: grey, horizon: grey, ground: grey }
-  }
-  if (dim === 'nether') {
-    return { zenith: 0x260d10, horizon: 0x541f1c, ground: 0x220c0d }
-  }
-  if (dim === 'end') {
-    return { zenith: 0x0d0a17, horizon: 0x1e1733, ground: 0x0b0813 }
+    const gray = dark ? 0x292929 : 0xe4e4e4
+    return { zenith: gray, horizon: gray, ground: gray }
   }
   return dark
     ? { zenith: 0x355c8c, horizon: 0x7ba4cc, ground: 0x273545 }
@@ -106,7 +99,6 @@ export class WorldScene {
   private dirty = true
   private inLoop = false
   private disposed = false
-  private dim: WorldDimension = 'overworld'
   private lighting: LightingMode = 'sun'
   private dark = true
   private keys = new Set<string>()
@@ -250,8 +242,7 @@ export class WorldScene {
     this.raf = requestAnimationFrame(this.loop)
   }
 
-  setAtmosphere(dim: WorldDimension, lighting: LightingMode, dark: boolean): void {
-    this.dim = dim
+  setAtmosphere(lighting: LightingMode, dark: boolean): void {
     this.lighting = lighting
     this.dark = dark
     this.applyAtmosphere()
@@ -259,7 +250,7 @@ export class WorldScene {
   }
 
   private applyAtmosphere(): void {
-    const pal = skyFor(this.dim, this.lighting, this.dark)
+    const pal = skyFor(this.lighting, this.dark)
     this.sky.uniforms.uTop.value.setHex(pal.zenith, THREE.LinearSRGBColorSpace)
     this.sky.uniforms.uHorizon.value.setHex(pal.horizon, THREE.LinearSRGBColorSpace)
     this.sky.uniforms.uBottom.value.setHex(pal.ground, THREE.LinearSRGBColorSpace)
@@ -291,10 +282,9 @@ export class WorldScene {
       )
     } else {
       // Warm directional sunlight + cool sky/ground fill
-      const sunColor = this.dim === 'nether' ? 0xffb380 : this.dim === 'end' ? 0xd8c8ff : 0xfff5e4
-      const skyColor = this.dim === 'nether' ? 0x994433 : this.dim === 'end' ? 0x6b5a99 : 0xcfe4ff
-      const groundColor =
-        this.dim === 'nether' ? 0x3b1514 : this.dim === 'end' ? 0x201833 : 0x6f7568
+      const sunColor = 0xfff5e4
+      const skyColor = 0xcfe4ff
+      const groundColor = 0x6f7568
       const sun = new THREE.DirectionalLight(sunColor, 0.62 * K)
       sun.position.set(-220, 320, -160)
       sun.matrixAutoUpdate = false

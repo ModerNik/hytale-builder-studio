@@ -1,4 +1,4 @@
-// Palette strip: block tiles in a row on viewer grey, the result of every Palette tool and the Styles
+// Palette strip: block tiles in a row on viewer backdrop, the result of every Palette tool and the Styles
 // keys. Each tile is a button that copies its block id. With `check`, bars under the tiles show each one's
 // lightness and the step from the tile before; steps that read badly turn amber and say why.
 import type { ReactElement, ReactNode } from 'react'
@@ -10,9 +10,9 @@ import { BreakableId } from './ImageCards'
 import { shadeSteps } from './palette'
 
 export interface PaletteBlock {
-  /** Block id without minecraft:, e.g. "deepslate_bricks". */
+  /** Hytale block id, e.g. "Rock_Stone_Brick". */
   id: string
-  /** The block's colour (from the measured block colours); missing draws a dashed tile. */
+  /** The block's color (from the measured block colors); missing draws a dashed tile. */
   color?: string | null
   /** OKLab lightness, 0–1. */
   l?: number
@@ -51,18 +51,18 @@ export function PaletteTile({
         onSelect?.()
       }}
       className={cn(
-        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1.5 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-accent-solid aria-pressed:bg-surface-overlay',
+        'focus-ring flex shrink-0 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-start transition-colors duration-fast ease-standard can-hover:hover:bg-surface-overlay aria-pressed:border-primary-solid aria-pressed:bg-surface-overlay',
         SIZES[size]
       )}
     >
       <span
         className={cn(
-          'relative aspect-square w-full rounded-sm',
+          'relative aspect-square w-full rounded-xs',
           block.color
             ? 'shadow-[inset_0_0_0_1px_var(--color-border-strong)]'
             : 'border border-dashed border-fg-muted'
         )}
-        // block colours are data, not chrome, so they come in as values
+        // block colors are data, not chrome, so they come in as values
         style={block.color ? { background: block.color } : undefined}
       >
         {copied && (
@@ -100,7 +100,7 @@ export function PaletteStrip({
   className
 }: {
   blocks: PaletteBlock[]
-  /** Names the list for screen readers, e.g. "Ramp from deepslate to calcite". */
+  /** Names the list for screen readers, e.g. "Ramp from basalt to chalk". */
   label: string
   size?: Size
   /** Lightness bars and step labels under the tiles (ramps); needs `l` on every block. */
@@ -114,7 +114,7 @@ export function PaletteStrip({
 }): ReactElement {
   const steps = check ? shadeSteps(blocks.map((b) => b.l ?? 0)) : []
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2 rounded-lg bg-surface-viewer p-2', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-viewer p-2', className)}>
       <ul aria-label={label} className="flex flex-wrap gap-1">
         {blocks.map((b, i) => {
           const step = i > 0 ? steps[i - 1] : undefined

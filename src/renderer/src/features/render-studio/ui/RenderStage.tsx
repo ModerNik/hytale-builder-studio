@@ -15,7 +15,7 @@ import {
   loadResources,
   releaseResources,
   type BlockColorMap,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render'
 import { CinematicRenderer } from '@/entities/viewer/lib/cinematic/CinematicRenderer'
 import {
@@ -29,6 +29,7 @@ import { resourceUrl } from '@/shared/lib/urls'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { Tip } from '@/shared/ui/common/Tip'
+import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
 import './render-studio.css'
@@ -58,16 +59,22 @@ export interface RenderStageHandle {
 }
 
 async function fetchBlockColors(): Promise<BlockColorMap | null> {
-  try {
-    const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
-    return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
-  } catch {
-    return null
+  for (const url of [
+    'hypack://colors/release.json',
+    resourceUrl('lib/hyb/data/block_colors.json')
+  ]) {
+    try {
+      const r = await fetch(url)
+      if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
+    } catch {
+      // try fallback
+    }
   }
+  return null
 }
 
 const QUICK_VIEWS: StudioCameraPreset[] = ['iso_se', 'iso_ne', 'iso_nw', 'iso_sw', 'top', 'eye_s']
-const EMPTY_EDITS: [number, number, number, string][] = []
+const EMPTY_EDITS: AppliedCell[] = []
 
 function aspectNumber(aspect: AspectRatio): number | null {
   if (aspect === 'free') return null
@@ -82,8 +89,8 @@ export const RenderStage = forwardRef<
     packUrl: string | null
     packLoading: boolean
     packError: unknown
-    minecraftVersion: string
-    edits: [number, number, number, string][]
+    patchline: string
+    edits: AppliedCell[]
     settings: StudioSettings
     clipY: number | null
     initialView?: StudioCameraPreset
@@ -101,7 +108,7 @@ export const RenderStage = forwardRef<
     packUrl,
     packLoading,
     packError,
-    minecraftVersion,
+    patchline,
     edits,
     settings,
     clipY,
@@ -167,9 +174,9 @@ export const RenderStage = forwardRef<
     let disposed = false
     let cleanup = (): void => {}
 
-    const load = async (): Promise<Resources> => {
+    const load = async (): Promise<HytaleResources> => {
       const res = await fetch(packUrl)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
+      if (!res.ok) throw new Error(`Hytale assets: ${res.status}`)
       return loadResources(await res.arrayBuffer())
     }
 
@@ -219,10 +226,10 @@ export const RenderStage = forwardRef<
     setLoadingLabel('Preparing cinematic scene…')
     void (async () => {
       const res = await fetch(sourceUrl)
-      if (!res.ok) throw new Error(`Could not load schematic (${res.status})`)
+      if (!res.ok) throw new Error(`Could not load prefab (${res.status})`)
       const buf = await res.arrayBuffer()
       if (stale) return
-      const ok = await renderer.loadSchematic(buf, {
+      const ok = await renderer.loadPrefab(buf, {
         edits: activeEdits,
         onProgress: (frac) =>
           !stale && setLoadingLabel(`Meshing build… ${Math.round(frac * 100)}%`),
@@ -437,13 +444,13 @@ export const RenderStage = forwardRef<
         )}
       </div>
 
-      {/* Pack / schematic loading & error states */}
+      {/* Pack / prefab loading & error states */}
       {!packUrl && packLoading && (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
+        <ViewerLoadingCard label={`Preparing Hytale ${patchline} textures…`} />
       )}
       {!packUrl && !packLoading ? (
         <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
+          title={`Hytale ${patchline} textures could not be prepared`}
           details={packError ? String(packError) : undefined}
         />
       ) : null}
@@ -457,7 +464,7 @@ export const RenderStage = forwardRef<
             <img
               src={sheetPreviewUrl}
               alt="Multi-angle contact sheet preview"
-              className="max-h-full max-w-full rounded-md border border-border-subtle object-contain shadow-md"
+              className="max-h-full max-w-full rounded-lg border border-border-subtle object-contain shadow-md"
               draggable={false}
             />
           ) : (
@@ -500,11 +507,7 @@ export const RenderStage = forwardRef<
             })}
             <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
             <Tip
-              label={
-                settings.projection === 'perspective'
-                  ? 'Switch to isometric'
-                  : 'Switch to 3D'
-              }
+              label={settings.projection === 'perspective' ? 'Switch to isometric' : 'Switch to 3D'}
             >
               <Button
                 size="xs"

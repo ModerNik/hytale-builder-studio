@@ -1,16 +1,20 @@
-// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files; mcpack://pack/ serves the jar-built pack.
+// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files;
+// hypack://pack/ serves the cached Hytale render pack and hypack://icon/ serves native Hytale item icons on demand.
 // Nothing else on disk is reachable from the renderer.
-import { existsSync } from 'fs'
-import { join } from 'path'
+import { existsSync, readFileSync, statSync } from 'fs'
+import { basename, join } from 'path'
 import { net, protocol } from 'electron'
 import { pathToFileURL } from 'url'
-import { WorldDimensionSchema } from '@shared/api'
-import { servedFile } from '../workspace/paths'
+import { WorldDimensionSchema, type Settings } from '@shared/api'
+import { servedFile, under } from '../workspace/paths'
 import createWorldWorker from '../world/world-worker?nodeWorker'
 import { WorldWorkerPool } from '../world/world-worker-pool'
+import { worldDir } from '../world/world-reader'
 import { cacheDir, resolved } from './settings'
-import { isMinecraftVersion } from '@shared/minecraft'
 import { fileRevision } from './locations'
+import { readZipEntry } from '../runtime/zip-reader'
+import { readBlockColorsFromPack } from '../runtime/blocks'
+import { isHytalePatchline } from '@shared/hytale'
 
 let worldPool: WorldWorkerPool | null = null
 
@@ -41,7 +45,7 @@ const PRIVILEGES = {
 export function registerSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: 'build', privileges: PRIVILEGES },
-    { scheme: 'mcpack', privileges: PRIVILEGES },
+    { scheme: 'hypack', privileges: PRIVILEGES },
     { scheme: 'world', privileges: PRIVILEGES }
   ])
 }
@@ -56,15 +60,153 @@ async function serve(file: string | null): Promise<Response> {
   return new Response(res.body, { status: 200, headers })
 }
 
+const SAFE_PACK_RE = /^\/([\w.-]+\.zip)$/i
+const MAX_ICON_CACHE = 512
+const iconCache = new Map<string, Buffer | null>()
+
+export function clearIconCache(): void {
+  iconCache.clear()
+}
+
+/** Resolves a `hypack://pack/<file>.zip?v=<rev>` request to a permitted pack path on disk, or null. */
+export function resolvePackRequest(url: URL, s: Settings): string | null {
+  if (url.host !== 'pack') return null
+  const fileName = SAFE_PACK_RE.exec(url.pathname)?.[1]
+  if (!fileName) return null
+  const rev = url.searchParams.get('v')
+  if (!rev) return null
+
+  const candidates: string[] = []
+  if (s.pack && basename(s.pack).toLowerCase() === fileName.toLowerCase()) {
+    candidates.push(s.pack)
+  }
+  if (s.cache) {
+    const inCache = under(join(s.cache, 'packs'), fileName)
+    if (inCache) candidates.push(inCache)
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate) && fileRevision(candidate) === rev) return candidate
+  }
+  return null
+}
+
+/** Normalizes a `hypack://icon/<itemId>.png` pathname to its `Common/...` entry path, or null if unsafe. */
+export function normalizeIconEntry(pathname: string): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathname)
+  } catch {
+    return null
+  }
+  const clean = decoded.replace(/^\/+/, '').replace(/\\/g, '/')
+  if (!clean || clean.includes('..') || clean.startsWith('/') || /^[a-zA-Z]:/.test(clean)) {
+    return null
+  }
+  if (!/^[\w./-]+$/.test(clean)) return null
+  let rel = clean.startsWith('Common/') ? clean.slice('Common/'.length) : clean
+  if (!rel.toLowerCase().endsWith('.png')) rel = `${rel}.png`
+  if (!rel.includes('/')) rel = `Icons/ItemsGenerated/${rel}`
+  return `Common/${rel}`
+}
+
+/** Reads a Hytale icon PNG from layered `extraPacks` (reverse priority) or vanilla `Assets.zip`. */
+export function readIconBytes(entryPath: string, s: Settings): Buffer | null {
+  const sources = [...(s.extraPacks ?? [])].reverse()
+  if (s.assetsZip) sources.push(s.assetsZip)
+  if (sources.length === 0) return null
+
+  const cacheKey = `${sources.join('|')}|${entryPath}`
+  if (iconCache.has(cacheKey)) {
+    const hit = iconCache.get(cacheKey)!
+    iconCache.delete(cacheKey)
+    iconCache.set(cacheKey, hit)
+    return hit
+  }
+
+  let found: Buffer | null = null
+  for (const src of sources) {
+    if (!src || !existsSync(src)) continue
+    try {
+      const st = statSync(src)
+      if (st.isDirectory()) {
+        const file = under(src, entryPath)
+        if (file && existsSync(file) && statSync(file).isFile()) {
+          found = readFileSync(file)
+          break
+        }
+      } else if (st.isFile() && src.toLowerCase().endsWith('.zip')) {
+        const data = readZipEntry(src, entryPath)
+        if (data) {
+          found = data
+          break
+        }
+      }
+    } catch {
+      // skip unreadable pack source and continue fallback chain
+    }
+  }
+
+  iconCache.set(cacheKey, found)
+  if (iconCache.size > MAX_ICON_CACHE) {
+    iconCache.delete(iconCache.keys().next().value!)
+  }
+  return found
+}
+
+export function handleIconRequest(url: URL, s: Settings): Response {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'public, max-age=3600'
+  }
+  const entryPath = normalizeIconEntry(url.pathname)
+  if (!entryPath) return new Response('forbidden', { status: 403, headers: cors })
+  const bytes = readIconBytes(entryPath, s)
+  if (!bytes) return new Response('not found', { status: 404, headers: cors })
+  return new Response(toResponseBody(bytes), {
+    status: 200,
+    headers: { ...cors, 'Content-Type': 'image/png' }
+  })
+}
+
+const SAFE_COLORS_RE = /^\/([a-z0-9-]+)\.json$/i
+
+/** Serves `hypack://colors/<patchline>.json` from the cached slim pack zip (with resource fallback). */
+export function handleColorsRequest(url: URL, s: Settings): Response {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-cache'
+  }
+  const m = SAFE_COLORS_RE.exec(url.pathname)
+  if (!m || !isHytalePatchline(m[1]))
+    return new Response('forbidden', { status: 403, headers: cors })
+  const pl = m[1]
+  let bytes = readBlockColorsFromPack(s.cache, pl, s.pack)
+  if (!bytes && s.resources) {
+    const fallback = under(s.resources, 'lib/hyb/data/block_colors.json')
+    if (fallback && existsSync(fallback)) {
+      try {
+        bytes = readFileSync(fallback)
+      } catch {
+        bytes = null
+      }
+    }
+  }
+  if (!bytes) return new Response('not found', { status: 404, headers: cors })
+  return new Response(toResponseBody(bytes), {
+    status: 200,
+    headers: { ...cors, 'Content-Type': 'application/json' }
+  })
+}
+
 const INT_PARAM_RE = /^-?\d+$/
 const WORLD_VALID_TTL_MS = 10_000
 const validWorldCache = new Map<string, number>()
 
-function hasValidLevelDat(worldPath: string): boolean {
+function hasValidWorld(worldPath: string): boolean {
   const now = Date.now()
   const cachedUntil = validWorldCache.get(worldPath)
   if (cachedUntil !== undefined && now < cachedUntil) return true
-  if (!existsSync(join(worldPath, 'level.dat'))) {
+  if (!worldDir(worldPath)) {
     validWorldCache.delete(worldPath)
     return false
   }
@@ -94,14 +236,19 @@ export function handleProtocols(): void {
   protocol.handle('build', (req) => {
     return serve(servedFile(req.url, resolved()))
   })
-  protocol.handle('mcpack', (req) => {
+  protocol.handle('hypack', (req) => {
     const url = new URL(req.url)
-    const version = /^\/([\d.]+)\.zip$/.exec(url.pathname)?.[1]
-    if (url.host !== 'pack') return serve(null)
-    if (!version || !isMinecraftVersion(version)) return serve(null)
-    const { pack } = resolved(undefined, version)
-    if (!pack || fileRevision(pack) !== url.searchParams.get('v')) return serve(null)
-    return serve(pack)
+    const s = resolved()
+    if (url.host === 'icon') {
+      return handleIconRequest(url, s)
+    }
+    if (url.host === 'colors') {
+      return handleColorsRequest(url, s)
+    }
+    if (url.host === 'pack') {
+      return serve(resolvePackRequest(url, s))
+    }
+    return serve(null)
   })
   protocol.handle('world', async (req) => {
     const cors = {
@@ -113,7 +260,7 @@ export function handleProtocols(): void {
       if (url.host !== 'tile') return new Response('not found', { status: 404, headers: cors })
       const world = url.searchParams.get('world') ?? ''
       const dimRes = WorldDimensionSchema.safeParse(url.searchParams.get('dim') ?? 'overworld')
-      if (!world || !dimRes.success || !hasValidLevelDat(world)) {
+      if (!world || !dimRes.success || !hasValidWorld(world)) {
         return new Response('forbidden', { status: 403, headers: cors })
       }
       if (req.signal?.aborted) return new Response(null, { status: 499, headers: cors })

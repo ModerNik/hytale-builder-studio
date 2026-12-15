@@ -28,7 +28,7 @@ function Items(): ReactElement {
         </CommandItem>
         <CommandItem>
           <BoxIcon />
-          harbour_crane
+          harbor_crane
         </CommandItem>
       </CommandGroup>
       <CommandSeparator />
@@ -93,8 +93,8 @@ export default function CommandSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        The app’s palette opens with Ctrl+K (the Shell owns that binding). Arrow keys move, Enter runs, Esc
-        closes and returns focus.
+        The app’s palette opens with Ctrl+K (the Shell owns that binding). Arrow keys move, Enter
+        runs, Esc closes and returns focus.
       </Guidance>
     </div>
   )

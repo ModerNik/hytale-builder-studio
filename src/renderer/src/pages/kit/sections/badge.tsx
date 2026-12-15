@@ -61,8 +61,8 @@ export default function BadgeSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Badges label and count; they are not buttons. Use Chip for filters you can toggle and the status chip
-        (app composites) for job and agent state.
+        Badges label and count; they are not buttons. Use Chip for filters you can toggle and the
+        status chip (app composites) for job and agent state.
       </Guidance>
     </div>
   )

@@ -9,7 +9,8 @@ const linkVariants = cva(
   {
     variants: {
       variant: {
-        default: 'text-accent-text underline decoration-accent-text/40 can-hover:decoration-accent-text',
+        default:
+          'text-primary-text underline decoration-primary-text/40 can-hover:decoration-primary-text',
         subtle: 'text-fg-secondary can-hover:text-fg can-hover:underline'
       }
     },
@@ -29,7 +30,10 @@ function Link({
   children,
   ...props
 }: React.ComponentProps<'a'> &
-  VariantProps<typeof linkVariants> & { asChild?: boolean; external?: boolean }): React.ReactElement {
+  VariantProps<typeof linkVariants> & {
+    asChild?: boolean
+    external?: boolean
+  }): React.ReactElement {
   const Comp = asChild ? Slot.Root : 'a'
   return (
     <Comp
@@ -41,7 +45,10 @@ function Link({
       {external && !asChild ? (
         <>
           {children}
-          <ArrowUpRightIcon aria-hidden className="ms-0.5 inline size-3.5 align-[-2px] rtl:-scale-x-100" />
+          <ArrowUpRightIcon
+            aria-hidden
+            className="ms-0.5 inline size-3.5 align-[-2px] rtl:-scale-x-100"
+          />
           <span className="sr-only"> (opens outside the app)</span>
         </>
       ) : (

@@ -84,7 +84,7 @@ it.each(['interrupt', 'close', 'failure'] as const)(
         sheet: vi.fn(),
         status: vi.fn(),
         logRound: vi.fn(),
-        versions: async () => ['builds/tower/out/a.litematic'],
+        versions: async () => ['builds/tower/out/a.prefab.json'],
         ask: (req, signal) => queue.ask(req, signal)
       }
     })
@@ -356,7 +356,7 @@ it('lists skills from SKILL.md frontmatter, the workspace before the user', () =
 
 it.each([
   ['auto', 'allows'],
-  ['acceptEdits', 'allows'],
+  ['acceptEdits', 'asks for'],
   ['default', 'asks for']
 ] as const)('%s %s a guarded Bash call', async (mode, verb) => {
   const agent = planner()
@@ -370,6 +370,14 @@ it.each([
       effort: null,
       mode
     })
+    if (mode === 'acceptEdits') {
+      // unguarded workspace edits still auto-allow in acceptEdits
+      const safe = await sdk.canUseTool!('Edit', { file_path: 'builds/tower/build.py' }, {
+        toolUseID: 'edit-safe',
+        signal: new AbortController().signal
+      } as never)
+      expect(safe).toMatchObject({ behavior: 'allow' })
+    }
     const result = sdk.canUseTool!('Bash', { command: 'git push' }, {
       toolUseID: 'push',
       signal: new AbortController().signal
@@ -397,7 +405,7 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
           question: 'Which stone?',
           multiSelect: false,
           options: [
-            { label: 'Deepslate', description: 'Dark', preview: 'deepslate_bricks' },
+            { label: 'Basalt', description: 'Dark', preview: 'Rock_Basalt_Brick' },
             { label: 'Stone', description: 'Light' }
           ]
         },
@@ -428,15 +436,15 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
     agent.permit({
       id: 'ask-1',
       decision: 'allow',
-      answers: { 'Which stone?': ['Deepslate'], 'Which details?': ['Lanterns', 'Banners'] },
-      annotations: { 'Which stone?': { preview: 'deepslate_bricks' } }
+      answers: { 'Which stone?': ['Basalt'], 'Which details?': ['Lanterns', 'Banners'] },
+      annotations: { 'Which stone?': { preview: 'Rock_Basalt_Brick' } }
     })
     expect(await pending).toEqual({
       behavior: 'allow',
       updatedInput: {
         ...input,
-        answers: { 'Which stone?': 'Deepslate', 'Which details?': 'Lanterns, Banners' },
-        annotations: { 'Which stone?': { preview: 'deepslate_bricks' } }
+        answers: { 'Which stone?': 'Basalt', 'Which details?': 'Lanterns, Banners' },
+        annotations: { 'Which stone?': { preview: 'Rock_Basalt_Brick' } }
       }
     })
 

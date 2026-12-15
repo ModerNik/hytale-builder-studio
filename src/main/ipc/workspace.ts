@@ -1,11 +1,12 @@
-import { app, dialog, shell } from 'electron'
+import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { dialog, shell } from 'electron'
 import { z } from 'zod'
 import {
   BridgeCallSchema,
+  HytalePatchlineSchema,
   JobSpecSchema,
   NewBuildNameSchema,
-  MinecraftVersionSchema,
   SchematicChooseSchema,
   SchematicCommitSchema,
   SchematicInspectSchema,
@@ -16,15 +17,15 @@ import {
   archiveBuild,
   buildDir,
   deleteVersion,
-  draftMinecraftVersion,
+  draftPatchline,
+  isPrefabFile,
   listBuilds,
   outSize,
-  projectMinecraftVersion,
+  projectPatchline,
   renameBuild
 } from '../workspace/projects'
-import { writeAtomic } from '../workspace/review'
+import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
-import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { listWorlds, savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
@@ -101,28 +102,27 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     'builds:create',
     z.union([
       NewBuildNameSchema,
-      z.object({ name: NewBuildNameSchema, minecraftVersion: MinecraftVersionSchema.optional() })
+      z.object({ name: NewBuildNameSchema, patchline: HytalePatchlineSchema.optional() })
     ]),
     (input) =>
       workspaceOperation(() => {
-        const { name, minecraftVersion } = typeof input === 'string' ? { name: input } : input
-        const s = resolved(getSettings(), minecraftVersion)
+        const { name, patchline } = typeof input === 'string' ? { name: input } : input
+        const s = resolved(getSettings(), patchline ?? getSettings().patchline)
         return createBuild(s, name, pythonEnv(s))
       })
   )
   handle(
     'builds:upgrade',
-    z.object({ name: z.string(), version: MinecraftVersionSchema }),
-    ({ name, version }) =>
+    z.object({ name: z.string(), patchline: HytalePatchlineSchema }),
+    ({ name, patchline }) =>
       workspaceOperation(async () => {
         const { workspace } = resolved()
-        const previous = projectMinecraftVersion(workspace, name)
-        if (MINECRAFT_VERSIONS.indexOf(version) <= MINECRAFT_VERSIONS.indexOf(previous))
-          throw new Error(`Choose a Minecraft version newer than ${previous}`)
+        const previous = projectPatchline(workspace, name)
+        if (patchline === previous) throw new Error(`This project already uses ${previous}`)
         const dir = buildDir(workspace, name)
-        const file = join(dir, 'minecraft.json')
+        const file = join(dir, 'hytale.json')
         await noLinks(file)
-        const s = resolved(getSettings(), version)
+        const s = resolved(getSettings(), patchline)
         const result = await command(
           s.python,
           [join(dir, 'build.py'), 'check', '--validate-target'],
@@ -132,18 +132,22 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
             timeout: 120000
           }
         )
-        if (!result.includes('Minecraft target validated'))
+        if (!result.includes('Hytale target validated'))
           throw new Error(
-            'This project needs the standard mcb.cli.run build entry point to upgrade'
+            'This project needs the standard hyb.cli.run build entry point to change version'
           )
-        if (projectMinecraftVersion(workspace, name) !== previous)
+        if (projectPatchline(workspace, name) !== previous)
           throw new Error('The project target changed during validation. Try again.')
         await noLinks(file)
-        writeAtomic(file, JSON.stringify({ minecraftVersion: version }) + '\n')
+        // keep the engine's other fields (version, blockIdVersion, assetPacks)
+        const meta = existsSync(file)
+          ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
+          : {}
+        writeAtomic(file, JSON.stringify({ ...meta, patchline }) + '\n')
       })
   )
-  handle('schematic:choose', SchematicChooseSchema, ({ build, minecraftVersion }) =>
-    schematicImports.choose(build, minecraftVersion)
+  handle('schematic:choose', SchematicChooseSchema, ({ build, patchline }) =>
+    schematicImports.choose(build, patchline)
   )
   handle('schematic:inspect', SchematicInspectSchema, (arg) => schematicImports.inspect(arg))
   handle('schematic:commit', SchematicCommitSchema, async (arg) => {
@@ -190,36 +194,37 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('builds:outSize', z.string(), (name) => outSize(resolved().workspace, name))
   handle('jobs:run', JobSpecSchema, async (spec) => {
-    const s =
-      spec.part === 'dump'
-        ? resolved(getSettings(), draftMinecraftVersion(resolved().workspace, spec.path))
-        : projectSettings(spec.build)
-    if (spec.part !== 'dump') {
+    let s: ReturnType<typeof resolved>
+    if (spec.part === 'dump') {
+      const ws = resolved().workspace
+      buildDir(ws, spec.build)
+      if (!isPrefabFile(spec.path))
+        throw new Error(`Dump target must be a .prefab.json or .lpf file: ${spec.path}`)
+      toolPath(ws, spec.path)
+      s = resolved(getSettings(), draftPatchline(ws, spec.path))
+    } else {
+      s = projectSettings(spec.build)
       if (await hasSchematicParts(s.workspace, spec.build))
         await requireSchematicEngine(s, pythonEnv(s))
       if (s.workspace !== resolved().workspace || s.python !== resolved().python)
         throw new Error('Settings changed. Start the job again.')
-      if (s.minecraftVersion !== projectSettings(spec.build).minecraftVersion)
-        throw new Error('The project Minecraft version changed. Start the job again.')
+      if (s.patchline !== projectSettings(spec.build).patchline)
+        throw new Error('The project Hytale patchline changed. Start the job again.')
     }
     workspaceReady()
     return jobs.run(spec, s)
   })
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
-  handle('site:worlds', none, () =>
-    listWorlds([
-      ...new Set(
-        [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
-          Boolean
-        )
-      )
-    ])
-  )
+  handle('site:worlds', none, () => {
+    const s = resolved()
+    return listWorlds(savesDirs(s.hytaleHome, s.patchline, s.saves))
+  })
   handle('site:pick', none, async () => {
+    const s = resolved()
     const r = await dialog.showOpenDialog(state.win!, {
-      title: 'Choose a Minecraft world save folder',
-      defaultPath: savesDirs(resolved().schematics, app.getPath('appData'))[0],
+      title: 'Choose a Hytale world folder (Saves/<save>/universe/worlds/<world>)',
+      defaultPath: savesDirs(s.hytaleHome, s.patchline, s.saves)[0],
       properties: ['openDirectory']
     })
     return r.canceled ? null : r.filePaths[0]
@@ -238,8 +243,8 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
       return { originUpdated }
     }
   )
-  handle('bridge:call', BridgeCallSchema, ({ method, params, requestId, minecraftVersion }) =>
-    bridgeFor(method, minecraftVersion).call(
+  handle('bridge:call', BridgeCallSchema, ({ method, params, requestId, patchline }) =>
+    bridgeFor(method, patchline).call(
       method,
       params,
       requestId ? (progress) => broadcast('bridge:progress', { requestId, progress }) : undefined

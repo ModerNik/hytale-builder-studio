@@ -20,6 +20,11 @@ const OFF: AgentState = {
 const state = vi.hoisted(() => ({
   onState: (() => {}) as (e: ThreadEvent<AgentState>) => void,
   onMsg: (() => {}) as (e: ThreadEvent<AgentMsg>) => void,
+  onAsk: (() => {}) as (
+    e: ThreadEvent<import('@shared/api').PermissionAsk | { done: string }>
+  ) => void,
+  bootState: async () => ({ primary: OFF, threads: {} as Record<string, AgentState> }),
+  bootPending: async () => [] as { thread: string; ask: import('@shared/api').PermissionAsk }[],
   api: {
     send: vi.fn(async () => 'turn-point-1' as string | undefined),
     history: vi.fn(async () => [] as AgentMsg[]),
@@ -38,15 +43,17 @@ vi.mock('@/shared/api/studio', () => ({
   studio: {
     agent: {
       ...state.api,
-      state: async () => ({ primary: OFF, threads: {} }),
-      pending: async () => [],
+      state: () => state.bootState(),
+      pending: () => state.bootPending(),
       onState: (cb: typeof state.onState) => {
         state.onState = cb
       },
       onMsg: (cb: typeof state.onMsg) => {
         state.onMsg = cb
       },
-      onAsk: () => {}
+      onAsk: (cb: typeof state.onAsk) => {
+        state.onAsk = cb
+      }
     }
   }
 }))
@@ -54,6 +61,8 @@ vi.mock('@/shared/api/studio', () => ({
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
+  state.bootState = async () => ({ primary: OFF, threads: {} })
+  state.bootPending = async () => []
   const entries = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => entries.get(key) ?? null,
@@ -221,4 +230,70 @@ it('manages prompt suggestion lifecycle and plan revision/implementation actions
       mode: 'auto'
     })
   )
+})
+
+it('chains pending() after state() and deduplicates asks by id', async () => {
+  let resolveState!: (v: { primary: AgentState; threads: Record<string, AgentState> }) => void
+  const stateReady = new Promise<{ primary: AgentState; threads: Record<string, AgentState> }>(
+    (r) => {
+      resolveState = r
+    }
+  )
+  const pendingAsk = {
+    id: 'ask-1',
+    build: 'tower',
+    tool: 'Bash',
+    input: { command: 'ls' },
+    title: null,
+    reason: 'check',
+    guard: null,
+    rule: null,
+    agent: null
+  }
+  const pendingSpy = vi.fn(async () => [{ thread: 't1', ask: pendingAsk }])
+  state.bootState = () => stateReady
+  state.bootPending = pendingSpy
+
+  const { useAgent } = await import('./agent')
+  // pending() must not run before state() resolves
+  expect(pendingSpy).not.toHaveBeenCalled()
+
+  // Simulate live ask arriving right as state resolves
+  resolveState({
+    primary: OFF,
+    threads: { t1: { ...OFF, build: 'tower', status: 'running' } }
+  })
+  await Promise.resolve()
+  state.onAsk({ thread: 't1', data: pendingAsk })
+  await new Promise((r) => setTimeout(r, 0))
+
+  expect(pendingSpy).toHaveBeenCalledTimes(1)
+  expect(useAgent.getState().threads.t1.asks).toEqual([pendingAsk])
+})
+
+it('guards openSession() with a request sequence so stale history responses are ignored', async () => {
+  let resolveFirst!: (msgs: AgentMsg[]) => void
+  let resolveSecond!: (msgs: AgentMsg[]) => void
+  state.api.history
+    .mockImplementationOnce(() => new Promise<AgentMsg[]>((r) => (resolveFirst = r)))
+    .mockImplementationOnce(() => new Promise<AgentMsg[]>((r) => (resolveSecond = r)))
+
+  const { useAgent, follow, openSession } = await import('./agent')
+  await new Promise((r) => setTimeout(r, 0))
+  follow('tower')
+
+  const p1 = openSession({ provider: 'claude', id: 'sess-old' })
+  const p2 = openSession({ provider: 'claude', id: 'sess-new' })
+
+  // Newer session resolves first, then older stale session resolves second
+  resolveSecond([{ type: 'user', id: 'u2', text: 'New session' }])
+  await p2
+  expect(useAgent.getState().loading).toBe(false)
+  const activeAfterNew = useAgent.getState().active
+  expect(useAgent.getState().threads[activeAfterNew].session).toBe('sess-new')
+
+  resolveFirst([{ type: 'user', id: 'u1', text: 'Old session' }])
+  await p1
+  expect(useAgent.getState().active).toBe(activeAfterNew)
+  expect(useAgent.getState().threads[useAgent.getState().active].session).toBe('sess-new')
 })

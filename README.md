@@ -1,16 +1,16 @@
 <p align="center">
-  <img src=".github/assets/hero.svg" alt="Builder Studio: design Minecraft builds with code and AI" width="100%">
+  <img src=".github/assets/hero.svg" alt="Hytale Builder Studio: design Hytale builds with code and AI" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ModerNik/builder-studio/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-x64_installer-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/ModerNik/hytale-builder-studio/releases"><img src="https://img.shields.io/badge/Download_for_Windows-x64_installer-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
   <a href="src/renderer/src/pages/docs/content/README.md"><img src="https://img.shields.io/badge/Documentation-Read_the_docs-334155?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Read the docs"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-0f766e?style=for-the-badge" alt="License: AGPL-3.0-only"></a>
 </p>
 
 <p align="center">
-  <b>Builder Studio</b> is a Windows desktop workstation for designing Minecraft builds with code and AI.<br>
-  Describe a build, inspect and edit it in 3D, mark what to change, and export a ready-to-paste schematic.
+  <b>Hytale Builder Studio</b> is a Windows desktop workstation for designing Hytale builds with code and AI.<br>
+  Describe a build, inspect and edit it in 3D, mark what to change, and export a ready-to-paste Hytale prefab.
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
 
 Every build is a small Python script executed by a dedicated build engine. Because the geometry lives in code, builds stay exact, editable, and repeatable: change a roof pitch, wall height, or material palette and regenerate in seconds.
 
-You can write and edit the script yourself, collaborate with an AI assistant directly inside the app, or connect an external agent over MCP. Builder Studio is where you inspect every version in 3D, make hand edits, compare drafts, record feedback, and export safely to your game.
+You can write and edit the script yourself, collaborate with an AI assistant directly inside the app, or connect an external agent over MCP. Hytale Builder Studio is where you inspect every version in 3D, make hand edits, compare drafts, record feedback, and export safely to your game.
 
 ---
 
@@ -41,7 +41,7 @@ You can write and edit the script yourself, collaborate with an AI assistant dir
 
 ### 🧱 Live 3D view and hand editor
 
-Inspect every version in a live Three.js 3D viewport rendered with your own Minecraft textures, complete with an interactive axis gizmo, a vertical Y-level clip slider to see inside, and preview render sheets. Switch to the **Editor** panel to modify blocks directly by hand — place, erase, pick, brush, paint, fill, stamp shapes, sculpt terrain, transform selections, measure with the ruler, and undo or redo every edit. Compare any two versions side by side or highlight added, removed, and changed blocks in 3D. Open **Render Studio** (`Ctrl+Shift+E`) to craft showcase renders with lighting presets, aspect framing, multi-angle sheets and up to 4K export.
+Inspect every version in a live Three.js 3D viewport rendered with your own Hytale assets and `.blockymodel` geometry, complete with an interactive axis gizmo, a vertical Y-level clip slider to see inside, and preview render sheets. Switch to the **Editor** panel to modify blocks directly by hand — place, erase, pick, brush, paint, fill, stamp shapes, sculpt terrain, transform selections, measure with the ruler, and undo or redo every edit. Compare any two versions side by side or highlight added, removed, and changed blocks in 3D. Open **Render Studio** (`Ctrl+Shift+E`) to craft showcase renders with lighting presets, aspect framing, multi-angle sheets and up to 4K export.
 
 ### 🤖 Built-in AI assistant (optional)
 
@@ -49,7 +49,7 @@ Work with **Claude** (using your own Anthropic API key), **Codex** (ChatGPT sign
 
 ### 📌 Visual reviews
 
-Compare up to four versions side by side, pick a favourite, approve finished parts so later drafts preserve them, and drop numbered pins directly on blocks or preview sheets with notes. Saving a review writes structured feedback (`round_N.json` + `DESIGN.md` gist) and sends it straight back to the assistant.
+Compare up to four versions side by side, pick a favorite, approve finished parts so later drafts preserve them, and drop numbered pins directly on blocks or preview sheets with notes. Saving a review writes structured feedback (`round_N.json` + `DESIGN.md` gist) and sends it straight back to the assistant.
 
 ### 🔀 Parallel variants
 
@@ -57,23 +57,23 @@ Explore 2 to 6 directions simultaneously from a single brief or review. Each lan
 
 ### 🗺️ Fit builds to your world
 
-Pick a Minecraft save in **Build location** to explore the Overworld, Nether, or End in an interactive 3D world map (**3D**, **Iso**, or **2D**). Scout a terrain footprint before drafting or preview your live 3D `.litematic` build directly on the terrain with position handles, ground snap, and 90° rotation, then save `terrain.npz`, `site.json`, and `ORIGIN = (x, y, z)` in `build.py` with one click. World saves are always read through copies — Builder Studio never writes to your Minecraft world.
+Pick a Hytale world save in **Location** to explore it in an interactive 3D world map (**3D**, **Iso**, or **2D**). Scout a terrain footprint before drafting or preview your latest prefab draft directly on the terrain with position handles, ground snap, and 90° rotation, then save `terrain.npz`, `site.json`, and `ORIGIN = (x, y, z)` in `build.py` with one click. Hytale Builder Studio only reads world saves and never writes to them.
 
 ### 🧩 Parts, checks, and materials
 
-Browse builds by named parts, colour-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles (floating blocks, missing support, gravity blocks, dark areas, fire risk, invalid states, and more), and inspect full material counts.
+Browse builds by named parts, color-code or isolate parts in 3D, send selected parts to the assistant with their exact coordinates and code lines, run optional structural lint checks with per-rule and 3D highlight toggles (invalid blocks, missing support, dark areas, broken or overlapping multi-blocks, hitbox gaps and clips), and inspect full material counts.
 
 ### 🎨 Reference board and Labs
 
-Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** to explore block palettes, colour gradients with shade checks, kit catalogs, and prefab libraries.
+Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** to explore block palettes, color gradients with shade checks, kit catalogs, and prefab libraries.
 
 ### 🚀 One-click automatic export
 
-**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the schematic in your chosen version-aware format (`.litematic`, `.schem`, `.nbt`, or `.schematic`), saves it to your schematics folder (or a per-session override), updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
-There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7341/mcp` so external agents can view builds and open reviews directly inside the app.
+There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Hytale Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7342/mcp` so external agents can view builds and open reviews directly inside the app.
 
 ---
 
@@ -81,21 +81,21 @@ There is no proprietary database and no vendor lock-in: builds are plain files i
 
 ### Install
 
-1. Download the latest Windows installer (`builder-studio-<version>-setup.exe`) from [GitHub Releases](https://github.com/ModerNik/builder-studio/releases/latest).
-2. Run the installer. It installs per user into `%LOCALAPPDATA%\Programs\builder-studio` (no administrator rights required).
+1. Download the latest Windows installer (`hytale-builder-studio-<version>-setup.exe`) from [GitHub Releases](https://github.com/ModerNik/hytale-builder-studio/releases).
+2. Run the installer. It installs per user into `%LOCALAPPDATA%\Programs\hytale-builder-studio` (no administrator rights required).
    > **Note:** Releases are not code-signed yet, so Windows SmartScreen may show a one-time prompt: select **More info → Run anyway**.
-3. Follow the first-run setup guide to choose your workspace, prepare the managed build tools, detect your Minecraft installation, and optionally connect an AI assistant.
+3. Follow the first-run setup guide to choose your workspace, prepare the managed build tools, detect your Hytale installation, and optionally connect an AI assistant.
 4. Click **New build** and press `Ctrl+Enter` to generate your first draft.
 
 Installed copies check for new releases automatically and update in the background.
 
 ### Requirements
 
-| Requirement       | Details                                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **OS**            | Windows 10 or 11 (x64)                                                                                                                                          |
-| **Minecraft**     | Minecraft Java Edition **1.12 – 26.3** (default `26.3`) for block textures, plus [Litematica](https://modrinth.com/mod/litematica) / WorldEdit to paste exports |
-| **AI (optional)** | An Anthropic API key (Claude), a ChatGPT account (Codex), a local Ollama server, or an external MCP client (Claude Code, Codex CLI, Claude Desktop)             |
+| Requirement       | Details                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OS**            | Windows 10 or 11 (x64)                                                                                                                              |
+| **Hytale**        | Local Hytale installation (`Assets.zip`) for block assets and textures, plus Hytale Creative Paste Tool (`E`) to paste exported prefabs             |
+| **AI (optional)** | An Anthropic API key (Claude), a ChatGPT account (Codex), a local Ollama server, or an external MCP client (Claude Code, Codex CLI, Claude Desktop) |
 
 ---
 
@@ -144,7 +144,7 @@ npm run dev
 | `npm test`                   | Run the Vitest unit test suite (`*.test.ts`)                                   |
 | `npm run format`             | Format the repository with Prettier                                            |
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
-| `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/bs-renderer/`)          |
+| `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/hy-renderer/`)          |
 
 To test against a clean profile without touching your own app settings, run with a throwaway user-data folder under `out/` and delete it afterwards:
 
@@ -152,7 +152,7 @@ To test against a clean profile without touching your own app settings, run with
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-To avoid re-entering workspace, runtime, Minecraft, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+To avoid re-entering workspace, runtime, Hytale, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 
@@ -166,7 +166,9 @@ npm run build:win
 
 In **Settings → Advanced**, set **Python runtime** to `out/runtime/engine/runtime/python.exe` (or set `BS_ENGINE_PYTHON` in your environment to enable engine-backed tests).
 
-Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`) makes `.github/workflows/release.yml` build the release from `main` and upload it as a draft GitHub release. Publish the draft by hand as a full release marked latest: installed copies only update from the latest published release.
+Releases ship from `main`: merge the release pull request from `development` (a merge commit titled `release <version>`), then push an annotated `v<version>` tag on that commit. `.github/workflows/release.yml` builds the installer, runs the tests and the runtime acceptance check, and uploads everything to a draft GitHub release. The workflow needs the `BS_ENGINE_TOKEN` secret, a token that can read the private engine releases.
+
+Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pre-release, and 0.x installs also update from pre-releases. Publish each draft by hand: as a pre-release while the version is 0.x, and from 1.0.0 as a full release marked latest. For the first release, tag the version already in `package.json` (`0.1.0`). After that, bump it with `npm version <patch|minor|major>` in the release pull request.
 
 ---
 
@@ -181,7 +183,7 @@ Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`)
 └── src/
     ├── main/                      # Electron main process (IPC, workspace, engine bridge, agents, MCP, updater)
     ├── preload/                   # Context-isolated preload bridge
-    ├── shared/                    # Shared Zod schemas, IPC types, Minecraft version definitions
+    ├── shared/                    # Shared Zod schemas, IPC types, Hytale patchlines and rotation math
     └── renderer/src/              # React 19 + Tailwind CSS v4 UI (Feature-Sliced Design)
         ├── app/                   # Shell, router, global styles & theme tokens (main.css)
         ├── pages/                 # Route screens (gallery, workspace, review, ship, settings, docs, dev /kit)
@@ -212,6 +214,6 @@ Builder Studio application and renderer source code is licensed under **AGPL-3.0
 
 - **Copyleft:** Anyone who distributes a modified version must publish its complete Corresponding Source under AGPL-3.0-only, use a different name and icon, clearly note that it was changed, and credit `"Based on Builder Studio by ModerNik"`.
 - **BS Engine:** Separately proprietary and licensed only as part of official Builder Studio releases; this repository grants no engine redistribution or integration rights. Forks may implement the documented engine contract or obtain separate permission.
-- **3D Renderer & Textures:** The 3D viewer is Builder Studio's own Three.js renderer built on permissively licensed dependencies. Minecraft textures are never bundled — they are extracted locally from your own Minecraft installation.
+- **3D Renderer & Assets:** The 3D viewer is Hytale Builder Studio's own Three.js renderer built on permissively licensed dependencies. Hytale assets and textures are never bundled — they are extracted locally from your own Hytale installation.
 
-> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+> **NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS.**

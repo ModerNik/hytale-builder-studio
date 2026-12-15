@@ -3,7 +3,7 @@ import { XIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 
 const chipBase =
-  "inline-flex h-(--density-control-sm) max-w-full min-w-0 shrink-0 items-center gap-1 rounded-md border px-2 text-xs whitespace-nowrap transition-[color,background-color,border-color] duration-fast ease-standard [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
+  "inline-flex h-(--density-control-sm) max-w-full min-w-0 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs whitespace-nowrap transition-[color,background-color,border-color] duration-fast ease-standard [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
 
 /** A filter or tag you can switch on and off (aria-pressed). */
 function Chip({
@@ -19,7 +19,7 @@ function Chip({
       aria-pressed={selected}
       className={cn(
         chipBase,
-        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-accent-subtle-border aria-pressed:bg-accent-subtle aria-pressed:text-accent-text',
+        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary-subtle-border aria-pressed:bg-primary-subtle aria-pressed:text-primary-text',
         className
       )}
       {...props}
@@ -48,7 +48,11 @@ function RemovableChip({
     <span
       data-slot="chip"
       data-disabled={disabled || undefined}
-      className={cn(chipBase, 'border-border-default bg-surface-hover pe-0.5 text-fg data-disabled:opacity-50', className)}
+      className={cn(
+        chipBase,
+        'border-border-default bg-surface-hover pe-0.5 text-fg data-disabled:opacity-50',
+        className
+      )}
       {...props}
     >
       <span className="min-w-0 truncate">{children}</span>

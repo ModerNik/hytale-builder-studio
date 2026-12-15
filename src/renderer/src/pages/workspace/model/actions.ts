@@ -1,8 +1,9 @@
 // What the Workspace screen does besides showing a build: report its state to the agent tools, delete a
-// version, and change the build's Minecraft target.
+// version, and change the build's Hytale patchline.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { AppState } from '@shared/api'
+import type { HytalePatchline } from '@shared/hytale'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorText } from '@/entities/build/model/workspace'
 
@@ -25,29 +26,29 @@ export const deleteVersion = (path: string, onDeleted: () => void): void =>
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the dialog reads all of it
 export function useUpgradeTarget(
   name: string,
-  current: string,
+  current: HytalePatchline,
   onOpenChange: (open: boolean) => void
 ) {
-  const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
-  const version = selectedVersion ?? current
+  const [selected, setSelected] = useState<HytalePatchline | null>(null)
+  const patchline = selected ?? current
   const [busy, setBusy] = useState(false)
   const close = (): void => {
-    setSelectedVersion(null)
+    setSelected(null)
     onOpenChange(false)
   }
   const upgrade = async (): Promise<void> => {
-    if (busy || version === current) return
+    if (busy || patchline === current) return
     setBusy(true)
     try {
-      await studio.builds.upgrade(name, version)
+      await studio.builds.upgrade(name, patchline)
       await queryClient.invalidateQueries({ queryKey: ['builds'] })
       close()
     } catch (error) {
-      toast.error(`Couldn’t upgrade the Minecraft target: ${String(error)}`)
+      toast.error(`Couldn’t change the Hytale version: ${String(error)}`)
     } finally {
       setBusy(false)
     }
   }
 
-  return { version, setSelectedVersion, busy, close, upgrade }
+  return { patchline, setSelected, busy, close, upgrade }
 }

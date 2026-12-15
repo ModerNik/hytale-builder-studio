@@ -7,7 +7,7 @@ export const DRAFT_STAGES: Stage[] = [
   { id: 'generate', label: 'Generating blocks' },
   { id: 'lint', label: 'Checking blocks' },
   { id: 'hollow', label: 'Removing hidden blocks' },
-  { id: 'write', label: 'Saving the schematic' },
+  { id: 'write', label: 'Saving the prefab' },
   { id: 'render', label: 'Creating preview images' }
 ]
 
@@ -48,7 +48,7 @@ export function stageProgress(
         ? at
           ? `Failed at ${at.label}`
           : 'Failed before it started'
-        : state === 'cancelled'
+        : state === 'canceled'
           ? at
             ? `Stopped at ${at.label}`
             : 'Stopped'

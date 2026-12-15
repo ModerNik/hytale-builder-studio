@@ -2,16 +2,24 @@ import { app, BrowserWindow, dialog, nativeTheme, net, safeStorage, shell } from
 import { delimiter, join, relative, resolve } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared/api'
+import {
+  type Settings,
+  type AppState,
+  type HytalePatchline,
+  type JobUpdate,
+  UI_SCALES
+} from '@shared/api'
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
-import { buildDir, draftMinecraftVersion, listBuilds, ProjectService } from './workspace/projects'
+import { buildDir, draftPatchline, listBuilds, ProjectService } from './workspace/projects'
 import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, constants, readFileSync, statSync, writeFileSync } from 'fs'
 import { access, readFile, stat } from 'fs/promises'
 import { appendGist, ReviewQueue, writeAtomic } from './workspace/review'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
+import { configuredExportDestination } from './app/locations'
 import { loadDevEnv } from './app/dev-env'
+import { isAllowedNavigationUrl } from './app/navigation'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
 import { agentResources } from './agent/agent-resources'
@@ -62,18 +70,20 @@ const state = {
   preparing: undefined as Promise<void> | undefined,
   preparation: undefined as AbortController | undefined
 }
-const broadcast = (channel: string, payload?: unknown): void =>
-  state.win?.webContents.send(channel, payload)
+const broadcast = (channel: string, payload?: unknown): void => {
+  if (!state.win || state.win.isDestroyed?.() || state.win.webContents.isDestroyed?.()) return
+  state.win.webContents.send(channel, payload)
+}
 
 const jobs = new JobService((u: JobUpdate) => broadcast('jobs:update', u))
 const bridge = new PythonBridge()
 const partsBridge = new PythonBridge(true)
 const versionBridges = new Map<string, PythonBridge>()
 
-function bridgeFor(method: string, version?: string): PythonBridge {
+function bridgeFor(method: string, patchline?: HytalePatchline): PythonBridge {
   const parts = ['parts', 'part_file', 'part_colors'].includes(method)
-  if (!version) return parts ? partsBridge : bridge
-  const key = `${version}:${parts}`
+  if (!patchline) return parts ? partsBridge : bridge
+  const key = `${patchline}:${parts}`
   const existing = versionBridges.get(key)
   if (existing) {
     versionBridges.delete(key)
@@ -87,8 +97,8 @@ function bridgeFor(method: string, version?: string): PythonBridge {
       versionBridges.delete(id)
     }
   }
-  if (versionBridges.size >= 4) throw new Error('Wait for a Minecraft version worker to finish')
-  const worker = new PythonBridge(parts, () => resolved(getSettings(), version))
+  if (versionBridges.size >= 4) throw new Error('Wait for a Hytale patchline worker to finish')
+  const worker = new PythonBridge(parts, () => resolved(getSettings(), patchline))
   versionBridges.set(key, worker)
   return worker
 }
@@ -117,7 +127,7 @@ const toolDeps: McpDeps = {
   show: async (path, build) => {
     workspaceReady()
     await availability.requireFor(
-      resolved(getSettings(), draftMinecraftVersion(resolved().workspace, path)),
+      resolved(getSettings(), draftPatchline(resolved().workspace, path)),
       'viewer'
     )
     workspaceReady()
@@ -234,21 +244,20 @@ const imports = new ImportService(
 const schematicImports = new SchematicImports({
   settings: resolved,
   env: pythonEnv,
-  target: (build, version) => (build ? projectSettings(build) : resolved(getSettings(), version)),
+  target: (build, patchline) =>
+    build ? projectSettings(build) : resolved(getSettings(), patchline ?? getSettings().patchline),
   chooseFile: async () => {
     if (!state.win) return null
     const result = await dialog.showOpenDialog(state.win, {
-      title: 'Choose a schematic',
+      title: 'Choose a prefab',
       properties: ['openFile'],
-      filters: [
-        { name: 'Minecraft schematics', extensions: ['litematic', 'schem', 'nbt', 'schematic'] }
-      ]
+      filters: [{ name: 'Hytale prefabs (.prefab.json, .lpf)', extensions: ['json', 'lpf'] }]
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
 })
 const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
-  servicesIdle(closeAgents ? undefined : 'importing a schematic')
+  servicesIdle(closeAgents ? undefined : 'importing a prefab')
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
   if (closeAgents) agent.closeAll() // idle threads end; their sessions stay resumable
   state.workspaceBusy = true
@@ -347,13 +356,26 @@ const availability = new AvailabilityService({
       case 'browser':
         return browserCheck(s, undefined, false, diagnosticEnv(s))
       case 'pack':
-        return packCheck(s, diagnosticEnv(s))
-      case 'export':
-        if (!s.schematics) throw new Error('Choose a schematics export folder')
-        if (!(await stat(s.schematics)).isDirectory())
+        return packCheck(s, diagnosticEnv(s), !!getSettings().pack)
+      case 'export': {
+        const dest = configuredExportDestination(s)
+        if (!dest) {
+          if (s.exportMode === 'world') throw new Error('Choose a Hytale world save for export')
+          if (s.exportMode === 'asset-pack')
+            throw new Error('Choose a Mods folder and asset pack name for export')
+          throw new Error('Choose a prefabs export folder')
+        }
+        const dirToCheck =
+          dest.mode === 'world'
+            ? dest.worldPath
+            : dest.mode === 'asset-pack'
+              ? dest.modsDir
+              : dest.dir
+        if (!(await stat(dirToCheck)).isDirectory())
           throw new Error('Export destination must be a folder')
-        await access(s.schematics, constants.W_OK)
-        return s.schematics
+        await access(dirToCheck, constants.W_OK)
+        return dirToCheck
+      }
       case 'ai': {
         const [check] = await agent.diagnose(s.provider)
         if (!check.ok) throw new Error(check.detail)
@@ -405,15 +427,20 @@ const saveSettings = (s: Settings, checked = false): Settings => {
         'cache',
         'assets',
         'python',
+        'hytaleHome',
+        'patchline',
+        'assetsZip',
         'pack',
-        'jar',
-        'schematics',
+        'exportMode',
+        'exportWorld',
+        'exportAssetPack',
+        'exportModsDir',
+        'prefabs',
         'saves',
         'claude'
       ] as const
     ).some((key) => old[key] !== next[key]) ||
-    old.minecraftVersion !== next.minecraftVersion ||
-    JSON.stringify(old.minecraftFiles) !== JSON.stringify(next.minecraftFiles)
+    JSON.stringify(old.extraPacks) !== JSON.stringify(next.extraPacks)
   if (changed && !checked) servicesIdle()
   const providerChanged = (
     ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
@@ -433,7 +460,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     agentAllow: old.workspace === next.workspace ? getSettings().agentAllow : {}
   })
   applyTheme()
-  // paths and the Minecraft version key every check; the provider settings key the AI check
+  // paths and the Hytale patchline key every check; the provider settings key the AI check
   if (changed) availability.invalidate(true, true)
   else if (providerChanged) broadcast('availability:changed')
   const now = resolved()
@@ -550,7 +577,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: windowBg(),
     autoHideMenuBar: true,
-    title: 'Builder Studio',
+    title: 'Hytale Builder Studio',
     // One bar: the Shell header is the title bar. Non-macOS renders caption buttons in the DOM so modals,
     // scrims and tooltips layer above them; macOS keeps native traffic lights with titleBarOverlay for env insets.
     titleBarStyle: 'hidden',
@@ -584,17 +611,26 @@ function createWindow(): void {
     return { action: 'deny' }
   })
   // no remote content in this window, ever
+  const rendererIndexHtml = join(__dirname, '../renderer/index.html')
   state.win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file:')) e.preventDefault()
+    if (
+      !isAllowedNavigationUrl(url, {
+        isDev: is.dev,
+        devUrl: process.env['ELECTRON_RENDERER_URL'],
+        indexHtmlPath: rendererIndexHtml
+      })
+    ) {
+      e.preventDefault()
+    }
   })
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     void state.win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else void state.win.loadFile(join(__dirname, '../renderer/index.html'))
+  else void state.win.loadFile(rendererIndexHtml)
 }
 
 app.whenReady().then(() => {
   perfMark('app-ready')
-  electronApp.setAppUserModelId('dev.builder-studio')
+  electronApp.setAppUserModelId('dev.hytale-builder-studio')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
   registerIpc()
@@ -609,12 +645,20 @@ app.whenReady().then(() => {
     state.preparation?.abort()
     imports.cancel()
     runtime.cancel()
+    jobs.dispose()
+    disposeBridges()
     disposeWorldPool()
+    void projects.dispose()
     mcp.close()
     agent.closeAll()
     variants.closeAll()
   })
-  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+      state.win?.on('ready-to-show', () => void projects.watch(resolved().workspace))
+    }
+  })
 })
 
 app.on('window-all-closed', () => {

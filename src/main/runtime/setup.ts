@@ -21,7 +21,7 @@ export function protectedStorage(s: Settings, userData: string, workspace = s.wo
 
 export async function prepareFolders(s: Settings, userData: string): Promise<void> {
   await validateWorkspace(s.workspace, protectedStorage(s, userData), true)
-  for (const folder of new Set([s.assets, s.schematics, s.runtimeHome, s.cache])) {
+  for (const folder of new Set([s.assets, s.prefabs, s.runtimeHome, s.cache].filter(Boolean))) {
     await noLinks(folder)
     await mkdir(folder, { recursive: true })
     await validateWorkspace(folder)

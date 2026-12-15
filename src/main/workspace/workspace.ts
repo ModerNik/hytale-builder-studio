@@ -44,7 +44,7 @@ export async function noLinks(path: string): Promise<void> {
   }
 }
 
-export const WORKSPACE_IGNORE = `# Builder Studio workspace data
+const WORKSPACE_IGNORE = `# Builder Studio workspace data
 **/out/
 **/__pycache__/
 **/.cache/
@@ -84,11 +84,13 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
     if (e.code !== 'ENOENT') throw e
     return ''
   })
-  if (!old.includes('# Builder Studio workspace data'))
-    await writeFile(file, `${old}\n${WORKSPACE_IGNORE}`, { flag: 'a' })
+  if (!old.includes('# Builder Studio workspace data')) {
+    const prefix = old.length > 0 && !old.endsWith('\n') ? '\n' : ''
+    await writeFile(file, `${prefix}${WORKSPACE_IGNORE}`, { flag: 'a' })
+  }
   for (const [key, value] of [
-    ['user.name', 'Builder Studio User'],
-    ['user.email', 'user@builder-studio.invalid']
+    ['user.name', 'Hytale Builder Studio User'],
+    ['user.email', 'user@hytale-builder-studio.invalid']
   ]) {
     const existing = await command(git, ['config', '--get', key], { cwd: workspace }).catch(
       () => ''
@@ -115,7 +117,7 @@ export async function createBuild(
   await noLinks(join(s.workspace, 'builds', slug))
   await bootstrapWorkspace(s.workspace, s.git)
   try {
-    await command(s.python, ['-c', 'import mcb, schematica, tools.new_build'], {
+    await command(s.python, ['-c', 'import hyb, tools.new_build'], {
       cwd: s.workspace,
       env
     })

@@ -24,24 +24,27 @@ describe('workspace/resource/cache file routes', () => {
       writeFileSync(path, 'data')
       return path
     }
-    const schematic = put(roots.workspace, 'builds/starter/out/куб v1.litematic')
-    const colors = put(roots.resources, 'lib/mcb/data/block_colors.json')
+    const schematic = put(roots.workspace, 'builds/starter/out/куб v1.prefab.json')
+    const colors = put(roots.resources, 'lib/hyb/data/block_colors.json')
     const catalog = put(roots.resources, 'docs/catalog.md')
     const map = put(roots.cache, 'site/world карта.png')
-    put(roots.cache, 'ship/final.litematic')
+    put(roots.cache, 'ship/final.prefab.json')
     put(roots.resources, 'private.json')
     const index = put(roots.assets, 'index.json')
     const local = (path: string): string => `build://local/${encodeURIComponent(path)}`
     expect(
-      servedFile('build://repo/builds/starter/out/' + encodeURIComponent('куб v1.litematic'), roots)
+      servedFile(
+        'build://repo/builds/starter/out/' + encodeURIComponent('куб v1.prefab.json'),
+        roots
+      )
     ).toBe(schematic)
-    expect(servedFile('build://resource/lib/mcb/data/block_colors.json', roots)).toBe(colors)
+    expect(servedFile('build://resource/lib/hyb/data/block_colors.json', roots)).toBe(colors)
     expect(servedFile(local(catalog), roots)).toBe(catalog)
     expect(servedFile(local(map), roots)).toBe(map)
     expect(servedFile('build://assets/index.json', roots)).toBe(index)
     for (const url of [
       'build://resource/private.json',
-      'build://cache/ship/final.litematic',
+      'build://cache/ship/final.prefab.json',
       'build://repo/a%2f..%2f..%2fprivate.json',
       'build://resource/%',
       'build://other/index.json',

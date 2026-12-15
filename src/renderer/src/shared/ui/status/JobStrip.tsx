@@ -52,7 +52,7 @@ export function JobStrip({
       ? (p?.label ?? 'Working')
       : state === 'failed'
         ? `${title} failed`
-        : state === 'cancelled'
+        : state === 'canceled'
           ? `${title} stopped`
           : state === 'queued'
             ? `${title} queued`
@@ -81,7 +81,7 @@ export function JobStrip({
           aria-live="polite"
           className={cn(
             'truncate',
-            running && 'text-accent-text',
+            running && 'text-primary-text',
             state === 'failed' && 'text-danger-text'
           )}
         >

@@ -1,9 +1,16 @@
 // Terrain (DESIGN › Tool options): a heightmap brush. Each column in a round footprint has a top block; Raise
-// and Lower move it up or down by the strength (less toward the edge), Smooth moves it toward its neighbours'
+// and Lower move it up or down by the strength (less toward the edge), Smooth moves it toward its neighbors'
 // mean and Flatten toward the height where the stroke started. Raised cells copy the column's top block.
+import { formatCellState, parseCellState } from '@shared/hytale-edits'
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Change, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
+import {
+  EMPTY_HITBOX_LOOKUP,
+  buildAtomicAirStampChanges,
+  buildAtomicEraseChanges,
+  type HitboxLookup
+} from '@/entities/block-edit/model/multiblock'
 
 export interface TerrainOptions {
   mode: 'raise' | 'lower' | 'smooth' | 'flatten'
@@ -14,8 +21,14 @@ export interface TerrainOptions {
 /** How far above and below the pointer a column's top is looked for. */
 const REACH = 16
 
-/** One pass of the terrain brush centred on the column of `at`; `from` is where the stroke started. */
-export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = at): Change[] {
+/** One pass of the terrain brush centered on the column of `at`; `from` is where the stroke started. */
+export function terrainAt(
+  o: TerrainOptions,
+  at: Cell,
+  read: Read,
+  from: Cell = at,
+  lookup: HitboxLookup = EMPTY_HITBOX_LOOKUP
+): Change[] {
   const r = o.size / 2
   const span = Math.ceil(r)
   const lo = at[1] - REACH
@@ -31,6 +44,10 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
     return tops.get(k)!
   }
   const out: Change[] = []
+  const eraseTargets: Cell[] = []
+  const raisedKeys = new Set<string>()
+  const stagedRead: Read = (c) => (raisedKeys.has(cellKey(c)) ? '__staged__' : read(c))
+
   for (let dz = -span; dz <= span; dz++)
     for (let dx = -span; dx <= span; dx++) {
       const d = Math.hypot(dx, dz)
@@ -38,7 +55,7 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
       const [x, z] = [at[0] + dx, at[2] + dz]
       const top = topOf(x, z)
       if (top === null) continue
-      // full strength at the centre, at least one block out to the edge
+      // full strength at the center, at least one block out to the edge
       const amount = Math.max(1, Math.round(o.strength * (1 - (d / (r + 1)) ** 2)))
       const goal =
         o.mode === 'raise'
@@ -47,14 +64,29 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
             ? top - amount
             : Math.round(o.mode === 'flatten' ? from[1] : (meanTop(x, z, topOf) ?? top))
       const to = top + Math.max(-amount, Math.min(amount, goal - top))
-      const block = read([x, top, z])!
-      for (let y = top + 1; y <= to; y++) out.push([[x, y, z], block])
-      for (let y = to + 1; y <= top; y++) out.push([[x, y, z], null])
+      const rawTop = read([x, top, z])!
+      if (to > top) {
+        // Never clone `@f=...` filler metadata onto raised cells; stamp multi-blocks atomically if needed.
+        const parsed = parseCellState(rawTop)
+        const cleanState = { ...parsed, filler: 0 }
+        const cleanEncoded = parsed.filler ? formatCellState(cleanState) : rawTop
+        const raiseCells: Cell[] = []
+        for (let y = top + 1; y <= to; y++) raiseCells.push([x, y, z])
+        const stamped = buildAtomicAirStampChanges(raiseCells, cleanState, stagedRead, lookup)
+        for (const [c, v] of stamped) {
+          raisedKeys.add(cellKey(c))
+          out.push([c, v === cleanEncoded ? cleanEncoded : v])
+        }
+      }
+      for (let y = to + 1; y <= top; y++) eraseTargets.push([x, y, z])
     }
+  if (eraseTargets.length) {
+    out.push(...buildAtomicEraseChanges(eraseTargets, read, lookup))
+  }
   return out
 }
 
-/** The mean top of a column and its eight neighbours that have one. */
+/** The mean top of a column and its eight neighbors that have one. */
 function meanTop(
   x: number,
   z: number,

@@ -58,8 +58,8 @@ const studio: StudioApi = {
     onChanged: (cb) => on('settings:changed', cb)
   },
   builds: {
-    create: (name, minecraftVersion) => invoke('builds:create', { name, minecraftVersion }),
-    upgrade: (name, version) => invoke('builds:upgrade', { name, version }),
+    create: (name, patchline) => invoke('builds:create', { name, patchline }),
+    upgrade: (name, patchline) => invoke('builds:upgrade', { name, patchline }),
     list: () => invoke('builds:list'),
     onChanged: (cb) => on('builds:changed', cb),
     deleteVersion: (path) => invoke('builds:deleteVersion', path),
@@ -67,12 +67,14 @@ const studio: StudioApi = {
     archive: (name) => invoke('builds:archive', name),
     outSize: (name) => invoke('builds:outSize', name)
   },
-  minecraft: {
-    installations: () => invoke('minecraft:installations'),
-    pack: (version) => invoke('minecraft:pack', version)
+  hytale: {
+    installations: () => invoke('hytale:installations'),
+    pack: (patchline) => invoke('hytale:pack', patchline),
+    worlds: () => invoke('hytale:worlds'),
+    mods: () => invoke('hytale:mods')
   },
   schematic: {
-    choose: (build, minecraftVersion) => invoke('schematic:choose', { build, minecraftVersion }),
+    choose: (build, patchline) => invoke('schematic:choose', { build, patchline }),
     inspect: (id, position) => invoke('schematic:inspect', { id, position }),
     commit: (input) => invoke('schematic:commit', input),
     cancel: (id) => invoke('schematic:cancel', id)
@@ -97,7 +99,8 @@ const studio: StudioApi = {
     reveal: (build) => invoke('design:reveal', build)
   },
   ship: {
-    finalize: (job, targetDir) => invoke('ship:finalize', { job, targetDir }),
+    finalize: (job, targetDir, destination) =>
+      invoke('ship:finalize', { job, targetDir, destination }),
     results: (build, title, rows) => invoke('ship:results', { build, title, rows }),
     commit: (build, message) => invoke('ship:commit', { build, message }),
     reveal: (path) => invoke('ship:reveal', path)
@@ -174,7 +177,8 @@ const studio: StudioApi = {
     remove: (build, id) => invoke('refs:remove', { build, id })
   },
   blocks: {
-    list: (minecraftVersion) => invoke('blocks:list', minecraftVersion)
+    list: (patchline) => invoke('blocks:list', patchline),
+    catalog: (patchline) => invoke('blocks:catalog', patchline)
   },
   edits: {
     read: (build) => invoke('edits:read', build),
@@ -189,7 +193,7 @@ const studio: StudioApi = {
       invoke('site:saveMeta', { build, placement, updateBuildOrigin })
   },
   bridge: {
-    call: async (method, params, onProgress, minecraftVersion) => {
+    call: async (method, params, onProgress, patchline) => {
       const requestId = onProgress ? crypto.randomUUID() : undefined
       const off = onProgress
         ? on('bridge:progress', (event) => {
@@ -201,7 +205,7 @@ const studio: StudioApi = {
           method,
           params: params ?? {},
           requestId,
-          minecraftVersion
+          patchline
         })
       } finally {
         off?.()

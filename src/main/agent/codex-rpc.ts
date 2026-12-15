@@ -1,7 +1,8 @@
 // Minimal stdio JSON-RPC transport, checked against codex-cli 0.166.0-alpha.5.1's generated schema.
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { createInterface } from 'readline'
 import { z } from 'zod'
+import { killTree } from '../app/process'
 
 export type RpcMessage = { method: string; params: Record<string, unknown>; id?: string | number }
 export interface CodexConnection {
@@ -122,13 +123,6 @@ export class CodexRpc implements CodexConnection {
     }
     this.pending.clear()
     this.process.stdin.end()
-    if (process.platform === 'win32' && this.process.pid)
-      execFile(
-        'taskkill.exe',
-        ['/pid', String(this.process.pid), '/T', '/F'],
-        { windowsHide: true },
-        () => {}
-      )
-    else this.process.kill()
+    killTree(this.process)
   }
 }

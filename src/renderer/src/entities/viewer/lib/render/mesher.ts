@@ -1,24 +1,27 @@
-// Schematic -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket. Faces against opaque
-// neighbours are dropped; each block state's mesh is built once per neighbour pattern and copied into place.
+// HytaleVolume -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket.
+// Supports Cube, Model (.blockymodel), CubeWithModel, 64-state RotationTuple transforms,
+// TextureSideMask composited sprites, weighted spatial-hash variants, filler skipping, and Fluids.
 import * as THREE from 'three'
-import { mat4 } from 'gl-matrix'
+import { compileBlockyModel, type CompiledBlockyModel } from './blockymodel'
 import {
-  BlockColors,
-  type Color,
-  BlockState,
-  Cull,
-  Identifier,
-  Mesh,
-  SpecialRenderers,
-  type BlockModel
-} from 'deepslate'
-import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
-import { isAir, type Schematic, type Vec3 } from './schematic'
+  CUTOUT,
+  LIQUID,
+  OPAQUE,
+  TRANSLUCENT,
+  resolveFaceTint,
+  type HytaleBlockDef,
+  type HytaleResources,
+  type HytaleTextureEntry,
+  type UV
+} from './resources'
+import { isAir, type HytaleVolume, type Vec3 } from './prefab'
+import { applyRotationPoint, applyRotationVec, cardinalDirIndex, rotationMatrix } from './rotations'
 
 export const BUCKETS = [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID]
 const CHUNK = 16
 const STRIDE = 11 // per vertex: x y z, nx ny nz, u v, r g b
-// neighbour bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
+
+// Neighbor bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
 const DIRS = [
   ['up', 0, 1, 0],
   ['down', 0, -1, 0],
@@ -28,27 +31,47 @@ const DIRS = [
   ['east', 1, 0, 0]
 ] as const
 
-interface Info {
-  state: BlockState
-  air: boolean
-  opaque: boolean // a full cube of opaque texels: hides its neighbours' faces
-  selfCull: boolean // hides faces against the same block (glass, water)
-  wet: boolean
-}
-type Template = Float32Array[] // per bucket, quads of 4 vertices
+type FaceDir = (typeof DIRS)[number][0]
 
-/** Block colours by id (0..1 rgb), for the colour-only fallback. */
+// Quad vertices in BL, BR, TR, TL order (CCW from outside)
+const CUBE_FACES: Record<FaceDir, readonly number[]> = {
+  up: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0],
+  down: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+  north: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
+  south: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+  west: [0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0],
+  east: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1]
+}
+
+interface BlockInfo {
+  id: string
+  air: boolean
+  def: HytaleBlockDef | null
+  /** True only for full solid opaque cubes (used for neighbor face occlusion culling). */
+  opaqueCube: boolean
+  cubeWeights: number[]
+  cubeTotalWeight: number
+  modelWeights: number[]
+  modelTotalWeight: number
+}
+
+type Template = Float32Array[] // 4 buckets, quads of 4 vertices (STRIDE = 11)
+
+/** Block colors by id (0..1 rgb), for the color-only fallback. */
 export type BlockColorMap = Record<string, number[]>
 
 class Buf {
   f = new Float32Array(1024)
   n = 0
-  push(src: Float32Array, dx: number, dy: number, dz: number): void {
-    if (this.n + src.length > this.f.length) {
-      const g = new Float32Array(Math.max(this.f.length * 2, this.n + src.length))
+  ensure(extra: number): void {
+    if (this.n + extra > this.f.length) {
+      const g = new Float32Array(Math.max(this.f.length * 2, this.n + extra))
       g.set(this.f.subarray(0, this.n))
       this.f = g
     }
+  }
+  push(src: Float32Array, dx: number, dy: number, dz: number): void {
+    this.ensure(src.length)
     this.f.set(src, this.n)
     for (let i = this.n; i < this.n + src.length; i += STRIDE) {
       this.f[i] += dx
@@ -57,6 +80,36 @@ class Buf {
     }
     this.n += src.length
   }
+  pushQuad(
+    p: readonly number[],
+    nx: number,
+    ny: number,
+    nz: number,
+    uvs: readonly number[],
+    r: number,
+    g: number,
+    b: number,
+    ox: number,
+    oy: number,
+    oz: number
+  ): void {
+    this.ensure(4 * STRIDE)
+    let dst = this.n
+    for (let k = 0; k < 4; k++) {
+      this.f[dst++] = p[3 * k] + ox
+      this.f[dst++] = p[3 * k + 1] + oy
+      this.f[dst++] = p[3 * k + 2] + oz
+      this.f[dst++] = nx
+      this.f[dst++] = ny
+      this.f[dst++] = nz
+      this.f[dst++] = uvs[2 * k]
+      this.f[dst++] = uvs[2 * k + 1]
+      this.f[dst++] = r
+      this.f[dst++] = g
+      this.f[dst++] = b
+    }
+    this.n = dst
+  }
 }
 
 function geometry(buf: Buf): THREE.BufferGeometry {
@@ -64,11 +117,16 @@ function geometry(buf: Buf): THREE.BufferGeometry {
   const ib = new THREE.InterleavedBuffer(data, STRIDE)
   const quads = buf.n / STRIDE / 4
   const index = new Uint32Array(quads * 6)
-  for (let q = 0; q < quads; q++)
-    index.set(
-      [0, 1, 2, 0, 2, 3].map((k) => 4 * q + k),
-      6 * q
-    )
+  for (let q = 0; q < quads; q++) {
+    const base = 4 * q
+    const off = 6 * q
+    index[off] = base
+    index[off + 1] = base + 1
+    index[off + 2] = base + 2
+    index[off + 3] = base
+    index[off + 4] = base + 2
+    index[off + 5] = base + 3
+  }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0))
   g.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3))
@@ -80,261 +138,586 @@ function geometry(buf: Buf): THREE.BufferGeometry {
   return g
 }
 
-/** Flatten deepslate quads into per-bucket vertex arrays (block units, 0..1). */
-function flatten(mesh: Mesh, res: Resources | null): Template {
-  const out: number[][] = BUCKETS.map(() => [])
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    const kind =
-      res && lim ? res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).kind : OPAQUE
-    for (const v of q.vertices()) {
-      const t = v.texture ?? [0, 0]
-      out[kind].push(v.pos.x, v.pos.y, v.pos.z, n.x, n.y, n.z, t[0], t[1], ...v.color)
-    }
+/** Deterministic spatial integer hash for picking weighted texture variants per world cell. */
+function hashCell(wx: number, wy: number, wz: number): number {
+  let h = Math.imul(wx, 374761393) ^ Math.imul(wy, 668265263) ^ Math.imul(wz, 2147483647)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return (h ^ (h >>> 16)) >>> 0
+}
+
+function pickWeighted(
+  weights: number[],
+  total: number,
+  wx: number,
+  wy: number,
+  wz: number
+): number {
+  if (weights.length <= 1 || total <= 0) return 0
+  const target = (hashCell(wx, wy, wz) / 4294967296) * total
+  let acc = 0
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i]
+    if (target < acc) return i
   }
-  return out.map((a) => new Float32Array(a))
+  return weights.length - 1
 }
 
-// The game's default uvs for a face, from where its vertex sits (block pixels): uvlock keeps these after a turn.
-function uvlock(mesh: Mesh, res: Resources): void {
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    if (!lim) continue
-    const [u0, v0, u1, v1] = res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).uv
-    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)]
-    for (const v of q.vertices()) {
-      const { x, y, z } = v.pos
-      const [s, t] =
-        ay >= ax && ay >= az
-          ? n.y > 0
-            ? [x, z]
-            : [x, 16 - z]
-          : az >= ax
-            ? n.z < 0
-              ? [16 - x, 16 - y]
-              : [x, 16 - y]
-            : n.x < 0
-              ? [z, 16 - y]
-              : [16 - z, 16 - y]
-      v.texture = [u0 + ((u1 - u0) * s) / 16, v0 + ((v1 - v0) * t) / 16]
-    }
+function cubeFaceTexturePath(entry: HytaleTextureEntry | undefined, face: FaceDir): string | null {
+  if (!entry) return null
+  switch (face) {
+    case 'up':
+      return entry.up ?? entry.all ?? entry.down ?? null
+    case 'down':
+      return entry.down ?? entry.all ?? entry.up ?? null
+    case 'north':
+      return entry.north ?? entry.sides ?? entry.all ?? null
+    case 'south':
+      return entry.south ?? entry.sides ?? entry.all ?? null
+    case 'west':
+      return entry.west ?? entry.sides ?? entry.all ?? null
+    case 'east':
+      return entry.east ?? entry.sides ?? entry.all ?? null
   }
 }
 
-/** Every face of a quad lies on the unit cube's surface and the six cover it: a full cube. */
-function fullCube(t: Template): boolean {
-  const all = t.flatMap((a) => [...a])
-  if (all.length !== 6 * 4 * STRIDE) return false
-  const faces = new Set<string>()
-  for (let q = 0; q < 6; q++) {
-    const vs = [0, 1, 2, 3].map((k) => all.slice((q * 4 + k) * STRIDE, (q * 4 + k) * STRIDE + 3))
-    const axis = [0, 1, 2].find((a) =>
-      vs.every((v) => v[a] === vs[0][a] && (v[a] === 0 || v[a] === 1))
-    )
-    if (axis === undefined) return false
-    const others = [0, 1, 2].filter((a) => a !== axis)
-    if (!others.every((a) => vs.some((v) => v[a] === 0) && vs.some((v) => v[a] === 1))) return false
-    faces.add(`${axis}${vs[0][axis]}`)
-  }
-  return faces.size === 6
+function resolveBucket(def: HytaleBlockDef, spriteKind: number): number {
+  if (def.requiresAlphaBlending || spriteKind === TRANSLUCENT) return TRANSLUCENT
+  if (def.opacity === 'Cutout' || spriteKind === CUTOUT) return CUTOUT
+  return OPAQUE
 }
 
-// deepslate's tint table, with grass and foliage in the plains biome's colours (the engine sheets' sky too)
-const DS_GRASS = BlockColors.grass_block?.({})
-const DS_FOLIAGE = BlockColors.oak_leaves?.({})
-const rgb = (c: number): Color => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
-const [GRASS, FOLIAGE] = [rgb(0x91bd59), rgb(0x77ab2f)]
-function tintOf(path: string, props: Record<string, string>): Color | undefined {
-  const t = BlockColors[path]?.(props)
-  return t === DS_GRASS ? GRASS : t === DS_FOLIAGE ? FOLIAGE : t
+function fallbackFluidColor(name: string): [number, number, number] {
+  const lower = name.toLowerCase()
+  if (lower.includes('lava')) return [0.95, 0.35, 0.05]
+  if (lower.includes('poison')) return [0.45, 0.78, 0.2]
+  if (lower.includes('slime')) return [0.35, 0.82, 0.32]
+  if (lower.includes('tar')) return [0.14, 0.12, 0.16]
+  return [0.2, 0.52, 0.88]
 }
 
-const WATER = new BlockState('minecraft:water', { level: '0' })
-const HERE = [['here', 0, 0, 0] as const, ...DIRS]
-
-/** The chunks a change to `cells` (local coordinates) re-meshes: theirs and the ones beside them, whose faces
- *  against the cells may change. Chunk ids count x fastest, then z, then y. */
+/** Chunk ids (x fastest, then z, then y) whose mesh changes when any of `cells` (local coords) does:
+ *  each cell's own chunk plus the adjacent chunk when the cell sits on a face, because culling crosses faces. */
 export function chunksAround(size: Vec3, cells: Vec3[]): Set<number> {
-  const [nx, , nz] = size.map((n) => Math.ceil(n / CHUNK))
+  const [sx, sy, sz] = size
+  const [nx, ny, nz] = size.map((n) => Math.ceil(n / CHUNK))
   const out = new Set<number>()
-  for (const [x, y, z] of cells)
-    for (const [, dx, dy, dz] of HERE) {
-      const [a, b, c] = [x + dx, y + dy, z + dz]
-      if (a < 0 || b < 0 || c < 0 || a >= size[0] || b >= size[1] || c >= size[2]) continue
-      out.add((Math.floor(b / CHUNK) * nz + Math.floor(c / CHUNK)) * nx + Math.floor(a / CHUNK))
-    }
+  const add = (cx: number, cy: number, cz: number): void => {
+    if (cx >= 0 && cy >= 0 && cz >= 0 && cx < nx && cy < ny && cz < nz)
+      out.add((cy * nz + cz) * nx + cx)
+  }
+  for (const [x, y, z] of cells) {
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue
+    const [cx, cy, cz] = [x, y, z].map((c) => Math.floor(c / CHUNK))
+    add(cx, cy, cz)
+    if (x % CHUNK === 0) add(cx - 1, cy, cz)
+    if (x % CHUNK === CHUNK - 1) add(cx + 1, cy, cz)
+    if (y % CHUNK === 0) add(cx, cy - 1, cz)
+    if (y % CHUNK === CHUNK - 1) add(cx, cy + 1, cz)
+    if (z % CHUNK === 0) add(cx, cy, cz - 1)
+    if (z % CHUNK === CHUNK - 1) add(cx, cy, cz + 1)
+  }
   return out
 }
 
-export class Mesher {
-  private infos: Info[] = [] // per palette entry, made as the palette grows
-  private templates = new Map<number, Template>()
+export class HytaleMesher {
+  private infos: BlockInfo[] = []
+  private templates = new Map<string, Template>()
+  private compiledModels = new Map<string, CompiledBlockyModel | null>()
   private chunks = new Map<number, THREE.Mesh[]>()
 
   constructor(
-    private s: Schematic,
-    private res: Resources | null,
+    public volume: HytaleVolume,
+    private res: HytaleResources | null,
     private colors: BlockColorMap | null,
-    private cullData: Uint16Array | null = null
+    /** Optional full-grid block ids for neighbor face culling (used by partial/emissive sub-volumes). */
+    private cullData?: Uint16Array,
+    /** Optional per-block/fluid RGB vertex color multiplier (used by HDR emissive overlays). */
+    private colorScale?: (id: string, isFluid: boolean) => readonly [number, number, number] | null
   ) {}
 
-  private info(p: number): Info {
-    while (this.infos.length <= p) {
-      const name = this.s.palette[this.infos.length]
-      const state = BlockState.parse(name)
-      const info: Info = {
-        state,
-        air: isAir(name),
-        opaque: false,
-        selfCull: false,
-        wet: state.isWaterlogged()
+  private info(p: number): BlockInfo {
+    if (!this.infos[p]) {
+      const id = this.volume.palette[p] ?? ''
+      const air = isAir(id)
+      const def = !air && this.res ? this.res.getBlockDef(id) : null
+      const drawType = def?.drawType ?? 'Cube'
+      const opaqueCube =
+        !air &&
+        drawType !== 'Empty' &&
+        (!def || (def.drawType === 'Cube' && def.opacity === 'Solid' && !def.requiresAlphaBlending))
+      const cubeWeights = (def?.textures ?? []).map((t) =>
+        typeof t.weight === 'number' && t.weight > 0 ? t.weight : 1
+      )
+      const modelWeights = (def?.customModelTexture ?? []).map((t) =>
+        typeof t.weight === 'number' && t.weight > 0 ? t.weight : 1
+      )
+      this.infos[p] = {
+        id,
+        air: air || drawType === 'Empty',
+        def,
+        opaqueCube,
+        cubeWeights,
+        cubeTotalWeight: cubeWeights.reduce((a, b) => a + b, 0),
+        modelWeights,
+        modelTotalWeight: modelWeights.reduce((a, b) => a + b, 0)
       }
-      if (!info.air && !this.res) info.opaque = true
-      else if (!info.air) {
-        const t = this.template(info, 0)
-        const cube = fullCube(t)
-        info.opaque = cube && t[OPAQUE].length === 6 * 4 * STRIDE
-        info.selfCull = state.isFluid() || (cube && !state.getName().path.endsWith('leaves'))
-      }
-      this.infos.push(info)
     }
     return this.infos[p]
   }
 
-  private template(info: Info, mask: number): Template {
-    const cull: Cull = {}
-    DIRS.forEach(([d], i) => (cull[d] = !!(mask & (1 << i))))
-    if (!this.res) return this.cube(info, cull)
-    const res = this.res
-    const name = info.state.getName()
-    const props = info.state.getProperties()
-    const mesh = new Mesh()
-    let empty = true
-    try {
-      const def = res.getBlockDefinition(name)
-      const tint = tintOf(name.path, props)
-      for (const v of def?.getModelVariants(props) ?? []) {
-        const model: BlockModel | null = res.getBlockModel(Identifier.parse(v.model))
-        if (!model) continue
-        const m = model.getMesh(res, Cull.rotate(cull, v.x ?? 0, v.y ?? 0), tint)
-        if (v.x || v.y) {
-          const t = mat4.create()
-          mat4.translate(t, t, [8, 8, 8])
-          mat4.rotateY(t, t, (-(v.y ?? 0) * Math.PI) / 180)
-          mat4.rotateX(t, t, (-(v.x ?? 0) * Math.PI) / 180)
-          mat4.translate(t, t, [-8, -8, -8])
-          m.transform(t)
-          if (v.uvlock) uvlock(m, res)
+  private getCompiledModel(
+    modelPath: string,
+    texPath: string,
+    scale: number
+  ): { compiled: CompiledBlockyModel; spriteKind: number } | null {
+    if (!this.res) return null
+    const sprite = this.res.getSprite(texPath)
+    const atlasUV: UV = sprite ? sprite.uv : this.res.getTextureUV(texPath)
+    const texWidth = sprite?.width ?? 32
+    const texHeight = sprite?.height ?? 32
+    const spriteKind = sprite?.kind ?? OPAQUE
+
+    const cacheKey = `${modelPath}|${texPath}|${scale}`
+    let compiled = this.compiledModels.get(cacheKey)
+    if (compiled === undefined) {
+      const raw = this.res.getBlockyModel(modelPath)
+      compiled = raw ? compileBlockyModel(raw, { atlasUV, texWidth, texHeight, scale }) : null
+      this.compiledModels.set(cacheKey, compiled)
+    }
+    if (!compiled || compiled.quadCount === 0) return null
+    return { compiled, spriteKind }
+  }
+
+  private emitColorFallbackCube(
+    buckets: number[][],
+    info: BlockInfo,
+    rot: number,
+    mask: number
+  ): void {
+    const c = this.colors?.[info.id] ?? [0.65, 0.65, 0.65]
+    const out = buckets[OPAQUE]
+    for (let i = 0; i < DIRS.length; i++) {
+      const [d, dx, dy, dz] = DIRS[i]
+      const [wnx, wny, wnz] = rot ? applyRotationVec(rot, dx, dy, dz) : [dx, dy, dz]
+      const worldDir = rot ? cardinalDirIndex(wnx, wny, wnz) : i
+      if (mask & (1 << worldDir)) continue
+      const p = CUBE_FACES[d]
+      for (let k = 0; k < 4; k++) {
+        const [vx, vy, vz] = rot
+          ? applyRotationPoint(rot, p[3 * k], p[3 * k + 1], p[3 * k + 2])
+          : [p[3 * k], p[3 * k + 1], p[3 * k + 2]]
+        out.push(vx, vy, vz, wnx, wny, wnz, 0, 0, c[0], c[1], c[2])
+      }
+    }
+  }
+
+  private emitTexturedCube(
+    buckets: number[][],
+    def: HytaleBlockDef,
+    variantIdx: number,
+    rot: number,
+    mask: number
+  ): void {
+    const res = this.res!
+    const entry = def.textures[variantIdx] ?? def.textures[0]
+    const sideMaskKey = res.getSideMaskSpriteKey(def.id, variantIdx)
+
+    for (let i = 0; i < DIRS.length; i++) {
+      const [d, dx, dy, dz] = DIRS[i]
+      const [wnx, wny, wnz] = rot ? applyRotationVec(rot, dx, dy, dz) : [dx, dy, dz]
+      const worldDir = rot ? cardinalDirIndex(wnx, wny, wnz) : i
+      if (mask & (1 << worldDir)) continue
+
+      const isSide = d !== 'up' && d !== 'down'
+      const useSideMask = isSide && sideMaskKey !== null
+      const texPath = useSideMask ? sideMaskKey : cubeFaceTexturePath(entry, d)
+      const sprite = texPath ? res.getSprite(texPath) : null
+      const uv = sprite ? sprite.uv : res.getTextureUV(texPath ?? '__missing__')
+      const bucket = resolveBucket(def, sprite?.kind ?? OPAQUE)
+
+      // Pre-composited TextureSideMask sprites already bake the top grass/foliage tint
+      const tint = useSideMask ? null : resolveFaceTint(def, d)
+      const cr = tint ? tint[0] : 1
+      const cg = tint ? tint[1] : 1
+      const cb = tint ? tint[2] : 1
+
+      const [u0, v0, u1, v1] = uv
+      // BL, BR, TR, TL (flipY = false: v0 is top of image, v1 is bottom)
+      const faceU = [u0, u1, u1, u0]
+      const faceV = [v1, v1, v0, v0]
+      const p = CUBE_FACES[d]
+      const out = buckets[bucket]
+
+      for (let k = 0; k < 4; k++) {
+        const [vx, vy, vz] = rot
+          ? applyRotationPoint(rot, p[3 * k], p[3 * k + 1], p[3 * k + 2])
+          : [p[3 * k], p[3 * k + 1], p[3 * k + 2]]
+        out.push(vx, vy, vz, wnx, wny, wnz, faceU[k], faceV[k], cr, cg, cb)
+      }
+    }
+  }
+
+  private emitModel(
+    buckets: number[][],
+    def: HytaleBlockDef,
+    modelVariantIdx: number,
+    rot: number
+  ): boolean {
+    if (!this.res || !def.customModel) return false
+    const texEntry = def.customModelTexture[modelVariantIdx] ?? def.customModelTexture[0]
+    const texPath = texEntry?.texture ?? cubeFaceTexturePath(def.textures[0], 'up')
+    if (!texPath) return false
+    const scale =
+      typeof def.customModelScale === 'number' && def.customModelScale > 0
+        ? def.customModelScale
+        : 1
+    const result = this.getCompiledModel(def.customModel, texPath, scale)
+    if (!result) return false
+
+    const { compiled, spriteKind } = result
+    const bucket = resolveBucket(def, spriteKind)
+    const tint = resolveFaceTint(def, 'up') ?? resolveFaceTint(def, 'side')
+    const cr = tint ? tint[0] : 1
+    const cg = tint ? tint[1] : 1
+    const cb = tint ? tint[2] : 1
+
+    const src = compiled.vertices
+    const out = buckets[bucket]
+    if (rot === 0) {
+      for (let i = 0; i < src.length; i += STRIDE) {
+        out.push(
+          src[i],
+          src[i + 1],
+          src[i + 2],
+          src[i + 3],
+          src[i + 4],
+          src[i + 5],
+          src[i + 6],
+          src[i + 7],
+          src[i + 8] * cr,
+          src[i + 9] * cg,
+          src[i + 10] * cb
+        )
+      }
+    } else {
+      const m = rotationMatrix(rot)
+      for (let i = 0; i < src.length; i += STRIDE) {
+        const dx = src[i] - 0.5
+        const dy = src[i + 1] - 0.5
+        const dz = src[i + 2] - 0.5
+        const nx = src[i + 3]
+        const ny = src[i + 4]
+        const nz = src[i + 5]
+        out.push(
+          m[0] * dx + m[1] * dy + m[2] * dz + 0.5,
+          m[3] * dx + m[4] * dy + m[5] * dz + 0.5,
+          m[6] * dx + m[7] * dy + m[8] * dz + 0.5,
+          m[0] * nx + m[1] * ny + m[2] * nz,
+          m[3] * nx + m[4] * ny + m[5] * nz,
+          m[6] * nx + m[7] * ny + m[8] * nz,
+          src[i + 6],
+          src[i + 7],
+          src[i + 8] * cr,
+          src[i + 9] * cg,
+          src[i + 10] * cb
+        )
+      }
+    }
+    return true
+  }
+
+  private buildTemplate(
+    info: BlockInfo,
+    cubeVariant: number,
+    modelVariant: number,
+    rot: number,
+    mask: number
+  ): Template {
+    const buckets: number[][] = [[], [], [], []]
+    const def = info.def
+
+    if (!this.res || !def) {
+      this.emitColorFallbackCube(buckets, info, rot, mask)
+    } else if (def.drawType === 'Cube') {
+      this.emitTexturedCube(buckets, def, cubeVariant, rot, mask)
+    } else if (def.drawType === 'Model') {
+      const emitted = this.emitModel(buckets, def, modelVariant, rot)
+      if (!emitted && def.textures.length) {
+        this.emitTexturedCube(buckets, def, cubeVariant, rot, mask)
+      }
+    } else if (def.drawType === 'CubeWithModel') {
+      this.emitTexturedCube(buckets, def, cubeVariant, rot, mask)
+      this.emitModel(buckets, def, modelVariant, rot)
+    } else if (def.drawType !== 'Empty') {
+      this.emitColorFallbackCube(buckets, info, rot, mask)
+    }
+
+    const scale = this.colorScale?.(info.id, false)
+    if (scale) {
+      const [sr, sg, sb] = scale
+      for (const arr of buckets) {
+        for (let i = 8; i < arr.length; i += STRIDE) {
+          arr[i] *= sr
+          arr[i + 1] *= sg
+          arr[i + 2] *= sb
         }
-        if (!m.isEmpty()) empty = false
-        mesh.merge(m)
-      }
-    } catch (e) {
-      console.warn(`render: ${info.state}`, e)
-    }
-    mesh.transform(mat4.fromScaling(mat4.create(), [1 / 16, 1 / 16, 1 / 16]))
-    // blocks the pack draws no model for (chests, skulls, banners, shulkers, liquids): deepslate's box models,
-    // textured from the pack's entity textures; a model-drawn waterlogged block only adds its water
-    const special = empty || info.state.is('bell')
-    const extra = special ? info.state : info.wet && !info.state.isFluid() ? WATER : null
-    if (extra) {
-      try {
-        mesh.merge(SpecialRenderers.getBlockMesh(extra, undefined, res, cull))
-      } catch (e) {
-        console.warn(`render: ${info.state}`, e)
       }
     }
-    return flatten(mesh, res)
+
+    return buckets.map((arr) => new Float32Array(arr))
   }
 
-  /** The fallback: a cube in the block's measured colour. */
-  private cube(info: Info, cull: Cull): Template {
-    const c = this.colors?.[info.state.getName().toString()] ?? [0.6, 0.6, 0.6]
-    const faces: Record<string, number[]> = {
-      up: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0],
-      down: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
-      north: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
-      south: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
-      west: [0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0],
-      east: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1]
-    }
-    const out: number[] = []
-    for (const [d, dx, dy, dz] of DIRS) {
-      if (cull[d]) continue
-      const p = faces[d]
-      for (let k = 0; k < 4; k++)
-        out.push(p[3 * k], p[3 * k + 1], p[3 * k + 2], dx, dy, dz, 0, 0, ...c)
-    }
-    return [new Float32Array(out), new Float32Array(), new Float32Array(), new Float32Array()]
-  }
-
-  private needsCull(a: Info, q: number, dir: number): boolean {
+  private needsCull(q: number): boolean {
     if (q <= 0) return false
     const b = this.info(q)
-    if (b.air) return false
-    if (b.selfCull && a.state.getName().equals(b.state.getName())) return true
-    if (b.opaque) return !(dir === 0 && a.wet)
-    return a.wet && b.wet
+    return !b.air && b.opaqueCube
   }
 
   /** The up faces of layer `ly` (local) that a block above hid: drawn while a clip plane cuts the layers above. */
   cap(ly: number, materials: THREE.Material[]): THREE.Mesh[] {
-    const { size, min, data } = this.s
+    const { size, min, blocks, rotations, fillers } = this.volume
     const [sx, sy, sz] = size
     if (ly < 0 || ly >= sy - 1) return []
-    const bufs = [new Buf(), new Buf()] // opaque, cutout: translucent faces are never culled by a different block
+    const bufs = [new Buf(), new Buf()]
     for (let z = 0; z < sz; z++)
       for (let x = 0; x < sx; x++) {
-        const p = data[(ly * sz + z) * sx + x]
+        const idx = (ly * sz + z) * sx + x
+        const p = blocks[idx]
+        if (!p || fillers[idx] !== 0) continue
         const info = this.info(p)
-        if (!p || info.air || !this.needsCull(info, data[((ly + 1) * sz + z) * sx + x], 0)) continue
-        const key = p * 64 + 62 // every side culled but up
+        if (info.air || !info.opaqueCube || !this.needsCull(blocks[((ly + 1) * sz + z) * sx + x]))
+          continue
+        const rot = rotations[idx] & 63
+        const wx = x + min[0]
+        const wy = ly + min[1]
+        const wz = z + min[2]
+        const cv = pickWeighted(info.cubeWeights, info.cubeTotalWeight, wx, wy, wz)
+        const key = `${p}:${cv}:0:${rot}:62`
         let t = this.templates.get(key)
-        if (!t) this.templates.set(key, (t = this.template(info, 62)))
-        const [ox, oy, oz] = [x + min[0] - 0.5, ly + min[1] - 0.5, z + min[2] - 0.5]
+        if (!t) this.templates.set(key, (t = this.buildTemplate(info, cv, 0, rot, 62)))
+        const [ox, oy, oz] = [wx - 0.5, wy - 0.5, wz - 0.5]
         for (const k of [OPAQUE, CUTOUT]) if (t[k].length) bufs[k].push(t[k], ox, oy, oz)
       }
     return bufs.flatMap((b, k) => (b.n ? [new THREE.Mesh(geometry(b), materials[k])] : []))
   }
 
+  /** Emit fluids in chunk `(cx..cx+CHUNK, cy..cy+CHUNK, cz..cz+CHUNK)` into `liquidBuf`. */
+  private meshFluids(
+    liquidBuf: Buf,
+    cx: number,
+    cy: number,
+    cz: number,
+    neighbors: Uint16Array
+  ): void {
+    const { size, min, fluidPalette, fluidIds, fluidLevels } = this.volume
+    if (!fluidPalette || !fluidIds || !fluidLevels) return
+    const [sx, sy, sz] = size
+
+    const fluidAtLocal = (x: number, y: number, z: number): number => {
+      if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return 0
+      const i = (y * sz + z) * sx + x
+      return fluidLevels[i] > 0 ? fluidIds[i] : 0
+    }
+    const solidAtLocal = (x: number, y: number, z: number): boolean => {
+      if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return false
+      return this.needsCull(neighbors[(y * sz + z) * sx + x])
+    }
+
+    const yEnd = Math.min(cy + CHUNK, sy)
+    const zEnd = Math.min(cz + CHUNK, sz)
+    const xEnd = Math.min(cx + CHUNK, sx)
+
+    for (let y = cy; y < yEnd; y++) {
+      for (let z = cz; z < zEnd; z++) {
+        for (let x = cx; x < xEnd; x++) {
+          const idx = (y * sz + z) * sx + x
+          const fid = fluidIds[idx]
+          const level = fluidLevels[idx]
+          if (!fid || !level) continue
+          const fname = fluidPalette[fid]
+          if (!fname || isAir(fname)) continue
+
+          const fdef = this.res?.getFluidDef(fname) ?? null
+          if (fdef && fdef.drawType === 'None') continue
+
+          const sameAbove = fluidAtLocal(x, y + 1, z) === fid
+          const maxLevel = fdef && fdef.maxLevel > 0 ? fdef.maxLevel : 8
+          const frac = maxLevel <= 1 ? 1 : Math.min(1, level / maxLevel)
+          const h = sameAbove ? 1 : Math.max(0.125, frac * 0.875)
+
+          const texPath = fdef?.textures?.[0] ? cubeFaceTexturePath(fdef.textures[0], 'up') : null
+          const hasTex = Boolean(this.res && texPath)
+          const [u0, v0, u1, v1] = hasTex ? this.res!.getTextureUV(texPath!) : ([0, 0, 0, 0] as UV)
+          const [br, bg, bb] = hasTex ? [1, 1, 1] : fallbackFluidColor(fname)
+          const fScale = this.colorScale?.(fname, true)
+          const r = fScale ? br * fScale[0] : br
+          const g = fScale ? bg * fScale[1] : bg
+          const b = fScale ? bb * fScale[2] : bb
+          const vTopSide = v0 + (1 - h) * (v1 - v0)
+
+          const ox = x + min[0] - 0.5
+          const oy = y + min[1] - 0.5
+          const oz = z + min[2] - 0.5
+
+          // Up face (culled only by same fluid above)
+          if (!sameAbove) {
+            liquidBuf.pushQuad(
+              [0, h, 1, 1, h, 1, 1, h, 0, 0, h, 0],
+              0,
+              1,
+              0,
+              [u0, v1, u1, v1, u1, v0, u0, v0],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+          // Down face
+          if (fluidAtLocal(x, y - 1, z) !== fid && !solidAtLocal(x, y - 1, z)) {
+            liquidBuf.pushQuad(
+              [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+              0,
+              -1,
+              0,
+              [u0, v1, u1, v1, u1, v0, u0, v0],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+          // North (-Z)
+          if (fluidAtLocal(x, y, z - 1) !== fid && !solidAtLocal(x, y, z - 1)) {
+            liquidBuf.pushQuad(
+              [1, 0, 0, 0, 0, 0, 0, h, 0, 1, h, 0],
+              0,
+              0,
+              -1,
+              [u0, v1, u1, v1, u1, vTopSide, u0, vTopSide],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+          // South (+Z)
+          if (fluidAtLocal(x, y, z + 1) !== fid && !solidAtLocal(x, y, z + 1)) {
+            liquidBuf.pushQuad(
+              [0, 0, 1, 1, 0, 1, 1, h, 1, 0, h, 1],
+              0,
+              0,
+              1,
+              [u0, v1, u1, v1, u1, vTopSide, u0, vTopSide],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+          // West (-X)
+          if (fluidAtLocal(x - 1, y, z) !== fid && !solidAtLocal(x - 1, y, z)) {
+            liquidBuf.pushQuad(
+              [0, 0, 0, 0, 0, 1, 0, h, 1, 0, h, 0],
+              -1,
+              0,
+              0,
+              [u0, v1, u1, v1, u1, vTopSide, u0, vTopSide],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+          // East (+X)
+          if (fluidAtLocal(x + 1, y, z) !== fid && !solidAtLocal(x + 1, y, z)) {
+            liquidBuf.pushQuad(
+              [1, 0, 1, 1, 0, 0, 1, h, 0, 1, h, 1],
+              1,
+              0,
+              0,
+              [u0, v1, u1, v1, u1, vTopSide, u0, vTopSide],
+              r,
+              g,
+              b,
+              ox,
+              oy,
+              oz
+            )
+          }
+        }
+      }
+    }
+  }
+
   /** One chunk's meshes, by chunk id (see chunksAround). */
   private chunk(id: number, materials: THREE.Material[]): THREE.Mesh[] {
-    const { size, min, data } = this.s
+    const { size, min, blocks, rotations, fillers } = this.volume
     const [sx, sy, sz] = size
     const [nx, , nz] = size.map((n) => Math.ceil(n / CHUNK))
     const [cx, cz, cy] = [id % nx, Math.floor(id / nx) % nz, Math.floor(id / nx / nz)].map(
       (c) => c * CHUNK
     )
-    const neighbors = this.cullData ?? data
+    const neighbors = this.cullData ?? blocks
     const at = (x: number, y: number, z: number): number =>
       x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz
         ? -1
         : neighbors[(y * sz + z) * sx + x]
     const bufs = BUCKETS.map(() => new Buf())
+
     for (let y = cy; y < Math.min(cy + CHUNK, sy); y++)
       for (let z = cz; z < Math.min(cz + CHUNK, sz); z++)
         for (let x = cx; x < Math.min(cx + CHUNK, sx); x++) {
-          const p = data[(y * sz + z) * sx + x]
+          const idx = (y * sz + z) * sx + x
+          const p = blocks[idx]
+          if (!p || fillers[idx] !== 0) continue
           const info = this.info(p)
-          if (!p || info.air) continue
+          if (info.air) continue
+
+          const rot = rotations[idx] & 63
+          const def = info.def
+          const needsMask = !def || def.drawType === 'Cube' || def.drawType === 'CubeWithModel'
           let mask = 0
-          DIRS.forEach(([, dx, dy, dz], d) => {
-            if (this.needsCull(info, at(x + dx, y + dy, z + dz), d)) mask |= 1 << d
-          })
-          const key = p * 64 + mask
+          if (needsMask) {
+            for (let d = 0; d < DIRS.length; d++) {
+              const [, dx, dy, dz] = DIRS[d]
+              if (this.needsCull(at(x + dx, y + dy, z + dz))) mask |= 1 << d
+            }
+            if (mask === 63 && (!def || def.drawType === 'Cube')) continue
+          }
+
+          const wx = x + min[0]
+          const wy = y + min[1]
+          const wz = z + min[2]
+          const cv = pickWeighted(info.cubeWeights, info.cubeTotalWeight, wx, wy, wz)
+          const mv = pickWeighted(info.modelWeights, info.modelTotalWeight, wx, wy, wz)
+
+          const key = `${p}:${cv}:${mv}:${rot}:${mask}`
           let t = this.templates.get(key)
-          if (!t) this.templates.set(key, (t = this.template(info, mask)))
-          // cells are centred on integer coordinates: cell y spans [y - 0.5, y + 0.5]
-          const [ox, oy, oz] = [x + min[0] - 0.5, y + min[1] - 0.5, z + min[2] - 0.5]
-          t.forEach((a, b) => a.length && bufs[b].push(a, ox, oy, oz))
+          if (!t) this.templates.set(key, (t = this.buildTemplate(info, cv, mv, rot, mask)))
+          const [ox, oy, oz] = [wx - 0.5, wy - 0.5, wz - 0.5]
+          for (let b = 0; b < BUCKETS.length; b++) {
+            if (t[b].length) bufs[b].push(t[b], ox, oy, oz)
+          }
         }
+
+    this.meshFluids(bufs[LIQUID], cx, cy, cz, neighbors)
+
     return bufs.flatMap((b, k) => {
       if (!b.n) return []
       const m = new THREE.Mesh(geometry(b), materials[k])
-      m.castShadow = m.receiveShadow = true
-      m.renderOrder = k // translucent after cutout after opaque
+      m.castShadow = m.receiveShadow = k !== LIQUID
+      m.renderOrder = k
       return [m]
     })
   }
@@ -349,15 +732,14 @@ export class Mesher {
     if (meshes.length) group?.add(...meshes)
   }
 
-  /** Mesh every chunk into `group` (cell centres on integer schematic coordinates). Yields to the event loop
-   *  now and then; stops early (returning false) once `stale` says so. */
+  /** Mesh every chunk into `group` (cell centers on integer world coordinates). */
   async build(
     group: THREE.Group,
     materials: THREE.Material[],
     onProgress?: (frac: number) => void,
     stale?: () => boolean
   ): Promise<boolean> {
-    const [nx, ny, nz] = this.s.size.map((n) => Math.ceil(n / CHUNK))
+    const [nx, ny, nz] = this.volume.size.map((n) => Math.ceil(n / CHUNK))
     const count = nx * ny * nz
     let last = performance.now()
     for (let id = 0; id < count; id++) {
@@ -374,14 +756,14 @@ export class Mesher {
 
   /** Re-mesh after `cells` (local coordinates) changed in the grid. */
   rebuild(group: THREE.Group, materials: THREE.Material[], cells: Vec3[]): void {
-    for (const id of chunksAround(this.s.size, cells))
+    for (const id of chunksAround(this.volume.size, cells))
       this.place(group, id, this.chunk(id, materials))
   }
 
-  /** Swap in a resized grid with the same palette (schematic `grow`); build() meshes it again. */
-  reset(s: Schematic): void {
+  /** Swap in a resized grid with the same palette (volume `grow`); build() meshes it again. */
+  reset(volume: HytaleVolume): void {
     for (const id of this.chunks.keys()) this.place(null, id, [])
     this.chunks.clear()
-    this.s = s
+    this.volume = volume
   }
 }

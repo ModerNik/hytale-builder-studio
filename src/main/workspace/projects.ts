@@ -3,15 +3,25 @@ import { watch, type FSWatcher } from 'chokidar'
 import { existsSync, readFileSync } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
 import { dirname, join, posix } from 'path'
-import { ProjectMetaSchema, ProjectNameSchema, type BuildSummary, type Round } from '@shared/api'
+import {
+  ProjectMetaSchema,
+  ProjectNameSchema,
+  type BuildSummary,
+  type HytalePatchline,
+  type Round
+} from '@shared/api'
 import { normalizeProjectName } from '@shared/project-name'
-import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, isHytalePatchline } from '@shared/hytale'
 import { toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
+const PREFAB_EXT_RE = /\.(?:prefab\.json|lpf)$/
 const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const
 
-export function readProjectDisplayName(repo: string, name: string): string {
+export const isPrefabFile = (name: string): boolean => PREFAB_EXT_RE.test(name)
+export const prefabStem = (path: string): string => posix.basename(path).replace(PREFAB_EXT_RE, '')
+
+function readProjectDisplayName(repo: string, name: string): string {
   try {
     const file = toolPath(repo, posix.join('builds', name, PROJECT_META_FILE))
     const parsed = ProjectMetaSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
@@ -30,43 +40,34 @@ export function writeProjectDisplayName(repo: string, name: string, displayName:
   return clean
 }
 
-export function readMinecraftVersion(path: string): string {
+export function readHytalePatchline(path: string): HytalePatchline {
   let content: string
   try {
     content = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_MINECRAFT_VERSION
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_HYTALE_PATCHLINE
     throw error
   }
-  return minecraftVersionOf(content)
+  return patchlineOf(content)
 }
 
-function minecraftVersionOf(content: string): string {
-  const value = JSON.parse(content)?.minecraftVersion
-  if (typeof value !== 'string' || !isMinecraftVersion(value))
-    throw new Error('This project or draft uses an unsupported Minecraft version')
+function patchlineOf(content: string): HytalePatchline {
+  const parsed = JSON.parse(content) as Record<string, unknown>
+  const value = parsed?.patchline
+  if (value === undefined || value === null || value === '') return DEFAULT_HYTALE_PATCHLINE
+  if (typeof value !== 'string' || !isHytalePatchline(value))
+    throw new Error(`This project or draft uses an unsupported Hytale patchline: ${String(value)}`)
   return value
 }
 
-export function projectMinecraftVersion(repo: string, name: string): string {
+export function projectPatchline(repo: string, name: string): HytalePatchline {
   buildDir(repo, name)
-  return readMinecraftVersion(toolPath(repo, `builds/${name}/minecraft.json`))
+  return readHytalePatchline(toolPath(repo, `builds/${name}/hytale.json`))
 }
 
-export function draftMinecraftVersion(repo: string, path: string): string {
-  if (!path.endsWith('.litematic')) return DEFAULT_MINECRAFT_VERSION
-  return readMinecraftVersion(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')))
-}
-
-/** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.minecraft.json. */
-export function draftOrigin(repo: string, path: string): [number, number, number] | undefined {
-  try {
-    return originOf(
-      readFileSync(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')), 'utf8')
-    )
-  } catch {
-    return undefined
-  }
+export function draftPatchline(repo: string, path: string): HytalePatchline {
+  if (!isPrefabFile(path)) return DEFAULT_HYTALE_PATCHLINE
+  return readHytalePatchline(toolPath(repo, path.replace(PREFAB_EXT_RE, '.hytale.json')))
 }
 
 function originOf(content: string): [number, number, number] | undefined {
@@ -97,7 +98,11 @@ export function parseDesign(md: string): { status: string[]; rounds: Round[]; sh
     const s = /^###\s+Shipped\s+(.+?)(?:\s+\(\d{4}-\d{2}-\d{2}\))?\s*$/.exec(line)
     if (s) shipped.push(s[1].trim())
   }
-  return { status, rounds, shipped }
+  return {
+    status: status.filter((line) => !/^[^:]+:\s*$/.test(line.trim())),
+    rounds,
+    shipped
+  }
 }
 
 async function dirs(p: string): Promise<string[]> {
@@ -108,7 +113,7 @@ async function dirs(p: string): Promise<string[]> {
 }
 
 /** One unreadable or newer version file must not hide every project; running it still fails in projectSettings. */
-function listedVersion(read: () => string): string | undefined {
+function listedPatchline(read: () => HytalePatchline): HytalePatchline | undefined {
   try {
     return read()
   } catch {
@@ -145,7 +150,7 @@ async function findIsoRender(
 async function summary(repo: string, name: string): Promise<BuildSummary> {
   const dir = join(repo, 'builds', name)
   const displayName = readProjectDisplayName(repo, name)
-  const minecraftVersion = listedVersion(() => projectMinecraftVersion(repo, name))
+  const patchline = listedPatchline(() => projectPatchline(repo, name))
   const design = await readFile(join(dir, 'DESIGN.md'), 'utf8').catch(() => '')
   const out = join(dir, 'out')
   const rel = (...p: string[]): string => posix.join('builds', name, ...p)
@@ -153,12 +158,18 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const versions: BuildSummary['versions'] = []
   let sheet: { path: string; mtime: number } | undefined
   // one link check for out/; a sidecar is read only when readdir lists it as a plain file (never a link)
-  const outInside = listedVersion(() => toolPath(repo, rel('out'))) !== undefined
+  let outInside = false
+  try {
+    toolPath(repo, rel('out'))
+    outInside = true
+  } catch {
+    outInside = false
+  }
   const plain = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   await Promise.all(
     files.map(async (f) => {
-      if (f.isFile() && f.name.endsWith('.litematic')) {
-        const sidecar = f.name.replace(/\.litematic$/, '.minecraft.json')
+      if (f.isFile() && isPrefabFile(f.name)) {
+        const sidecar = f.name.replace(PREFAB_EXT_RE, '.hytale.json')
         const [s, meta] = await Promise.all([
           stat(join(out, f.name)),
           outInside && plain.has(sidecar)
@@ -169,11 +180,11 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
           path: rel('out', f.name),
           mtime: s.mtimeMs,
           size: s.size,
-          minecraftVersion: !outInside
+          patchline: !outInside
             ? undefined
             : meta === null
-              ? DEFAULT_MINECRAFT_VERSION
-              : listedVersion(() => minecraftVersionOf(meta ?? '')),
+              ? DEFAULT_HYTALE_PATCHLINE
+              : listedPatchline(() => patchlineOf(meta ?? '')),
           origin: meta ? originOf(meta) : undefined
         })
       } else if (f.isDirectory() && !f.name.startsWith('.')) {
@@ -186,7 +197,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const renders = new Set(files.filter((f) => f.isDirectory()).map((f) => f.name))
   const tagged = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   for (const v of versions) {
-    const stem = posix.basename(v.path, '.litematic')
+    const stem = prefabStem(v.path)
     if (tagged.has(`${stem}.parts.npz`)) v.parts = true
     const dir = [`${stem}_3d`, `${stem}_ctx`].find(
       (d) => renders.has(d) && existsSync(join(out, d, 'sheet.png'))
@@ -197,7 +208,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   const parsed = parseDesign(design)
   const previewCandidates = [
     ...[...parsed.shipped].reverse(),
-    ...versions.map((v) => posix.basename(v.path, '.litematic')),
+    ...versions.map((v) => prefabStem(v.path)),
     posix.basename(name),
     'full'
   ]
@@ -222,7 +233,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   return {
     name,
     displayName,
-    minecraftVersion,
+    patchline,
     ...parsed,
     preview: preview?.path,
     previewMtime: preview?.mtime,
@@ -249,31 +260,66 @@ export async function listBuilds(repo: string): Promise<BuildSummary[]> {
 }
 
 const ARCHIVE = '_archive'
-const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/ // castle, _examples/showcase
+const BUILD_SEG_RE = /^[\w.-]+$/
+const VERSION_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/
+const SHEET_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/((?:[\w.-]+\/)*[\w.-]+)\.png$/
+
+function isSafeSegment(seg: string): boolean {
+  return BUILD_SEG_RE.test(seg) && seg !== '.' && seg !== '..'
+}
+
+/** Valid build id (`castle`, `_examples/showcase`), rejecting `.`/`..` segments and `_archive`. */
+export function isValidBuildName(name: string): boolean {
+  const parts = name.split('/')
+  if (parts.length === 1) return isSafeSegment(parts[0]) && parts[0] !== ARCHIVE
+  if (parts.length === 2) {
+    const [group, leaf] = parts
+    return group.startsWith('_') && group !== ARCHIVE && isSafeSegment(group) && isSafeSegment(leaf)
+  }
+  return false
+}
+
+/** Parses `builds/<build>/out/<stem>.(prefab.json|lpf)`, validating build id and stem segments. */
+export function parseBuildVersionPath(path: string): { build: string; stem: string } | null {
+  const m = VERSION_PATH_RE.exec(path)
+  if (!m) return null
+  const [, build, stem] = m
+  if (!isValidBuildName(build) || !isSafeSegment(stem)) return null
+  return { build, stem }
+}
+
+/** Parses `builds/<build>/out/.../<file>.png`, validating build id and every path segment. */
+export function parseBuildSheetPath(path: string): { build: string; relOut: string } | null {
+  const m = SHEET_PATH_RE.exec(path)
+  if (!m) return null
+  const [, build, relOut] = m
+  if (!isValidBuildName(build)) return null
+  if (relOut.split('/').some((seg) => !isSafeSegment(seg))) return null
+  return { build, relOut }
+}
 
 /** Sends a file or folder to the Recycle Bin (Electron's shell.trashItem; injected so tests can run in node). */
 export type Trash = (path: string) => Promise<void>
 
 export function buildDir(repo: string, name: string): string {
-  const dir =
-    BUILD.test(name) && !name.startsWith(ARCHIVE) ? under(repo, posix.join('builds', name)) : null
+  const dir = isValidBuildName(name) ? under(repo, posix.join('builds', name)) : null
   if (!dir || !existsSync(dir)) throw new Error(`no build ${name}`)
   return dir
 }
 
-/** builds/<b>/out/<stem>.litematic, its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
+/** builds/<b>/out/<stem>.(prefab.json|lpf), its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
  *  .parts/<stem>/ files cut from them to the Recycle Bin. */
 export async function deleteVersion(repo: string, path: string, trash: Trash): Promise<void> {
-  const m = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/.exec(path)
-  const file = m && under(repo, path)
-  if (!file || !existsSync(file)) throw new Error(`no version ${path}`)
+  const parsed = parseBuildVersionPath(path)
+  const file = parsed && under(repo, path)
+  if (!parsed || !file || !existsSync(file)) throw new Error(`no version ${path}`)
   await trash(file)
   const beside = [
-    `${m[2]}_3d`,
-    `${m[2]}_ctx`,
-    `${m[2]}.parts.npz`,
-    `${m[2]}.minecraft.json`,
-    `.parts/${m[2]}`
+    `${parsed.stem}_3d`,
+    `${parsed.stem}_ctx`,
+    `${parsed.stem}.parts.npz`,
+    `${parsed.stem}.hytale.json`,
+    `.parts/${parsed.stem}`
   ]
   for (const p of beside.map((s) => join(dirname(file), s))) if (existsSync(p)) await trash(p)
 }
@@ -324,28 +370,42 @@ export async function outSize(repo: string, name: string): Promise<number> {
 export class ProjectService {
   private watcher: FSWatcher | null = null
   private timer: NodeJS.Timeout | undefined
+  private epoch = 0
 
   constructor(private changed: () => void) {}
 
   async watch(repo: string): Promise<void> {
-    await this.dispose()
-    if (!repo || !existsSync(join(repo, 'builds'))) return
-    this.watcher = watch(join(repo, 'builds'), {
+    const epoch = ++this.epoch
+    await this.closeWatcher()
+    if (epoch !== this.epoch || !repo || !existsSync(join(repo, 'builds'))) return
+    const watcher = watch(join(repo, 'builds'), {
       ignoreInitial: true,
       depth: 3, // builds/<name>/out/<stem>_3d/sheet.png
       awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
       ignored: (p) => /[\\/](__pycache__|\.cache|\.diff|\.parts|node_modules)([\\/]|$)/.test(p)
     })
-    this.watcher.on('all', () => {
+    if (epoch !== this.epoch) {
+      await watcher.close()
+      return
+    }
+    this.watcher = watcher
+    watcher.on('all', () => {
+      if (epoch !== this.epoch) return
       clearTimeout(this.timer)
       this.timer = setTimeout(this.changed, 300)
     })
   }
 
-  async dispose(): Promise<void> {
+  private async closeWatcher(): Promise<void> {
     clearTimeout(this.timer)
+    this.timer = undefined
     const watcher = this.watcher
     this.watcher = null
     await watcher?.close()
+  }
+
+  async dispose(): Promise<void> {
+    this.epoch++
+    await this.closeWatcher()
   }
 }

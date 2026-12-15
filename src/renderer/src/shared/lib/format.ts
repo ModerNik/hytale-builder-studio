@@ -1,10 +1,19 @@
 import type { ReactNode } from 'react'
 import { type LintRule, type LintRuleToggles } from '@shared/api'
 import { DEFAULT_LINT_RULES, LINT_RULES } from '@shared/constants'
+import { cellDisplayLabel } from '@shared/hytale-edits'
 
-// palette is a count of distinct states, not a problem
+// palette is a count of distinct block types, not a problem
 export const INFO = new Set(['palette'])
-export const LINT_LABELS: Record<string, string> = { gravity: 'falls (gravity)' }
+export const LINT_LABELS: Record<string, string> = {
+  invalid: 'invalid',
+  filler_broken: 'broken multi-blocks',
+  filler_overlap: 'overlapping multi-blocks',
+  support: 'missing support',
+  dark: 'dark',
+  gap: 'hitbox gaps',
+  clip: 'hitbox clips'
+}
 
 /** Whether a lint count key counts as an active problem under `rules`. */
 export function isLintRuleEnabled(
@@ -28,8 +37,9 @@ export function lintProblems(
   return Object.entries(counts).reduce((n, [k, v]) => (isLintRuleEnabled(k, rules) ? n + v : n), 0)
 }
 
-/** A state without its prefix and its default-looking properties, roughly mcb.dump.short. */
-export const short = (state: string): string => state.replace(/^minecraft:/, '')
+/** A compact display name for a Hytale block ID or encoded cell state. */
+export const short = (state: string): string =>
+  state.includes('@') || state.startsWith('*') ? cellDisplayLabel(state) : state
 
 /** Markdown emphasis and code ticks off, for one-line previews. */
 export const plain = (md: string): string => md.replace(/\*\*|__|`/g, '')

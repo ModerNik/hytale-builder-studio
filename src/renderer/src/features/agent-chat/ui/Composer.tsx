@@ -98,7 +98,7 @@ function Picker({
 }
 
 // the permission modes and their tones: Auto runs without asking, so it reads as a warning; Plan is the accent
-const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-accent-text' }
+const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-primary-text' }
 
 /**
  * The assistant's input. Enter sends, Shift Enter adds a line, Shift Tab cycles the permission mode, and
@@ -153,7 +153,7 @@ export function Composer({
   maxFiles?: number
   /** Context chips sent with the next message: selected parts, refs. */
   context?: ReactNode
-  /** Turns the clip into a menu: Files…, then these items to tick (the screen shows what is ticked as context). */
+  /** Turns the clip into a menu: Files, then these items to tick (the screen shows what is ticked as context). */
   picks?: { label: string; items: AttachPick[]; onToggle: (id: string) => void }
   /** Required by the default variant; compact has no mode picker. */
   modes?: Option[]
@@ -323,7 +323,7 @@ export function Composer({
             id={`${id}-list`}
             role="listbox"
             aria-label={local ? 'Chat commands' : 'Skills'}
-            className="absolute inset-x-0 bottom-full z-(--z-dropdown) mb-1.5 max-h-64 overflow-auto rounded-lg border border-border-default bg-surface-overlay p-1.5 shadow-lg"
+            className="absolute inset-x-0 bottom-full z-(--z-dropdown) mb-1.5 max-h-64 overflow-auto rounded-xl border border-border-default bg-surface-overlay p-1.5 shadow-lg"
           >
             {matches.map((c, i) => (
               <li
@@ -452,8 +452,10 @@ export function Composer({
                   `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
           }
           className={cn(
-            'block w-full resize-none rounded-lg border border-border-default bg-surface-sunken px-3 text-base text-fg transition-[border-color] duration-fast ease-standard [field-sizing:content] placeholder:text-fg-muted can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus',
-            compact ? 'max-h-32 min-h-(--density-control) py-1.5' : 'max-h-60 min-h-24 py-2.5'
+            'block w-full resize-none border border-border-default bg-surface-sunken px-3 text-base text-fg transition-[border-color] duration-fast ease-standard [field-sizing:content] placeholder:text-fg-muted can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus',
+            compact
+              ? 'max-h-32 min-h-(--density-control) rounded-lg py-1.5'
+              : 'max-h-60 min-h-24 rounded-xl py-2.5'
           )}
         />
       </div>
@@ -472,7 +474,7 @@ export function Composer({
             disabled={!canSend}
             onClick={send}
             tip={disabledReason ?? 'Send (Enter)'}
-            className="size-(--density-control) text-accent-text hover:text-accent-text"
+            className="size-(--density-control) text-primary-text hover:text-primary-text"
           />
         ))}
       {disabledReason && (
@@ -503,7 +505,7 @@ export function Composer({
                 {onAttach && (
                   <>
                     <DropdownMenuItem disabled={attachments.length >= maxFiles} onSelect={pick}>
-                      <Paperclip aria-hidden /> Files…
+                      <Paperclip aria-hidden /> Files
                       <DropdownMenuShortcut>up to {maxFiles}</DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />

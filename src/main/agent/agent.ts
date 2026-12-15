@@ -45,7 +45,7 @@ import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
-const DISALLOWED = ['mcp__builder-studio']
+const DISALLOWED = ['mcp__hytale-builder-studio']
 
 function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
   if (!Array.isArray(input.questions)) return []
@@ -81,8 +81,6 @@ const LANE_DISALLOWED = ['show_in_viewer', 'show_sheet', 'request_review', 'log_
   (t) => `mcp__studio__${t}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
-// Auto and Accept edits allow every call here (canUseTool), so the CLI runs them without its own classifier
-const FREE: readonly AgentMode[] = ['auto', 'acceptEdits']
 const cli = (mode: AgentMode): PermissionMode => (mode === 'auto' ? 'default' : mode)
 const MODELS = [
   { value: 'opus', name: 'Opus' },
@@ -91,10 +89,10 @@ const MODELS = [
 ]
 
 /** init apiKeySource values that mean a Claude subscription or claude.ai login: never used here. */
-export const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
+const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
 export const NO_KEY =
-  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'
+  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Hytale Builder Studio over MCP to use your subscription.'
 
 const OFF: AgentState = {
   provider: 'claude',
@@ -228,7 +226,7 @@ export class AgentService {
       const q = this.start(a, lib)
       // the account is known before any prompt is sent: a subscription login never gets a turn
       const { apiKeySource } = await q.accountInfo()
-      if (q !== this.q) throw new Error('Agent start cancelled')
+      if (q !== this.q) throw new Error('Agent start canceled')
       if (SUBSCRIPTION.includes(apiKeySource ?? 'none')) {
         this.close()
         this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })
@@ -283,9 +281,9 @@ export class AgentService {
     const resources = agentResources(s)
     const env: Record<string, string | undefined> = {
       ...pythonEnv(s),
-      MCB_EVENTS: '1', // build.py prints @mcb lines, so the transcript can show job cards
+      HYB_EVENTS: '1', // build.py prints @hyb lines, so the transcript can show job cards
       MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'builder-studio/0.3',
+      CLAUDE_AGENT_SDK_CLIENT_APP: 'hytale-builder-studio/0.1',
       ANTHROPIC_API_KEY: key
     }
     // only the user's key authenticates: no token, base URL (a host's subscription proxy), Bedrock/Vertex switch or
@@ -324,13 +322,13 @@ export class AgentService {
           preset: 'claude_code',
           append:
             resources.instructions +
-            (s.minecraftVersion
-              ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
+            (s.patchline
+              ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
               : '')
         },
         agents: {
           'render-critic': {
-            description: 'Critique Minecraft render sheets against the bundled design checklist.',
+            description: 'Critique Hytale render sheets against the bundled design checklist.',
             prompt: resources.critic,
             tools: ['Read', 'Grep', 'Bash'],
             model: 'opus'
@@ -503,7 +501,7 @@ export class AgentService {
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: 'deny',
-          permissionDecisionReason: `Builder Studio: ${own}`
+          permissionDecisionReason: `Hytale Builder Studio: ${own}`
         }
       }
     const g = guard(
@@ -516,7 +514,7 @@ export class AgentService {
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'ask',
-            permissionDecisionReason: `Builder Studio asks every time: ${g}`
+            permissionDecisionReason: `Hytale Builder Studio asks every time: ${g}`
           }
         }
       : {}
@@ -526,7 +524,7 @@ export class AgentService {
     const s = this.d.settings()
     const build = this.state.build ?? ''
     const own = this.laneDenies(tool, input)
-    if (own) return { behavior: 'deny', message: `Builder Studio: ${own}` }
+    if (own) return { behavior: 'deny', message: `Hytale Builder Studio: ${own}` }
     const allow = (): { behavior: 'allow'; updatedInput: Record<string, unknown> } => {
       if (tool === 'EnterPlanMode' && this.state.mode !== 'plan') this.set({ mode: 'plan' })
       return { behavior: 'allow', updatedInput: input }
@@ -534,14 +532,15 @@ export class AgentService {
     const plan = tool === 'ExitPlanMode'
     const question = tool === 'AskUserQuestion'
     const interactive = plan || question
-    // plan and question cards still show in Auto/Accept edits: the agent can enter plan mode or ask by itself
-    if (FREE.includes(this.state.mode) && !interactive) return allow()
+    const g = guard(tool, input, s.workspace)
+    // plan and question cards still show in Auto/Accept edits; destructive guards still ask in Accept edits
+    if (!interactive && (this.state.mode === 'auto' || (this.state.mode === 'acceptEdits' && !g)))
+      return allow()
     if (
       !interactive &&
       (s.agentAllow[build] ?? []).some((r) => ruleAllows(r, tool, input, s.workspace))
     )
       return allow()
-    const g = guard(tool, input, s.workspace)
     const ask: PermissionAsk = {
       id: opts.toolUseID,
       build,
@@ -599,7 +598,7 @@ export class AgentService {
         message: plan
           ? feedback?.trim() ||
             'The user wants to keep planning. Wait for their feedback before you change the plan.'
-          : 'The user denied this in Builder Studio.'
+          : 'The user denied this in Hytale Builder Studio.'
       }
     if (decision === 'always' && ask.rule) this.d.addRule(build, ask.rule)
     if (!plan) return allow()

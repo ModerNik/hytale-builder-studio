@@ -7,16 +7,18 @@ Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5
 
 ## Build location (3D world map)
 
-`/build/<name>/site`: explore a real Minecraft world in 3D and set where the build sits.
+`/build/<name>/site`: explore a Hytale world save in 3D and set where the build sits.
 
-1. On first open, choose a Minecraft world save (or browse to any world folder), then pick a dimension (**Overworld**, **Nether**, **End**). Your chosen world and all Location settings are remembered automatically across restarts.
+1. On first open, choose a world (listed as `<save> / <world>`, one entry per world inside each save), or
+   browse to a world folder (`Saves/<save>/universe/worlds/<world>`, or a save folder for its default world). Your chosen world and all Location settings are remembered automatically across restarts.
 2. Navigate freely in **3D**, **Iso**, or **2D** (`1 / 2 / 3`, drag to orbit, right-drag to pan, WASD to fly, or jump to **Spawn** / **Player** / coordinates).
 3. The right rail adapts automatically:
    - **Scout terrain** _(before a draft exists)_: click the terrain to position the area, drag the corner handles (or Shift-drag) to resize, and set the terrain margin.
-   - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the 3D X/Y/Z handles, click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
+   - **Place build** _(once a `.prefab.json` or `.lpf` draft exists)_: previews your 3D build directly on the terrain; move it with the 3D X/Y/Z handles, click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
 4. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
-Builder Studio reads only cached copies of region files and never writes to a world save.
+Hytale Builder Studio only reads the world's `chunks/*.region.bin` files and never writes to a world save. Chunks the game
+is writing at that moment may show as missing until you reopen the world.
 
 ## References
 
@@ -42,7 +44,7 @@ Works with any AI assistant (Claude, Codex or Ollama).
 - Each lane (A, B, C…) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.
 - Lane A copies `<script>.py` to `<script>_A.py`, runs it with `--name <script>_A`, and may write
-  nothing else. Builder Studio denies any other write, any Git change and any other build name,
+  nothing else. Hytale Builder Studio denies any other write, any Git change and any other build name,
   whatever the prompt says.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.

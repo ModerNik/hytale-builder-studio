@@ -12,7 +12,7 @@ describe('docs', () => {
   it('lists the index first and every page once', () => {
     expect(PAGES[0]).toBe(INDEX)
     expect([...PAGES].sort()).toEqual(Object.keys(DOCS).sort())
-    expect(docTitle(DOCS, INDEX)).toBe('Builder Studio documentation')
+    expect(docTitle(DOCS, INDEX)).toBe('Hytale Builder Studio documentation')
   })
 
   it('outlines h2 to h4 outside code blocks, with plain titles', () => {

@@ -9,7 +9,7 @@ import {
   LIQUID,
   OPAQUE,
   TRANSLUCENT,
-  type Resources
+  type HytaleResources
 } from '@/entities/viewer/lib/render/resources'
 import {
   buildBlockAtlasMap,
@@ -213,7 +213,6 @@ export class WorldStreamer {
   })
 
   private hiresMaterials: THREE.MeshLambertMaterial[]
-  private resources: Resources | null = null
   private colors: Record<string, Rgb> = { ...FALLBACK_COLORS }
   private atlas: BlockAtlasMap | null = null
   private generation = 0
@@ -250,9 +249,6 @@ export class WorldStreamer {
       .then((c) => {
         if (this.disposed) return
         this.colors = c
-        if (this.resources) {
-          this.atlas = buildBlockAtlasMap(this.resources, Object.keys(this.colors))
-        }
         this.broadcastWorkerInit()
       })
       .catch(() => {
@@ -294,6 +290,7 @@ export class WorldStreamer {
     if (!this.mountQueue.length) return false
     const start = performance.now()
     let mountedAny = false
+    let skippedAny = false
     let mountedCount = 0
     let mountedRegions = 0
 
@@ -305,15 +302,24 @@ export class WorldStreamer {
       if (item.kind === 'lowres') {
         const existing = this.regions.get(item.key)
         // Skip meshes whose LOD is already mounted or no longer wanted at the current focus
-        if (existing?.reqLod === item.reqLod) continue
-        if (item.reqLod !== lowresLodFor(item.rx, item.rz, this.centerRx, this.centerRz)) continue
+        if (existing?.reqLod === item.reqLod) {
+          skippedAny = true
+          continue
+        }
+        if (item.reqLod !== lowresLodFor(item.rx, item.rz, this.centerRx, this.centerRz)) {
+          skippedAny = true
+          continue
+        }
         this.mountLowres(item.key, item.res, item.reqLod)
         mountedAny = true
         mountedRegions++
         mountedCount++
         if (item.res.lod === 0) this.lastFlushWasHeavy = true
       } else {
-        if (item.hGen !== this.hiresGen) continue
+        if (item.hGen !== this.hiresGen) {
+          skippedAny = true
+          continue
+        }
         this.mountHires(item.key, item.res)
         mountedAny = true
         mountedCount++
@@ -327,10 +333,10 @@ export class WorldStreamer {
       }
     }
 
-    if (mountedAny) {
+    if (mountedAny || skippedAny) {
       // Request a pump if mountQueue dropped below backpressure cap so streaming continues smoothly
       if (this.mountQueue.length < MAX_MOUNT_QUEUE) this.pumpRequested = true
-      this.emitStats()
+      if (mountedAny) this.emitStats()
     }
     return mountedAny
   }
@@ -388,12 +394,13 @@ export class WorldStreamer {
     return g
   }
 
-  private createHiresMaterials(res: Resources | null): THREE.MeshLambertMaterial[] {
+  private createHiresMaterials(res: HytaleResources | null): THREE.MeshLambertMaterial[] {
     const map = res?.texture ?? null
     return [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID, UNTEXTURED].map((k) => {
       const m = new THREE.MeshLambertMaterial({
         map: k === UNTEXTURED ? null : map,
         vertexColors: true,
+        side: k === CUTOUT ? THREE.DoubleSide : THREE.FrontSide,
         alphaTest: k === CUTOUT ? 0.5 : k === OPAQUE || k === UNTEXTURED ? 0 : 0.01,
         transparent: k === TRANSLUCENT || k === LIQUID,
         opacity: k === LIQUID ? 0.78 : 1,
@@ -452,16 +459,18 @@ export class WorldStreamer {
     }
   }
 
-  /** Attach or update Builder Studio's jar texture pack resources for textured 3D voxel chunks. */
-  setResources(res: Resources | null): void {
+  /** Attach or update Hytale render pack resources and optional patchline block colors. */
+  setResources(res: HytaleResources | null, colors?: Record<string, Rgb>): void {
+    const colorsChanged = !!colors && colors !== this.colors
+    if (colors) this.colors = colors
     const prevMats = this.hiresMaterials
-    this.resources = res
     this.hiresMaterials = this.createHiresMaterials(res)
-    this.atlas = buildBlockAtlasMap(res, Object.keys(this.colors))
+    this.atlas = buildBlockAtlasMap(res)
     this.broadcastWorkerInit()
 
-    // Re-stream hires chunks with the new textures
+    // Re-stream hires chunks with the new textures (and low-res tiles if the color table changed)
     this.clearHires()
+    if (colorsChanged) this.clearLowres()
     prevMats.forEach((m) => m.dispose())
     this.pumpRequested = true
     this.onInvalidate()

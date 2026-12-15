@@ -1,8 +1,8 @@
-# Builder Studio documentation
+# Hytale Builder Studio documentation
 
-Builder Studio is a Windows desktop app for designing Minecraft builds with code and AI: it runs the
-build engine on your PC, shows every version in a live 3D view, collects your review feedback, and
-exports finished `.litematic` schematics into your game.
+Hytale Builder Studio is a Windows desktop app for designing Hytale builds with code and AI: it runs
+the `hyb` build engine on your PC, shows every version in a live 3D view, collects your review
+feedback, and exports finished `.prefab.json` / `.lpf` prefabs for Hytale's Creative Paste Tool (`E`).
 
 These pages are the full reference. Each one is self-contained plain Markdown, so an AI agent can read
 a single page for one topic. They are also readable inside the app: **Settings → Advanced →
@@ -25,13 +25,13 @@ Documentation**.
 
 - Workspace files are the source of truth. There is no database; the app reads and writes plain
   files under `<workspace>/builds/<name>/`.
-- App settings live in `%APPDATA%\builder-studio\settings.json`.
+- App settings live in `%APPDATA%\hytale-builder-studio\settings.json`.
 - The build engine is a separate, verified Python distribution that the app installs and manages in
   its own folder. It never changes your system Python.
 - AI is optional. Builds, previews, review and export all work without an assistant.
-- The app never writes to a Minecraft world. It reads saves only through copies, and exports
-  schematics only into the folder you choose.
+- The app never modifies Hytale chunk data. It exports prefabs only into the world `prefabs/` folder,
+  Asset Pack `Server/Prefabs/` folder, or custom folder you choose.
 
 ---
 
-NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS.

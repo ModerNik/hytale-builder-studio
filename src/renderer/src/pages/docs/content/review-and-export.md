@@ -28,15 +28,15 @@ round file either way.
 
 ### round_N.json
 
-| Field                    | Content                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `round`, `build`, `date` | Review number, build name, `YYYY-MM-DD`                                                                                                        |
-| `question`               | What the review asked                                                                                                                          |
-| `files[]`                | Each version shown: `name` (stem), `path` (`builds/<name>/out/<stem>.litematic`), `paste` (world position of its min corner, or null), `sheet` |
-| `pick`                   | The picked file's `name`, or null for none of them                                                                                             |
-| `approved`               | Part names approved this review                                                                                                                |
-| `pins`                   | Numbered pins on blocks or sheet pixels, each with a note                                                                                      |
-| `notes`                  | Free text                                                                                                                                      |
+| Field                    | Content                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `round`, `build`, `date` | Review number, build name, `YYYY-MM-DD`                                                                                                                    |
+| `question`               | What the review asked                                                                                                                                      |
+| `files[]`                | Each version shown: `name` (stem), `path` (`builds/<name>/out/<stem>.prefab.json` or `.lpf`), `paste` (world position of its min corner, or null), `sheet` |
+| `pick`                   | The picked file's `name`, or null for none of them                                                                                                         |
+| `approved`               | Part names approved this review                                                                                                                            |
+| `pins`                   | Numbered pins on blocks or sheet pixels, each with a note                                                                                                  |
+| `notes`                  | Free text                                                                                                                                                  |
 
 The schema is `ReviewRoundSchema` in `src/shared/api.ts`.
 
@@ -62,12 +62,12 @@ runs the full export automatically from a single **Export build** button.
 
 Before exporting, you can choose:
 
-- **Export format:** adapts to the build's target Minecraft version — `.litematic` (Litematica,
-  1.14+), `.schem` (Sponge / WorldEdit / Axiom, 1.13+), `.nbt` (Minecraft Structure Block, 1.13+),
-  or `.schematic` (Legacy MCEdit / WorldEdit, 1.12.x).
-- **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
-  with a **Change…** button to export to another folder for the session (and **Reset to default** to
-  restore it).
+- **Export format:** `.prefab.json` (Hytale v8 JSON, default for builds under 300,000 blocks) or
+  `.lpf` (Hytale v22 binary prefab, automatic for large builds ≥ 300,000 blocks).
+- **Destination:** defaults to the target configured in **Settings → Hytale** — a **World Save**
+  (`<World>/prefabs/<Build>/`, ready for Hytale's Creative Paste Tool `E`), a **Custom Asset Pack**
+  (`<Mods>/<Pack>/Server/Prefabs/<Build>/`, auto-creating `manifest.json` if absent), or a
+  **Custom folder**.
 
 Clicking **Export build** runs six automatic stages in order; click any stage to inspect its logs or
 details:
@@ -76,9 +76,9 @@ details:
 | ------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Check setup               | Verifies the engine runtime and destination folder                                                      |
 | Lint check (advisory)     | Runs enabled lint rules as non-blocking suggestions; warnings never stop export                         |
-| Build schematic           | Runs the full build and packages the chosen format into a temporary staging folder                      |
-| Verify export             | Reads the packaged schematic back through the engine bridge to confirm block count and dimensions       |
-| Save to folder            | Copies the verified schematic into the chosen destination folder                                        |
+| Build prefab              | Runs the full build and packages the chosen format into a temporary staging folder                      |
+| Verify export             | Reads the packaged prefab back through the engine bridge to confirm block count and dimensions          |
+| Save to destination       | Copies the verified prefab into the chosen world, Asset Pack, or custom folder                          |
 | Update DESIGN.md & commit | Appends the export summary table to `DESIGN.md` and commits `builds/<name>` locally if anything changed |
 
 Once finished, **Show in folder** opens the exported file in your file manager.

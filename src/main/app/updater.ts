@@ -57,12 +57,19 @@ function check(): void {
   void updater().then(checkWith, fail)
 }
 
+export function isPrereleaseVersion(version: string): boolean {
+  const clean = version.trim().replace(/^v/i, '')
+  return /^0\./.test(clean) || clean.includes('-')
+}
+
 function checkWith(autoUpdater: AppUpdater): void {
   try {
+    const currentVersion = typeof app.getVersion === 'function' ? app.getVersion() : ''
+    autoUpdater.allowPrerelease = isPrereleaseVersion(currentVersion)
     autoUpdater.setFeedURL({
       provider: 'github',
       owner: 'ModerNik',
-      repo: 'builder-studio'
+      repo: 'hytale-builder-studio'
       // Never private:true: electron-updater would then prefer GH_TOKEN or GITHUB_TOKEN from the environment.
     })
     void autoUpdater.checkForUpdates().then((result) => result?.downloadPromise?.catch(fail), fail)

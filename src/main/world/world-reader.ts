@@ -1,365 +1,276 @@
-// Read-only Minecraft Java world inspector and dual-LOD binary tile extractor.
-// Never opens live saves for writing: copies region files to <cache>/world-cache/ on mtime/size change.
+// Read-only Hytale world save inspector and dual-LOD binary tile extractor.
+// A world is `Saves/<Save>/universe/worlds/<world>` (a save root means its `default` world). Hytale regions are
+// 1024 blocks and chunks 32, but the renderer's WLO1/WHI1 tiles keep the original 512-block size (512-block tiles,
+// 16-block chunks), so each tile is cut from a quarter of a Hytale region and each hires chunk from a quarter
+// of a Hytale chunk. Region files are read whole in one go and never written.
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
-import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
 import { basename, dirname, join } from 'path'
 import type { WorldDimension, WorldInfo } from '@shared/api'
 import {
-  BIOME_BADLANDS,
-  BIOME_CHERRY,
-  BIOME_DARK_FOREST,
-  BIOME_DESERT,
-  BIOME_FOREST,
-  BIOME_JUNGLE,
-  BIOME_PLAINS,
-  BIOME_SNOW,
-  BIOME_SWAMP,
-  BIOME_TAIGA,
   encodeHiresChunk,
   encodeLowresTile,
-  FLAG_FOLIAGE,
-  FLAG_GRASS,
   FLAG_LAVA,
   FLAG_WATER,
+  isValidLowresTileBytes,
   LOWRES_CELLS,
   LOWRES_GRID,
   LOWRES_STEP,
   NO_HEIGHT
 } from '@shared/world-tiles'
 import {
-  extractLazySections,
-  lazyBlockNameAt,
-  parseGzippedNbt,
-  readChunkBiome,
-  readHeightmap,
+  AIR,
+  blockAt,
+  CHUNK,
+  fluidAt,
+  HEIGHT,
   readRegionChunk,
-  unpackLazySection,
-  type LazySection,
-  type NbtCompound,
-  type NbtTag
-} from './nbt'
+  sectionFilled,
+  type HytaleChunk
+} from './hytale-region'
 
-const AIR_RE = /^(?:minecraft:)?(?:air|cave_air|void_air)$/
-const WATER_RE =
-  /^(?:minecraft:)?(?:water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)(?:\[|$)/
-const LAVA_RE = /^(?:minecraft:)?lava(?:\[|$)/
-const LEAVES_RE = /^(?:minecraft:)?[a-z0-9_]*leaves(?:\[|$)/
-const GRASS_RE =
-  /^(?:minecraft:)?(?:grass_block|short_grass|tall_grass|fern|large_fern|sugar_cane|vine|lily_pad)(?:\[|$)/
+const REGION_RE = /^(-?\d+)\.(-?\d+)\.region\.bin$/
+const TILE = 512 // renderer tile (WLO1) side in blocks
+const SUB = 16 // renderer chunk (WHI1) side in blocks
+const MAX_BAND = 192
 
-const REGION_RE = /^r\.(-?\d+)\.(-?\d+)\.mca$/
-
-function isAir(state: string): boolean {
-  return AIR_RE.test(state)
-}
-
-function stripProps(state: string): string {
-  const i = state.indexOf('[')
-  return i >= 0 ? state.slice(0, i) : state
-}
-
-function biomePreset(biome: string | null): number {
-  if (!biome) return BIOME_PLAINS
-  const b = biome.replace(/^minecraft:/, '')
-  if (b.includes('cherry')) return BIOME_CHERRY
-  if (b.includes('swamp') || b.includes('mangrove')) return BIOME_SWAMP
-  if (b.includes('jungle') || b.includes('bamboo')) return BIOME_JUNGLE
-  if (b.includes('dark_forest') || b.includes('pale_garden')) return BIOME_DARK_FOREST
-  if (b.includes('badlands') || b.includes('eroded')) return BIOME_BADLANDS
-  if (b.includes('desert') || b.includes('savanna')) return BIOME_DESERT
-  if (b.includes('snow') || b.includes('ice') || b.includes('frozen') || b.includes('peaks'))
-    return BIOME_SNOW
-  if (b.includes('taiga') || b.includes('grove') || b.includes('spruce') || b.includes('windswept'))
-    return BIOME_TAIGA
-  if (b.includes('forest') || b.includes('birch')) return BIOME_FOREST
-  return BIOME_PLAINS
-}
-
-/** Resolve the region directory for a dimension, supporting both pre-26.1 and 26.1+ layouts. */
-export function resolveRegionDir(worldPath: string, dim: WorldDimension): string | null {
-  const candidates: Record<WorldDimension, string[]> = {
-    overworld: [
-      join(worldPath, 'dimensions', 'minecraft', 'overworld', 'region'),
-      join(worldPath, 'region')
-    ],
-    nether: [
-      join(worldPath, 'dimensions', 'minecraft', 'the_nether', 'region'),
-      join(worldPath, 'DIM-1', 'region')
-    ],
-    end: [
-      join(worldPath, 'dimensions', 'minecraft', 'the_end', 'region'),
-      join(worldPath, 'DIM1', 'region')
-    ]
-  }
-  for (const dir of candidates[dim]) {
-    if (existsSync(dir)) return dir
+/** The world folder holding `chunks/`: the path itself, or a save root's `universe/worlds/default`. */
+export function worldDir(worldPath: string): string | null {
+  for (const w of [worldPath, join(worldPath, 'universe', 'worlds', 'default')]) {
+    if (existsSync(join(w, 'chunks'))) return w
   }
   return null
 }
 
-function parseDimensionTag(tag: NbtTag | undefined): WorldDimension | null {
-  if (typeof tag === 'number') {
-    if (tag === 0) return 'overworld'
-    if (tag === -1) return 'nether'
-    if (tag === 1) return 'end'
+/** The world's `chunks/` folder; Hytale worlds have no nether/end dimensions. */
+export function resolveRegionDir(worldPath: string, dim: WorldDimension): string | null {
+  if (dim !== 'overworld') return null
+  const w = worldDir(worldPath)
+  return w ? join(w, 'chunks') : null
+}
+
+async function readJson(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
+  } catch {
     return null
   }
-  if (typeof tag === 'string') {
-    if (tag.includes('nether')) return 'nether'
-    if (tag.includes('end')) return 'end'
-    if (tag.includes('overworld')) return 'overworld'
+}
+
+function xyz(p: unknown): [number, number, number] | null {
+  const o = p as { X?: unknown; Y?: unknown; Z?: unknown } | null | undefined
+  if (typeof o?.X !== 'number' || typeof o.Y !== 'number' || typeof o.Z !== 'number') return null
+  return [Math.floor(o.X), Math.floor(o.Y), Math.floor(o.Z)]
+}
+
+/** The last position of the first player who was in this world (`universe/players/<uuid>.json`). */
+async function playerPosition(world: string): Promise<[number, number, number] | null> {
+  const players = join(dirname(dirname(world)), 'players')
+  const files = await readdir(players).catch(() => [] as string[])
+  for (const f of files.filter((f) => f.endsWith('.json')).sort()) {
+    const doc = await readJson(join(players, f))
+    const comps = doc?.Components as Record<string, Record<string, unknown>> | undefined
+    const data = comps?.Player?.PlayerData as
+      { World?: unknown; PerWorldData?: Record<string, { LastPosition?: unknown }> } | undefined
+    const last = xyz(data?.PerWorldData?.[basename(world)]?.LastPosition)
+    if (last) return last
+    if (data?.World === basename(world)) {
+      const pos = xyz((comps?.Transform as { Position?: unknown } | undefined)?.Position)
+      if (pos) return pos
+    }
   }
   return null
 }
 
-function formatUuidInts(ints: Int32Array): string | null {
-  if (ints.length !== 4) return null
-  const hex = Array.from(ints, (n) => (n >>> 0).toString(16).padStart(8, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
-function extractPlayerLocation(p: NbtCompound): {
-  player: [number, number, number] | null
-  playerDimension: WorldDimension | null
-} {
-  let player: [number, number, number] | null = null
-  const pos = p.Pos as NbtTag[] | undefined
-  if (Array.isArray(pos) && pos.length >= 3) {
-    player = [Math.round(Number(pos[0])), Math.round(Number(pos[1])), Math.round(Number(pos[2]))]
-  }
-  return { player, playerDimension: parseDimensionTag(p.Dimension) }
-}
-
-/** Read level.dat (read-only) and list non-empty region coordinates for every available dimension. */
+/** Name, spawn, player position and renderer tiles (512-block units) of a Hytale world. */
 export async function inspectWorld(worldPath: string): Promise<WorldInfo> {
-  const levelPath = join(worldPath, 'level.dat')
-  if (!existsSync(levelPath)) {
-    throw new Error(`Not a Minecraft world folder (missing level.dat): ${worldPath}`)
+  const world = worldDir(worldPath)
+  if (!world) throw new Error(`Not a Hytale world folder (no chunks/): ${worldPath}`)
+  const tiles: [number, number][] = []
+  for (const f of await readdir(join(world, 'chunks'))) {
+    const m = REGION_RE.exec(f)
+    if (!m || !(await stat(join(world, 'chunks', f))).size) continue
+    const rx = Number(m[1])
+    const rz = Number(m[2])
+    for (const [dx, dz] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1]
+    ])
+      tiles.push([rx * 2 + dx, rz * 2 + dz])
   }
-
-  let name = basename(worldPath)
-  let dataVersion: number | null = null
-  let spawn: [number, number, number] | null = null
-  let player: [number, number, number] | null = null
-  let playerDimension: WorldDimension | null = null
-
-  try {
-    const raw = await readFile(levelPath)
-    const root = parseGzippedNbt(raw)
-    const data = (root.Data as NbtCompound | undefined) ?? root
-    if (typeof data.LevelName === 'string' && data.LevelName.trim()) name = data.LevelName
-    if (typeof data.DataVersion === 'number') dataVersion = data.DataVersion
-
-    // Spawn: 1.21.9+ uses Data.spawn.pos; earlier uses SpawnX/SpawnY/SpawnZ
-    const modernSpawn = data.spawn as NbtCompound | undefined
-    if (modernSpawn?.pos instanceof Int32Array && modernSpawn.pos.length >= 3) {
-      spawn = [modernSpawn.pos[0], modernSpawn.pos[1], modernSpawn.pos[2]]
-    } else if (
-      typeof data.SpawnX === 'number' &&
-      typeof data.SpawnY === 'number' &&
-      typeof data.SpawnZ === 'number'
-    ) {
-      spawn = [Math.round(data.SpawnX), Math.round(data.SpawnY), Math.round(data.SpawnZ)]
-    }
-
-    const p = data.Player as NbtCompound | undefined
-    if (p) {
-      const loc = extractPlayerLocation(p)
-      player = loc.player
-      playerDimension = loc.playerDimension
-    } else if (data.singleplayer_uuid instanceof Int32Array) {
-      // Minecraft 26.1+ stores singleplayer data under players/data/<uuid>.dat
-      const uuid = formatUuidInts(data.singleplayer_uuid)
-      if (uuid) {
-        const candidates = [
-          join(worldPath, 'players', 'data', `${uuid}.dat`),
-          join(worldPath, 'playerdata', `${uuid}.dat`)
-        ]
-        for (const pFile of candidates) {
-          if (!existsSync(pFile)) continue
-          try {
-            const pRoot = parseGzippedNbt(await readFile(pFile))
-            const loc = extractPlayerLocation(pRoot)
-            player = loc.player
-            playerDimension = loc.playerDimension
-            break
-          } catch {
-            // Ignore unreadable player data file
-          }
-        }
-      }
-    }
-  } catch {
-    // Allow worlds with minimal/stub level.dat (such as fixtures) to still map their regions
-  }
-
-  const regions: Record<WorldDimension, [number, number][]> = {
-    overworld: [],
-    nether: [],
-    end: []
-  }
-  const dimensions: WorldDimension[] = []
-
-  for (const dim of ['overworld', 'nether', 'end'] as const) {
-    const dir = resolveRegionDir(worldPath, dim)
-    if (!dir) continue
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-    const coords: [number, number][] = []
-    for (const e of entries) {
-      if (!e.isFile()) continue
-      const m = REGION_RE.exec(e.name)
-      if (!m) continue
-      const st = await stat(join(dir, e.name)).catch(() => null)
-      if (st && st.size > 0) coords.push([parseInt(m[1], 10), parseInt(m[2], 10)])
-    }
-    if (coords.length > 0) {
-      coords.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-      regions[dim] = coords
-      dimensions.push(dim)
-    }
-  }
-
-  return { name, path: worldPath, dataVersion, spawn, player, playerDimension, dimensions, regions }
-}
-
-function worldCacheKey(worldPath: string): string {
-  return createHash('sha1').update(worldPath).digest('hex').slice(0, 16)
-}
-
-// In-memory LRU of copied region file bytes for fast hires chunk reads, capped by size (region files vary 1-10 MB)
-const REGION_MEM_BYTES = 48 * 1024 * 1024
-const regionMem = new Map<string, { stamp: string; bytes: Uint8Array }>()
-let regionMemBytes = 0
-const copyInflight = new Map<string, Promise<{ stamp: string; path: string } | null>>()
-const lowresInflight = new Map<string, Promise<Uint8Array | null>>()
-
-async function writeFileAtomic(dst: string, data: Uint8Array | string): Promise<void> {
-  const tmp = `${dst}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
-  try {
-    await writeFile(tmp, data)
-    await rename(tmp, dst)
-  } catch (err) {
-    await unlink(tmp).catch(() => {})
-    throw err
+  const config = await readJson(join(world, 'config.json'))
+  const spawn = xyz((config?.SpawnProvider as { SpawnPoint?: unknown } | undefined)?.SpawnPoint)
+  const player = await playerPosition(world)
+  const save = basename(dirname(dirname(dirname(world))))
+  return {
+    name: basename(dirname(world)) === 'worlds' ? `${save} / ${basename(world)}` : basename(world),
+    path: worldPath,
+    dataVersion: null,
+    spawn,
+    player,
+    playerDimension: player ? 'overworld' : null,
+    dimensions: ['overworld'],
+    regions: { overworld: tiles }
   }
 }
 
-/** Ensure an up-to-date read-only copy of r.<rx>.<rz>.mca exists in cacheRoot and return its path + stamp. */
-export async function ensureRegionSnapshot(
-  worldPath: string,
-  dim: WorldDimension,
+// Region file bytes, newest last, kept under a byte budget; keyed by path and invalidated by mtime/size.
+const REGION_BUDGET = 64 * 1024 * 1024
+const regionCache = new Map<string, { stamp: string; bytes: Uint8Array }>()
+
+async function loadRegion(
+  world: string,
   rx: number,
-  rz: number,
-  cacheRoot: string
-): Promise<{ stamp: string; path: string } | null> {
-  const rdir = resolveRegionDir(worldPath, dim)
-  if (!rdir) return null
-  const fileName = `r.${rx}.${rz}.mca`
-  const src = join(rdir, fileName)
-  const srcStat = await stat(src).catch(() => null)
-  if (!srcStat || srcStat.size === 0) return null
-
-  const stamp = `${Math.trunc(srcStat.mtimeMs)}_${srcStat.size}`
-  const dir = join(cacheRoot, 'world-cache', worldCacheKey(worldPath), dim)
-  const dst = join(dir, fileName)
-  const metaPath = `${dst}.stamp`
-
-  const existing = copyInflight.get(dst)
-  if (existing) return existing
-
-  const task = (async () => {
-    const cachedStamp = await readFile(metaPath, 'utf8').catch(() => '')
-    if (cachedStamp === stamp && existsSync(dst)) {
-      return { stamp, path: dst }
-    }
-    await mkdir(dir, { recursive: true })
-    const tmp = `${dst}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
-    try {
-      await copyFile(src, tmp)
-      await rename(tmp, dst)
-    } catch (err) {
-      await unlink(tmp).catch(() => {})
-      throw err
-    }
-    await writeFileAtomic(metaPath, stamp)
-    return { stamp, path: dst }
-  })()
-
-  copyInflight.set(dst, task)
-  try {
-    return await task
-  } finally {
-    copyInflight.delete(dst)
-  }
-}
-
-/** `remember` = false for one-shot reads (lowres tile builds are disk-cached), so they don't evict hires regions. */
-async function loadRegionBytes(
-  worldPath: string,
-  dim: WorldDimension,
-  rx: number,
-  rz: number,
-  cacheRoot: string,
-  remember = true
+  rz: number
 ): Promise<{ stamp: string; bytes: Uint8Array } | null> {
-  const snap = await ensureRegionSnapshot(worldPath, dim, rx, rz, cacheRoot)
-  if (!snap) return null
-  const cached = regionMem.get(snap.path)
-  if (cached && cached.stamp === snap.stamp) {
-    // Refresh LRU order
-    regionMem.delete(snap.path)
-    regionMem.set(snap.path, cached)
-    return cached
+  const path = join(world, 'chunks', `${rx}.${rz}.region.bin`)
+  const st = await stat(path).catch(() => null)
+  if (!st?.size) return null
+  const stamp = `${st.mtimeMs}:${st.size}`
+  const hit = regionCache.get(path)
+  if (hit?.stamp === stamp) {
+    regionCache.delete(path)
+    regionCache.set(path, hit)
+    return hit
   }
-  const bytes: Uint8Array = await readFile(snap.path) // a Buffer is a Uint8Array: no second copy
-  const entry = { stamp: snap.stamp, bytes }
-  if (!remember) return entry
-  const replaced = regionMem.get(snap.path)
-  if (replaced) regionMemBytes -= replaced.bytes.byteLength
-  regionMem.delete(snap.path)
-  regionMem.set(snap.path, entry)
-  regionMemBytes += bytes.byteLength
-  for (const [key, old] of regionMem) {
-    if (regionMemBytes <= REGION_MEM_BYTES || regionMem.size <= 1) break
-    regionMem.delete(key)
-    regionMemBytes -= old.bytes.byteLength
+  const entry = { stamp, bytes: new Uint8Array(await readFile(path)) }
+  regionCache.set(path, entry)
+  let total = 0
+  for (const v of regionCache.values()) total += v.bytes.byteLength
+  for (const [k, v] of regionCache) {
+    if (total <= REGION_BUDGET || k === path) break
+    total -= v.bytes.byteLength
+    regionCache.delete(k)
   }
   return entry
 }
 
-function scanColumnDownLazy(
-  bySecY: Map<number, LazySection>,
-  lx: number,
-  lz: number,
-  startY: number,
-  minY: number
-): { y: number; name: string } | null {
-  for (let y = startY; y >= minY; y--) {
-    const sec = bySecY.get(y >> 4)
-    if (!sec) {
-      y = y & ~15 // skip whole missing section
-      continue
-    }
-    const name = lazyBlockNameAt(sec, lx, y & 15, lz)
-    if (!isAir(name)) return { y, name }
+/** Chunk (cx, cz), or null when absent or unreadable (a chunk torn by a live write reads as missing). */
+function chunkOf(region: Uint8Array, cx: number, cz: number): HytaleChunk | null {
+  try {
+    return readRegionChunk(region, cx, cz)
+  } catch {
+    return null
   }
-  return null
 }
 
-/** Delete `r.X.Z.mca.<stamp>.wlo` tiles of the same region other than `current` (each region edit leaves one behind). */
-async function removeStaleTiles(current: string): Promise<void> {
-  const dir = dirname(current)
-  const prefix = basename(current).replace(/\.[^.]+\.wlo$/, '.')
-  const names = await readdir(dir)
-  await Promise.all(
-    names
-      .filter((n) => n.startsWith(prefix) && n.endsWith('.wlo') && join(dir, n) !== current)
-      .map((n) => unlink(join(dir, n)).catch(() => {}))
-  )
+// Decoded chunks for hires requests: one Hytale chunk serves four renderer chunks.
+const CHUNK_CACHE = 16
+const chunkCache = new Map<string, HytaleChunk | null>()
+
+async function loadChunk(world: string, cx: number, cz: number): Promise<HytaleChunk | null> {
+  const region = await loadRegion(world, cx >> 5, cz >> 5)
+  if (!region) return null
+  const key = `${world}|${cx}|${cz}|${region.stamp}`
+  if (chunkCache.has(key)) {
+    const hit = chunkCache.get(key)!
+    chunkCache.delete(key)
+    chunkCache.set(key, hit)
+    return hit
+  }
+  const chunk = chunkOf(region.bytes, cx, cz)
+  chunkCache.set(key, chunk)
+  if (chunkCache.size > CHUNK_CACHE) chunkCache.delete(chunkCache.keys().next().value!)
+  return chunk
 }
 
-/** Build or read disk-cached LOD-1 binary lowres region tile (256x256 cells covering 512x512 blocks). */
+interface Column {
+  y: number
+  name: string
+  fluid: boolean
+  floorY: number
+  floorName: string
+}
+
+/** Top block or fluid of a chunk column, and for fluids the first block under them. */
+function scanColumn(chunk: HytaleChunk, x: number, z: number): Column | null {
+  let top: Column | null = null
+  for (let s = HEIGHT / CHUNK - 1; s >= 0; s--) {
+    if (!sectionFilled(chunk, s)) continue
+    for (let y = s * CHUNK + CHUNK - 1; y >= s * CHUNK; y--) {
+      const block = blockAt(chunk, x, y, z)
+      if (block !== AIR) {
+        if (top) return { ...top, floorY: y, floorName: block }
+        return { y, name: block, fluid: false, floorY: y, floorName: block }
+      }
+      if (!top) {
+        const fluid = fluidAt(chunk, x, y, z)
+        if (fluid !== AIR) top = { y, name: fluid, fluid: true, floorY: y, floorName: fluid }
+      }
+    }
+  }
+  return top
+}
+
+const isWater = (name: string): boolean => name.startsWith('Water')
+const isLava = (name: string): boolean => name.startsWith('Lava')
+
+// On-disk lowres tile cache: 20-byte header ("HYC1" + f64 region mtimeMs + f64 region size) + raw WLO1 bytes.
+const CACHE_MAGIC = [0x48, 0x59, 0x43, 0x31] as const // "HYC1"
+const WLO1_MAGIC = [0x57, 0x4c, 0x4f, 0x31] as const // "WLO1"
+const CACHE_HEADER_BYTES = 20
+
+function lowresCachePath(
+  cacheRoot: string,
+  world: string,
+  dim: WorldDimension,
+  rx: number,
+  rz: number
+): string {
+  const hash = createHash('sha1').update(world.toLowerCase()).digest('hex').slice(0, 12)
+  return join(cacheRoot, 'world-tiles', hash, dim, `r.${rx}.${rz}.wlo1`)
+}
+
+async function readCachedLowres(
+  file: string,
+  mtimeMs: number,
+  size: number
+): Promise<Uint8Array | null> {
+  try {
+    const raw = await readFile(file)
+    if (raw.byteLength <= CACHE_HEADER_BYTES + 4) return null
+    for (let i = 0; i < 4; i++) if (raw[i] !== CACHE_MAGIC[i]) return null
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+    if (view.getFloat64(4, true) !== mtimeMs || view.getFloat64(12, true) !== size) return null
+    const payload = new Uint8Array(
+      raw.buffer,
+      raw.byteOffset + CACHE_HEADER_BYTES,
+      raw.byteLength - CACHE_HEADER_BYTES
+    )
+    for (let i = 0; i < 4; i++) if (payload[i] !== WLO1_MAGIC[i]) return null
+    if (!isValidLowresTileBytes(payload)) return null
+    return payload
+  } catch {
+    return null
+  }
+}
+
+async function writeCachedLowres(
+  file: string,
+  mtimeMs: number,
+  size: number,
+  payload: Uint8Array
+): Promise<void> {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
+  try {
+    await mkdir(dirname(file), { recursive: true })
+    const buf = new Uint8Array(CACHE_HEADER_BYTES + payload.byteLength)
+    buf.set(CACHE_MAGIC, 0)
+    const view = new DataView(buf.buffer)
+    view.setFloat64(4, mtimeMs, true)
+    view.setFloat64(12, size, true)
+    buf.set(payload, CACHE_HEADER_BYTES)
+    await writeFile(tmp, buf)
+    await rename(tmp, file)
+  } catch {
+    await unlink(tmp).catch(() => {})
+  }
+}
+
+/** A 512x512-block LOD-1 tile (WLO1): a quarter of Hytale region (rx >> 1, rz >> 1), disk-cached when cacheRoot is set. */
 export async function readLowresTile(
   worldPath: string,
   dim: WorldDimension,
@@ -367,317 +278,138 @@ export async function readLowresTile(
   rz: number,
   cacheRoot: string
 ): Promise<Uint8Array | null> {
-  const snap = await ensureRegionSnapshot(worldPath, dim, rx, rz, cacheRoot)
-  if (!snap) return null
+  const world = dim === 'overworld' ? worldDir(worldPath) : null
+  if (!world) return null
+  const regionX = rx >> 1
+  const regionZ = rz >> 1
+  const regionPath = join(world, 'chunks', `${regionX}.${regionZ}.region.bin`)
+  const st = await stat(regionPath).catch(() => null)
+  if (!st?.size) return null
 
-  const tilePath = `${snap.path}.${snap.stamp}.wlo`
-  if (existsSync(tilePath)) {
-    return await readFile(tilePath)
+  const cacheFile = cacheRoot ? lowresCachePath(cacheRoot, world, dim, rx, rz) : null
+  if (cacheFile) {
+    const cached = await readCachedLowres(cacheFile, st.mtimeMs, st.size)
+    if (cached) return cached
   }
-  const inflight = lowresInflight.get(tilePath)
-  if (inflight) return inflight
 
-  const task = (async (): Promise<Uint8Array | null> => {
-    const loaded = await loadRegionBytes(worldPath, dim, rx, rz, cacheRoot, false)
-    if (!loaded) return null
-    const region = loaded.bytes
+  const region = await loadRegion(world, regionX, regionZ)
+  if (!region) return null
 
-    const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-    const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-    const topBlock = new Uint16Array(LOWRES_CELLS)
-    const flags = new Uint8Array(LOWRES_CELLS)
-    const palMap = new Map<string, number>([['minecraft:air', 0]])
-    const palette = ['minecraft:air']
-
-    const intern = (raw: string): number => {
-      const clean = stripProps(raw)
-      let id = palMap.get(clean)
-      if (id === undefined) {
-        id = palette.length
-        palette.push(clean)
-        palMap.set(clean, id)
-      }
-      return id
+  const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
+  const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
+  const topBlock = new Uint16Array(LOWRES_CELLS)
+  const flags = new Uint8Array(LOWRES_CELLS)
+  const palette = [AIR]
+  const palMap = new Map([[AIR, 0]])
+  const intern = (name: string): number => {
+    let id = palMap.get(name)
+    if (id === undefined) {
+      id = palette.length
+      palette.push(name)
+      palMap.set(name, id)
     }
+    return id
+  }
 
-    const nether = dim === 'nether'
-
-    for (let lcz = 0; lcz < 32; lcz++) {
-      for (let lcx = 0; lcx < 32; lcx++) {
-        const chunk = readRegionChunk(region, lcx, lcz, true)
-        if (!chunk) continue
-        const sections = extractLazySections(chunk)
-        if (!sections.length) continue
-
-        const bySecY = new Map<number, LazySection>()
-        let secMinY = 320
-        let secMaxY = -64
-        for (const s of sections) {
-          bySecY.set(s.sectionY, s)
-          secMinY = Math.min(secMinY, s.sectionY * 16)
-          secMaxY = Math.max(secMaxY, s.sectionY * 16 + 15)
-        }
-
-        const wsHm = nether ? null : readHeightmap(chunk, 'WORLD_SURFACE')
-        const ofHm = nether ? null : readHeightmap(chunk, 'OCEAN_FLOOR')
-        const bPreset = biomePreset(readChunkBiome(chunk)) << 4
-
-        // Sample 8x8 cells per chunk (step = 2 blocks) using O(1) direct bit-packed reads
-        for (let dz = 0; dz < 16; dz += LOWRES_STEP) {
-          for (let dx = 0; dx < 16; dx += LOWRES_STEP) {
-            const gx = (lcx * 16 + dx) / LOWRES_STEP
-            const gz = (lcz * 16 + dz) / LOWRES_STEP
-            const cellIdx = gz * LOWRES_GRID + gx
-
-            let y = NO_HEIGHT
-            let state = 'minecraft:air'
-            let floorY = NO_HEIGHT
-            let floorState = 'minecraft:air'
-
-            if (nether) {
-              // Slice off Nether bedrock roof: scan down from the first open air pocket below Y=118
-              let scanStart = Math.min(118, secMaxY)
-              while (scanStart > 28) {
-                const sec = bySecY.get(scanStart >> 4)
-                if (!sec || isAir(lazyBlockNameAt(sec, dx, scanStart & 15, dz))) break
-                scanStart--
-              }
-              const hit = scanColumnDownLazy(bySecY, dx, dz, scanStart, Math.max(0, secMinY))
-              if (hit) {
-                y = hit.y
-                state = hit.name
-                floorY = hit.y
-                floorState = hit.name
-              }
-            } else {
-              const hmY = wsHm ? wsHm[dz * 16 + dx] : NO_HEIGHT
-              if (wsHm && hmY >= secMinY && hmY <= secMaxY) {
-                const sec = bySecY.get(hmY >> 4)
-                const st = sec ? lazyBlockNameAt(sec, dx, hmY & 15, dz) : 'minecraft:air'
-                if (!isAir(st)) {
-                  y = hmY
-                  state = st
-                }
-              }
-              if (y === NO_HEIGHT) {
-                const hit = scanColumnDownLazy(bySecY, dx, dz, secMaxY, secMinY)
-                if (hit) {
-                  y = hit.y
-                  state = hit.name
-                }
-              }
-              if (y !== NO_HEIGHT) {
-                floorY = y
-                floorState = state
-                if (WATER_RE.test(state)) {
-                  const candidate = ofHm ? ofHm[dz * 16 + dx] : NO_HEIGHT
-                  if (candidate >= secMinY && candidate < y) {
-                    const fSec = bySecY.get(candidate >> 4)
-                    const fSt = fSec
-                      ? lazyBlockNameAt(fSec, dx, candidate & 15, dz)
-                      : 'minecraft:sand'
-                    floorY = candidate
-                    floorState = !isAir(fSt) && !WATER_RE.test(fSt) ? fSt : 'minecraft:sand'
-                  } else {
-                    floorY = Math.max(secMinY, y - 4)
-                    floorState = 'minecraft:sand'
-                  }
-                }
-              }
-            }
-
-            if (y === NO_HEIGHT) continue
-            surfaceY[cellIdx] = y
-            oceanFloorY[cellIdx] = floorY
-
-            let fl = bPreset
-            if (WATER_RE.test(state)) {
-              fl |= FLAG_WATER
-              topBlock[cellIdx] = intern(floorState)
-            } else {
-              if (LAVA_RE.test(state)) fl |= FLAG_LAVA
-              else if (LEAVES_RE.test(state)) fl |= FLAG_FOLIAGE
-              else if (GRASS_RE.test(state)) fl |= FLAG_GRASS
-              topBlock[cellIdx] = intern(state)
-            }
-            flags[cellIdx] = fl
+  const per = TILE / CHUNK // Hytale chunks per tile side
+  let any = false
+  for (let lcz = 0; lcz < per; lcz++) {
+    for (let lcx = 0; lcx < per; lcx++) {
+      const chunk = chunkOf(region.bytes, rx * per + lcx, rz * per + lcz)
+      if (!chunk) continue
+      for (let dz = 0; dz < CHUNK; dz += LOWRES_STEP) {
+        for (let dx = 0; dx < CHUNK; dx += LOWRES_STEP) {
+          const col = scanColumn(chunk, dx, dz)
+          if (!col) continue
+          const cell =
+            ((lcz * CHUNK + dz) / LOWRES_STEP) * LOWRES_GRID + (lcx * CHUNK + dx) / LOWRES_STEP
+          surfaceY[cell] = col.y
+          if (col.fluid && isWater(col.name)) {
+            flags[cell] = FLAG_WATER
+            oceanFloorY[cell] = col.floorName === col.name ? Math.max(0, col.y - 4) : col.floorY
+            topBlock[cell] = intern(col.floorName === col.name ? 'Soil_Sand' : col.floorName)
+          } else {
+            if (isLava(col.name)) flags[cell] = FLAG_LAVA
+            oceanFloorY[cell] = col.y
+            topBlock[cell] = intern(col.name)
           }
+          any = true
         }
       }
     }
-
-    const encoded = encodeLowresTile({
-      rx,
-      rz,
-      step: LOWRES_STEP,
-      grid: LOWRES_GRID,
-      palette,
-      surfaceY,
-      oceanFloorY,
-      topBlock,
-      flags
-    })
-    // Cache atomically without failing the response if disk write errors, then drop tiles of older region stamps
-    void writeFileAtomic(tilePath, encoded)
-      .then(() => removeStaleTiles(tilePath))
-      .catch(() => {})
-    return encoded
-  })()
-
-  lowresInflight.set(tilePath, task)
-  try {
-    return await task
-  } finally {
-    lowresInflight.delete(tilePath)
   }
+  if (!any) return null
+  const encoded = encodeLowresTile({
+    rx,
+    rz,
+    step: LOWRES_STEP,
+    grid: LOWRES_GRID,
+    palette,
+    surfaceY,
+    oceanFloorY,
+    topBlock,
+    flags
+  })
+  if (cacheFile) {
+    const [mtimeStr, sizeStr] = region.stamp.split(':')
+    await writeCachedLowres(cacheFile, Number(mtimeStr), Number(sizeStr), encoded)
+  }
+  return encoded
 }
 
-/** Extract a LOD-0 hires 16x16 chunk's exposed vertical block band as a compact binary buffer. */
+/** A 16x16 LOD-0 chunk (WHI1): a quarter of Hytale chunk (cx >> 1, cz >> 1), cut to its visible band. */
 export async function readHiresChunk(
   worldPath: string,
   dim: WorldDimension,
   cx: number,
   cz: number,
-  cacheRoot: string
+  _cacheRoot: string
 ): Promise<Uint8Array | null> {
-  const rx = cx >> 5
-  const rz = cz >> 5
-  const loaded = await loadRegionBytes(worldPath, dim, rx, rz, cacheRoot)
-  if (!loaded) return null
-
-  const chunk = readRegionChunk(loaded.bytes, cx & 31, cz & 31, true)
+  void _cacheRoot
+  const world = dim === 'overworld' ? worldDir(worldPath) : null
+  if (!world) return null
+  const chunk = await loadChunk(world, cx >> 1, cz >> 1)
   if (!chunk) return null
-  const lazySections = extractLazySections(chunk)
-  if (!lazySections.length) return null
+  const ox = (cx & 1) * SUB
+  const oz = (cz & 1) * SUB
 
-  const bySecY = new Map<number, LazySection>()
-  let chunkBot = 320
-  let chunkTop = -64
-  for (const s of lazySections) {
-    bySecY.set(s.sectionY, s)
-    chunkBot = Math.min(chunkBot, s.sectionY * 16)
-    chunkTop = Math.max(chunkTop, s.sectionY * 16 + 15)
+  const surfaceY = new Int16Array(SUB * SUB).fill(NO_HEIGHT)
+  let lo = HEIGHT
+  let hi = -1
+  for (let lz = 0; lz < SUB; lz++) {
+    for (let lx = 0; lx < SUB; lx++) {
+      const col = scanColumn(chunk, ox + lx, oz + lz)
+      if (!col) continue
+      surfaceY[lz * SUB + lx] = col.y
+      hi = Math.max(hi, col.y)
+      lo = Math.min(lo, col.floorY)
+    }
   }
+  if (hi < 0) return null
+  // Skirt below the lowest surface/seabed for cliffs and overhangs, trimmed to keep underground quads down
+  const maxY = Math.min(HEIGHT - 1, hi + 1)
+  const height = Math.min(MAX_BAND, maxY - Math.max(0, lo - 6) + 1)
+  const minY = maxY - height + 1
 
-  const nether = dim === 'nether'
-  const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
-  const roofCut = nether ? new Int16Array(256).fill(NO_HEIGHT) : null
-  let minBandY = chunkTop
-  let maxBandY = chunkBot
-
-  if (nether) {
-    // Open Nether view: slice off bedrock roof above Y=118, include lava sea down to Y=24
-    minBandY = Math.max(chunkBot, 24)
-    maxBandY = Math.min(chunkTop, 118)
-    for (let lz = 0; lz < 16; lz++) {
-      for (let lx = 0; lx < 16; lx++) {
-        let scanStart = maxBandY
-        while (scanStart > minBandY) {
-          const sec = bySecY.get(scanStart >> 4)
-          if (!sec || isAir(lazyBlockNameAt(sec, lx, scanStart & 15, lz))) break
-          scanStart--
+  const palette = [AIR]
+  const palMap = new Map([[AIR, 0]])
+  const blocks = new Uint16Array(SUB * height * SUB)
+  for (let y = minY; y <= maxY; y++) {
+    if (!sectionFilled(chunk, y >> 5)) continue
+    for (let lz = 0; lz < SUB; lz++) {
+      for (let lx = 0; lx < SUB; lx++) {
+        let name = blockAt(chunk, ox + lx, y, oz + lz)
+        if (name === AIR) name = fluidAt(chunk, ox + lx, y, oz + lz)
+        if (name === AIR) continue
+        let id = palMap.get(name)
+        if (id === undefined) {
+          id = palette.length
+          palette.push(name)
+          palMap.set(name, id)
         }
-        roofCut![lz * 16 + lx] = scanStart
-        const hit = scanColumnDownLazy(bySecY, lx, lz, scanStart, minBandY)
-        if (hit) surfaceY[lz * 16 + lx] = hit.y
-      }
-    }
-  } else {
-    const wsHm = readHeightmap(chunk, 'WORLD_SURFACE')
-    const ofHm = readHeightmap(chunk, 'OCEAN_FLOOR')
-    let any = false
-    for (let i = 0; i < 256; i++) {
-      const ws = wsHm ? wsHm[i] : NO_HEIGHT
-      const of = ofHm ? ofHm[i] : ws
-      if (ws >= chunkBot && ws <= chunkTop) {
-        surfaceY[i] = ws
-        maxBandY = Math.max(maxBandY, ws)
-        const floor = of >= chunkBot && of <= ws ? of : ws
-        minBandY = Math.min(minBandY, floor)
-        any = true
-      }
-    }
-    if (!any) {
-      // Fallback scan for legacy/custom chunks lacking valid heightmaps
-      for (let lz = 0; lz < 16; lz++) {
-        for (let lx = 0; lx < 16; lx++) {
-          const hit = scanColumnDownLazy(bySecY, lx, lz, chunkTop, chunkBot)
-          if (hit) {
-            surfaceY[lz * 16 + lx] = hit.y
-            minBandY = Math.min(minBandY, hit.y)
-            maxBandY = Math.max(maxBandY, hit.y)
-            any = true
-          }
-        }
-      }
-    }
-    if (!any) return null
-    // Include skirt below lowest surface/seabed for cliffs & overhangs, trimmed to reduce underground quads
-    minBandY = Math.max(chunkBot, minBandY - 6)
-    maxBandY = Math.min(chunkTop, maxBandY + 1)
-  }
-
-  if (maxBandY < minBandY) return null
-  const height = Math.min(192, maxBandY - minBandY + 1)
-  const minY = maxBandY - height + 1
-
-  const palMap = new Map<string, number>([['minecraft:air', 0]])
-  const palette = ['minecraft:air']
-  const blocks = new Uint16Array(16 * height * 16)
-
-  for (const lazySec of lazySections) {
-    const sy0 = lazySec.sectionY * 16
-    const sy1 = sy0 + 15
-    if (sy1 < minY || sy0 > maxBandY) continue
-
-    // Only unpack sections that actually overlap the visible vertical band
-    const sec = unpackLazySection(lazySec)
-
-    // Map this section's local palette into the chunk's unified palette
-    const lut = new Uint16Array(sec.palette.length)
-    for (let p = 0; p < sec.palette.length; p++) {
-      const st = sec.palette[p]
-      if (isAir(st)) {
-        lut[p] = 0
-        continue
-      }
-      let id = palMap.get(st)
-      if (id === undefined) {
-        id = palette.length
-        palette.push(st)
-        palMap.set(st, id)
-      }
-      lut[p] = id
-    }
-
-    const yStart = Math.max(minY, sy0)
-    const yEnd = Math.min(maxBandY, sy1)
-    if (!sec.indices) {
-      const uniform = lut[0]
-      if (uniform === 0) continue
-      for (let y = yStart; y <= yEnd; y++) {
-        const base = (y - minY) * 256
-        if (!roofCut) {
-          blocks.fill(uniform, base, base + 256)
-        } else {
-          for (let i = 0; i < 256; i++) {
-            if (y <= roofCut[i]) blocks[base + i] = uniform
-          }
-        }
-      }
-      continue
-    }
-
-    for (let y = yStart; y <= yEnd; y++) {
-      const srcBase = (y - sy0) * 256
-      const dstBase = (y - minY) * 256
-      for (let i = 0; i < 256; i++) {
-        if (roofCut && y > roofCut[i]) continue
-        const v = lut[sec.indices[srcBase + i]]
-        if (v !== 0) blocks[dstBase + i] = v
+        blocks[((y - minY) * SUB + lz) * SUB + lx] = id
       }
     }
   }
-
   return encodeHiresChunk({ cx, cz, minY, height, palette, surfaceY, blocks })
 }

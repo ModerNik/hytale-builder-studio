@@ -116,9 +116,9 @@ export default function SelectSection(): ReactElement {
               </SelectItem>
               <SelectItem
                 value="plan"
-                icon={<Compass aria-hidden className="size-3.5 text-accent-text" />}
+                icon={<Compass aria-hidden className="size-3.5 text-primary-text" />}
                 description="Plans before editing"
-                className="text-accent-text"
+                className="text-primary-text"
               >
                 Plan
               </SelectItem>

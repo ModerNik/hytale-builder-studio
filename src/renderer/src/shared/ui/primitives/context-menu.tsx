@@ -12,7 +12,9 @@ import {
   menuShortcut
 } from '@/shared/ui/primitives/menu-styles'
 
-function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.ReactElement {
+function ContextMenu(
+  props: React.ComponentProps<typeof ContextMenuPrimitive.Root>
+): React.ReactElement {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
 }
 
@@ -22,7 +24,9 @@ function ContextMenuTrigger(
   return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
 }
 
-function ContextMenuGroup(props: React.ComponentProps<typeof ContextMenuPrimitive.Group>): React.ReactElement {
+function ContextMenuGroup(
+  props: React.ComponentProps<typeof ContextMenuPrimitive.Group>
+): React.ReactElement {
   return <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />
 }
 
@@ -32,7 +36,9 @@ function ContextMenuPortal(
   return <ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />
 }
 
-function ContextMenuSub(props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>): React.ReactElement {
+function ContextMenuSub(
+  props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>
+): React.ReactElement {
   return <ContextMenuPrimitive.Sub data-slot="context-menu-sub" {...props} />
 }
 
@@ -98,7 +104,7 @@ function ContextMenuCheckboxItem({
     >
       <span className={menuIndicator}>
         <ContextMenuPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -119,7 +125,7 @@ function ContextMenuRadioItem({
     >
       <span className={menuIndicator}>
         <ContextMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-accent-text!" />
+          <CircleIcon className="size-2 fill-current text-primary-text!" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -131,7 +137,9 @@ function ContextMenuLabel({
   className,
   inset,
   ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.Label> & { inset?: boolean }): React.ReactElement {
+}: React.ComponentProps<typeof ContextMenuPrimitive.Label> & {
+  inset?: boolean
+}): React.ReactElement {
   return (
     <ContextMenuPrimitive.Label
       data-slot="context-menu-label"
@@ -156,8 +164,13 @@ function ContextMenuSeparator({
 }
 
 /** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
-function ContextMenuShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
-  return <span data-slot="context-menu-shortcut" className={cn(menuShortcut, className)} {...props} />
+function ContextMenuShortcut({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
+  return (
+    <span data-slot="context-menu-shortcut" className={cn(menuShortcut, className)} {...props} />
+  )
 }
 
 function ContextMenuSubTrigger({

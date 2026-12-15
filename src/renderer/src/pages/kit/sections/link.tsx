@@ -9,12 +9,12 @@ export default function LinkSection(): ReactElement {
     <Specimens>
       <Specimen label="inline">
         <p className="max-w-80">
-          Read <Link href="#">Exporting schematics</Link> before your first export.
+          Read <Link href="#">Exporting prefabs</Link> before your first export.
         </p>
       </Specimen>
       <Specimen label="external">
         <Link href="https://example.com" external>
-          Litematica docs
+          Hytale modding docs
         </Link>
       </Specimen>
       <Specimen label="subtle">

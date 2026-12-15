@@ -26,6 +26,7 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
+import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { RenderStage, type RenderStageHandle } from './RenderStage'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
@@ -50,7 +51,7 @@ export function RenderStudioLightbox({
   packUrl,
   packLoading,
   packError,
-  minecraftVersion,
+  patchline,
   edits,
   settings,
   onPreset,
@@ -75,8 +76,8 @@ export function RenderStudioLightbox({
   packUrl: string | null
   packLoading: boolean
   packError: unknown
-  minecraftVersion: string
-  edits: [number, number, number, string][]
+  patchline: string
+  edits: AppliedCell[]
   settings: StudioSettings
   onPreset: (preset: Exclude<StudioSettings['preset'], 'custom'>) => void
   onPatch: (partial: Partial<StudioSettings>, markCustom?: boolean) => void
@@ -243,7 +244,7 @@ export function RenderStudioLightbox({
         {/* Top bar */}
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-panel px-4 py-2.5 pe-12">
           <div className="flex min-w-0 items-center gap-2">
-            <Camera aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+            <Camera aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
             <DialogTitle className="truncate text-base font-semibold">Render Studio</DialogTitle>
             <DialogDescription className="sr-only">
               Configure cinematic lighting, shaders, framing, and export high-resolution renders of{' '}
@@ -322,7 +323,7 @@ export function RenderStudioLightbox({
               packUrl={packUrl}
               packLoading={packLoading}
               packError={packError}
-              minecraftVersion={minecraftVersion}
+              patchline={patchline}
               edits={edits}
               settings={settings}
               clipY={clipY}
@@ -383,7 +384,7 @@ export function RenderStudioHost(): ReactElement | null {
       packUrl={target.packUrl}
       packLoading={target.packLoading}
       packError={target.packError}
-      minecraftVersion={target.minecraftVersion}
+      patchline={target.patchline}
       edits={target.edits}
       settings={settings}
       onPreset={applyPreset}

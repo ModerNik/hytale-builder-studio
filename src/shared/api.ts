@@ -1,6 +1,6 @@
 // The one contract between main, preload and renderer. Main checks every input with these zod schemas.
 import { z } from 'zod'
-import { EXPORT_FORMATS, isMinecraftVersion } from './minecraft'
+import { EXPORT_FORMATS, HYTALE_EXPORT_MODES, HYTALE_PATCHLINES } from './hytale'
 import { buildFolderIssue, projectNameIssue } from './project-name'
 import {
   CAPABILITIES,
@@ -33,7 +33,6 @@ export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameI
 /** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
 export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
-export type ProjectMeta = z.infer<typeof ProjectMetaSchema>
 // plain constants live in ./constants so the renderer can use them without loading zod
 export {
   CAPABILITIES,
@@ -88,7 +87,7 @@ export type Feature =
   | 'variants'
   | 'newBuild'
   | 'commit'
-export type Repair = 'workspace' | 'runtime' | 'minecraft' | 'ai'
+export type Repair = 'workspace' | 'runtime' | 'hytale' | 'ai'
 export interface RequirementDiagnostic {
   ok: boolean
   detail: string
@@ -107,34 +106,70 @@ export interface Availability {
 export type LintRule = (typeof LINT_RULES)[number]
 export type LintRuleToggles = Record<LintRule, boolean>
 
-export const LinterSettingsSchema = z.object({
+const LinterSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   rules: z
     .object({
-      floating: z.boolean().default(false),
-      unattached: z.boolean().default(true),
-      gravity: z.boolean().default(true),
-      halves: z.boolean().default(true),
-      fire: z.boolean().default(true),
-      leaves: z.boolean().default(true),
       invalid: z.boolean().default(true),
+      filler_broken: z.boolean().default(true),
+      filler_overlap: z.boolean().default(true),
+      support: z.boolean().default(true),
       dark: z.boolean().default(true),
-      see_through: z.boolean().default(true),
-      groove: z.boolean().default(true)
+      gap: z.boolean().default(true),
+      clip: z.boolean().default(true)
     })
     .default(DEFAULT_LINT_RULES)
 })
 export type LinterSettings = z.infer<typeof LinterSettingsSchema>
 
-export const MinecraftVersionSchema = z
-  .string()
-  .refine(isMinecraftVersion, 'Unsupported Minecraft version')
+export const HytalePatchlineSchema = z.enum(HYTALE_PATCHLINES)
+export type HytalePatchline = z.infer<typeof HytalePatchlineSchema>
+
+export const HytaleExportModeSchema = z.enum(HYTALE_EXPORT_MODES)
+export type HytaleExportMode = z.infer<typeof HytaleExportModeSchema>
+
+export const SAFE_PACK_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/
+
+export function isValidAssetPackName(name: string): boolean {
+  const trimmed = name.trim()
+  return SAFE_PACK_NAME_RE.test(trimmed) && !trimmed.includes('..')
+}
+
+export const HytaleExportDestinationSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('world'), worldPath: z.string().min(1) }),
+  z.object({
+    mode: z.literal('asset-pack'),
+    modsDir: z.string().min(1),
+    packName: z.string().min(1)
+  }),
+  z.object({ mode: z.literal('folder'), dir: z.string().min(1) })
+])
+export type HytaleExportDestination = z.infer<typeof HytaleExportDestinationSchema>
+
+export interface HytaleInstallation {
+  patchline: HytalePatchline
+  assetsZip: string
+  version: string | null
+}
+
+export interface HytaleWorldTarget {
+  name: string
+  path: string
+  patchline: HytalePatchline | 'custom'
+}
+
+export interface HytaleModPackTarget {
+  name: string
+  path: string
+  hasManifest: boolean
+  modsDir: string
+}
 
 export const SettingsSchema = z.object({
   version: z.literal(2).default(2),
   workspace: z.string(), // user builds, references and review records
   setup: SetupProgressSchema.default({ step: 'welcome', completed: false }),
-  saves: z.string().default(''), // optional world saves directory
+  saves: z.string().default(''), // optional Hytale Saves folder override
   resources: z.string().default(''), // installed workflow, catalogs and renderer resources
   runtime: z.string().default(''), // activated runtime directory
   runtimeHome: z.string().default(''), // managed version directories; empty = userData/runtime
@@ -145,22 +180,28 @@ export const SettingsSchema = z.object({
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
   python: z.string(), // empty = <runtime>/python.exe; explicit development interpreter supported
-  schematics: z.string(), // the game's Litematica folder for finals (MCB_SCHEMATICS)
-  jar: z.string(), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
-  minecraftVersion: MinecraftVersionSchema.optional(),
-  minecraftFiles: z
-    .record(
-      MinecraftVersionSchema,
-      z.object({ jar: z.string().optional(), pack: z.string().optional() })
-    )
-    .optional(),
+  hytaleHome: z.string().default(''), // Hytale installation root; empty = auto-detected
+  patchline: HytalePatchlineSchema.default('release'),
+  assetsZip: z.string().default(''), // optional direct override for Assets.zip
+  extraPacks: z.array(z.string()).default([]), // optional layered mod Asset Pack zips/folders
+  pack: z.string().default(''), // optional override for cached slim render pack zip
+  exportMode: HytaleExportModeSchema.default('folder'), // default Ship export destination mode
+  exportWorld: z.string().default(''), // selected World Save path when exportMode === 'world'
+  exportAssetPack: z
+    .string()
+    .default('')
+    .refine(
+      (v) => v.trim() === '' || isValidAssetPackName(v),
+      'Asset pack name must be 1-64 letters, digits, spaces, underscores, dots or hyphens without ".."'
+    ), // selected Asset Pack name when exportMode === 'asset-pack'
+  exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
+  prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
   ollamaEndpoint: z.string().default('http://127.0.0.1:11434'),
   ollamaModel: z.string().trim().default(''), // already installed; never downloaded by the app
-  pack: z.string(), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
   // the embedded agent's "Always" rules per build: `Tool` or `Tool(prefix)` (main/permissions.ts)
   agentAllow: z.record(z.string(), z.array(z.string())).default({}),
   variantCap: z.number().int().min(2).max(6).default(3), // parallel variant sessions at once
@@ -222,7 +263,7 @@ const BlockCoordinatesSchema = z.tuple([z.int32(), z.int32(), z.int32()])
 export type BlockCoordinates = z.infer<typeof BlockCoordinatesSchema>
 export const SchematicChooseSchema = z.object({
   build: z.string().optional(),
-  minecraftVersion: MinecraftVersionSchema.optional()
+  patchline: HytalePatchlineSchema.optional()
 })
 export const SchematicInspectSchema = z.object({ id: z.uuid(), position: BlockCoordinatesSchema })
 export const SchematicCommitSchema = SchematicInspectSchema.partial({ position: true }).extend({
@@ -234,6 +275,8 @@ export const SchematicCommitSchema = SchematicInspectSchema.partial({ position: 
 export const SchematicInfoSchema = z.object({
   size: z.tuple([z.int32().positive(), z.int32().positive(), z.int32().positive()]),
   blocks: z.int().positive(),
+  origins: z.int().nonnegative().optional(),
+  normalized: z.enum(['blocks.prefab.json', 'blocks.lpf']).default('blocks.prefab.json'),
   warnings: z.array(z.string()),
   sourceDataVersion: z.int().positive().optional()
 })
@@ -241,7 +284,7 @@ export type SchematicSession = z.infer<typeof SchematicInfoSchema> & {
   id: string
   name: string
   sourceUrl: string
-  minecraftVersion?: string
+  patchline?: HytalePatchline
 }
 export const SchematicInspectionSchema = z.object({
   revision: z.string(),
@@ -277,7 +320,7 @@ export const JobSpecSchema = z
     z.object({
       part: z.literal('dump'),
       build: z.string().min(1),
-      path: z.string().min(1), // repo-relative .litematic
+      path: z.string().min(1), // repo-relative .prefab.json or .lpf
       axis: z.enum(['x', 'y', 'z']),
       index: z.number().int()
     })
@@ -306,7 +349,7 @@ export const ReviewRoundSchema = z.object({
     .array(
       z.object({
         name: z.string().min(1), // the file's stem, as Claude named it
-        path: RepoPath, // builds/<name>/out/<stem>.litematic
+        path: RepoPath, // builds/<name>/out/<stem>.prefab.json or .lpf
         paste: Xyz.nullable(), // world position of the file's min corner, null if unknown
         sheet: RepoPath.nullable()
       })
@@ -321,7 +364,7 @@ export const ReviewRoundSchema = z.object({
         n: z.number().int().positive(),
         file: z.string(),
         block: Xyz,
-        state: z.string(), // minecraft:air when the pin is on an empty cell
+        state: z.string(), // Empty when the pin is on an empty cell
         view: z.string(), // the camera preset it was dropped in (iso_se, top, orbit…)
         text: z.string()
       }),
@@ -343,7 +386,7 @@ export interface ReviewRequest {
   id: string | null // the MCP request waiting for the answer, null when the user opened it
   build: string
   question: string
-  variants: string[] // repo-relative .litematic paths
+  variants: string[] // repo-relative .prefab.json / .lpf paths
   parts: string[] // part names offered as "approve" chips
 }
 
@@ -363,7 +406,7 @@ export const AppStateSchema = z.object({
 })
 export type AppState = z.infer<typeof AppStateSchema>
 
-/** One `@mcb {json}` line from a build job (docs/tools/mcb.md, "Contract for other processes"). */
+/** One `@hyb {json}` line from a build job (docs/tools/hyb.md, "Contract for other processes"). */
 export type McbEvent =
   | { v: number; event: 'stage'; name: string }
   | { v: number; event: 'lint'; counts: Record<string, number> }
@@ -380,10 +423,10 @@ export type McbEvent =
   | { v: number; event: 'copied'; path: string }
   | { v: number; event: 'done'; seconds: number }
 
-export type JobState = 'running' | 'done' | 'failed' | 'cancelled'
+export type JobState = 'running' | 'done' | 'failed' | 'canceled'
 
 export interface Job {
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   id: number
   spec: JobSpec
   state: JobState
@@ -391,7 +434,7 @@ export interface Job {
   ended?: number
   code?: number | null
   stage?: string
-  staging?: string // ship jobs: the MCB_SCHEMATICS folder `full` finalized into
+  staging?: string // ship jobs: the HYB_PREFABS folder `full` finalized into
   events: McbEvent[]
   log: string[] // human lines, stdout and stderr
 }
@@ -410,38 +453,38 @@ export interface Round {
 export interface BuildSummary {
   name: string // relative to builds/, posix (e.g. castle, _examples/showcase)
   displayName: string // user-facing project name from project.json, or `name` when absent
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   status: string[] // bullet lines of the DESIGN.md "## Status" block
   rounds: Round[]
   preview?: string // repo-relative posix path of the final/latest build's full isometric render PNG
   previewMtime?: number // mtime of `preview` for cache busting
   sheet?: string // repo-relative posix path of the newest out/**/sheet.png
-  // out/*.litematic, newest first; sheet: its <stem>_3d (or _ctx) sheet.png; parts: a <stem>.parts.npz beside it
+  // out/*.prefab.json and out/*.lpf, newest first; sheet: its <stem>_3d (or _ctx) sheet.png; parts: a <stem>.parts.npz beside it
   versions: {
     path: string
     mtime: number
     size: number
     sheet?: string
     parts?: boolean
-    minecraftVersion?: string
-    /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.minecraft.json; [0, 0, 0] when absent. */
+    patchline?: HytalePatchline
+    /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.hytale.json; [0, 0, 0] when absent. */
     origin?: [number, number, number]
   }[]
   shipped: string[] // stems of exported versions, from the DESIGN.md "### Shipped <stem>" headings
   mtime: number
 }
 
-export interface SetupItem {
+interface SetupItem {
   path: string | null
   ok: boolean
 }
 
 export type LintWhere = [string, number, [number, number, number]][]
-export interface LintResult {
+interface LintResult {
   counts: Record<string, number>
   where: Record<string, LintWhere>
 }
-export interface BillResult {
+interface BillResult {
   total: number
   top: [string, number][]
 }
@@ -449,9 +492,21 @@ export interface BillResult {
 export interface BridgeMethods {
   ping: {
     params: Record<string, never>
-    result: { protocol: number; mcb_version: string; python: string }
+    result: { protocol: number; hyb_version: string; python: string }
   }
   check_setup: { params: Record<string, never>; result: Record<string, SetupItem> }
+  info: {
+    params: { path: string }
+    result: {
+      path: string
+      format: 'prefab.json' | 'lpf'
+      shape: [number, number, number]
+      blocks: number
+      cells: number
+      fluids: number
+      palette: number
+    }
+  }
   lint: {
     params: { path: string; anchor?: string; dark?: boolean; n?: number }
     result: LintResult
@@ -463,10 +518,30 @@ export interface BridgeMethods {
   }
   layer: {
     params: { path: string; y: number }
-    result: { shape: [number, number, number]; y: number; states: string[]; cells: number[][] } // cells[x][z]
+    result: {
+      shape: [number, number, number]
+      y: number
+      states: string[]
+      cells: number[][] // cells[x][z]
+      rotations?: number[][]
+    }
   }
   render: {
-    params: { path: string; out?: string; views?: string; size?: number }
+    params: {
+      path: string
+      out?: string
+      views?: string
+      size?: number | string
+      look?: string
+      sun?: string | [number, number]
+      shadow?: number | string
+      ao?: number | string
+      aoradius?: number | string
+      ssaa?: number
+      bg?: string
+      fog?: number | string
+      glass?: string
+    }
     result: { path: string }
   }
   compare: {
@@ -480,8 +555,18 @@ export interface BridgeMethods {
       removed: number
       changed: number
       path: string // tint: the folder of the three files
-      paths: Record<'added' | 'removed' | 'changed', string | null> // tint only; null when that kind is empty
+      paths?: Record<'added' | 'removed' | 'changed', string | null> // tint only; null when that kind is empty
+      shape?: [number, number, number] // tint only
     }
+  }
+  edits_apply: {
+    params: {
+      path: string
+      edits: string | EditsFile
+      out?: string
+      origin?: BlockCoordinates
+    }
+    result: { path: string; applied: number }
   }
   parts: {
     params: { path: string; cell?: number[] }
@@ -536,7 +621,7 @@ export interface BridgeMethods {
   }
   styles: {
     params: Record<string, never>
-    // mcb.styles sheets: blocks are strings, mixes are [block, weight][]; swatch is a repo path or null
+    // hyb.styles sheets: blocks are strings, mixes are [block, weight][]; swatch is a repo path or null
     result: Record<
       string,
       Record<string, string | [string, number][] | string[] | null> & { swatch: string | null }
@@ -551,7 +636,7 @@ export interface PartInfo {
   box: [[number, number, number], [number, number, number]]
   sources: [string, number, string][] // [workspace-relative file, line, function]
 }
-/** mcb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
+/** hyb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
 export type PaletteCheck = {
   L: number[]
   range: number
@@ -575,48 +660,256 @@ export const BridgeProgressSchema = z.object({
 })
 export type BridgeProgress = z.infer<typeof BridgeProgressSchema>
 
-export const BridgeCallSchema = z.object({
-  requestId: z.string().uuid().optional(),
-  minecraftVersion: MinecraftVersionSchema.optional(),
-  method: z.enum([
-    'ping',
-    'check_setup',
-    'lint',
-    'bill',
-    'dump',
-    'layer',
-    'render',
-    'compare',
-    'diff',
-    'parts',
-    'part_file',
-    'part_colors',
-    'site_regions',
-    'site_map',
-    'site_terrain',
-    'palette_blocks',
-    'palette_ramp',
-    'palette_nearest',
-    'palette_blend',
-    'styles',
-    'catalog'
-  ]),
-  params: z.record(z.string(), z.unknown()).default({})
+/** builds/<b>/data/edits.json: blocks set by hand in the Editor, in build coordinates (Section 2.3).
+ *  The engine sets them last on every draft and export. `states[0]` is always `{ name: 'Empty' }`;
+ *  `cells` holds x, y, z, sidx (0-based index into `states`). */
+export const EditFluidSchema = z.object({
+  name: z.string().min(1),
+  level: z.number().int().min(0).max(8)
 })
-
-/** builds/<b>/data/edits.json: blocks set by hand in the Editor, in build coordinates. The engine sets them
- *  last on every draft and export. `cells` holds x, y, z, s for each cell: s is 1 + an index into `states`,
- *  or 0 where the block was removed. */
+export const EditStateSchema = z.object({
+  name: z.string().min(1),
+  rot: z.number().int().min(0).max(63).optional(),
+  filler: z.number().int().min(0).max(0xffff).optional(),
+  support: z.number().int().min(0).max(15).optional(),
+  fluid: EditFluidSchema.nullable().optional()
+})
 export const EditsFileSchema = z.object({
   version: z.literal(1),
-  states: z.array(
-    z
-      .string()
-      .regex(/^[a-z0-9_.-]+:[a-z0-9_/.-]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/)
-  ),
+  states: z
+    .array(EditStateSchema)
+    .min(1)
+    .refine((s) => s[0].name === 'Empty', 'states[0] must be Empty'),
   cells: z.array(z.number().int()).refine((c) => c.length % 4 === 0, 'cells come in fours')
 })
 export type EditsFile = z.infer<typeof EditsFileSchema>
+
+const BridgeCallMeta = {
+  requestId: z.string().uuid().optional(),
+  patchline: HytalePatchlineSchema.optional()
+}
+const EmptyBridgeParams = z.object({}).strict().default({})
+const Box2DSchema = z.tuple([
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int()
+])
+const Box3DSchema = z.tuple([
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int(),
+  z.number().int()
+])
+
+export const BridgeCallSchema = z.discriminatedUnion('method', [
+  z.object({ ...BridgeCallMeta, method: z.literal('ping'), params: EmptyBridgeParams }),
+  z.object({ ...BridgeCallMeta, method: z.literal('check_setup'), params: EmptyBridgeParams }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('info'),
+    params: z.object({ path: z.string().min(1) }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('lint'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        anchor: z.string().min(1).optional(),
+        dark: z.boolean().optional(),
+        n: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('bill'),
+    params: z
+      .object({ path: z.string().min(1), top: z.number().int().positive().optional() })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('dump'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        axis: z.enum(['x', 'y', 'z']),
+        index: z.number().int(),
+        box: Box3DSchema.optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('layer'),
+    params: z.object({ path: z.string().min(1), y: z.number().int().nonnegative() }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('render'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        out: z.string().min(1).optional(),
+        views: z.string().min(1).optional(),
+        size: z.union([z.number().int().positive(), z.string().regex(/^\d+x\d+$/)]).optional(),
+        look: z.string().min(1).optional(),
+        sun: z.union([z.string().min(1), z.tuple([z.number(), z.number()])]).optional(),
+        shadow: z.union([z.number(), z.string()]).optional(),
+        ao: z.union([z.number(), z.string()]).optional(),
+        aoradius: z.union([z.number(), z.string()]).optional(),
+        ssaa: z.number().int().positive().optional(),
+        bg: z.string().min(1).optional(),
+        fog: z.union([z.number(), z.string()]).optional(),
+        glass: z.string().min(1).optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('compare'),
+    params: z
+      .object({
+        rows: z.array(z.tuple([z.string(), z.array(z.string().min(1))])).min(1),
+        out: z.string().min(1),
+        height: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('diff'),
+    params: z
+      .object({
+        a: z.string().min(1),
+        b: z.string().min(1),
+        out: z.string().min(1).optional(),
+        tint: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('edits_apply'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        edits: z.union([z.string().min(1), EditsFileSchema]),
+        out: z.string().min(1).optional(),
+        origin: BlockCoordinatesSchema.optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('parts'),
+    params: z.object({ path: z.string().min(1), cell: BlockCoordinatesSchema.optional() }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('part_file'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        names: z.array(z.string().min(1)).min(1),
+        output: z.enum(['both', 'isolated']).optional(),
+        crop: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('part_colors'),
+    params: z
+      .object({
+        path: z.string().min(1),
+        names: z.array(z.string().min(1)).optional(),
+        crop: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_regions'),
+    params: z.object({ world: z.string().min(1) }).strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_map'),
+    params: z
+      .object({
+        world: z.string().min(1),
+        box: Box2DSchema,
+        out: z.string().min(1).optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('site_terrain'),
+    params: z
+      .object({
+        world: z.string().min(1),
+        box: Box2DSchema,
+        build: z.string().min(1),
+        margin: z.number().int().nonnegative().optional(),
+        overwrite: z.boolean().optional()
+      })
+      .strict()
+  }),
+  z.object({ ...BridgeCallMeta, method: z.literal('palette_blocks'), params: EmptyBridgeParams }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_ramp'),
+    params: z
+      .object({ blocks: z.array(z.string().min(1)), light_first: z.boolean().optional() })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_nearest'),
+    params: z
+      .object({
+        target: z.union([z.string().min(1), z.tuple([z.number(), z.number(), z.number()])]),
+        k: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({
+    ...BridgeCallMeta,
+    method: z.literal('palette_blend'),
+    params: z
+      .object({
+        a: z.string().min(1),
+        b: z.string().min(1),
+        n: z.number().int().positive().optional()
+      })
+      .strict()
+  }),
+  z.object({ ...BridgeCallMeta, method: z.literal('styles'), params: EmptyBridgeParams }),
+  z.object({ ...BridgeCallMeta, method: z.literal('catalog'), params: EmptyBridgeParams })
+])
+
+/** One fluid entry from the Hytale catalog. */
+export interface FluidInfo {
+  id: string
+  label: string
+  maxLevel: number
+}
+
+/** Axis-aligned hitbox box `[x0, y0, z0, x1, y1, z1]` in block units. */
+export type HitboxBox = [number, number, number, number, number, number]
+
+/** Full Hytale block editor catalog payload (`blocks:catalog`). */
+export interface BlockCatalog {
+  blocks: BlockInfo[]
+  fluids: FluidInfo[]
+  hitboxes: Record<string, HitboxBox[]>
+}
 
 /** One property of a block: its values in the game's order. */
 export interface BlockProp {
@@ -624,12 +917,26 @@ export interface BlockProp {
   type: 'enum' | 'bool' | 'int'
   values: string[]
 }
-/** A block of a Minecraft version, from the engine's catalog (main/runtime/blocks.ts). */
+/** A block from the Hytale catalog (main/runtime/blocks.ts), with optional Hytale metadata. */
 export interface BlockInfo {
-  id: string // minecraft:oak_stairs
-  label: string // Oak Stairs
+  id: string // e.g. Rock_Stone, Wood_Oak_Stairs
+  label: string // Rock Stone
   props: BlockProp[]
   defaults: Record<string, string>
+  baseId?: string
+  stateName?: string | null
+  drawType?: string
+  opacity?: string
+  material?: string
+  variantRotation?: string
+  flipType?: string
+  hitboxType?: string
+  categories?: string[]
+  set?: string | null
+  group?: string | null
+  icon?: string | null
+  states?: string[]
+  light?: { red: number; green: number; blue: number; radius: number } | null
 }
 
 /** builds/<name>/refs/index.json: the build's reference board (main/refs.ts). */
@@ -837,7 +1144,8 @@ export type AgentMsg =
   | { type: 'suggestion'; id: string; text: string | null }
 
 /** What each empty settings path field resolves to on this machine; null when nothing is found. */
-export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
+// Hytale worlds have one dimension; the field stays so the world-map code keeps its shape
+export const WORLD_DIMENSIONS = ['overworld'] as const
 export const WorldDimensionSchema = z.enum(WORLD_DIMENSIONS)
 export type WorldDimension = z.infer<typeof WorldDimensionSchema>
 
@@ -855,7 +1163,7 @@ export interface WorldInfo {
 export const SitePlacementSchema = z.object({
   version: z.literal(1),
   world: z.string().min(1),
-  dimension: WorldDimensionSchema.default('overworld'),
+  dimension: WorldDimensionSchema.catch('overworld'),
   mode: z.enum(['area', 'build']),
   box: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]),
   areaBox: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]).optional(),
@@ -886,9 +1194,12 @@ export type Detected = {
   claude: string | null
   codex: string | null
   gitBash: string | null
-  jar: string | null
+  hytaleHome: string | null
+  patchline: HytalePatchline
+  assetsZip: string | null
   saves: string | null
-  schematics: string | null
+  mods: string | null
+  prefabs: string | null
   python: string | null
   runtimeHome: string | null
   cache: string | null
@@ -896,7 +1207,19 @@ export type Detected = {
 }
 
 export interface PathCheck {
-  name: Exclude<keyof Settings, 'agentAllow' | 'variantCap' | 'version' | 'importSource' | 'setup'>
+  name: Exclude<
+    keyof Settings,
+    | 'agentAllow'
+    | 'variantCap'
+    | 'version'
+    | 'importSource'
+    | 'setup'
+    | 'appearance'
+    | 'linter'
+    | 'extraPacks'
+    | 'patchline'
+    | 'exportMode'
+  >
   path: string
   ok: boolean
 }
@@ -1007,21 +1330,23 @@ export interface StudioApi {
     onChanged(cb: (s: Settings) => void): () => void // saved outside the renderer (UI scale keys)
   }
   builds: {
-    create(name: string, minecraftVersion?: string): Promise<string>
-    upgrade(name: string, version: string): Promise<void>
+    create(name: string, patchline?: HytalePatchline): Promise<string>
+    upgrade(name: string, patchline: HytalePatchline): Promise<void> // switch the project's patchline after validating it
     list(): Promise<BuildSummary[]>
     onChanged(cb: () => void): () => void
-    deleteVersion(path: string): Promise<void> // the .litematic and its _3d/ renders, to the Recycle Bin
+    deleteVersion(path: string): Promise<void> // the prefab and its _3d/ renders, to the Recycle Bin
     rename(name: string, to: string): Promise<string> // the new build name
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
     outSize(name: string): Promise<number>
   }
-  minecraft: {
-    installations(): Promise<{ version: string; jar: string }[]>
-    pack(version?: string): Promise<{ url: string }>
+  hytale: {
+    installations(): Promise<HytaleInstallation[]>
+    pack(patchline?: HytalePatchline): Promise<{ url: string }>
+    worlds(): Promise<HytaleWorldTarget[]>
+    mods(): Promise<HytaleModPackTarget[]>
   }
   schematic: {
-    choose(build?: string, minecraftVersion?: string): Promise<SchematicSession | null>
+    choose(build?: string, patchline?: HytalePatchline): Promise<SchematicSession | null>
     inspect(id: string, position: BlockCoordinates): Promise<SchematicInspection>
     commit(input: SchematicCommit): Promise<{ build: string; part?: string }>
     cancel(id: string): Promise<void>
@@ -1046,7 +1371,11 @@ export interface StudioApi {
     reveal(build: string): Promise<void> // reveals DESIGN.md (or the build folder) in the OS file manager
   }
   ship: {
-    finalize(job: number, targetDir?: string): Promise<string> // copies the ship job's staged final into targetDir or the schematics folder
+    finalize(
+      job: number,
+      targetDir?: string,
+      destination?: HytaleExportDestination
+    ): Promise<string> // copies the ship job's staged final into targetDir, destination, or the default export target
     results(build: string, title: string, rows: [string, string][]): Promise<void> // a table in the DESIGN.md log
     commit(build: string, message: string): Promise<ShipCommitResult> // git, builds/<name> only; succeeds cleanly if nothing changed
     reveal(path: string): Promise<void> // reveals an exported file in the OS file manager
@@ -1137,15 +1466,17 @@ export interface StudioApi {
     remove(build: string, id: string): Promise<void> // its image to the Recycle Bin
   }
   blocks: {
-    /** Every block of a Minecraft version; null without build tools or for a version they do not know. */
-    list(minecraftVersion: string): Promise<BlockInfo[] | null>
+    /** Every base block of a Hytale patchline; null until the cached Hytale pack is built. */
+    list(patchline: string): Promise<BlockInfo[] | null>
+    /** Full Hytale block editor catalog (blocks, fluids, hitboxes); null until the cached pack is built. */
+    catalog(patchline: string): Promise<BlockCatalog | null>
   }
   edits: {
     read(build: string): Promise<EditsFile | null> // null: no hand edits
     save(build: string, edits: EditsFile): Promise<void> // no cells removes the file
   }
   site: {
-    worlds(): Promise<{ name: string; path: string }[]> // saves folders with a level.dat
+    worlds(): Promise<{ name: string; path: string }[]> // Saves/<save>/universe/worlds/<world> with chunks/
     pick(): Promise<string | null> // a folder dialog
     inspect(world: string): Promise<WorldInfo>
     readMeta(build: string): Promise<SitePlacement | null>
@@ -1160,7 +1491,7 @@ export interface StudioApi {
       method: M,
       params?: BridgeMethods[M]['params'],
       onProgress?: (progress: BridgeProgress) => void,
-      minecraftVersion?: string
+      patchline?: HytalePatchline
     ): Promise<BridgeMethods[M]['result']>
     log(): Promise<string[]>
   }
@@ -1214,8 +1545,10 @@ export const CHANNELS = [
   'workspace:state',
   'builds:create',
   'builds:upgrade',
-  'minecraft:installations',
-  'minecraft:pack',
+  'hytale:installations',
+  'hytale:pack',
+  'hytale:worlds',
+  'hytale:mods',
   'schematic:choose',
   'schematic:inspect',
   'schematic:commit',
@@ -1264,6 +1597,7 @@ export const CHANNELS = [
   'refs:update',
   'refs:remove',
   'blocks:list',
+  'blocks:catalog',
   'edits:read',
   'edits:save',
   'site:worlds',

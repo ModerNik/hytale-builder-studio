@@ -81,8 +81,8 @@ export function Workspace({
           </InlineNotice>
         ) : (
           <span className="text-fg-secondary">
-            It will be created if it doesn’t exist. Builder Studio checks it can write there when
-            you continue.
+            It will be created if it doesn’t exist. Hytale Builder Studio checks it can write there
+            when you continue.
           </span>
         )}
       </div>

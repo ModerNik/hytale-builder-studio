@@ -131,10 +131,10 @@ it('turns .mcp.json into Codex overrides with env and header secrets kept off ar
     '-c',
     'mcp_servers.remote-1.url="https://mcp.example.com/mcp"',
     '-c',
-    'mcp_servers.remote-1.env_http_headers.X-Key="MCB_MCP_REMOTE_1_0"'
+    'mcp_servers.remote-1.env_http_headers.X-Key="HYB_MCP_REMOTE_1_0"'
   ])
   expect(args.join(' ')).not.toMatch(/secret/)
-  expect(env).toEqual({ TOKEN: 'stdio-secret', MCB_MCP_REMOTE_1_0: 'h-secret' })
+  expect(env).toEqual({ TOKEN: 'stdio-secret', HYB_MCP_REMOTE_1_0: 'h-secret' })
 })
 
 it('reports a broken .mcp.json instead of throwing', () => {
@@ -148,9 +148,16 @@ it('reports a broken .mcp.json instead of throwing', () => {
   for (const bad of [
     { mcpServers: { 'bad name': { command: 'x' } } },
     { mcpServers: { a: { url: 'file:///C:/x' } } },
-    { mcpServers: { a: { command: 'x', env: { K: '1' } }, b: { command: 'y', env: { K: '2' } } } }
+    { mcpServers: { a: { command: 'x', env: { K: '1' } }, b: { command: 'y', env: { K: '2' } } } },
+    { mcpServers: { a: { command: 'x', env: { PATH: '/evil' } } } },
+    { mcpServers: { a: { command: 'x', env: { HYB_PYTHON: '/evil/python' } } } },
+    { mcpServers: { a: { command: 'x', env: { PYTHONPATH: '/evil' } } } },
+    { mcpServers: { a: { command: 'x', env: { NODE_OPTIONS: '--require /evil.js' } } } },
+    { mcpServers: { a: { command: 'x', env: { COMSPEC: 'C:\\evil.exe' } } } },
+    { mcpServers: { a: { command: 'x', env: { CODEX_HOME: '/evil' } } } },
+    { mcpServers: { a: { command: 'x', env: { ELECTRON_RUN_AS_NODE: '1' } } } }
   ]) {
     writeFileSync(join(root, '.mcp.json'), JSON.stringify(bad))
-    expect(codexMcp(root)).toMatchObject({ args: [], error: expect.any(String) })
+    expect(codexMcp(root)).toMatchObject({ args: [], env: {}, error: expect.any(String) })
   }
 })

@@ -29,14 +29,19 @@ const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
   'review:save': 'browse',
   'design:read': 'browse',
   'design:write': 'browse',
+  'design:reveal': 'browse',
   'ship:results': 'browse',
   'refs:list': 'browse',
   'refs:add': 'browse',
   'refs:note': 'browse',
+  'refs:update': 'browse',
   'refs:remove': 'browse',
   'blocks:list': 'browse',
+  'blocks:catalog': 'browse',
   'edits:read': 'browse',
   'edits:save': 'browse',
+  'site:readMeta': 'browse',
+  'site:saveMeta': 'browse',
   'render:saveBuildPreview': 'browse'
 }
 const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
@@ -58,7 +63,7 @@ const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
   'workspace:bootstrap',
   'builds:create',
   'builds:upgrade',
-  'minecraft:pack',
+  'hytale:pack',
   'schematic:choose',
   'schematic:inspect',
   'schematic:commit'
@@ -116,14 +121,18 @@ export function createHandle(ctx: IpcContext): Handle {
       const bridgeSpec = channel === 'bridge:call' ? BridgeCallSchema.parse(parsed) : null
       if (bridgeSpec)
         feature = ['render', 'compare'].includes(bridgeSpec.method) ? 'render' : 'engine'
-      if (channel === 'ship:finalize' && (parsed as { targetDir?: string }).targetDir)
+      if (
+        channel === 'ship:finalize' &&
+        ((parsed as { targetDir?: string; destination?: unknown }).targetDir ||
+          (parsed as { targetDir?: string; destination?: unknown }).destination)
+      )
         feature = 'browse'
       if (feature) {
         const scoped =
           jobSpec && feature === 'render'
             ? projectSettings(jobSpec.build)
-            : bridgeSpec?.minecraftVersion
-              ? resolved(getSettings(), bridgeSpec.minecraftVersion)
+            : bridgeSpec?.patchline
+              ? resolved(getSettings(), bridgeSpec.patchline)
               : undefined
         await availability.requireFor(
           scoped,

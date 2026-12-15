@@ -69,10 +69,12 @@ describe('loading settings', () => {
       importSource: '',
       python: 'D:/old checkout/.venv/Scripts/python.exe',
       pack: 'D:/old checkout/pack.zip',
-      jar: 'client.jar',
+      patchline: 'release',
+      exportMode: 'folder',
       variantCap: 3
     })
     expect(s).not.toHaveProperty('repo')
+    expect(s).not.toHaveProperty('jar')
     expect(readFileSync(file, 'utf8')).toBe(legacy)
     expect(readdirSync(state.dir)).toEqual(['settings.json'])
   })
@@ -93,7 +95,19 @@ describe('loading settings', () => {
     expect(readFileSync(file, 'utf8')).toBe(raw)
   })
 
-  it('fills linter defaults on legacy and partial settings and saves rule toggles', async () => {
+  it('backs up corrupt JSON settings.json to .bak and recovers with defaults', async () => {
+    vi.resetModules()
+    state.dir = mkdtempSync(join(tmpdir(), 'studio settings corrupt '))
+    const file = join(state.dir, 'settings.json')
+    writeFileSync(file, '{not valid json')
+    const { getSettings } = await import('./settings')
+    expect(getSettings()).toMatchObject({ version: 2, workspace: '', variantCap: 3 })
+    const backups = readdirSync(state.dir).filter((f) => f.startsWith('settings.json.corrupt-'))
+    expect(backups).toHaveLength(1)
+    expect(readFileSync(join(state.dir, backups[0]), 'utf8')).toBe('{not valid json')
+  })
+
+  it('fills Hytale linter defaults on legacy and partial settings and saves rule toggles', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio settings linter '))
     const file = join(state.dir, 'settings.json')
@@ -102,7 +116,8 @@ describe('loading settings', () => {
       JSON.stringify({
         version: 2,
         workspace: 'workspace',
-        linter: { enabled: false, rules: { dark: false, floating: true } }
+        // Includes legacy Minecraft keys (`floating`, `gravity`) which must be ignored cleanly
+        linter: { enabled: false, rules: { dark: false, floating: true, gravity: false } }
       })
     )
     const { getSettings, setSettings } = await import('./settings')
@@ -110,23 +125,20 @@ describe('loading settings', () => {
     expect(s.linter).toEqual({
       enabled: false,
       rules: {
-        floating: true,
-        unattached: true,
-        gravity: true,
-        halves: true,
-        fire: true,
-        leaves: true,
         invalid: true,
+        filler_broken: true,
+        filler_overlap: true,
+        support: true,
         dark: false,
-        see_through: true,
-        groove: true
+        gap: true,
+        clip: true
       }
     })
     setSettings({
       ...s,
-      linter: { enabled: true, rules: { ...s.linter.rules, gravity: false } }
+      linter: { enabled: true, rules: { ...s.linter.rules, support: false } }
     })
-    expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.gravity).toBe(false)
+    expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.support).toBe(false)
   })
 
   it('applies BS_* env overrides in development and ignores them when packaged', async () => {
@@ -153,20 +165,31 @@ describe('loading settings', () => {
   })
 })
 
-it('looks for the Minecraft jar once per version in 5 seconds, not on every resolved() call', async () => {
+it('looks for Hytale Assets.zip once per patchline in 5 seconds, not on every resolved() call', async () => {
   vi.resetModules()
   vi.useFakeTimers()
-  state.dir = mkdtempSync(join(tmpdir(), 'studio settings jar '))
-  const findJar = vi.fn((_appData: string, version = 'default') => `${version}.jar`)
-  vi.doMock('../runtime/detect', () => ({ findClaude: () => null, findJar }))
+  vi.stubEnv('BS_ASSETS_ZIP', '')
+  vi.stubEnv('BS_HYTALE_HOME', '')
+  vi.stubEnv('BS_PACK', '')
+  state.dir = mkdtempSync(join(tmpdir(), 'studio settings hytale '))
+  const findAssetsZip = vi.fn(
+    (_home: string | null, patchline = 'release') => `${patchline}-Assets.zip`
+  )
+  vi.doMock('../runtime/detect', () => ({
+    findClaude: () => null,
+    findHytaleHome: () => 'D:\\Games\\Hytale',
+    findAssetsZip,
+    hytaleModsDirs: () => []
+  }))
   const { getSettings, resolved } = await import('./settings')
-  const jar = (version?: string): string => resolved(getSettings(), version).jar
-  expect([jar(), jar(), jar()].every((p) => p.endsWith('default.jar'))).toBe(true)
-  expect(findJar).toHaveBeenCalledTimes(1)
-  expect(jar('1.12.2')).toMatch(/1\.12\.2\.jar$/)
-  expect(jar('1.12.2')).toMatch(/1\.12\.2\.jar$/)
-  expect(findJar).toHaveBeenCalledTimes(2)
+  const assets = (patchline?: 'release' | 'pre-release'): string =>
+    resolved(getSettings(), patchline).assetsZip
+  expect([assets(), assets(), assets()].every((p) => p.endsWith('release-Assets.zip'))).toBe(true)
+  expect(findAssetsZip).toHaveBeenCalledTimes(1)
+  expect(assets('pre-release')).toMatch(/pre-release-Assets\.zip$/)
+  expect(assets('pre-release')).toMatch(/pre-release-Assets\.zip$/)
+  expect(findAssetsZip).toHaveBeenCalledTimes(2)
   vi.advanceTimersByTime(5001)
-  jar()
-  expect(findJar).toHaveBeenCalledTimes(3)
+  assets()
+  expect(findAssetsZip).toHaveBeenCalledTimes(3)
 })

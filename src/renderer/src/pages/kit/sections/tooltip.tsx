@@ -23,7 +23,11 @@ export default function TooltipSection(): ReactElement {
         </Specimen>
         <Specimen label="appearance (static copy)">
           <div className="flex items-center gap-2 rounded-sm bg-surface-inverse px-2 py-1 text-sm text-fg-inverse shadow-md">
-            Undo <Shortcut keys="Ctrl+Z" className="[&_kbd]:border-transparent [&_kbd]:bg-fg-inverse/15 [&_kbd]:text-fg-inverse" />
+            Undo{' '}
+            <Shortcut
+              keys="Ctrl+Z"
+              className="[&_kbd]:border-transparent [&_kbd]:bg-fg-inverse/15 [&_kbd]:text-fg-inverse"
+            />
           </div>
         </Specimen>
         <Specimen label="sides">
@@ -52,10 +56,10 @@ export default function TooltipSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Tooltips name or explain; they never hold the only copy of something the user needs. They open on
-        keyboard focus as well as hover, after 500ms (instant when moving between triggers). Disabled
-        controls get no tooltip, so explain a disabled state in visible text. Use IconButton for icon-only
-        buttons: it adds the tooltip for you.
+        Tooltips name or explain; they never hold the only copy of something the user needs. They
+        open on keyboard focus as well as hover, after 500ms (instant when moving between triggers).
+        Disabled controls get no tooltip, so explain a disabled state in visible text. Use
+        IconButton for icon-only buttons: it adds the tooltip for you.
       </Guidance>
     </div>
   )

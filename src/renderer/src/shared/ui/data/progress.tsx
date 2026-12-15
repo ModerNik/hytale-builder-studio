@@ -49,7 +49,7 @@ export function Timeline({
               aria-hidden
               className={cn(
                 'relative z-[1] mt-1 size-[0.9375rem] shrink-0 rounded-full border-2 bg-surface-panel',
-                active ? 'border-accent-solid bg-accent-solid' : 'border-border-strong'
+                active ? 'border-primary-solid bg-primary-solid' : 'border-border-strong'
               )}
             />
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -86,7 +86,7 @@ export function Timeline({
                 aria-current={active ? 'true' : undefined}
                 onClick={() => onSelect(r.n)}
                 className={cn(
-                  'flex w-full gap-3 rounded-lg p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
+                  'flex w-full gap-3 rounded-2xl p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
                   active && 'bg-surface-hover'
                 )}
               >
@@ -114,12 +114,12 @@ export type Step = {
 const STEP: Record<StepStatus, { icon: LucideIcon | null; dot: string; spoken: string }> = {
   done: {
     icon: Check,
-    dot: 'border-accent-solid bg-accent-solid text-accent-on-solid',
+    dot: 'border-primary-solid bg-primary-solid text-primary-on-solid',
     spoken: 'done'
   },
   current: {
     icon: null,
-    dot: 'border-accent-solid bg-surface-panel text-accent-text',
+    dot: 'border-primary-solid bg-surface-panel text-primary-text',
     spoken: 'current step'
   },
   upcoming: {
@@ -238,12 +238,13 @@ export function Stepper({
                   aria-hidden
                   className={cn(
                     'absolute',
+                    // vertical: from this dot's bottom edge (6px padding + 24px dot) to the next dot's top edge
                     vertical
                       ? compact
-                        ? 'top-9 bottom-0 left-1/2 w-0.5 -translate-x-1/2'
-                        : 'top-8 bottom-0 left-[0.6875rem] w-0.5'
+                        ? 'top-7.5 -bottom-1.5 left-1/2 w-0.5 -translate-x-1/2'
+                        : 'top-7.5 -bottom-1.5 left-[0.6875rem] w-0.5'
                       : 'top-[0.6875rem] left-1/2 h-0.5 w-full',
-                    s.status === 'done' ? 'bg-accent-solid' : 'bg-border-default'
+                    s.status === 'done' ? 'bg-primary-solid' : 'bg-border-default'
                   )}
                 />
               )}
@@ -331,7 +332,7 @@ export function ChecklistRow({
       {selected && (
         <span
           aria-hidden
-          className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-accent-solid"
+          className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-primary-solid"
         />
       )}
       <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', look.cls)} strokeWidth={2.25} />

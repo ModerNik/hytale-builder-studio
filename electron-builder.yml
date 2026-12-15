@@ -1,5 +1,5 @@
-appId: dev.builder-studio
-productName: builder-studio
+appId: dev.hytale-builder-studio
+productName: hytale-builder-studio
 directories:
   buildResources: build
 files:
@@ -28,7 +28,7 @@ extraResources:
     filter:
       - '*.json'
       - '*.zip'
-  - from: out/THIRD_PARTY_NOTICES.txt # written by npm run licences
+  - from: out/THIRD_PARTY_NOTICES.txt # written by npm run licenses
     to: THIRD_PARTY_NOTICES.txt
   - from: runtime
     to: runtime
@@ -47,14 +47,14 @@ extraResources:
       - engine-manifest.json
 
 win:
-  executableName: builder-studio
+  executableName: hytale-builder-studio
 nsis:
   oneClick: false
   license: out/ENGINE-EULA.txt
   artifactName: ${name}-${version}-setup.${ext}
-  # productName stays builder-studio: renaming it moves userData and loses settings.json
-  shortcutName: Builder Studio
-  uninstallDisplayName: Builder Studio
+  # productName stays hytale-builder-studio: renaming it moves userData and loses settings.json
+  shortcutName: Hytale Builder Studio
+  uninstallDisplayName: Hytale Builder Studio
   createDesktopShortcut: always
 npmRebuild: false
 electronFuses:
@@ -68,6 +68,6 @@ electronFuses:
 publish:
   provider: github
   owner: ModerNik
-  repo: builder-studio
+  repo: hytale-builder-studio
   private: false
   releaseType: draft

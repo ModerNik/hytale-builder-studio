@@ -50,9 +50,9 @@ const separator = cn(
   focusRing,
   'relative z-sticky bg-border-default transition-colors duration-fast',
   'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',
-  // a wider invisible grab area, verdigris while dragged or focused
+  // a wider invisible grab area, primary while dragged or focused
   'after:absolute after:inset-y-0 after:-left-1 after:w-2 aria-[orientation=horizontal]:after:inset-x-0 aria-[orientation=horizontal]:after:inset-y-auto aria-[orientation=horizontal]:after:-top-1 aria-[orientation=horizontal]:after:left-0 aria-[orientation=horizontal]:after:h-2 aria-[orientation=horizontal]:after:w-full',
-  'hover:bg-border-strong focus-visible:bg-accent-solid data-[separator=active]:bg-accent-solid'
+  'hover:bg-border-strong focus-visible:bg-primary-solid data-[separator=active]:bg-primary-solid'
 )
 
 const SCREEN_KEYS = ['1', '2', '3', '4', '5', '6', '7']
@@ -234,7 +234,7 @@ export function WorkbenchShell({
       >
         <a
           href="#workbench-screen"
-          className="workbench-skip rounded-md bg-accent-solid px-3 py-1.5 text-accent-on-solid"
+          className="workbench-skip rounded-lg bg-primary-solid px-3 py-1.5 text-primary-on-solid"
         >
           {skipLabel}
         </a>

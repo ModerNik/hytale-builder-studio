@@ -1,7 +1,6 @@
 // Export (Variant A — Focused Card): a single primary button runs the full export pipeline
 // automatically (setup -> advisory lint -> build -> verify -> save -> DESIGN.md & Git commit).
-// Hollow count, Bill of materials, Dry run, and Rejected variants are omitted; format and
-// destination folder are configurable right inside the card. State and flow: ../model/useExport.ts.
+// Format (.prefab.json / .lpf) and destination (World Save / Asset Pack / Custom folder) are configurable in the card.
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import {
@@ -19,10 +18,11 @@ import {
   X,
   type LucideIcon
 } from 'lucide-react'
-import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
+import { EXPORT_FORMAT_INFO, HYTALE_PATCHLINE_LABELS, type ExportFormat } from '@shared/hytale'
 import { cn } from '@/shared/lib/utils'
 import { INFO, isLintRuleEnabled } from '@/shared/lib/format'
 import { checkLabel } from '@/entities/build/model/workspace'
+import { ExportDestinationPicker } from '@/entities/settings/ui/ExportDestinationPicker'
 import { Button } from '@/shared/ui/primitives/button'
 import { Badge } from '@/shared/ui/primitives/badge'
 import { Card } from '@/shared/ui/primitives/card'
@@ -38,7 +38,7 @@ import { KeyValueList } from '@/shared/ui/data/values'
 import { LogViewer } from '@/shared/ui/code/LogViewer'
 import { CodeBlock } from '@/shared/ui/code/CodeBlock'
 import type { CheckStatus } from '@/shared/ui/data/progress'
-import { endedText, exceedsVanillaStructureLimit } from '../model/ship'
+import { endedText } from '../model/ship'
 import { useExport, type ExportStepId } from '../model/useExport'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
@@ -115,9 +115,9 @@ function FormatSelector({
             onClick={() => onChange(id)}
             onKeyDown={(e) => onKeyDown(e, index)}
             className={cn(
-              'focus-ring flex min-w-36 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
+              'focus-ring flex min-w-40 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
               selected
-                ? 'border-accent-solid bg-accent-subtle text-fg'
+                ? 'border-primary-solid bg-primary-subtle text-fg'
                 : 'border-border-default bg-surface-sunken text-fg-secondary can-hover:border-border-strong can-hover:text-fg'
             )}
           >
@@ -136,14 +136,23 @@ function FormatSelector({
 function Export({ name }: { name: string }): ReactElement {
   const {
     build,
-    minecraftVersion,
+    patchline,
     supportedFormats,
     format,
     setFormat,
-    exportDir,
-    isCustomDir,
-    pickExportDir,
-    resetExportDir,
+    worlds,
+    modPacks,
+    detectedModsDir,
+    defaultFolderDir,
+    destinationValue,
+    resolvedDestination,
+    destinationText,
+    isCustomDestination,
+    updateDestination,
+    resetDestination,
+    pickWorldDir,
+    pickModsDir,
+    pickFolderDir,
     linter,
     lintActive,
     busy,
@@ -170,12 +179,13 @@ function Export({ name }: { name: string }): ReactElement {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6" aria-busy="true">
         <Skeleton className="h-7 w-32" />
-        <Skeleton className="h-48 w-full rounded-lg" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
       </div>
     )
   }
 
   const displayName = build.displayName || name
+  const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
 
   const steps: {
     id: ExportStepId
@@ -189,7 +199,7 @@ function Export({ name }: { name: string }): ReactElement {
       id: 'setup',
       title: 'Check setup',
       status: setup.status,
-      summary: setup.summary || `Minecraft ${minecraftVersion}, engine, and destination folder`,
+      summary: setup.summary || `Hytale ${patchlineLabel}, engine, and destination`,
       content: (
         <p className="font-mono text-sm break-words text-fg-secondary">
           {setup.summary || 'Verifies the engine runtime and export destination.'}
@@ -213,7 +223,7 @@ function Export({ name }: { name: string }): ReactElement {
           <Link
             to="/settings"
             search={{ section: 'linter' }}
-            className="text-accent-text underline-offset-4 can-hover:hover:underline"
+            className="text-primary-text underline-offset-4 can-hover:hover:underline"
           >
             Open Settings › Linter
           </Link>
@@ -245,12 +255,12 @@ function Export({ name }: { name: string }): ReactElement {
     },
     {
       id: 'build',
-      title: 'Build schematic',
+      title: 'Build prefab',
       status: buildStep.status,
       summary:
         fullJob?.state === 'running'
           ? `${fullJob.stage ?? 'starting'}…`
-          : buildStep.summary || `Builds full schematic (${EXPORT_FORMAT_INFO[format].extension})`,
+          : buildStep.summary || `Builds full prefab (${EXPORT_FORMAT_INFO[format].extension})`,
       content: fullJob ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-fg-secondary">
@@ -269,7 +279,7 @@ function Export({ name }: { name: string }): ReactElement {
         </div>
       ) : (
         <p className="text-sm text-fg-muted">
-          Generates the full build and packages the schematic.
+          Generates the full build and packages the Hytale prefab.
         </p>
       )
     },
@@ -277,22 +287,22 @@ function Export({ name }: { name: string }): ReactElement {
       id: 'verify',
       title: 'Verify export',
       status: verify.status,
-      summary: verify.summary || 'Reads the packaged schematic back to confirm shape and blocks',
+      summary: verify.summary || 'Reads the packaged prefab back to confirm shape and blocks',
       content: (
         <p className="font-mono text-sm break-words text-fg-secondary">
-          {verify.summary || 'Waiting for the build step to finish.'}
+          {verify.detail || verify.summary || 'Waiting for the build step to finish.'}
         </p>
       )
     },
     {
       id: 'save',
-      title: 'Save to folder',
+      title: 'Save to destination',
       status: save.status,
-      summary: save.summary || exportDir || 'No destination folder selected',
+      summary: save.summary || destinationText,
       content: (
         <div className="flex flex-col gap-2">
           <p className="font-mono text-sm break-all text-fg-secondary">
-            {save.summary || exportDir || 'Choose an export folder above.'}
+            {save.summary || destinationText}
           </p>
           {outcome?.path && (
             <div>
@@ -318,7 +328,7 @@ function Export({ name }: { name: string }): ReactElement {
                 <Link
                   to="/build/$name/log"
                   params={{ name }}
-                  className="text-accent-text underline-offset-4 can-hover:hover:underline"
+                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
                 >
                   Open Design log
                 </Link>
@@ -338,14 +348,12 @@ function Export({ name }: { name: string }): ReactElement {
     }
   ]
 
-  const nbtOversize = outcome && exceedsVanillaStructureLimit(outcome.format, outcome.shape)
-
   return (
     <div className="flex h-full min-w-0 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
         <PageHeader
           title="Export"
-          description={`Builds ${displayName}, saves the schematic to your folder, logs the export in DESIGN.md, and commits automatically.`}
+          description={`Builds ${displayName}, saves the Hytale prefab to your chosen destination, logs the export in DESIGN.md, and commits automatically.`}
         />
 
         <Card className="gap-4 p-5">
@@ -353,7 +361,7 @@ function Export({ name }: { name: string }): ReactElement {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-fg-secondary">Export format</span>
               <Badge variant="outline" className="font-mono">
-                Target: Minecraft {minecraftVersion}
+                Target: Hytale {patchlineLabel}
               </Badge>
             </div>
             <FormatSelector
@@ -362,48 +370,39 @@ function Export({ name }: { name: string }): ReactElement {
               disabled={busy}
               onChange={setFormat}
             />
-            {format === 'nbt' && (
-              <p className="text-sm text-fg-muted">
-                Vanilla Structure Blocks cap loading at 48 × 48 × 48 in-game; WorldEdit, Axiom, and
-                datapacks load any size.
-              </p>
-            )}
           </div>
 
           <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg-secondary">Destination folder</span>
-              {isCustomDir && (
-                <Button size="xs" variant="ghost" disabled={busy} onClick={resetExportDir}>
+              <span className="text-xs font-medium text-fg-secondary">Export destination</span>
+              {isCustomDestination && (
+                <Button size="xs" variant="ghost" disabled={busy} onClick={resetDestination}>
                   <RotateCcw aria-hidden="true" /> Reset to default
                 </Button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                title={exportDir || undefined}
-                className="min-w-0 flex-1 truncate rounded-md border border-border-default bg-surface-sunken px-3 py-1.5 font-mono text-sm text-fg select-text"
-              >
-                {exportDir || 'No destination folder configured'}
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void pickExportDir()}
-              >
-                Change…
-              </Button>
-            </div>
-            {!exportDir && (
+            <ExportDestinationPicker
+              value={destinationValue}
+              onChange={updateDestination}
+              worlds={worlds}
+              modPacks={modPacks}
+              detectedModsDir={detectedModsDir}
+              defaultFolderDir={defaultFolderDir}
+              buildSubfolder={displayName}
+              disabled={busy}
+              onPickWorld={() => void pickWorldDir()}
+              onPickModsDir={() => void pickModsDir()}
+              onPickFolder={() => void pickFolderDir()}
+            />
+            {!resolvedDestination && (
               <p className="text-sm text-warning-text">
-                Choose a destination folder above, or set a default in{' '}
+                Choose a destination above, or set a default in{' '}
                 <Link
                   to="/settings"
-                  search={{ section: 'minecraft' }}
-                  className="text-accent-text underline-offset-4 can-hover:hover:underline"
+                  search={{ section: 'hytale' }}
+                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
                 >
-                  Settings › Minecraft
+                  Settings › Hytale
                 </Link>
                 .
               </p>
@@ -423,7 +422,7 @@ function Export({ name }: { name: string }): ReactElement {
             ) : (
               <Button
                 variant="primary"
-                disabled={busy || !exportDir}
+                disabled={busy || !resolvedDestination}
                 onClick={() => void exportBuild()}
               >
                 <Rocket aria-hidden="true" />
@@ -460,15 +459,19 @@ function Export({ name }: { name: string }): ReactElement {
                 </span>
               )}
             </p>
-            {nbtOversize && (
-              <p className="mt-1 text-sm text-warning-text">
-                Dimensions exceed vanilla Structure Block’s 48 × 48 × 48 in-game limit (WorldEdit,
-                Axiom, and datapacks can still load it).
+            {outcome.exportMode === 'world' && (
+              <p className="mt-1 text-sm text-fg-secondary">
+                Ready in Hytale: open this world and paste with the Creative Paste Tool (E).
+              </p>
+            )}
+            {outcome.exportMode === 'asset-pack' && (
+              <p className="mt-1 text-sm text-fg-secondary">
+                Saved to your Asset Pack under Server/Prefabs/ (manifest.json verified).
               </p>
             )}
             {outcome.recordWarning && (
               <p className="mt-1 text-sm text-warning-text">
-                Schematic saved, but DESIGN.md / Git step reported: {outcome.recordWarning}
+                Prefab saved, but DESIGN.md / Git step reported: {outcome.recordWarning}
               </p>
             )}
           </Alert>
@@ -528,9 +531,9 @@ function Export({ name }: { name: string }): ReactElement {
             })}
           </Card>
         ) : (
-          <div className="rounded-lg border border-dashed border-border-default px-4 py-3 text-sm text-fg-muted">
-            Automatic flow: Check setup → Lint (advisory) → Build schematic → Verify export → Save
-            to folder → DESIGN.md &amp; Git commit
+          <div className="rounded-2xl border border-dashed border-border-default px-4 py-3 text-sm text-fg-muted">
+            Automatic flow: Check setup → Lint (advisory) → Build prefab → Verify export → Save to
+            destination → DESIGN.md &amp; Git commit
           </div>
         )}
 

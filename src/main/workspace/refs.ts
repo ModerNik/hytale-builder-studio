@@ -6,7 +6,7 @@ import { join } from 'path'
 import { RefsIndexSchema, type Ref, type RefAdd, type RefUpdate } from '@shared/api'
 import { writeAtomic } from './paths'
 
-export const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif']
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 const MAX_IMAGE = 25 * 1024 * 1024
 
 function readStoredRefs(dir: string): Ref[] {

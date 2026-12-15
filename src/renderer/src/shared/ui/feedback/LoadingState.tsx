@@ -35,7 +35,7 @@ const LAYOUTS = {
   cards: (rows: number) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-border-subtle p-2">
+        <div key={i} className="flex flex-col gap-2 rounded-2xl border border-border-subtle p-2">
           <span className={cn(bone, 'aspect-video w-full rounded-md')} />
           <Lines n={2} />
         </div>
@@ -60,7 +60,7 @@ const LAYOUTS = {
   /** The assistant transcript: a user bubble, a reply and tool rows. */
   transcript: (rows: number) => (
     <div className="flex flex-col gap-3">
-      <span className={cn(bone, 'ml-auto h-8 w-1/2 rounded-lg')} />
+      <span className={cn(bone, 'ml-auto h-8 w-1/2 rounded-2xl')} />
       <Lines n={3} />
       {Array.from({ length: Math.max(1, rows - 3) }, (_, i) => (
         <span key={i} className={cn(bone, 'h-2.5')} style={{ width: `${35 + ((i * 13) % 25)}%` }} />

@@ -1,4 +1,4 @@
-// The UI kit catalogue (/kit): every component of the design system in every state, both themes.
+// The UI kit catalog (/kit): every component of the design system in every state, both themes.
 // Each file in ./sections adds one entry: `export const meta = { group, title }` and a default component.
 import { useEffect, useMemo, useState, type ComponentType, type ReactElement } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -156,7 +156,9 @@ export function Kit(): ReactElement {
           </header>
           <div className="flex flex-col gap-12 px-6 py-6 max-md:px-4">
             {sections.length === 0 && (
-              <p className="text-fg-muted">No components yet. Add files to src/renderer/src/pages/kit/sections.</p>
+              <p className="text-fg-muted">
+                No components yet. Add files to src/renderer/src/pages/kit/sections.
+              </p>
             )}
             {sections.length > 0 && shown.length === 0 && (
               <p className="text-fg-muted">No component matches “{query}”.</p>

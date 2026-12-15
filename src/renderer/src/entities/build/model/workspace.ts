@@ -1,6 +1,7 @@
 // The Workspace's labels and pure helpers. The bridge data and parts overlays are in lib/analysis.ts;
 // UI lives in app/workspace/*.
 import {
+  type HytalePatchline,
   type Job,
   type LintRule,
   type LintRuleToggles,
@@ -8,6 +9,7 @@ import {
   type PartInfo
 } from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
+import { splitStateBlockId } from '@shared/hytale-math'
 import type { Cell } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { isLintRuleEnabled, short } from '@/shared/lib/format'
@@ -22,7 +24,7 @@ export type BuildVersion = {
   size: number
   sheet?: string
   parts?: boolean
-  minecraftVersion?: string
+  patchline?: HytalePatchline
   origin?: [number, number, number] // where the file's (0, 0, 0) sits in build coordinates
 }
 
@@ -30,7 +32,7 @@ export const versionName = (path: string): string =>
   path
     .split('/')
     .pop()!
-    .replace(/\.litematica?$/i, '')
+    .replace(/\.(?:prefab\.json|lpf)$/i, '')
 
 export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : name)
 
@@ -38,13 +40,13 @@ export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : 
 export const partSources = (p: PartInfo): string[] =>
   p.sources.map(([f, l, fn]) => `${f}:${l} in ${fn}()`)
 
-/** A part's centre cell, for Locate. */
-export const partCentre = (p: PartInfo): Cell =>
+/** A part's center cell, for Locate. */
+export const partCenter = (p: PartInfo): Cell =>
   p.box[0].map((lo, i) => Math.round((lo + p.box[1][i]) / 2)) as Cell
 
 /** The preview sheet of a version: the one it recorded, else the renderer's default next to the file. */
 export const sheetOf = (version: BuildVersion): string =>
-  version.sheet ?? `${version.path.replace(/\.litematic$/, '')}_3d/sheet.png`
+  version.sheet ?? `${version.path.replace(/\.(?:prefab\.json|lpf)$/, '')}_3d/sheet.png`
 
 export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   iso_se: 'Southeast',
@@ -61,46 +63,38 @@ export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
 }
 
 export const CHECK_LABELS: Record<string, string> = {
-  floating: 'Floating blocks',
-  unattached: 'Missing support',
-  gravity: 'Blocks that will fall',
-  halves: 'Incomplete doors or beds',
-  fire: 'Fire risk',
-  leaves: 'Leaves that may decay',
-  invalid: 'Invalid block states',
+  invalid: 'Invalid blocks or rotations',
+  filler_broken: 'Broken multi-blocks',
+  filler_overlap: 'Overlapping multi-blocks',
+  support: 'Missing support',
   dark: 'Dark areas',
-  see_through: 'See-through gaps',
-  groove: 'Slab gaps',
+  gap: 'Hitbox gaps',
+  clip: 'Hitbox clips',
   palette: 'Block types'
 }
 export const checkLabel = (key: string): string => CHECK_LABELS[key] ?? key.replaceAll('_', ' ')
 
 /** Check markers in the 3D view and the dot beside each check: categorical and semantic tokens. */
 export const CHECK_COLORS: Record<string, string> = {
-  floating: '--cat-8',
-  unattached: '--cat-2',
-  gravity: '--cat-4',
-  halves: '--cat-7',
-  fire: '--danger-solid',
-  leaves: '--cat-6',
   invalid: '--cat-5',
+  filler_broken: '--cat-7',
+  filler_overlap: '--danger-solid',
+  support: '--cat-2',
   dark: '--cat-1',
-  see_through: '--cat-3',
-  groove: '--warning-solid'
+  gap: '--cat-3',
+  clip: '--warning-solid'
 }
 
 export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
-  floating: 'Gravity-affected blocks not supported from below by a non-gravity block or anchor.',
-  unattached:
-    'Torches, lanterns, signs, carpets, rails and other blocks with nothing to attach to.',
-  gravity: 'Sand, gravel, concrete powder and other gravity blocks over air.',
-  halves: 'Door or bed halves missing their matching half.',
-  fire: 'Flammable blocks near lava or fire.',
-  leaves: 'Non-persistent leaves that can decay in game.',
-  invalid: 'Blocks or block-state properties unavailable in the target Minecraft version.',
-  dark: 'Covered spawnable cells at block light 0. Turning this off also speeds up checks.',
-  see_through: 'Stair or slab notches that leave an open gap through a wall.',
-  groove: 'Half-block grooves where a slab or stair meets a full block.'
+  invalid:
+    'Unknown block IDs, invalid VariantRotation indices, unknown fluids or out-of-range fluid levels.',
+  filler_broken:
+    'Multi-block origins missing required filler cells, or orphaned filler cells pointing to a missing origin.',
+  filler_overlap: 'Multi-block footprints colliding with or clobbering another block.',
+  support: 'Blocks violating Hytale structural support or falling-block rules.',
+  dark: 'Covered spawnable cells with RGB block light (0, 0, 0). Turning this off also speeds up checks.',
+  gap: 'Open gaps through walls or floors detected from block hitboxes.',
+  clip: 'Adjacent block hitboxes clipping into each other.'
 }
 
 export const JOB_LABELS: Record<Job['spec']['part'], string> = {
@@ -110,17 +104,25 @@ export const JOB_LABELS: Record<Job['spec']['part'], string> = {
   dump: 'Layer export'
 }
 
-/** The material list grouped by block id, biggest first, each with its block states. */
+/** The material list grouped by base block id, biggest first, each with its synthesized state variants. */
 export function groupMaterials(
   states: [string, number][]
 ): [string, { n: number; states: [string, number][] }][] {
   const grouped = new Map<string, { n: number; states: [string, number][] }>()
-  for (const [state, n] of states) {
-    const [id, properties = ''] = short(state).split('[')
-    const block = grouped.get(id) ?? { n: 0, states: [] }
+  for (const [raw, n] of states) {
+    if (raw.includes('[')) {
+      const [id, properties = ''] = short(raw).split('[')
+      const block = grouped.get(id) ?? { n: 0, states: [] }
+      block.n += n
+      if (properties) block.states.push([properties.replace(/]$/, '').replaceAll(',', ', '), n])
+      grouped.set(id, block)
+      continue
+    }
+    const { baseId, stateName } = splitStateBlockId(raw)
+    const block = grouped.get(baseId) ?? { n: 0, states: [] }
     block.n += n
-    if (properties) block.states.push([properties.replace(/]$/, '').replaceAll(',', ', '), n])
-    grouped.set(id, block)
+    if (stateName) block.states.push([stateName, n])
+    grouped.set(baseId, block)
   }
   return [...grouped].sort((a, b) => b[1].n - a[1].n)
 }

@@ -26,7 +26,7 @@ import { canonicalPath } from './paths'
 
 const PREFIX = '.builder-import-'
 const excluded = (name: string): boolean =>
-  /^(\.git|\.venv|venv|engine|node_modules|__pycache__|\.cache|\.claude|\.codex|\.agents|\.ssh|\.aws|\.azure|\.config|mcb\.toml|\.gitconfig|\.npmrc|auth\.json|settings\.local\.json)$/i.test(
+  /^(\.git|\.venv|venv|engine|node_modules|__pycache__|\.cache|\.claude|\.codex|\.agents|\.ssh|\.aws|\.azure|\.config|hyb\.toml|mcb\.toml|\.gitconfig|\.npmrc|auth\.json|settings\.local\.json)$/i.test(
     name
   ) ||
   /^(\.env(?:\.|$)|credentials(?:\.|$))/i.test(name) ||
@@ -244,7 +244,7 @@ export class ImportService {
     } catch (e) {
       // Preview errors belong to the active preview promise, not persistent singleton import state.
       this.update({
-        stage: this.controller.signal.aborted ? 'cancelled' : 'idle',
+        stage: this.controller.signal.aborted ? 'canceled' : 'idle',
         error: undefined
       })
       throw e
@@ -255,7 +255,7 @@ export class ImportService {
   }
 
   cancel(): void {
-    this.controller?.abort(new Error('Import cancelled'))
+    this.controller?.abort(new Error('Import canceled'))
   }
 
   async run(id: string): Promise<string> {
@@ -398,7 +398,7 @@ export class ImportService {
       for (const dir of createdDestDirs) {
         await rmdir(dir).catch(() => {})
       }
-      this.update({ stage: signal.aborted ? 'cancelled' : 'failed', error })
+      this.update({ stage: signal.aborted ? 'canceled' : 'failed', error })
       throw new Error(error, { cause: e })
     } finally {
       this.controller = null

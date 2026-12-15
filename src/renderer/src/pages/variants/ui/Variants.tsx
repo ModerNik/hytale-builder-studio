@@ -53,6 +53,10 @@ import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 
 export function Variants(): ReactElement {
   const { name } = useParams({ from: '/build/$name/variants' })
+  return <VariantsScreen key={name} name={name} />
+}
+
+function VariantsScreen({ name }: { name: string }): ReactElement {
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
   const { build, lanes, round } = useVariants()
@@ -255,7 +259,7 @@ function Setup({
                         <img
                           src={buildUrl(refPath(build, r))}
                           alt=""
-                          className="size-8 rounded object-cover"
+                          className="size-8 rounded-sm object-cover"
                         />
                       ) : (
                         <span className="w-8 text-center text-sm text-fg-muted">{r.kind}</span>
@@ -323,7 +327,7 @@ function Setup({
           <legend className="pb-2 font-medium">Directions</legend>
           {letters.map((l, i) => (
             <label key={l} className="flex items-center gap-2">
-              <span className="w-6 font-mono font-medium text-accent-text">{l}</span>
+              <span className="w-6 font-mono font-medium text-primary-text">{l}</span>
               <Input
                 value={dirs[i]}
                 onChange={(e) => setDirs(dirs.map((d, j) => (j === i ? e.target.value : d)))}
@@ -376,10 +380,10 @@ function LaneColumn({
     <section
       id={`lane-${lane}`}
       aria-label={`Variant ${lane}`}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface-raised ${state === 'awaiting-approval' ? 'border-warning-subtle-border' : 'border-border-subtle'}`}
+      className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-surface-raised ${state === 'awaiting-approval' ? 'border-warning-subtle-border' : 'border-border-subtle'}`}
     >
       <div className="flex h-(--density-control) shrink-0 items-center gap-2 border-b border-border-subtle px-2">
-        <span className="font-mono font-medium text-accent-text">{lane}</span>
+        <span className="font-mono font-medium text-primary-text">{lane}</span>
         <span className="font-medium">Variant {lane}</span>
         <StatusBadge state={state}>
           {state === 'queued'

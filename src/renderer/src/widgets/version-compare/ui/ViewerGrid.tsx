@@ -4,8 +4,12 @@ import { useMemo, useRef, type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/shared/ui/primitives/button'
 import { buildUrl } from '@/shared/lib/urls'
-import { useMinecraftPack } from '@/entities/settings/model/settings'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { useHytalePack } from '@/entities/settings/model/settings'
+import {
+  DEFAULT_HYTALE_PATCHLINE,
+  HYTALE_PATCHLINE_LABELS,
+  type HytalePatchline
+} from '@shared/hytale'
 import { useContainerWidth } from '@/shared/lib/layout'
 import { cn } from '@/shared/lib/utils'
 import { ViewerStage } from '@/entities/viewer/ui/ViewerOverlay'
@@ -15,9 +19,9 @@ import { createViewSync } from '@/entities/viewer/model/view-sync'
 import type { ViewName } from '@/entities/viewer/model/look'
 
 export interface GridFile {
-  path: string // repo-relative .litematic
+  path: string // repo-relative prefab
   mtime: number
-  minecraftVersion?: string
+  patchline?: HytalePatchline
 }
 
 function GridCell({
@@ -43,8 +47,9 @@ function GridCell({
   overlay?: ReactNode
   gizmoCell: boolean
 }): ReactElement {
-  const minecraftVersion = file.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pack = useMinecraftPack(minecraftVersion)
+  const patchline = file.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
+  const pack = useHytalePack(patchline)
   return (
     <ViewerStage key={file.path} className="min-h-0 min-w-0">
       {pack.data ? (
@@ -61,14 +66,14 @@ function GridCell({
           sync={sync}
         />
       ) : pack.isLoading ? (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
+        <ViewerLoadingCard label={`Preparing Hytale ${patchlineLabel} assets…`} />
       ) : (
         <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
+          title={`Hytale ${patchlineLabel} assets could not be prepared`}
           details={String(pack.error ?? '')}
           actions={
             <Button variant="outline" asChild>
-              <Link to="/settings" search={{ section: 'minecraft' }}>
+              <Link to="/settings" search={{ section: 'hytale' }}>
                 Open Settings
               </Link>
             </Button>

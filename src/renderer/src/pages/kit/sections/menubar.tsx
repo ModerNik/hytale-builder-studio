@@ -17,7 +17,10 @@ export default function MenubarSection(): ReactElement {
   const [grid, setGrid] = useState(true)
   return (
     <div className="flex flex-col gap-4">
-      <Menubar aria-label="Application" className="w-fit rounded-md border border-border-default px-1">
+      <Menubar
+        aria-label="Application"
+        className="w-fit rounded-md border border-border-default px-1"
+      >
         <MenubarMenu>
           <MenubarTrigger>File</MenubarTrigger>
           <MenubarContent>
@@ -25,7 +28,7 @@ export default function MenubarSection(): ReactElement {
               New build <MenubarShortcut>Ctrl+N</MenubarShortcut>
             </MenubarItem>
             <MenubarItem>
-              Open… <MenubarShortcut>Ctrl+O</MenubarShortcut>
+              Open <MenubarShortcut>Ctrl+O</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem>Export</MenubarItem>
@@ -51,8 +54,8 @@ export default function MenubarSection(): ReactElement {
         </MenubarMenu>
       </Menubar>
       <Guidance>
-        Built from the shared menu rows because it was cheap; the S3 shell has no menu bar yet, so treat this
-        as optional.
+        Built from the shared menu rows because it was cheap; the S3 shell has no menu bar yet, so
+        treat this as optional.
       </Guidance>
     </div>
   )

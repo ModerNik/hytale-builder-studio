@@ -19,13 +19,14 @@ export function prepareDelivery(root: string, value = ''): void {
   const output = path.join(runtime, 'delivery')
   fs.mkdirSync(output, { recursive: true })
   // The staging directory is task-owned; reject unexpected entries rather than deleting them.
+  const archiveName = /^(?:hytale-builder-studio|builder)-[\w.-]+\.zip$/
   for (const name of fs.readdirSync(output)) {
-    if (!/^(delivery\.json|runtime-manifest\.json|builder-[\w.-]+\.zip)$/.test(name))
+    if (name !== 'delivery.json' && name !== 'runtime-manifest.json' && !archiveName.test(name))
       throw new Error(`Unexpected delivery staging file: ${name}`)
     fs.unlinkSync(path.join(output, name))
   }
   for (const info of [manifest.engine, manifest.git]) {
-    if (!/^builder-[\w.-]+\.zip$/.test(info.asset)) throw new Error('Invalid runtime archive name')
+    if (!archiveName.test(info.asset)) throw new Error('Invalid runtime archive name')
     const bytes = fs.readFileSync(path.join(runtime, info.asset))
     if (
       bytes.length !== info.bytes ||

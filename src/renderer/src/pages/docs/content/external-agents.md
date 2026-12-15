@@ -1,22 +1,22 @@
 # External agents (MCP)
 
-> Connect an AI agent running outside Builder Studio, such as Claude Code in a terminal, Codex CLI or
+> Connect an AI agent running outside Hytale Builder Studio, such as Claude Code in a terminal, Codex CLI or
 > Claude Desktop, so it can open builds in the app and ask you to review them.
 
-This is also how to use a Claude Pro or Max subscription with Builder Studio: the embedded assistant
+This is also how to use a Claude Pro or Max subscription with Hytale Builder Studio: the embedded assistant
 runs only on your own Anthropic API key, while Claude Code or Claude Desktop, signed in with your
 subscription, connects here as an external agent.
 
 ## The server
 
-While Builder Studio runs, it serves MCP over Streamable HTTP at:
+While Hytale Builder Studio runs, it serves MCP over Streamable HTTP at:
 
 ```
-http://127.0.0.1:7341/mcp
+http://127.0.0.1:7342/mcp
 ```
 
-It listens on loopback only. It refuses any `Host` header other than `127.0.0.1:7341` and
-`localhost:7341`, and any request that carries an `Origin` header, so web pages can't reach it. Only
+It listens on loopback only. It refuses any `Host` header other than `127.0.0.1:7342` and
+`localhost:7342`, and any request that carries an `Origin` header, so web pages can't reach it. Only
 programs on this PC can connect.
 
 The server's MCP instructions tell a connecting agent to call `guide` first.
@@ -26,14 +26,14 @@ The server's MCP instructions tell a connecting agent to call `guide` first.
 | Tool                                                  | Does                                                                                                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `guide()`                                             | Returns the workspace and runtime paths, the Python command, and the bundled build workflow (the embedded assistant's instructions) |
-| `show(path)`                                          | Opens `builds/<name>/out/<file>.litematic` in the app                                                                               |
+| `show(path)`                                          | Opens `builds/<name>/out/<file>.prefab.json` (or `.lpf`) in the app                                                                 |
 | `sheet(path)`                                         | Shows a render sheet `builds/<name>/out/…/<file>.png` in the app                                                                    |
 | `status()`                                            | What's open (build, version, tab, picked block, review), running jobs, reviews waiting                                              |
 | `request_review(build, question, variants[], parts?)` | Opens the Review screen and waits; returns the saved `round_N.json`, or `declined`                                                  |
 
 ## Connect a client
 
-Builder Studio doesn't register the server anywhere for you. **Settings → External agents** shows the
+Hytale Builder Studio doesn't register the server anywhere for you. **Settings → External agents** shows the
 same snippets with copy buttons.
 
 ### Claude Code
@@ -41,20 +41,20 @@ same snippets with copy buttons.
 Run from the workspace:
 
 ```bash
-claude mcp add --transport http builder-studio http://127.0.0.1:7341/mcp
+claude mcp add --transport http hytale-builder-studio http://127.0.0.1:7342/mcp
 ```
 
 ### Codex CLI
 
 ```bash
-codex mcp add builder-studio --url http://127.0.0.1:7341/mcp
+codex mcp add hytale-builder-studio --url http://127.0.0.1:7342/mcp
 ```
 
 Then let `request_review` wait for you, in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.builder-studio]
-url = "http://127.0.0.1:7341/mcp"
+[mcp_servers.hytale-builder-studio]
+url = "http://127.0.0.1:7342/mcp"
 tool_timeout_sec = 86400
 ```
 
@@ -67,9 +67,9 @@ localhost, so bridge with `mcp-remote`. Add this to `%APPDATA%\Claude\claude_des
 ```json
 {
   "mcpServers": {
-    "builder-studio": {
+    "hytale-builder-studio": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://127.0.0.1:7341/mcp"]
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:7342/mcp"]
     }
   }
 }

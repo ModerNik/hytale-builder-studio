@@ -27,7 +27,7 @@ function Demo({
   size: 'sm' | 'default' | 'lg' | 'full'
   label: string
   long?: boolean
-  phone?: 'centred' | 'sheet'
+  phone?: 'centered' | 'sheet'
 }): ReactElement {
   return (
     <Dialog>

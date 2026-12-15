@@ -8,13 +8,13 @@ describe('hasChatDock', () => {
     }
   })
 
-  it('enables Chat on every build tab by default', () => {
+  it('enables Chat on every active build tab by default', () => {
     for (const s of BUILD_SCREENS) {
       expect(hasChatDock('district', s.id)).toBe(true)
     }
   })
 
-  it('places Export (ship) at the end of the build tabs', () => {
+  it('places Export (ship) at the end and lists Location (site) among the support tabs', () => {
     expect(BUILD_SCREENS.at(-1)).toEqual({
       id: 'ship',
       label: 'Export',

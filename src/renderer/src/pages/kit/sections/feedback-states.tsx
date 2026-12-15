@@ -14,7 +14,7 @@ const bridgeError = Object.assign(
   ),
   {
     stack:
-      "Error: the engine bridge exited with code 1\n    at PythonBridge.onExit (out/main/index.js:4120:17)\n    at ChildProcess.emit (node:events:518:28)\n  stderr: ModuleNotFoundError: No module named 'mcb'"
+      "Error: the engine bridge exited with code 1\n    at PythonBridge.onExit (out/main/index.js:4120:17)\n    at ChildProcess.emit (node:events:518:28)\n  stderr: ModuleNotFoundError: No module named 'hyb'"
   }
 )
 
@@ -53,7 +53,7 @@ export default function FeedbackStates(): ReactElement {
                 </Button>
               }
             >
-              v3.litematic has 14 named parts. Check the spelling or clear the filter.
+              v3.prefab.json has 14 named parts. Check the spelling or clear the filter.
             </EmptyState>
           </Cell>
           <Cell label="Error (panel)">
@@ -97,11 +97,11 @@ export default function FeedbackStates(): ReactElement {
               tools, then try again.
             </ErrorState>
           </Cell>
-          <Cell label="Centred, replacing a view">
+          <Cell label="Centered, replacing a view">
             <ErrorState
               layout="centered"
               title="Could not open builds/stone_watchtower"
-              error="ENOENT: no such file or directory, scandir 'D:\\Minecraft\\workspace\\builds\\stone_watchtower\\out'"
+              error="ENOENT: no such file or directory, scandir 'D:\\Hytale\\workspace\\builds\\stone_watchtower\\out'"
               action={
                 <Button size="sm" variant="ghost">
                   Back to Gallery

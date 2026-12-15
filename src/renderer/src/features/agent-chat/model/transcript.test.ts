@@ -63,10 +63,10 @@ const MSGS: Parameters<typeof claudeEvents>[0][] = [
             {
               type: 'text',
               text: [
-                '@mcb {"v":1,"event":"stage","name":"lint"}',
+                '@hyb {"v":1,"event":"stage","name":"lint"}',
                 'lint: floating 0, dark 2',
-                '@mcb {"v":1,"event":"lint","counts":{"floating":0,"dark":2}}',
-                '@mcb {"v":1,"event":"done","seconds":3.4}'
+                '@hyb {"v":1,"event":"lint","counts":{"floating":0,"dark":2}}',
+                '@hyb {"v":1,"event":"done","seconds":3.4}'
               ].join('\n')
             }
           ]
@@ -139,7 +139,7 @@ describe('transcript', () => {
     })
   })
 
-  it('turns a Bash run of build.py into a job card with its @mcb events', () => {
+  it('turns a Bash run of build.py into a job card with its @hyb events', () => {
     const items = run(MSGS)
     const bash = items.find((i) => i.id === 'toolu_bash')
     expect(bash).toMatchObject({ kind: 'tool', name: 'Bash', error: false })

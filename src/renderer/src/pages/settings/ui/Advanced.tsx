@@ -37,7 +37,7 @@ const FIELDS: {
   { key: 'claude', label: 'Claude Code program' },
   { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: RELOADS },
   { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: RELOADS },
-  { key: 'python', label: 'Python runtime', empty: 'Managed by Builder Studio' },
+  { key: 'python', label: 'Python runtime', empty: 'Managed by Hytale Builder Studio' },
   {
     key: 'runtimeHome',
     label: 'Build tools folder',
@@ -46,7 +46,7 @@ const FIELDS: {
   { key: 'runtime', label: 'Active build tools', empty: 'Filled in when tools are installed' },
   { key: 'cache', label: 'Cache folder' },
   { key: 'assets', label: 'Assets folder', empty: 'The assets folder in your workspace' },
-  { key: 'resources', label: 'App resources folder', empty: 'Bundled with Builder Studio' }
+  { key: 'resources', label: 'App resources folder', empty: 'Bundled with Hytale Builder Studio' }
 ]
 
 export function Advanced({ settings }: { settings: Settings }): ReactElement {
@@ -88,9 +88,9 @@ export function Advanced({ settings }: { settings: Settings }): ReactElement {
       <Collapsible
         open={open}
         onOpenChange={setOpen}
-        className="rounded-lg border border-border-default bg-surface-raised"
+        className="rounded-2xl border border-border-default/80 bg-surface-raised"
       >
-        <CollapsibleTrigger className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-center gap-2 rounded-lg px-4 text-start font-medium text-fg">
+        <CollapsibleTrigger className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-center gap-2 rounded-[inherit] px-4 text-start font-medium text-fg">
           <ChevronRight
             aria-hidden
             className="size-4 text-fg-muted transition-transform duration-fast motion-reduce:transition-none data-[open=true]:rotate-90 rtl:-scale-x-100"

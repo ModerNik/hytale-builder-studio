@@ -1,6 +1,6 @@
 // Labs (G6-4-LB, tool cards on page tabs): tools for looking things up while designing. Palette puts each
 // tool in its own card (Ramp first and full width, Nearest and Blend side by side, Styles folded under them)
-// with results as palette strips on viewer grey; Kit catalog is docs/catalog.md beside tools/catalog.py's scene
+// with results as palette strips on viewer backdrop; Kit catalog is docs/catalog.md beside tools/catalog.py's scene
 // sheets; Prefabs is assets/index.json as copyable tiles. Everything is read-only.
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -11,7 +11,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { NumberField } from '@/shared/ui/primitives/number-field'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import {
   Card,
@@ -45,13 +45,13 @@ import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { assetUrl, buildUrl } from '@/shared/lib/urls'
 import { useAvailability, useBridge } from '@/entities/availability/model/availability'
-import { useBlockColors } from '@/entities/build/model/blocks'
+import { blockColor, useBlockColors } from '@/entities/build/model/blocks'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useSpriteCell } from '@/pages/labs/model/sprites'
 import { useCatalogDoc, useLabsTab, usePrefabIndex, type Piece } from '../model/labs'
 import { errorText } from '@/entities/build/model/workspace'
 import { short } from '@/shared/lib/format'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 
 export function Labs(): ReactElement {
   const { tab, pick } = useLabsTab()
@@ -111,7 +111,7 @@ const words = (s: string): string[] =>
 const copy = (s: string): void =>
   void navigator.clipboard.writeText(s).then(() => toast.success(`Copied ${s}`))
 
-/** Blocks as a palette strip with their measured colours; a tile click copies the name. */
+/** Blocks as a palette strip with their measured colors; a tile click copies the name. */
 function Strip({
   blocks,
   L,
@@ -127,15 +127,13 @@ function Strip({
   summary?: ReactNode
   size?: 'sm' | 'md' | 'lg'
 }): ReactElement {
-  const colors = useBlockColors().data
-  const list: PaletteBlock[] = blocks.map((b, i) => {
-    const c = colors?.[`minecraft:${short(b)}`]
-    return {
-      id: short(b),
-      color: c ? `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})` : null,
-      l: L?.[i]
-    }
-  })
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const colors = useBlockColors(patchline).data
+  const list: PaletteBlock[] = blocks.map((b, i) => ({
+    id: short(b),
+    color: blockColor(colors, b),
+    l: L?.[i]
+  }))
   return (
     <PaletteStrip
       blocks={list}
@@ -187,7 +185,7 @@ const failed = (q: { error: unknown }): ReactNode =>
   q.error ? <InlineNotice tone="danger">{errorText(q.error)}</InlineNotice> : null
 const pending = (on: boolean): ReactNode =>
   on ? (
-    <div className="flex gap-1 rounded-lg bg-surface-viewer p-2" aria-busy="true">
+    <div className="flex gap-1 rounded-2xl bg-surface-viewer p-2" aria-busy="true">
       {[0, 1, 2, 3, 4].map((i) => (
         <Skeleton key={i} className="h-24 w-16" />
       ))}
@@ -195,24 +193,24 @@ const pending = (on: boolean): ReactNode =>
   ) : null
 
 function Palette(): ReactElement {
-  const minecraftVersion = useSettings().data?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const pool = useBridge('palette_blocks', {}, minecraftVersion)
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const pool = useBridge('palette_blocks', {}, patchline)
   const [ramp, setRamp] = useState(
-    'stone cobblestone andesite tuff deepslate polished_andesite calcite'
+    'Rock_Basalt Rock_Slate Rock_Shale Rock_Stone Rock_Stone_Cobble Rock_Chalk'
   )
   const [lightFirst, setLightFirst] = useState(false)
   const [rampQ, setRampQ] = useState<{ blocks: string[]; light_first: boolean } | null>(null)
   const [hex, setHex] = useState('#8a6a4a')
   const [block, setBlock] = useState('')
   const [near, setNear] = useState<{ target: string | number[]; k: number } | null>(null)
-  const [blend, setBlend] = useState({ a: 'stone_bricks', b: 'mossy_cobblestone', n: 5 })
+  const [blend, setBlend] = useState({ a: 'Rock_Stone_Brick', b: 'Rock_Stone_Cobble_Mossy', n: 5 })
   const [blendQ, setBlendQ] = useState<typeof blend | null>(null)
   const [stylesOpen, setStylesOpen] = useState(false)
-  const r = useBridge('palette_ramp', rampQ, minecraftVersion)
-  const nr = useBridge('palette_nearest', near, minecraftVersion)
-  const bl = useBridge('palette_blend', blendQ, minecraftVersion)
-  const styles = useBridge('styles', {}, minecraftVersion)
-  const colors = useBlockColors().data
+  const r = useBridge('palette_ramp', rampQ, patchline)
+  const nr = useBridge('palette_nearest', near, patchline)
+  const bl = useBridge('palette_blend', blendQ, patchline)
+  const styles = useBridge('styles', {}, patchline)
+  const colors = useBlockColors(patchline).data
   const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
   const nearest = (): void =>
     setNear(block.trim() ? { target: short(block.trim()), k: 10 } : { target: rgb(hex), k: 10 })
@@ -267,7 +265,7 @@ function Palette(): ReactElement {
       <div className="grid gap-6 lg:grid-cols-2">
         <Tool title="Nearest" description="Blocks closest to a color or to another block.">
           <div className="flex flex-wrap items-center gap-2">
-            <ColourField value={hex} onChange={setHex} />
+            <ColorField value={hex} onChange={setHex} />
             <span className="text-sm text-fg-muted">or</span>
             <Input
               aria-label="Block"
@@ -356,7 +354,7 @@ function Palette(): ReactElement {
             />
             Styles
             <span className="text-sm font-normal text-fg-muted">
-              {sheets.length} sheets from mcb.styles
+              {sheets.length} sheets from hyb.styles
             </span>
           </button>
         </CollapsibleTrigger>
@@ -390,7 +388,7 @@ function Palette(): ReactElement {
                               label={`${name} ${k}`}
                               size="sm"
                             />
-                          ) : colors?.[`minecraft:${v}`] ? (
+                          ) : blockColor(colors, String(v)) ? (
                             <Strip blocks={[String(v)]} label={`${name} ${k}`} size="sm" />
                           ) : (
                             <span className="text-sm">{String(v)}</span>
@@ -411,8 +409,8 @@ function Palette(): ReactElement {
 const CATALOG_CMD = 'python -m tools.catalog'
 
 function Catalog(): ReactElement {
-  const minecraftVersion = useSettings().data?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const cat = useBridge('catalog', {}, minecraftVersion)
+  const patchline = useSettings().data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const cat = useBridge('catalog', {}, patchline)
   const md = useCatalogDoc(cat.data)
   if (cat.error)
     return (
@@ -455,7 +453,7 @@ function Catalog(): ReactElement {
               <InlineNotice>
                 No scene sheets yet. Render them with the configured Python:
               </InlineNotice>
-              <div className="flex items-center gap-1 rounded-md border border-border-subtle bg-surface-sunken ps-3">
+              <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-3">
                 <code className="flex-1 font-mono text-sm">{CATALOG_CMD}</code>
                 <CopyButton text={CATALOG_CMD} label="Copy command" />
               </div>

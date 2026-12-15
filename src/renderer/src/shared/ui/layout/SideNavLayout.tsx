@@ -91,7 +91,7 @@ export function SideNavLayout({
             <h1 className="sr-only">{label}</h1>
             <ul
               ref={list}
-              className="flex flex-col divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-default bg-surface-raised"
+              className="flex flex-col divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised"
             >
               {items.map((i) => (
                 <li key={i.id}>

@@ -36,8 +36,8 @@ export default function ProgressSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Determinate when the total is known. Indeterminate sweeps; under reduced motion it parks as a still bar
-        and the text “Working…” carries the state.
+        Determinate when the total is known. Indeterminate sweeps; under reduced motion it parks as
+        a still bar and the text “Working…” carries the state.
       </Guidance>
     </div>
   )

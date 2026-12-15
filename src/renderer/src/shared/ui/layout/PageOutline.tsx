@@ -45,7 +45,7 @@ export function PageOutline({
               className={cn(
                 focusRing,
                 '-ms-px flex min-h-(--density-row) items-center rounded-e-sm border-s-2 border-transparent py-1 pe-2 text-sm text-fg-secondary transition-colors duration-fast ease-standard can-hover:text-fg',
-                'aria-[current=location]:border-accent-solid aria-[current=location]:font-medium aria-[current=location]:text-fg',
+                'aria-[current=location]:border-primary-solid aria-[current=location]:font-medium aria-[current=location]:text-fg',
                 INDENT[h.level]
               )}
             >

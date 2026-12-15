@@ -1,4 +1,5 @@
-// Workspace dialogs (G6.1 A): Draft settings, the delete-version confirm and the stop-job confirm.
+// Workspace dialogs (G6.1 A): Draft settings, the delete-version confirm, the stop-job confirm and
+// Change version.
 import { type ReactElement } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -26,14 +27,14 @@ import {
 import { Field, Fieldset } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { NumberField } from '@/shared/ui/primitives/number-field'
-import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { stem } from '@/entities/review/model/review'
 import { CAMERA_LABELS } from '@/entities/build/model/workspace'
 import { VIEWS, type ViewName } from '@/entities/viewer/model/look'
-import { useUpgradeTarget } from '../model/actions'
 import type { RunOptions } from '@/entities/job/model/run'
-import { MINECRAFT_VERSIONS } from '@shared/minecraft'
+import { HytalePatchlineSelect } from '@/entities/settings/ui/HytalePatchlineSelect'
+import { HYTALE_PATCHLINE_LABELS, type HytalePatchline } from '@shared/hytale'
+import { useUpgradeTarget } from '../model/actions'
 
 const AREA = [
   ['x0', 'West edge (X)'],
@@ -235,6 +236,7 @@ export function StopJob({
   )
 }
 
+/** ⋯ › Change version: moves the project to another Hytale patchline once its generator validates there. */
 export function UpgradeTarget({
   name,
   current,
@@ -243,12 +245,12 @@ export function UpgradeTarget({
   onClosed
 }: {
   name: string
-  current: string
+  current: HytalePatchline
   open: boolean
   onOpenChange: (open: boolean) => void
   onClosed: () => void
 }): ReactElement {
-  const { version, setSelectedVersion, busy, close, upgrade } = useUpgradeTarget(
+  const { patchline, setSelected, busy, close, upgrade } = useUpgradeTarget(
     name,
     current,
     onOpenChange
@@ -264,20 +266,15 @@ export function UpgradeTarget({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Upgrade Minecraft target</DialogTitle>
+          <DialogTitle>Change Hytale version</DialogTitle>
           <DialogDescription>
-            New drafts and exports will use Minecraft Java {version}. Existing drafts keep their
-            Minecraft version.
+            New drafts and exports will use the Hytale {HYTALE_PATCHLINE_LABELS[patchline]}{' '}
+            patchline. Existing drafts keep their patchline.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Field label="New target">
-            <MinecraftVersionSelect
-              value={version}
-              onChange={setSelectedVersion}
-              versions={MINECRAFT_VERSIONS.slice(MINECRAFT_VERSIONS.indexOf(current))}
-              disabled={busy}
-            />
+            <HytalePatchlineSelect value={patchline} onChange={setSelected} disabled={busy} />
           </Field>
         </DialogBody>
         <DialogFooter>
@@ -286,10 +283,10 @@ export function UpgradeTarget({
           </Button>
           <Button
             variant="primary"
-            disabled={busy || version === current}
+            disabled={busy || patchline === current}
             onClick={() => void upgrade()}
           >
-            {busy ? 'Upgrading…' : 'Upgrade target'}
+            {busy ? 'Changing…' : 'Change version'}
           </Button>
         </DialogFooter>
       </DialogContent>

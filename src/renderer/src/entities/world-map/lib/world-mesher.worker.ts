@@ -391,9 +391,8 @@ class QuadBuf {
 }
 
 function shortName(state: string): string {
-  const noNs = state.startsWith('minecraft:') ? state.slice(10) : state
-  const bracket = noNs.indexOf('[')
-  return bracket >= 0 ? noNs.slice(0, bracket) : noNs
+  const bracket = state.indexOf('[')
+  return bracket >= 0 ? state.slice(0, bracket) : state
 }
 
 function colorForBlock(short: string, flags: number): Rgb {
@@ -401,9 +400,10 @@ function colorForBlock(short: string, flags: number): Rgb {
   if (flags & FLAG_LAVA) return [0.95, 0.42, 0.12]
   if (flags & FLAG_GRASS) return biome.grass
   if (flags & FLAG_FOLIAGE) {
-    if (short.includes('cherry')) return [0.94, 0.66, 0.78]
-    if (short.includes('spruce')) return [0.27, 0.44, 0.29]
-    if (short.includes('birch')) return [0.43, 0.63, 0.26]
+    if (short.includes('Aspen')) return [0.82, 0.53, 0.08]
+    if (short.includes('Autumn')) return [0.79, 0.36, 0.12]
+    if (short.includes('Fir') || short.includes('Cedar')) return [0.16, 0.33, 0.24]
+    if (short.includes('Birch')) return [0.59, 0.68, 0.11]
     return biome.foliage
   }
   return colors[short] ?? [0.55, 0.56, 0.58]
@@ -493,7 +493,7 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   // Pre-resolve palette short names
   const shorts = palette.map(shortName)
 
-  // Precompute per-cell ground height, packed base colour, terrain top key, and water key
+  // Precompute per-cell ground height, packed base color, terrain top key, and water key
   const groundYArr = new Int16Array(cells).fill(NO_HEIGHT)
   const baseRgbArr = new Int32Array(cells)
   const terrainKeyArr = new Int32Array(cells).fill(-1)
@@ -511,7 +511,7 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
       const groundY = isWater ? oceanFloorY[idx] : sy
       groundYArr[idx] = groundY
 
-      const short = shorts[topBlock[idx]] ?? 'stone'
+      const short = shorts[topBlock[idx]] ?? 'Rock_Stone'
       let [r, g, b] = colorForBlock(short, isWater ? fl & ~FLAG_WATER : fl)
 
       // Subtle neighbor slope shading (NW sun key)
@@ -540,7 +540,7 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
     }
   }
 
-  // Greedy-merge within each 8x8 Minecraft chunk sub-grid so every quad stays strictly inside
+  // Greedy-merge within each 8x8 chunk sub-grid so every quad stays strictly inside
   // one 32x32 hires-mask texel (exact chunk-center UV prevents boundary bleed or Z-fighting).
   const chunksPerSide = grid >= 32 && grid % 32 === 0 ? 32 : 1
   const chunkCells = grid / chunksPerSide
@@ -960,12 +960,6 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   }
 }
 
-// Block classification for fast hires voxel meshing
-const CROSS_RE =
-  /^(?:short_grass|tall_grass|fern|large_fern|dead_bush|dandelion|poppy|blue_orchid|allium|azure_bluet|red_tulip|orange_tulip|white_tulip|pink_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|sunflower|lilac|rose_bush|peony|sugar_cane|sweet_berry_bush|pink_petals|brown_mushroom|red_mushroom|crimson_fungus|warped_fungus|crimson_roots|warped_roots|nether_sprouts|bamboo|seagrass|tall_seagrass|kelp|kelp_plant|.*_sapling)$/
-const THIN_RE = /^(?:snow|lily_pad|.*_carpet|.*_pressure_plate|moss_carpet)$/
-const SLAB_RE = /_slab$/
-
 interface PaletteMeta {
   short: string
   air: boolean
@@ -985,6 +979,7 @@ interface PaletteMeta {
 }
 
 const ZERO_UV: [number, number, number, number] = [0, 0, 0, 0]
+const DIRT_SIDE_FALLBACK: Rgb = [0.54, 0.4, 0.17]
 const AO_CURVE = [1.0, 0.84, 0.69, 0.55]
 
 function aoFactor(side1: number, side2: number, corner: number): number {
@@ -1010,9 +1005,10 @@ export function meshHires(
   ]
 
   const meta: PaletteMeta[] = palette.map((raw, i) => {
-    if (i === 0) {
+    const short = i === 0 ? 'Empty' : shortName(raw)
+    if (i === 0 || short === 'Empty') {
       return {
-        short: 'air',
+        short: 'Empty',
         air: true,
         opaque: false,
         water: false,
@@ -1029,64 +1025,86 @@ export function meshHires(
         bottomColor: [1, 1, 1]
       }
     }
-    const short = shortName(raw)
-    const isWater = short === 'water' || short === 'bubble_column'
-    const isCross = CROSS_RE.test(short)
-    const isThin = THIN_RE.test(short)
-    const isSlab = SLAB_RE.test(short)
-    const isLeaves = short.endsWith('_leaves')
-    const isGlass = short.includes('glass')
-    const isIce = short === 'ice'
-    const uv = isWater ? (activeAtlas?.[short] ?? activeAtlas?.['water']) : activeAtlas?.[short]
+
+    const uv = activeAtlas?.[short]
+    if (uv) {
+      const shape = uv.shape ?? 'cube'
+      const isCross = shape === 'cross'
+      const isThin = shape === 'thin'
+      const isSlab = shape === 'slab'
+      const isLiquid = uv.liquid ?? uv.bucket === LIQUID
+      const isLeaves = uv.leaves ?? false
+      const opaque = uv.opaque ?? (uv.bucket === OPAQUE && !isLiquid && shape === 'cube')
+      const selfCull = uv.selfCull ?? (isLiquid || uv.bucket === TRANSLUCENT)
+      const blockH = isThin ? 0.14 : isSlab ? 0.5 : 1
+
+      return {
+        short,
+        air: false,
+        opaque,
+        water: isLiquid,
+        leaves: isLeaves,
+        selfCull,
+        cross: isCross,
+        height: blockH,
+        bucket: uv.bucket,
+        topUv: uv.top,
+        sideUv: uv.side,
+        bottomUv: uv.bottom,
+        topColor: uv.tintTop ?? [1, 1, 1],
+        sideColor: uv.tintSide ?? [1, 1, 1],
+        bottomColor: uv.tintBottom ?? [1, 1, 1]
+      }
+    }
+
+    // Untextured / offline fallback (e.g. /kit synthetic terrain or unmapped custom blocks)
+    const isWater = short === 'Water' || short.startsWith('Water_')
+    const isLava = short === 'Lava' || short.startsWith('Lava_')
+    const isLiquid = isWater || isLava
+    const isLeaves = short.startsWith('Plant_Leaves_') && !short.endsWith('_Floor')
+    const isCross =
+      short.startsWith('Plant_Grass_') ||
+      short.startsWith('Plant_Flower_') ||
+      short.startsWith('Plant_Fern') ||
+      short.startsWith('Plant_Bush_')
+    const isThin =
+      short.endsWith('_Floor') || short.includes('_Carpet') || short.startsWith('Rubble_')
+    const isSlab = short.endsWith('_Half')
+    const isGlass = short.startsWith('Glass_')
     const fallbackRgb = colors[short] ?? [0.58, 0.59, 0.61]
 
     const baseBucket = isWater
       ? LIQUID
       : isCross || isLeaves
         ? CUTOUT
-        : uv
-          ? uv.bucket
-          : isIce || (isGlass && short.includes('stained'))
-            ? TRANSLUCENT
-            : isGlass
-              ? CUTOUT
-              : OPAQUE
+        : isGlass
+          ? TRANSLUCENT
+          : OPAQUE
 
     // When a texture atlas is active, route blocks without a sprite to the untextured solid-color
     // bucket instead of sampling the missing-texture tile at UV (0, 0).
-    const bucket = activeAtlas && !uv ? UNTEXTURED : baseBucket
-    const opaque = baseBucket === OPAQUE && !isCross && !isThin && !isSlab
-    const selfCull = isWater || isIce || isGlass
+    const bucket = activeAtlas ? UNTEXTURED : baseBucket
+    const opaque = baseBucket === OPAQUE && !isLiquid && !isCross && !isThin && !isSlab
+    const selfCull = isLiquid || isGlass
     const blockH = isThin ? 0.14 : isSlab ? 0.5 : 1
-
-    const topColor: Rgb = uv ? (uv.tintTop ?? [1, 1, 1]) : fallbackRgb
-    const sideColor: Rgb = uv
-      ? (uv.tintSide ?? [1, 1, 1])
-      : short === 'grass_block'
-        ? [0.53, 0.38, 0.26]
-        : fallbackRgb
-    const bottomColor: Rgb = uv
-      ? [1, 1, 1]
-      : short === 'grass_block'
-        ? [0.53, 0.38, 0.26]
-        : fallbackRgb
+    const isGrassBlock = short.startsWith('Soil_Grass')
 
     return {
       short,
       air: false,
       opaque,
-      water: isWater,
+      water: isLiquid,
       leaves: isLeaves,
       selfCull,
       cross: isCross,
       height: blockH,
       bucket,
-      topUv: uv?.top ?? ZERO_UV,
-      sideUv: uv?.side ?? ZERO_UV,
-      bottomUv: uv?.bottom ?? ZERO_UV,
-      topColor,
-      sideColor,
-      bottomColor
+      topUv: ZERO_UV,
+      sideUv: ZERO_UV,
+      bottomUv: ZERO_UV,
+      topColor: fallbackRgb,
+      sideColor: isGrassBlock ? DIRT_SIDE_FALLBACK : fallbackRgb,
+      bottomColor: isGrassBlock ? DIRT_SIDE_FALLBACK : fallbackRgb
     }
   })
 
@@ -1111,8 +1129,8 @@ export function meshHires(
   const hiddenBy = (cur: PaletteMeta, neighbor: PaletteMeta): boolean => {
     if (neighbor.opaque) return true
     if (cur.selfCull && neighbor.short === cur.short) return true
-    if (cur.water && neighbor.water) return true
-    // Fast leaves (as in Minecraft's "Fast" graphics): faces between any two leaf blocks are never seen from outside
+    if (cur.water && neighbor.water && cur.bucket === neighbor.bucket) return true
+    // Fast leaves: faces between any two leaf blocks are never seen from outside
     if (cur.leaves && neighbor.leaves) return true
     return false
   }

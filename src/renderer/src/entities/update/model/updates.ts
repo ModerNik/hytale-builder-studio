@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { UpdateState } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 
-export const releasesUrl = 'https://github.com/ModerNik/builder-studio/releases'
+export const releasesUrl = 'https://github.com/ModerNik/hytale-builder-studio/releases'
 
 export function updateText(state: UpdateState): string {
   switch (state.s) {
@@ -21,6 +21,9 @@ export function updateText(state: UpdateState): string {
       return 'The update couldn’t be completed. Try again or get the installer from GitHub Releases.'
   }
 }
+
+export const installUpdate = (): void => void studio.updater.install()
+export const checkForUpdates = (): void => void studio.updater.check()
 
 /** The running version and the updater's live state; null until the first answer. */
 export function useUpdates(): { version: string; state: UpdateState } | null {

@@ -18,7 +18,7 @@ describe('loadDevEnv', () => {
     dir = mkdtempSync(join(tmpdir(), 'studio-dev-env-'))
     writeFileSync(
       join(dir, '.env'),
-      '\uFEFFBS_WORKSPACE=D:\\Files\\Games\\Minecraft\\new\\tab\nBS_PROVIDER=claude\nBS_SAVES=D:\\Saves\n'
+      '\uFEFFBS_WORKSPACE=D:\\Files\\Games\\Hytale\\new\\tab\nBS_PROVIDER=claude\nBS_SAVES=D:\\Saves\n'
     )
     writeFileSync(join(dir, '.env.local'), 'BS_PROVIDER=codex\nBS_CACHE=C:\\Cache\\local\n')
     writeFileSync(join(dir, '.env.development'), 'BS_CACHE=C:\\Cache\\dev\n')
@@ -83,17 +83,23 @@ describe('applyDevEnvSettings', () => {
   it('applies all supported setup settings and skips blank values', () => {
     const merged = applyDevEnvSettings(base(), {
       BS_SETUP_COMPLETED: 'true',
-      BS_WORKSPACE: 'D:\\Files\\Games\\Minecraft\\builder-studio',
-      BS_ASSETS: 'D:\\Files\\Games\\Minecraft\\builder-studio\\assets',
+      BS_WORKSPACE: 'D:\\Files\\Games\\Hytale\\builder-studio',
+      BS_ASSETS: 'D:\\Files\\Games\\Hytale\\builder-studio\\assets',
       BS_RESOURCES: 'C:\\Programs\\builder-studio\\resources\\engine',
       BS_RUNTIME_HOME: 'C:\\AppData\\builder-studio\\runtime',
       BS_RUNTIME: 'C:\\AppData\\builder-studio\\runtime\\engine-1',
       BS_PREVIOUS_RUNTIME: 'C:\\AppData\\builder-studio\\runtime\\engine-0',
       BS_CACHE: 'C:\\AppData\\builder-studio\\cache',
       BS_IMPORT_SOURCE: 'D:\\Code\\ai-builder',
-      BS_SCHEMATICS: 'D:\\Files\\schematics',
+      BS_HYTALE_HOME: 'D:\\Games\\Hytale',
+      BS_PATCHLINE: 'pre-release',
+      BS_ASSETS_ZIP: 'D:\\Games\\Hytale\\Assets.zip',
+      BS_PREFABS: 'D:\\Files\\prefabs',
       BS_SAVES: 'D:\\Files\\saves',
-      BS_JAR: 'C:\\Modrinth\\1.21.11',
+      BS_EXPORT_MODE: 'asset-pack',
+      BS_EXPORT_ASSET_PACK: 'MyPack',
+      BS_EXPORT_MODS_DIR: 'D:\\Games\\Hytale\\UserData\\Mods',
+      BS_EXTRA_PACKS: '["D:\\\\Mods\\\\A.zip","D:\\\\Mods\\\\B"]',
       BS_PACK: 'C:\\AppData\\cache\\packs\\vanilla.zip',
       BS_CLAUDE: 'C:\\Users\\me\\.local\\bin\\claude.exe',
       BS_PROVIDER: 'codex',
@@ -107,17 +113,23 @@ describe('applyDevEnvSettings', () => {
 
     const parsed = SettingsSchema.parse(merged)
     expect(parsed).toMatchObject({
-      workspace: 'D:\\Files\\Games\\Minecraft\\builder-studio',
-      assets: 'D:\\Files\\Games\\Minecraft\\builder-studio\\assets',
+      workspace: 'D:\\Files\\Games\\Hytale\\builder-studio',
+      assets: 'D:\\Files\\Games\\Hytale\\builder-studio\\assets',
       resources: 'C:\\Programs\\builder-studio\\resources\\engine',
       runtimeHome: 'C:\\AppData\\builder-studio\\runtime',
       runtime: 'C:\\AppData\\builder-studio\\runtime\\engine-1',
       previousRuntime: 'C:\\AppData\\builder-studio\\runtime\\engine-0',
       cache: 'C:\\AppData\\builder-studio\\cache',
       importSource: 'D:\\Code\\ai-builder',
-      schematics: 'D:\\Files\\schematics',
+      hytaleHome: 'D:\\Games\\Hytale',
+      patchline: 'pre-release',
+      assetsZip: 'D:\\Games\\Hytale\\Assets.zip',
+      prefabs: 'D:\\Files\\prefabs',
       saves: 'D:\\Files\\saves',
-      jar: 'C:\\Modrinth\\1.21.11',
+      exportMode: 'asset-pack',
+      exportAssetPack: 'MyPack',
+      exportModsDir: 'D:\\Games\\Hytale\\UserData\\Mods',
+      extraPacks: ['D:\\Mods\\A.zip', 'D:\\Mods\\B'],
       pack: 'C:\\AppData\\cache\\packs\\vanilla.zip',
       claude: 'C:\\Users\\me\\.local\\bin\\claude.exe',
       provider: 'codex',
@@ -129,27 +141,12 @@ describe('applyDevEnvSettings', () => {
     })
   })
 
-  it('populates minecraftFiles when BS_MINECRAFT_VERSION targets a non-default release', () => {
-    const merged = applyDevEnvSettings(base(), {
-      BS_MINECRAFT_VERSION: '1.21.11',
-      BS_JAR: 'C:\\Modrinth\\1.21.11\\client.jar',
-      BS_PACK: 'C:\\Packs\\1.21.11.zip'
-    })
-    const parsed = SettingsSchema.parse(merged)
-    expect(parsed.minecraftVersion).toBe('1.21.11')
-    expect(parsed.minecraftFiles).toEqual({
-      '1.21.11': {
-        jar: 'C:\\Modrinth\\1.21.11\\client.jar',
-        pack: 'C:\\Packs\\1.21.11.zip'
-      }
-    })
-  })
-
   it('ignores invalid enum, boolean and numeric values instead of failing', () => {
     const merged = applyDevEnvSettings(base(), {
       BS_SETUP_COMPLETED: 'maybe',
       BS_SETUP_STEP: 'bogus',
-      BS_MINECRAFT_VERSION: 'not-a-version',
+      BS_PATCHLINE: 'not-a-patchline',
+      BS_EXPORT_MODE: 'invalid-mode',
       BS_PROVIDER: 'unknown',
       BS_VARIANT_CAP: '99',
       BS_THEME: 'neon',
@@ -157,7 +154,8 @@ describe('applyDevEnvSettings', () => {
     })
     const parsed = SettingsSchema.parse(merged)
     expect(parsed.setup).toEqual({ step: 'welcome', completed: false })
-    expect(parsed.minecraftVersion).toBeUndefined()
+    expect(parsed.patchline).toBe('release')
+    expect(parsed.exportMode).toBe('folder')
     expect(parsed.provider).toBe('claude')
     expect(parsed.variantCap).toBe(3)
     expect(parsed.appearance).toEqual({ theme: 'dark', scale: 1 })

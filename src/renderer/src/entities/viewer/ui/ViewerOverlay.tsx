@@ -6,7 +6,7 @@ import { Toolbar } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { viewerToolButton } from '../model/styles'
 
-/** The viewer's backdrop: pure grey (True Block Rule), the positioning context for every overlay. */
+/** The viewer's backdrop: pure gray (True Block Rule), the positioning context for every overlay. */
 export function ViewerStage({ className, ...rest }: ComponentProps<'div'>): ReactElement {
   return (
     <div
@@ -98,7 +98,7 @@ export function ViewerSegmented<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(v) => v && onChange(v as T)}
-      className="flex rounded-md bg-surface-sunken p-0.5"
+      className="flex rounded-lg bg-surface-sunken p-0.5"
     >
       {options.map((o) => (
         <Toolbar.ToggleItem
@@ -107,7 +107,7 @@ export function ViewerSegmented<T extends string>({
           title={o.keys ? `${o.label} (${o.keys})` : o.label}
           className={cn(
             viewerToolButton,
-            'h-[calc(var(--density-control-sm)-0.25rem)] data-[state=on]:bg-surface-active data-[state=on]:text-fg'
+            'h-[calc(var(--density-control-sm)-0.25rem)] rounded-md data-[state=on]:bg-surface-active data-[state=on]:text-fg'
           )}
         >
           {o.label}
@@ -118,7 +118,7 @@ export function ViewerSegmented<T extends string>({
 }
 
 /**
- * The transient centred pill ("Southeast", "Isometric"): shows each new message for 1.6s. Pass a new
+ * The transient centered pill ("Southeast", "Isometric"): shows each new message for 1.6s. Pass a new
  * `at` (e.g. Date.now()) to show the same message again.
  */
 export function ViewerStatusToast({

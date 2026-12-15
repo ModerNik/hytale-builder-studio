@@ -14,11 +14,11 @@ import { Specimen, Specimens } from '../specimen'
 export const meta = { group: 'Display', title: 'Table' }
 
 const materials = [
-  ['minecraft:cut_copper', 412, '6 stacks + 28'],
-  ['minecraft:deepslate_tiles', 386, '6 stacks + 2'],
-  ['minecraft:spruce_planks', 220, '3 stacks + 28'],
-  ['minecraft:glass_pane', 64, '1 stack'],
-  ['minecraft:lantern', 12, '12']
+  ['Rock_Stone_Brick', 412, '6 stacks + 28'],
+  ['Rock_Basalt_Brick', 386, '6 stacks + 2'],
+  ['Wood_Softwood_Planks', 220, '3 stacks + 28'],
+  ['Glass_Clear', 64, '1 stack'],
+  ['Deco_Lantern', 12, '12']
 ] as const
 
 function Materials({ dense = false }: { dense?: boolean }): ReactElement {

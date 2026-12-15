@@ -1,23 +1,39 @@
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { statusBlock } from './review'
-import { appendResults, commitBuild, finalizeStaged, validateExportDir } from './ship'
+import {
+  appendResults,
+  commitBuild,
+  ensureAssetPackManifest,
+  finalizeStaged,
+  resolveExportDestination,
+  validateExportDir
+} from './ship'
 
-const tmp = (): string => mkdtempSync(join(tmpdir(), 'studio-ship-'))
+const temps: string[] = []
+const tmp = (): string => {
+  const d = mkdtempSync(join(tmpdir(), 'studio-ship-'))
+  temps.push(d)
+  return d
+}
+
+afterEach(() => {
+  while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true })
+})
 
 describe('finalizeStaged', () => {
-  it('copies the staged file to the same sub path, refuses anything outside staging', () => {
+  it('copies the staged prefab to the same sub path, refuses anything outside staging', () => {
     const staging = tmp()
     const target = tmp()
-    mkdirSync(join(staging, 'Narkina'))
-    writeFileSync(join(staging, 'Narkina', 'n.litematic'), 'x')
-    const dest = finalizeStaged(join(staging, 'Narkina', 'n.litematic'), staging, target)
-    expect(dest).toBe(join(target, 'Narkina', 'n.litematic'))
-    expect(readFileSync(dest, 'utf8')).toBe('x')
-    const outside = join(tmp(), 'evil.litematic')
+    mkdirSync(join(staging, 'OrbisTavern'))
+    writeFileSync(join(staging, 'OrbisTavern', 'tavern.prefab.json'), '{"version":8}')
+    const dest = finalizeStaged(join(staging, 'OrbisTavern', 'tavern.prefab.json'), staging, target)
+    expect(dest).toBe(join(target, 'OrbisTavern', 'tavern.prefab.json'))
+    expect(readFileSync(dest, 'utf8')).toBe('{"version":8}')
+    const outside = join(tmp(), 'evil.prefab.json')
     writeFileSync(outside, 'y')
     expect(() => finalizeStaged(outside, staging, target)).toThrow(/not a staged final/)
   })
@@ -37,6 +53,64 @@ describe('validateExportDir', () => {
   })
 })
 
+describe('resolveExportDestination', () => {
+  it('exports into a Hytale World Save prefabs/ folder', async () => {
+    const worldDir = tmp()
+    writeFileSync(join(worldDir, 'config.json'), '{}')
+    const resolved = await resolveExportDestination({ mode: 'world', worldPath: worldDir })
+    expect(resolved.targetRoot).toBe(join(worldDir, 'prefabs'))
+    expect(existsSync(resolved.targetRoot)).toBe(true)
+
+    const staging = tmp()
+    mkdirSync(join(staging, 'Keep'))
+    writeFileSync(join(staging, 'Keep', 'keep.prefab.json'), '{}')
+    const out = finalizeStaged(
+      join(staging, 'Keep', 'keep.prefab.json'),
+      staging,
+      resolved.targetRoot
+    )
+    expect(out).toBe(join(worldDir, 'prefabs', 'Keep', 'keep.prefab.json'))
+  })
+
+  it('exports into a Custom Asset Pack under Mods/<Pack>/Server/Prefabs/ and auto-creates manifest.json without overwriting', async () => {
+    const modsDir = tmp()
+    const first = await resolveExportDestination({
+      mode: 'asset-pack',
+      modsDir,
+      packName: 'MyOrbisPrefabs'
+    })
+    expect(first.targetRoot).toBe(join(modsDir, 'MyOrbisPrefabs', 'Server', 'Prefabs'))
+    expect(first.manifestPath).toBe(join(modsDir, 'MyOrbisPrefabs', 'manifest.json'))
+    expect(existsSync(first.targetRoot)).toBe(true)
+    const manifest = JSON.parse(readFileSync(first.manifestPath!, 'utf8'))
+    expect(manifest).toMatchObject({
+      Group: 'BuilderStudio',
+      Name: 'MyOrbisPrefabs',
+      Version: '1.0.0',
+      IncludesAssetPack: true
+    })
+
+    // Existing custom manifest.json must be preserved untouched
+    writeFileSync(first.manifestPath!, JSON.stringify({ Group: 'Custom', Name: 'KeepMe' }))
+    await ensureAssetPackManifest(join(modsDir, 'MyOrbisPrefabs'), 'MyOrbisPrefabs')
+    expect(JSON.parse(readFileSync(first.manifestPath!, 'utf8'))).toEqual({
+      Group: 'Custom',
+      Name: 'KeepMe'
+    })
+
+    // Unsafe pack names rejected
+    await expect(
+      resolveExportDestination({ mode: 'asset-pack', modsDir, packName: '../escape' })
+    ).rejects.toThrow(/Asset pack name/)
+  })
+
+  it('exports into a plain Custom folder', async () => {
+    const dir = tmp()
+    const resolved = await resolveExportDestination({ mode: 'folder', dir })
+    expect(resolved.targetRoot).toBe(dir)
+  })
+})
+
 describe('appendResults and commitBuild', () => {
   it('adds the table to the log, commits builds/<name> only, and is a no-op when clean', async () => {
     const repo = tmp()
@@ -49,11 +123,11 @@ describe('appendResults and commitBuild', () => {
     const md = '# B\n\n## Status\n- s\n\n## Process log\n### Round 1: q (d)\n- x\n'
     writeFileSync(join(dir, 'DESIGN.md'), md)
     writeFileSync(join(repo, 'other.txt'), 'unrelated')
-    await appendResults(repo, 'b', 'Shipped b (2026-10-27)', [['Format', '.litematic']])
+    await appendResults(repo, 'b', 'Shipped b (2026-10-27)', [['Format', '.prefab.json']])
     const out = readFileSync(join(dir, 'DESIGN.md'), 'utf8')
     expect(statusBlock(out)).toBe(statusBlock(md))
     expect(out).toContain(
-      '- x\n\n### Shipped b (2026-10-27)\n\n| Check | Result |\n| --- | --- |\n| Format | .litematic |\n'
+      '- x\n\n### Shipped b (2026-10-27)\n\n| Check | Result |\n| --- | --- |\n| Format | .prefab.json |\n'
     )
 
     const first = await commitBuild(repo, 'b', 'ship b')

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type {
   BlockCoordinates,
+  HytalePatchline,
   SchematicCommit,
   SchematicInspection,
   SchematicSession
@@ -16,7 +17,7 @@ export interface SchematicFile {
   failure: string
 }
 
-export function useSchematicFile(build?: string, minecraftVersion?: string): SchematicFile {
+export function useSchematicFile(build?: string, patchline?: HytalePatchline): SchematicFile {
   const [source, setSource] = useState<SchematicSession | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [failure, setFailure] = useState('')
@@ -29,7 +30,7 @@ export function useSchematicFile(build?: string, minecraftVersion?: string): Sch
     setChoosing(true)
     setFailure('')
     try {
-      const next = await studio.schematic.choose(build, minecraftVersion)
+      const next = await studio.schematic.choose(build, patchline)
       if (next) setSource(next)
       return next
     } catch (error) {

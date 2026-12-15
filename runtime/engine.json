@@ -1,26 +1,25 @@
 {
-  "identity": "engine-1.0.4-cp314-win_amd64-d24a867faf28",
-  "engineVersion": "1.0.4",
-  "schematicaVersion": "0.3.0",
+  "identity": "engine-0.1.0-cp314-win_amd64-19bffb6beb9a",
+  "engineVersion": "0.1.0",
   "pythonVersion": "3.14.7",
   "platform": "win32-x64",
   "source": {
-    "repository": "https://github.com/ModerNik/builder-studio-engine",
-    "commit": "d24a867faf286fa5c7f1fa9e32abbbfeef07c4a7",
-    "tree": "85dd4dcf2c2cedb93a50d7e15eb3b30a391d226d"
+    "repository": "https://github.com/ModerNik/hytale-builder-studio-engine",
+    "commit": "19bffb6beb9ab57c46530b512cb09015c73ca8f6",
+    "tree": "9549d47656ef78e66d1dc1f8f24313cd2a075a09"
   },
   "publication": {
     "kind": "release",
-    "tag": "v1.0.4",
-    "sha256": "d533d38e2d545b77ae24fc040f33df9569bc4e63c175e5ecaa5cd046d04d9c29",
-    "manifestSha256": "c037b7f0a1cd61c7cf473ee425cc3e51415139085fa42ee36611c44eb84ed5db"
+    "tag": "v0.1.0",
+    "sha256": "ae61d9440416a95b6ed27c7484ec55babcb97f05f6ee167e29fd3cc384423bbc",
+    "manifestSha256": "55828fe9c8adc7268c83d249b81a55e854242dd9b8c625c4dca49464c5226ce0"
   },
   "inputs": [
     {
       "kind": "release",
-      "tag": "v1.0.4",
-      "sha256": "d533d38e2d545b77ae24fc040f33df9569bc4e63c175e5ecaa5cd046d04d9c29",
-      "manifestSha256": "c037b7f0a1cd61c7cf473ee425cc3e51415139085fa42ee36611c44eb84ed5db"
+      "tag": "v0.1.0",
+      "sha256": "ae61d9440416a95b6ed27c7484ec55babcb97f05f6ee167e29fd3cc384423bbc",
+      "manifestSha256": "55828fe9c8adc7268c83d249b81a55e854242dd9b8c625c4dca49464c5226ce0"
     }
   ]
 }

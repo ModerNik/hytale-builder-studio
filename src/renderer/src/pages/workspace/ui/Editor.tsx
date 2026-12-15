@@ -20,7 +20,7 @@ import {
   CHECK_COLORS,
   checkLabel,
   groupMaterials,
-  partCentre,
+  partCenter,
   partLabel,
   partSources,
   shiftedChecks,
@@ -147,7 +147,7 @@ export function Editor({
             </Button>
           )}
         </PaneHead>
-        <div className="mb-3 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface-raised">
+        <div className="mb-3 divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-raised">
           <div className="flex min-h-(--density-row) items-center justify-between gap-2 px-2.5 text-sm">
             <label htmlFor="checks-linter-enabled" className="cursor-pointer font-medium text-fg">
               Linter
@@ -349,7 +349,7 @@ function PartsList({
                 key={p.name}
                 className={cn(
                   'flex min-h-(--density-row) items-center gap-2 rounded-md px-1',
-                  on ? 'bg-accent-subtle' : 'can-hover:hover:bg-surface-hover'
+                  on ? 'bg-primary-subtle' : 'can-hover:hover:bg-surface-hover'
                 )}
               >
                 <Checkbox
@@ -365,7 +365,7 @@ function PartsList({
                 <IconButton
                   size="icon-sm"
                   label={`Locate ${label} in 3D`}
-                  onClick={() => onLocate(partCentre(p))}
+                  onClick={() => onLocate(partCenter(p))}
                 >
                   <LocateFixed aria-hidden="true" />
                 </IconButton>

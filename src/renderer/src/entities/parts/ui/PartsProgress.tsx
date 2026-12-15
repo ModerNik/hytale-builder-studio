@@ -6,7 +6,7 @@ const LABELS: Record<BridgeProgress['stage'], string> = {
   waiting: 'Waiting to prepare parts…',
   reading: 'Reading parts…',
   selecting: 'Selecting parts…',
-  colors: 'Assigning part colours…',
+  colors: 'Assigning part colors…',
   encoding: 'Encoding parts…',
   saving: 'Saving parts…',
   loading: 'Loading parts…',

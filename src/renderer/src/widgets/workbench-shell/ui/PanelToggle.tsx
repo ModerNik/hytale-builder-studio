@@ -9,7 +9,7 @@ import type { WorkbenchPanel } from './Dock'
 
 /**
  * A dock's toggle: pressed while its panel shows, with the panel's badge (Chat's "needs you" count,
- * Activity's job dot). Right-side panels (Editor, Chat) can show a labelled pill on wide/desktop
+ * Activity's job dot). Right-side panels (Editor, Chat) can show a labeled pill on wide/desktop
  * widths and collapse to icon-only on compact widths; bottom panels (Activity) stay icon-only.
  */
 export function PanelToggle({
@@ -49,7 +49,7 @@ export function PanelToggle({
         >
           <Icon
             aria-hidden="true"
-            className={cn('shrink-0', open ? 'text-accent-text' : 'text-fg-muted')}
+            className={cn('shrink-0', open ? 'text-primary-text' : 'text-fg-muted')}
           />
           <span>{panel.title}</span>
           {badge !== undefined && <TabBadge badge={badge} tone={panel.badgeTone} />}

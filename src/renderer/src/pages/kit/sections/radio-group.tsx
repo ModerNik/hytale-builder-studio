@@ -36,15 +36,19 @@ export default function RadioGroupSection(): ReactElement {
       </Specimens>
       <div className="grid gap-6 md:grid-cols-2">
         <Fieldset legend="Export format" description="Arrow keys change the choice.">
-          <RadioGroup defaultValue="litematic" aria-label="Export format">
-            <Field label=".litematic" hint="Litematica, the default" orientation="horizontal">
-              <RadioGroupItem value="litematic" />
+          <RadioGroup defaultValue="prefab" aria-label="Export format">
+            <Field label=".prefab.json" hint="Readable JSON, the default" orientation="horizontal">
+              <RadioGroupItem value="prefab" />
             </Field>
-            <Field label=".schem" hint="WorldEdit and Sponge" orientation="horizontal">
-              <RadioGroupItem value="schem" />
+            <Field
+              label=".lpf"
+              hint="Binary, for builds over 300,000 blocks"
+              orientation="horizontal"
+            >
+              <RadioGroupItem value="lpf" />
             </Field>
-            <Field label=".nbt" hint="Structure blocks; 48×48×48 at most" orientation="horizontal">
-              <RadioGroupItem value="nbt" disabled />
+            <Field label="Both" hint="Write .prefab.json and .lpf" orientation="horizontal">
+              <RadioGroupItem value="both" disabled />
             </Field>
           </RadioGroup>
         </Fieldset>

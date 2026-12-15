@@ -10,7 +10,7 @@ import {
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useResolvedTheme } from '@/shared/lib/theme'
 
-// Toasts sit on the overlay surface; the type shows as a coloured icon plus its words, never colour alone.
+// Toasts sit on the overlay surface; the type shows as a colored icon plus its words, never color alone.
 const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement => {
   const theme = useResolvedTheme()
 
@@ -24,7 +24,9 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
         info: <InfoIcon className="size-4 text-info-text" />,
         warning: <TriangleAlertIcon className="size-4 text-warning-text" />,
         error: <OctagonXIcon className="size-4 text-danger-text" />,
-        loading: <Loader2Icon className="size-4 animate-spin text-fg-muted motion-reduce:animate-none" />,
+        loading: (
+          <Loader2Icon className="size-4 animate-spin text-fg-muted motion-reduce:animate-none" />
+        ),
         close: <XIcon className="size-3" />
       }}
       style={
@@ -32,7 +34,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
           '--normal-bg': 'var(--surface-overlay)',
           '--normal-text': 'var(--fg)',
           '--normal-border': 'var(--border-default)',
-          '--border-radius': 'var(--radius-lg)',
+          '--border-radius': 'var(--radius-2xl)',
           '--width': 'min(22.5rem, calc(100vw - 2rem))'
         } as React.CSSProperties
       }
@@ -46,7 +48,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement =
           description: 'text-sm! text-fg-secondary! wrap-anywhere',
           icon: 'mt-0.5!',
           actionButton:
-            'h-(--density-control-sm)! rounded-md! bg-accent-solid! px-2.5! text-sm! font-medium! text-accent-on-solid! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-focus!',
+            'h-(--density-control-sm)! rounded-md! bg-primary-solid! px-2.5! text-sm! font-medium! text-primary-on-solid! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-focus!',
           cancelButton:
             'h-(--density-control-sm)! rounded-md! bg-surface-hover! px-2.5! text-sm! font-medium! text-fg!',
           closeButton:

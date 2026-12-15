@@ -3,7 +3,10 @@
 export type Limits = { min?: number; max?: number; step?: number }
 
 /** Clamps to [min, max] and rounds to the step's decimals, so 0.1 + 0.2 stays 0.3. */
-export function clampNumber(value: number, { min = -Infinity, max = Infinity, step = 1 }: Limits): number {
+export function clampNumber(
+  value: number,
+  { min = -Infinity, max = Infinity, step = 1 }: Limits
+): number {
   const decimals = (String(step).split('.')[1] ?? '').length
   return Number(Math.min(max, Math.max(min, value)).toFixed(decimals))
 }
@@ -15,7 +18,7 @@ export function parseNumber(text: string): number | null {
   return Number(t)
 }
 
-/** The pages to show: first, last, the current one and its neighbours, with null for a gap. */
+/** The pages to show: first, last, the current one and its neighbors, with null for a gap. */
 export function pageWindow(page: number, count: number): (number | null)[] {
   const keep = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count))
   const sorted = [...keep].sort((a, b) => a - b)

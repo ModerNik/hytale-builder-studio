@@ -13,7 +13,7 @@ export default function StatusIndicators(): ReactElement {
     <div>
       <Sub
         title="StatusDot"
-        note="Every job and agent state has its own shape and colour, and its name for screen readers. Running spins unless motion is reduced."
+        note="Every job and agent state has its own shape and color, and its name for screen readers. Running spins unless motion is reduced."
       >
         <Cell label="All states">
           <ul className="flex flex-wrap gap-x-6 gap-y-2">

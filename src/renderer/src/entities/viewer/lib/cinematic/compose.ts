@@ -1,7 +1,7 @@
 // Canvas 2D post-export helpers: crisp SSAA downscaling, tight auto-crop (alpha or solid sky), contact sheet tiling.
 import type { RenderImageFormat } from '@shared/api'
 
-/** Stepped high-quality downscale for 2x SSAA buffers (avoids shimmering on crisp Minecraft pixel textures). */
+/** Stepped high-quality downscale for 2x SSAA buffers (avoids shimmering on crisp Hytale pixel textures). */
 export function downscaleCanvas(
   source: HTMLCanvasElement,
   targetWidth: number,
@@ -104,7 +104,7 @@ export interface SheetTile {
   canvas: HTMLCanvasElement
 }
 
-/** Tile multiple angle canvases into one crisp labelled contact sheet (2 cols up to 4 views, else 3). */
+/** Tile multiple angle canvases into one crisp labeled contact sheet (2 cols up to 4 views, else 3). */
 export function composeContactSheet(
   tiles: SheetTile[],
   opts: { width?: number; background?: string | null; labels?: boolean } = {}
@@ -182,7 +182,7 @@ export async function encodeCanvas(
   quality = 0.92
 ): Promise<Uint8Array> {
   const mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png'
-  // JPEG has no alpha channel: flatten transparent pixels onto dark viewer grey if needed
+  // JPEG has no alpha channel: flatten transparent pixels onto dark viewer backdrop if needed
   let target = canvas
   if (format === 'jpeg') {
     const flat = document.createElement('canvas')

@@ -11,7 +11,7 @@ import {
   type RenderImageFormat
 } from '@shared/api'
 import { resolved } from '../app/settings'
-import { buildDir } from '../workspace/projects'
+import { buildDir, parseBuildVersionPath } from '../workspace/projects'
 import { under, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
 import type { IpcContext } from '../index'
@@ -22,8 +22,6 @@ const FORMAT_FILTER: Record<RenderImageFormat, { name: string; extensions: strin
   webp: { name: 'WebP Image', extensions: ['webp'] },
   jpeg: { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] }
 }
-
-const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
 
 function ensureExtension(name: string, format: RenderImageFormat): string {
   const ext = format === 'jpeg' ? '.jpg' : `.${format}`
@@ -108,10 +106,10 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
       const repo = resolved().workspace
       if (!repo) throw new Error('Choose a workspace folder in Settings first')
       buildDir(repo, build)
-      const match = VERSION_PATH.exec(versionPath)
-      if (!match || match[1] !== build)
+      const parsed = parseBuildVersionPath(versionPath)
+      if (!parsed || parsed.build !== build)
         throw new Error(`Version does not belong to ${build}: ${versionPath}`)
-      const stem = match[2]
+      const stem = parsed.stem
       const fileName = kind === 'sheet' ? 'sheet.png' : 'preview.png'
       const rel = posix.join('builds', build, 'out', `${stem}_3d`, fileName)
       const dest = under(repo, rel)

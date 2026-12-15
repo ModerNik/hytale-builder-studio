@@ -6,29 +6,39 @@ const KEEP = 32
 
 export const useBlockPicks = create<{
   recent: string[] // block ids, newest first
-  favourites: string[]
+  favorites: string[]
   use: (id: string) => void
-  toggleFavourite: (id: string) => void
+  forget: (id: string) => void
+  clearRecent: () => void
+  toggleFavorite: (id: string) => void
 }>()(
   persist(
     (set) => ({
       recent: [],
-      favourites: [],
+      favorites: [],
       use: (id) =>
         set((s) => ({ recent: [id, ...s.recent.filter((r) => r !== id)].slice(0, KEEP) })),
-      toggleFavourite: (id) =>
+      forget: (id) => set((s) => ({ recent: s.recent.filter((r) => r !== id) })),
+      clearRecent: () => set({ recent: [] }),
+      toggleFavorite: (id) =>
         set((s) => ({
-          favourites: s.favourites.includes(id)
-            ? s.favourites.filter((f) => f !== id)
-            : [...s.favourites, id]
+          favorites: s.favorites.includes(id)
+            ? s.favorites.filter((f) => f !== id)
+            : [...s.favorites, id]
         }))
     }),
-    { name: 'bs.blocks.picks', partialize: ({ recent, favourites }) => ({ recent, favourites }) }
+    {
+      name: 'bs.blocks.picks',
+      version: 1,
+      // version 0 spelled the starred list 'favourites'
+      migrate: (old, version) => {
+        const s = old as { recent?: string[]; favorites?: string[]; favourites?: string[] }
+        return {
+          recent: s.recent ?? [],
+          favorites: (version < 1 ? s.favourites : s.favorites) ?? []
+        }
+      },
+      partialize: ({ recent, favorites }) => ({ recent, favorites })
+    }
   )
 )
-
-/** The Recent category: starred blocks first, then the latest placed. */
-export const recentIds = (s: { recent: string[]; favourites: string[] }): string[] => [
-  ...s.favourites,
-  ...s.recent.filter((id) => !s.favourites.includes(id))
-]

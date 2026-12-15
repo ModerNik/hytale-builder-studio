@@ -71,7 +71,7 @@ export function LogViewer({
   return (
     <div
       className={cn(
-        'relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-sunken',
+        'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-sunken',
         className
       )}
       onKeyDown={(e) => {
@@ -216,7 +216,7 @@ export function LogViewer({
         <Button
           size="xs"
           variant="secondary"
-          className="absolute right-3 bottom-3 h-(--density-control-sm) shadow-md"
+          className="absolute right-2 bottom-2 h-(--density-control-sm) rounded-md shadow-md"
           onClick={() => dispatch({ type: 'jump' })}
         >
           <ArrowDown aria-hidden />

@@ -1,39 +1,51 @@
 // The Export screen's state and 1-button automatic pipeline:
-// Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to folder ->
+// Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to destination ->
 // Automatic DESIGN.md update & Git commit. ui/Ship.tsx renders what this returns.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { type Job, type JobSpec } from '@shared/api'
+import { type HytaleExportMode, type Job, type JobSpec } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import {
-  DEFAULT_MINECRAFT_VERSION,
+  DEFAULT_HYTALE_PATCHLINE,
   defaultExportFormat,
   EXPORT_FORMAT_INFO,
+  HYTALE_PATCHLINE_LABELS,
   supportedExportFormats,
   type ExportFormat
-} from '@shared/minecraft'
+} from '@shared/hytale'
 import type { CheckStatus } from '@/shared/ui/data/progress'
+import type { ExportDestinationValue } from '@/entities/settings/ui/ExportDestinationPicker'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { queryClient, studio } from '@/shared/api/studio'
 import { lastOf, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild } from '@/entities/build/model/builds'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
+import { useDetected, useHytaleMods, useHytaleWorlds } from '@/entities/settings/model/detected'
 import { stem } from '@/entities/review/model/review'
 import { errorText } from '@/entities/build/model/workspace'
-import { exportResultsRows, lintText, waitForJob } from './ship'
+import {
+  destinationSummary,
+  exportResultsRows,
+  lintText,
+  resolvePickerDestination,
+  verifyExportResult,
+  waitForJob
+} from './ship'
 
 export type ExportStepId = 'setup' | 'lint' | 'build' | 'verify' | 'save' | 'record'
 
 export interface StepState {
   status: CheckStatus
   summary: string
+  detail?: string
 }
 
 export interface ExportOutcome {
   fileName: string
   path: string
   format: ExportFormat
+  exportMode: HytaleExportMode
   shape: [number, number, number]
   paste: [number, number, number]
   lintCount: number
@@ -48,22 +60,40 @@ export function useExport(name: string) {
   const availability = useAvailability().data
   const { data: build } = useBuild(name)
   const settings = useSettings().data
-  const minecraftVersion =
-    build?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const targetPack = useMinecraftPack(minecraftVersion)
+  const detected = useDetected().data
+  const worlds = useHytaleWorlds().data ?? []
+  const modPacks = useHytaleMods().data ?? []
+
+  const patchline = build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const targetPack = useHytalePack(patchline)
   const jobs = useJobs((s) => s.jobs)
   const logs = useJobs((s) => s.logs)
 
-  const supportedFormats = supportedExportFormats(minecraftVersion)
-  const defaultFmt = defaultExportFormat(minecraftVersion)
+  const supportedFormats = supportedExportFormats()
+  const defaultFmt = defaultExportFormat()
   const [chosenFormat, setChosenFormat] = useState<ExportFormat | null>(null)
   const format: ExportFormat =
     chosenFormat && supportedFormats.includes(chosenFormat) ? chosenFormat : defaultFmt
 
-  const [customDir, setCustomDir] = useState<string | null>(null)
-  const defaultDir = settings?.schematics ?? ''
-  const exportDir = customDir ?? defaultDir
-  const isCustomDir = customDir !== null
+  const defaultDestination: ExportDestinationValue = {
+    mode: settings?.exportMode ?? 'folder',
+    worldPath: settings?.exportWorld ?? '',
+    modsDir: settings?.exportModsDir ?? '',
+    packName: settings?.exportAssetPack ?? '',
+    folderDir: settings?.prefabs ?? ''
+  }
+  const [destOverride, setDestOverride] = useState<Partial<ExportDestinationValue> | null>(null)
+  const destinationValue: ExportDestinationValue = {
+    ...defaultDestination,
+    ...(destOverride ?? {})
+  }
+  const isCustomDestination = destOverride !== null
+  const resolvedDestination = resolvePickerDestination(
+    destinationValue,
+    detected?.mods ?? '',
+    detected?.prefabs ?? ''
+  )
+  const destinationText = destinationSummary(resolvedDestination)
 
   const [running, setRunning] = useState(false)
   const [hasRun, setHasRun] = useState(false)
@@ -85,7 +115,24 @@ export function useExport(name: string) {
   const [fullJobId, setFullJobId] = useState<number | null>(null)
 
   const activeJobId = useRef<number | null>(null)
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
+  const mounted = useRef(true)
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      canceled.current = true
+      abortRef.current?.abort()
+      abortRef.current = null
+      const id = activeJobId.current
+      if (id !== null) {
+        activeJobId.current = null
+        void studio.jobs.cancel(id).catch(() => undefined)
+      }
+    }
+  }, [])
 
   const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
   const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
@@ -95,17 +142,43 @@ export function useExport(name: string) {
   const fullJob = fullJobId !== null ? jobs.find((j) => j.id === fullJobId) : undefined
   const logOf = (j: Job | undefined): string[] => (j ? (logs[j.id] ?? j.log) : [])
 
-  async function pickExportDir(): Promise<void> {
+  function updateDestination(patch: Partial<ExportDestinationValue>): void {
+    setDestOverride((cur) => ({ ...(cur ?? {}), ...patch }))
+  }
+
+  function resetDestination(): void {
+    setDestOverride(null)
+  }
+
+  async function pickWorldDir(): Promise<void> {
     try {
-      const picked = await studio.workspace.pick(exportDir)
-      if (picked) setCustomDir(picked)
+      const picked = await studio.workspace.pick(
+        destinationValue.worldPath || detected?.saves || ''
+      )
+      if (picked) updateDestination({ worldPath: picked })
     } catch (e) {
       toast.error(errorText(e))
     }
   }
 
-  function resetExportDir(): void {
-    setCustomDir(null)
+  async function pickModsDir(): Promise<void> {
+    try {
+      const picked = await studio.workspace.pick(destinationValue.modsDir || detected?.mods || '')
+      if (picked) updateDestination({ modsDir: picked })
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+  }
+
+  async function pickFolderDir(): Promise<void> {
+    try {
+      const picked = await studio.workspace.pick(
+        destinationValue.folderDir || detected?.prefabs || ''
+      )
+      if (picked) updateDestination({ folderDir: picked })
+    } catch (e) {
+      toast.error(errorText(e))
+    }
   }
 
   async function revealExported(): Promise<void> {
@@ -118,7 +191,9 @@ export function useExport(name: string) {
   }
 
   async function cancelExport(): Promise<void> {
-    cancelled.current = true
+    canceled.current = true
+    abortRef.current?.abort()
+    abortRef.current = null
     const id = activeJobId.current
     if (id !== null) {
       activeJobId.current = null
@@ -129,25 +204,27 @@ export function useExport(name: string) {
   async function runJob(spec: JobSpec, onStart?: (id: number) => void): Promise<Job | null> {
     try {
       const id = await studio.jobs.run(spec)
-      if (cancelled.current) {
+      if (canceled.current) {
         await studio.jobs.cancel(id).catch(() => undefined)
         return null
       }
       activeJobId.current = id
-      onStart?.(id)
-      const finished = await waitForJob(id)
+      if (mounted.current) onStart?.(id)
+      const finished = await waitForJob(id, abortRef.current?.signal)
       if (activeJobId.current === id) activeJobId.current = null
       return finished
     } catch (e) {
       activeJobId.current = null
-      toast.error(errorText(e))
+      if (mounted.current) toast.error(errorText(e))
       return null
     }
   }
 
   async function exportBuild(): Promise<void> {
     if (busy) return
-    cancelled.current = false
+    canceled.current = false
+    abortRef.current?.abort()
+    abortRef.current = new AbortController()
     setRunning(true)
     setHasRun(true)
     setOutcome(null)
@@ -161,23 +238,24 @@ export function useExport(name: string) {
     setRecord(IDLE)
 
     const chosenFmt = format
-    const targetOverride = customDir ?? undefined
+    const chosenDest = resolvedDestination
+    const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
 
     try {
       // 1. Setup & destination check
       setSetup({
         status: 'running',
-        summary: `Checking Minecraft ${minecraftVersion}, build tools, and destination…`
+        summary: `Checking Hytale (${patchlineLabel}), build tools, and destination…`
       })
       setExpandedStep('setup')
       await queryClient.cancelQueries({ queryKey: ['availability'] })
       const checked = await studio.availability.get(true)
       queryClient.setQueryData(['availability'], checked)
-      if (cancelled.current) {
-        setSetup({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setSetup({ status: 'skipped', summary: 'Canceled' })
         return
       }
-      const missing = targetOverride
+      const missing = isCustomDestination
         ? checked.features.engine.missing
         : [...new Set([...checked.features.engine.missing, ...checked.features.export.missing])]
       if (missing.length) {
@@ -187,16 +265,16 @@ export function useExport(name: string) {
         })
         return
       }
-      if (!exportDir) {
+      if (!chosenDest) {
         setSetup({
           status: 'failed',
-          summary: 'Choose an export folder before exporting.'
+          summary: 'Configure a World Save, Asset Pack, or export folder before exporting.'
         })
         return
       }
       setSetup({
         status: 'done',
-        summary: `Minecraft ${minecraftVersion} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
+        summary: `Hytale ${patchlineLabel} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
       })
 
       // 2. Advisory lint (never blocks export)
@@ -218,8 +296,8 @@ export function useExport(name: string) {
         setLintStep({ status: 'running', summary: 'Running advisory lint check…' })
         setExpandedStep('lint')
         const c = await runJob({ part: 'check', build: name }, setCheckJobId)
-        if (cancelled.current || c?.state === 'cancelled') {
-          setLintStep({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current || c?.state === 'canceled') {
+          setLintStep({ status: 'skipped', summary: 'Canceled' })
           return
         }
         const counts = lastOf(c ?? undefined).lint?.counts
@@ -244,8 +322,8 @@ export function useExport(name: string) {
         }
       }
 
-      if (cancelled.current) {
-        setBuildStep({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setBuildStep({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
@@ -253,7 +331,7 @@ export function useExport(name: string) {
       const fmtInfo = EXPORT_FORMAT_INFO[chosenFmt]
       setBuildStep({
         status: 'running',
-        summary: `Building full schematic (${fmtInfo.extension})…`
+        summary: `Building full prefab (${fmtInfo.extension})…`
       })
       setExpandedStep('build')
       const b = await runJob(
@@ -261,13 +339,13 @@ export function useExport(name: string) {
           part: 'full',
           build: name,
           ship: true,
-          format: chosenFmt === defaultFmt ? undefined : chosenFmt,
+          format: chosenFmt,
           noRender: !targetPack.data || !checked.requirements.browser.ok
         },
         setFullJobId
       )
-      if (cancelled.current || b?.state === 'cancelled') {
-        setBuildStep({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current || b?.state === 'canceled') {
+        setBuildStep({ status: 'skipped', summary: 'Canceled' })
         return
       }
       const ev = lastOf(b ?? undefined)
@@ -276,16 +354,11 @@ export function useExport(name: string) {
       if (b?.state !== 'done' || !wrote || staged?.event !== 'copied') {
         const freshLog = b ? (useJobs.getState().logs[b.id] ?? b.log) : []
         const lastLine = freshLog.at(-1)
-        const unsupportedFormat =
-          chosenFmt !== defaultFmt &&
-          freshLog.some((line) => line.includes('unrecognized arguments: --format'))
         setBuildStep({
           status: 'failed',
-          summary: unsupportedFormat
-            ? `Export format ${fmtInfo.extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
-            : b
-              ? `Build failed (exit ${b.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
-              : 'Build could not start'
+          summary: b
+            ? `Build failed (exit ${b.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
+            : 'Build could not start'
         })
         return
       }
@@ -295,69 +368,79 @@ export function useExport(name: string) {
         summary: `${stagedName} · ${wrote.shape.join('×')} · paste at ${wrote.paste.join(', ')}${ev.done ? ` · ${ev.done.seconds}s` : ''}`
       })
 
-      if (cancelled.current) {
-        setVerify({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setVerify({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
       // 4. Verify export (bridge reads staged file back)
       setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
       setExpandedStep('verify')
-      const artifactVersion = b.minecraftVersion ?? minecraftVersion
-      let verifySummary = 'verified'
+      const artifactPatchline = b.patchline ?? patchline
+      let verifyDesignSummary = 'bill and shape match'
       try {
         const got = await studio.bridge.call(
           'bill',
           { path: staged.path, top: 1000 },
           undefined,
-          artifactVersion
+          artifactPatchline
         )
-        if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current) {
+          if (mounted.current) setVerify({ status: 'skipped', summary: 'Canceled' })
           return
         }
         const layer = await studio.bridge.call(
           'layer',
           { path: staged.path, y: 0 },
           undefined,
-          artifactVersion
+          artifactPatchline
         )
-        if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current) {
+          if (mounted.current) setVerify({ status: 'skipped', summary: 'Canceled' })
           return
         }
-        const ok =
-          (ev.bill ? got.total === ev.bill.total : true) &&
-          layer.shape.join() === wrote.shape.join()
-        verifySummary = ok
-          ? `Verified ${got.total.toLocaleString()} blocks · shape ${layer.shape.join('×')} matches`
-          : `Mismatch: reloaded ${got.total.toLocaleString()} blocks (${ev.bill?.total.toLocaleString() ?? '?'} built), shape ${layer.shape.join('×')} (${wrote.shape.join('×')} built)`
-        setVerify({ status: ok ? 'done' : 'failed', summary: verifySummary })
-        if (!ok) return
+        const result = verifyExportResult({
+          reloadedBlocks: got.total,
+          builtBlocks: ev.bill?.total,
+          reloadedShape: layer.shape,
+          builtShape: wrote.shape
+        })
+        verifyDesignSummary = result.designSummary
+        if (mounted.current) {
+          setVerify({
+            status: result.ok ? 'done' : 'failed',
+            summary: result.summary,
+            detail: result.detail
+          })
+        }
+        if (!result.ok) return
       } catch (e) {
-        setVerify({ status: 'failed', summary: errorText(e) })
+        if (mounted.current) {
+          const msg = errorText(e)
+          setVerify({ status: 'failed', summary: 'Verification error', detail: msg })
+        }
         return
       }
 
-      if (cancelled.current) {
-        setSave({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setSave({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
-      // 5. Copy verified file to destination folder
-      setSave({ status: 'running', summary: `Saving to ${exportDir}…` })
+      // 5. Copy verified file to destination
+      setSave({ status: 'running', summary: `Saving to ${destinationSummary(chosenDest)}…` })
       setExpandedStep('save')
       let exportedPath: string
       try {
-        exportedPath = await studio.ship.finalize(b.id, targetOverride)
+        exportedPath = await studio.ship.finalize(b.id, undefined, chosenDest)
         setSave({ status: 'done', summary: exportedPath })
       } catch (e) {
         setSave({ status: 'failed', summary: errorText(e) })
         return
       }
 
-      if (cancelled.current) {
-        setRecord({ status: 'skipped', summary: 'Cancelled after saving file' })
+      if (canceled.current) {
+        setRecord({ status: 'skipped', summary: 'Canceled after saving file' })
         return
       }
 
@@ -372,7 +455,7 @@ export function useExport(name: string) {
         shape: wrote.shape,
         paste: wrote.paste,
         lintSummary,
-        verifySummary: 'bill and shape match',
+        verifySummary: verifyDesignSummary,
         exportedTo: exportedPath
       })
       const commitMessage = `${name}: ship ${builtStem}`.trim()
@@ -420,34 +503,43 @@ export function useExport(name: string) {
         fileName: exportedFileName,
         path: exportedPath,
         format: chosenFmt,
+        exportMode: chosenDest.mode,
         shape: wrote.shape,
         paste: wrote.paste,
         lintCount,
         lintSummary,
         recordWarning
       })
-      // Keep lint suggestions expanded if any, otherwise collapse steps for a clean completion view
       setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
-      toast.error(errorText(e))
+      if (mounted.current) toast.error(errorText(e))
     } finally {
       activeJobId.current = null
-      setRunning(false)
+      abortRef.current = null
+      if (mounted.current) setRunning(false)
     }
   }
 
   return {
     availability,
     build,
-    minecraftVersion,
+    patchline,
     supportedFormats,
     format,
     setFormat: setChosenFormat,
-    exportDir,
-    defaultDir,
-    isCustomDir,
-    pickExportDir,
-    resetExportDir,
+    worlds,
+    modPacks,
+    detectedModsDir: detected?.mods ?? '',
+    defaultFolderDir: detected?.prefabs ?? '',
+    destinationValue,
+    resolvedDestination,
+    destinationText,
+    isCustomDestination,
+    updateDestination,
+    resetDestination,
+    pickWorldDir,
+    pickModsDir,
+    pickFolderDir,
     linter,
     lintActive,
     busy,

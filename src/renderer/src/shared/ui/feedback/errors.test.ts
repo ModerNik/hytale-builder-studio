@@ -24,11 +24,11 @@ describe('errorMessage', () => {
 })
 
 describe('errorDetails', () => {
-  it('keeps the stack, and serialises plain objects', () => {
+  it('keeps the stack, and serializes plain objects', () => {
     const e = new Error('boom')
     expect(errorDetails(e)).toContain('boom')
     expect(errorDetails(e)).toContain('errors.test')
-    expect(errorDetails({ code: 'ENOENT', path: 'out/v3.litematic' })).toContain('"ENOENT"')
+    expect(errorDetails({ code: 'ENOENT', path: 'out/v3.prefab.json' })).toContain('"ENOENT"')
     expect(errorDetails('plain')).toBe('plain')
   })
 })

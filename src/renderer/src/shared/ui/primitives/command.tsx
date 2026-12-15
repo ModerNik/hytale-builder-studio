@@ -20,7 +20,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-overlay text-fg',
+        'flex h-full w-full flex-col overflow-hidden rounded-[inherit] bg-surface-overlay text-fg',
         className
       )}
       {...props}
@@ -46,7 +46,7 @@ function CommandDialog({
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          'top-[max(1rem,14vh)] translate-y-0 gap-0 overflow-hidden p-0 shadow-xl sm:max-w-dialog-lg',
+          'top-[max(1rem,14vh)] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 shadow-xl sm:max-w-dialog-lg',
           className
         )}
         showCloseButton={showCloseButton}
@@ -100,7 +100,10 @@ function CommandList({
   return (
     <CommandPrimitive.List
       data-slot="command-list"
-      className={cn('max-h-[18.75rem] scroll-py-1 overflow-x-hidden overflow-y-auto p-1', className)}
+      className={cn(
+        'max-h-[18.75rem] scroll-py-2 overflow-x-hidden overflow-y-auto p-2',
+        className
+      )}
       {...props}
     />
   )
@@ -173,7 +176,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex min-h-(--density-row) cursor-pointer items-center gap-2 rounded-sm px-2 text-(length:--density-text) outline-hidden select-none data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-fg-disabled data-[selected=true]:bg-surface-hover [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-fg-muted",
+        "relative flex min-h-(--density-row) cursor-pointer items-center gap-2 rounded-md px-2 text-(length:--density-text) outline-hidden select-none data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-fg-disabled data-[selected=true]:bg-surface-hover [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-fg-muted",
         className
       )}
       {...props}
@@ -181,7 +184,10 @@ function CommandItem({
   )
 }
 
-function CommandShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
+function CommandShortcut({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="command-shortcut" className={cn(menuShortcut, className)} {...props} />
 }
 

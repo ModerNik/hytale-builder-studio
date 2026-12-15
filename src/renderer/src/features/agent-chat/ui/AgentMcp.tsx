@@ -1,5 +1,5 @@
 // The Agent panel's MCP button & single-view quick-connect popover:
-// - Shows live companion MCP server address (127.0.0.1:7341/mcp) with instant copy
+// - Shows live companion MCP server address (127.0.0.1:7342/mcp) with instant copy
 // - Offers a build-aware copyable chat prompt for external AI agents
 // - Offers one-click client setup commands (Claude Code, Codex, Claude Desktop JSON)
 // - Lists the active embedded thread's live MCP servers from <workspace>/.mcp.json (plus built-in studio) with toggles
@@ -33,7 +33,7 @@ const STATE: Record<string, JobState> = {
   failed: 'failed',
   'needs-auth': 'awaiting-approval',
   pending: 'queued',
-  disabled: 'cancelled'
+  disabled: 'canceled'
 }
 
 const POPOVER_CLIENTS: readonly McpClientId[] = ['claude', 'codex', 'desktop']
@@ -48,7 +48,7 @@ function CompactCopyBox({
   wrap?: boolean
 }): ReactElement {
   return (
-    <div className="flex min-w-0 items-start gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1.5 pl-2.5">
+    <div className="flex min-w-0 items-start gap-1 rounded-lg border border-border-subtle bg-surface-sunken p-1 pl-2.5">
       <pre
         aria-label={label}
         tabIndex={0}
@@ -133,7 +133,7 @@ export function McpPopoverContent({
                   className={cn(
                     'focus-ring cursor-pointer rounded-sm px-1.5 py-0.5 text-2xs font-medium transition-colors duration-fast ease-standard',
                     active
-                      ? 'bg-accent-subtle text-accent-text'
+                      ? 'bg-primary-subtle text-primary-text'
                       : 'text-fg-muted can-hover:bg-surface-hover can-hover:text-fg'
                   )}
                 >
@@ -155,7 +155,7 @@ export function McpPopoverContent({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-accent-text can-hover:underline"
+              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-primary-text can-hover:underline"
             >
               External agents <ExternalLink aria-hidden className="size-3" />
             </button>

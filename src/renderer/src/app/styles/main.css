@@ -5,7 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Builder Studio design tokens: direction A · Deepslate & Copper (docs/DESIGN.md is the reference).
+/* Hytale Builder Studio design tokens: Neutral Surface & Primary (docs/DESIGN.md is the reference).
    Light values on :root, dark on .dark (the default: index.html ships class="dark").
    Contrast pairs are pinned by tokens.test.ts. */
 
@@ -51,12 +51,15 @@
   --text-3xl--line-height: 1.2;
   --text-3xl--font-weight: 600;
   --text-3xl--letter-spacing: -0.025em;
-  /* Radius: md = controls, lg = panels/menus/dialogs, xl = touch sheets, full = status chips and switches only */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  /* Radius (Balanced Workbench): concentric scale where R_inner = max(xs, R_outer - padding) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-3xl: 22px;
+  --radius-4xl: 24px;
   /* Easing (M1 Calm): standard and enter share one ease-out; exit accelerates away */
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -97,14 +100,14 @@
   --space-16: 4rem;
   --space-20: 5rem;
   --space-24: 6rem;
-  /* Radius kept for the kit and older rules (= radius-md) */
-  --radius: 6px;
+  /* Radius kept for the kit and older rules (= radius-lg, standard controls) */
+  --radius: var(--radius-lg);
   /* Border widths: hairline everywhere, strong for selected outlines, focus ring width and offset */
   --border-hairline: 1px;
   --border-strong-width: 1.5px;
   --focus-width: 2px;
   --focus-offset: 2px;
-  /* Motion (M1 Calm): durations, travel distance; press is colour-only except primary buttons */
+  /* Motion (M1 Calm): durations, travel distance; press is color-only except primary buttons */
   --dur-instant: 0ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;
@@ -170,7 +173,7 @@
   --density-text: 1rem;
 }
 
-/* Reduced motion: no travel or scale, colour and opacity only, 120ms at most */
+/* Reduced motion: no travel or scale, color and opacity only, 120ms at most */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;
@@ -182,13 +185,17 @@
   }
 }
 
-/* Kit interaction helpers. focus-ring: the 2px verdigris ring at 2px offset, keyboard focus only.
+/* Kit interaction helpers. focus-ring: the 2px primary ring at 2px offset, keyboard focus only.
+   rounded-concentric: derives inner corner radius from parent --r-outer minus --r-pad, clamped to --radius-xs.
    can-hover / can-press: hover and press styles that skip disabled, aria-disabled and Radix data-disabled controls. */
 @utility focus-ring {
   &:focus-visible {
     outline: var(--focus-width) solid var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
+}
+@utility rounded-concentric {
+  border-radius: max(var(--radius-xs), calc(var(--r-outer) - var(--r-pad)));
 }
 @custom-variant can-hover {
   @media (hover: hover) {
@@ -320,15 +327,15 @@
   --border-subtle: oklch(0.925 0.003 265);
   --border-default: oklch(0.893 0.004 265);
   --border-strong: oklch(0.6 0.01 265);
-  /* Accent (verdigris): solid fills, subtle tints, text on surfaces; focus ring and text selection */
-  --accent-solid: oklch(0.506 0.087 175);
-  --accent-solid-hover: oklch(0.456 0.085 175);
-  --accent-solid-active: oklch(0.416 0.077 175);
-  --accent-subtle-bg: oklch(0.958 0.028 175);
-  --accent-subtle-border: oklch(0.8 0.07 175);
-  --accent-on-solid: oklch(1 0 175);
-  --accent-text: oklch(0.47 0.087 175);
-  --focus-ring: var(--accent-solid);
+  /* Primary: solid fills, subtle tints, text on surfaces; focus ring and text selection */
+  --primary-solid: oklch(0.506 0.087 175);
+  --primary-solid-hover: oklch(0.456 0.085 175);
+  --primary-solid-active: oklch(0.416 0.077 175);
+  --primary-subtle-bg: oklch(0.958 0.028 175);
+  --primary-subtle-border: oklch(0.8 0.07 175);
+  --primary-on-solid: oklch(1 0 175);
+  --primary-text: oklch(0.47 0.087 175);
+  --focus-ring: var(--primary-solid);
   --selection-bg: oklch(0.86 0.06 175);
   /* Semantic sets: solid, on-solid, subtle tint + border, text */
   --success-solid: oklch(0.52 0.13 148);
@@ -366,16 +373,16 @@
   --state-idle-bg: var(--surface-hover);
   --state-queued-fg: var(--fg-secondary);
   --state-queued-bg: var(--neutral-subtle-bg);
-  --state-running-fg: var(--accent-text);
-  --state-running-bg: var(--accent-subtle-bg);
+  --state-running-fg: var(--primary-text);
+  --state-running-bg: var(--primary-subtle-bg);
   --state-awaiting-approval-fg: var(--warning-text);
   --state-awaiting-approval-bg: var(--warning-subtle-bg);
   --state-done-fg: var(--success-text);
   --state-done-bg: var(--success-subtle-bg);
   --state-failed-fg: var(--danger-text);
   --state-failed-bg: var(--danger-subtle-bg);
-  --state-cancelled-fg: var(--fg-muted);
-  --state-cancelled-bg: var(--neutral-subtle-bg);
+  --state-canceled-fg: var(--fg-muted);
+  --state-canceled-bg: var(--neutral-subtle-bg);
   /* Diff: text, row tint, 3D/gutter mark */
   --diff-added-fg: oklch(0.48 0.124 128);
   --diff-added-bg: oklch(0.955 0.04 128);
@@ -396,8 +403,8 @@
   --axis-y: oklch(0.495 0.154 145);
   --axis-z: oklch(0.51 0.16 255);
   /* Review pins */
-  --pin-open-fill: var(--accent-solid);
-  --pin-open-text: var(--accent-on-solid);
+  --pin-open-fill: var(--primary-solid);
+  --pin-open-text: var(--primary-on-solid);
   --pin-open-ring: var(--surface-bg);
   --pin-selected-fill: var(--fg);
   --pin-selected-text: var(--surface-bg);
@@ -414,11 +421,12 @@
   --cat-6: oklch(0.529 0.18 142.5);
   --cat-7: oklch(0.527 0.197 283.4);
   --cat-8: oklch(0.623 0.191 24.9);
-  /* Elevation: shadow + 1px border-subtle ring on menus, popovers, dialogs, toasts */
+  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
+  --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 80%);
   --elevation-sm: 0 1px 2px oklch(0.2 0.01 265 / 8%);
-  --elevation-md: 0 4px 12px -2px oklch(0.2 0.01 265 / 12%);
-  --elevation-lg: 0 12px 28px -6px oklch(0.2 0.01 265 / 16%);
-  --elevation-xl: 0 24px 48px -12px oklch(0.2 0.01 265 / 22%);
+  --elevation-md: 0 4px 12px -2px oklch(0.2 0.01 265 / 12%), var(--surface-bevel-top);
+  --elevation-lg: 0 12px 28px -6px oklch(0.2 0.01 265 / 16%), var(--surface-bevel-top);
+  --elevation-xl: 0 24px 48px -12px oklch(0.2 0.01 265 / 22%), var(--surface-bevel-top);
 }
 .dark {
   color-scheme: dark;
@@ -443,15 +451,14 @@
   --border-subtle: oklch(0.262 0.007 265);
   --border-default: oklch(0.31 0.007 265);
   --border-strong: oklch(0.57 0.01 265);
-  /* Accent (verdigris): solid fills, subtle tints, text on surfaces; focus ring and text selection */
-  --accent-solid: oklch(0.743 0.114 175);
-  --accent-solid-hover: oklch(0.788 0.114 175);
-  --accent-solid-active: oklch(0.703 0.114 175);
-  --accent-subtle-bg: oklch(0.3 0.045 175);
-  --accent-subtle-border: oklch(0.46 0.08 175);
-  --accent-on-solid: oklch(0.22 0.035 175);
-  --accent-text: oklch(0.8 0.114 175);
-  --focus-ring: var(--accent-solid);
+  /* Primary: solid fills, subtle tints, text on surfaces; focus ring and text selection */
+  --primary-solid: oklch(0.743 0.114 175);
+  --primary-solid-hover: oklch(0.788 0.114 175);
+  --primary-solid-active: oklch(0.703 0.114 175);
+  --primary-subtle-bg: oklch(0.3 0.045 175);
+  --primary-subtle-border: oklch(0.46 0.08 175);
+  --primary-on-solid: oklch(0.22 0.035 175);
+  --primary-text: oklch(0.8 0.114 175);
   --selection-bg: oklch(0.4 0.07 175);
   /* Semantic sets: solid, on-solid, subtle tint + border, text */
   --success-solid: oklch(0.72 0.14 148);
@@ -481,24 +488,6 @@
   --neutral-solid: oklch(0.4 0.007 265);
   --neutral-solid-hover: oklch(0.44 0.007 265);
   --neutral-on-solid: var(--fg);
-  --neutral-subtle-bg: var(--surface-hover);
-  --neutral-subtle-border: var(--border-default);
-  --neutral-text: var(--fg-secondary);
-  /* Job and agent states: fg on its bg chip */
-  --state-idle-fg: var(--fg-muted);
-  --state-idle-bg: var(--surface-hover);
-  --state-queued-fg: var(--fg-secondary);
-  --state-queued-bg: var(--neutral-subtle-bg);
-  --state-running-fg: var(--accent-text);
-  --state-running-bg: var(--accent-subtle-bg);
-  --state-awaiting-approval-fg: var(--warning-text);
-  --state-awaiting-approval-bg: var(--warning-subtle-bg);
-  --state-done-fg: var(--success-text);
-  --state-done-bg: var(--success-subtle-bg);
-  --state-failed-fg: var(--danger-text);
-  --state-failed-bg: var(--danger-subtle-bg);
-  --state-cancelled-fg: var(--fg-muted);
-  --state-cancelled-bg: var(--neutral-subtle-bg);
   /* Diff: text, row tint, 3D/gutter mark */
   --diff-added-fg: oklch(0.8 0.16 128);
   --diff-added-bg: oklch(0.285 0.05 128);
@@ -509,100 +498,47 @@
   --diff-changed-fg: oklch(0.8 0.14 95);
   --diff-changed-bg: oklch(0.285 0.05 95);
   --diff-changed-mark: oklch(0.78 0.16 95);
-  /* Lint severities */
-  --lint-error: var(--danger-text);
-  --lint-warning: var(--warning-text);
-  --lint-info: var(--info-text);
-  --lint-hint: var(--fg-secondary);
   /* Axis gizmo X/Y/Z */
   --axis-x: oklch(0.72 0.17 27);
   --axis-y: oklch(0.72 0.17 145);
   --axis-z: oklch(0.72 0.148 255);
-  /* Review pins */
-  --pin-open-fill: var(--accent-solid);
-  --pin-open-text: var(--accent-on-solid);
-  --pin-open-ring: var(--surface-bg);
-  --pin-selected-fill: var(--fg);
-  --pin-selected-text: var(--surface-bg);
-  --pin-selected-ring: var(--surface-bg);
-  --pin-resolved-fill: var(--neutral-solid);
-  --pin-resolved-text: var(--neutral-on-solid);
-  --pin-resolved-ring: var(--surface-bg);
   /* Categorical (charts, check overlays): 8 hues, fixed order */
   --cat-1: oklch(0.622 0.161 255.1);
   --cat-2: oklch(0.622 0.173 40.1);
   --cat-3: oklch(0.621 0.128 163.1);
   --cat-4: oklch(0.664 0.141 73.2);
   --cat-5: oklch(0.622 0.171 0.8);
-  --cat-6: oklch(0.529 0.18 142.5);
   --cat-7: oklch(0.67 0.145 286.8);
   --cat-8: oklch(0.669 0.159 22.3);
-  /* Elevation: shadow + 1px border-subtle ring on menus, popovers, dialogs, toasts */
+  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
+  --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 6%);
   --elevation-sm: 0 1px 2px oklch(0 0 0 / 40%);
-  --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%);
-  --elevation-lg: 0 12px 32px -6px oklch(0 0 0 / 55%);
-  --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%);
+  --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%), var(--surface-bevel-top);
+  --elevation-lg: 0 12px 32px -6px oklch(0 0 0 / 55%), var(--surface-bevel-top);
+  --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%), var(--surface-bevel-top);
 }
 :root {
-  /* Deepslate neutral ramp (absolute; roles above pick from it) */
-  --deepslate-0: oklch(1 0 265);
-  --deepslate-50: oklch(0.982 0.001 265);
-  --deepslate-100: oklch(0.962 0.001 265);
-  --deepslate-150: oklch(0.94 0.002 265);
-  --deepslate-200: oklch(0.905 0.003 265);
-  --deepslate-300: oklch(0.82 0.006 265);
-  --deepslate-400: oklch(0.7 0.007 265);
-  --deepslate-500: oklch(0.6 0.007 265);
-  --deepslate-600: oklch(0.5 0.007 265);
-  --deepslate-700: oklch(0.4 0.007 265);
-  --deepslate-750: oklch(0.33 0.007 265);
-  --deepslate-800: oklch(0.295 0.007 265);
-  --deepslate-850: oklch(0.262 0.007 265);
-  --deepslate-900: oklch(0.23 0.007 265);
-  --deepslate-925: oklch(0.205 0.006 265);
-  --deepslate-950: oklch(0.182 0.006 265);
-  --deepslate-975: oklch(0.158 0.005 265);
-}
-:root {
-  /* shadcn names, mapped onto the roles so the kit follows both themes */
-  --background: var(--surface-bg);
-  --foreground: var(--fg);
-  --card: var(--surface-raised);
-  --card-foreground: var(--fg);
-  --popover: var(--surface-overlay);
-  --popover-foreground: var(--fg);
-  --primary: var(--accent-solid);
-  --primary-foreground: var(--accent-on-solid);
-  --secondary: var(--surface-hover);
-  --secondary-foreground: var(--fg);
-  --muted: var(--surface-panel);
-  --muted-foreground: var(--fg-muted);
-  --accent: var(--surface-hover);
-  --accent-foreground: var(--fg);
-  --destructive: var(--danger-solid);
-  --destructive-foreground: var(--danger-on-solid);
-  --border: var(--border-default);
-  --input: var(--border-strong);
-  --ring: var(--focus-ring);
-  --chart-1: var(--cat-1);
-  --chart-2: var(--cat-2);
-  --chart-3: var(--cat-3);
-  --chart-4: var(--cat-4);
-  --chart-5: var(--cat-5);
-  --sidebar: var(--surface-panel);
-  --sidebar-foreground: var(--fg);
-  --sidebar-primary: var(--accent-solid);
-  --sidebar-primary-foreground: var(--accent-on-solid);
-  --sidebar-accent: var(--surface-hover);
-  --sidebar-accent-foreground: var(--fg);
-  --sidebar-border: var(--border-subtle);
-  --sidebar-ring: var(--focus-ring);
+  /* Neutral ramp (absolute; semantic surface and foreground roles above pick from it) */
+  --neutral-0: oklch(1 0 265);
+  --neutral-50: oklch(0.982 0.001 265);
+  --neutral-100: oklch(0.962 0.001 265);
+  --neutral-150: oklch(0.94 0.002 265);
+  --neutral-200: oklch(0.905 0.003 265);
+  --neutral-300: oklch(0.82 0.006 265);
+  --neutral-400: oklch(0.7 0.007 265);
+  --neutral-500: oklch(0.6 0.007 265);
+  --neutral-600: oklch(0.5 0.007 265);
+  --neutral-700: oklch(0.4 0.007 265);
+  --neutral-750: oklch(0.33 0.007 265);
+  --neutral-800: oklch(0.295 0.007 265);
+  --neutral-850: oklch(0.262 0.007 265);
+  --neutral-900: oklch(0.23 0.007 265);
+  --neutral-925: oklch(0.205 0.006 265);
+  --neutral-950: oklch(0.182 0.006 265);
+  --neutral-975: oklch(0.158 0.005 265);
 }
 
-/* Older status names kept for current screens */
 :root {
-  --ok: var(--success-text);
-  --warn: var(--warning-text);
   /* every panel floating over a 3D view or a layer plan: one glass surface */
   --overlay: color-mix(in oklab, var(--surface-overlay) 92%, transparent);
   --overlay-border: var(--border-default);
@@ -629,13 +565,13 @@
   --color-border-subtle: var(--border-subtle);
   --color-border-default: var(--border-default);
   --color-border-strong: var(--border-strong);
-  --color-accent-solid: var(--accent-solid);
-  --color-accent-solid-hover: var(--accent-solid-hover);
-  --color-accent-solid-active: var(--accent-solid-active);
-  --color-accent-subtle: var(--accent-subtle-bg);
-  --color-accent-subtle-border: var(--accent-subtle-border);
-  --color-accent-on-solid: var(--accent-on-solid);
-  --color-accent-text: var(--accent-text);
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-hover: var(--primary-solid-hover);
+  --color-primary-solid-active: var(--primary-solid-active);
+  --color-primary-subtle: var(--primary-subtle-bg);
+  --color-primary-subtle-border: var(--primary-subtle-border);
+  --color-primary-on-solid: var(--primary-on-solid);
+  --color-primary-text: var(--primary-text);
   --color-focus: var(--focus-ring);
   --color-selection: var(--selection-bg);
   --color-success-solid: var(--success-solid);
@@ -680,8 +616,8 @@
   --color-state-done-bg: var(--state-done-bg);
   --color-state-failed: var(--state-failed-fg);
   --color-state-failed-bg: var(--state-failed-bg);
-  --color-state-cancelled: var(--state-cancelled-fg);
-  --color-state-cancelled-bg: var(--state-cancelled-bg);
+  --color-state-canceled: var(--state-canceled-fg);
+  --color-state-canceled-bg: var(--state-canceled-bg);
   --color-diff-added: var(--diff-added-fg);
   --color-diff-added-bg: var(--diff-added-bg);
   --color-diff-added-mark: var(--diff-added-mark);
@@ -715,57 +651,23 @@
   --color-cat-6: var(--cat-6);
   --color-cat-7: var(--cat-7);
   --color-cat-8: var(--cat-8);
-  --color-deepslate-0: var(--deepslate-0);
-  --color-deepslate-50: var(--deepslate-50);
-  --color-deepslate-100: var(--deepslate-100);
-  --color-deepslate-150: var(--deepslate-150);
-  --color-deepslate-200: var(--deepslate-200);
-  --color-deepslate-300: var(--deepslate-300);
-  --color-deepslate-400: var(--deepslate-400);
-  --color-deepslate-500: var(--deepslate-500);
-  --color-deepslate-600: var(--deepslate-600);
-  --color-deepslate-700: var(--deepslate-700);
-  --color-deepslate-750: var(--deepslate-750);
-  --color-deepslate-800: var(--deepslate-800);
-  --color-deepslate-850: var(--deepslate-850);
-  --color-deepslate-900: var(--deepslate-900);
-  --color-deepslate-925: var(--deepslate-925);
-  --color-deepslate-950: var(--deepslate-950);
-  --color-deepslate-975: var(--deepslate-975);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-ok: var(--ok);
-  --color-warn: var(--warn);
+  --color-neutral-0: var(--neutral-0);
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-150: var(--neutral-150);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-750: var(--neutral-750);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-850: var(--neutral-850);
+  --color-neutral-900: var(--neutral-900);
+  --color-neutral-925: var(--neutral-925);
+  --color-neutral-950: var(--neutral-950);
+  --color-neutral-975: var(--neutral-975);
   --shadow-sm: var(--elevation-sm);
   --shadow-md: var(--elevation-md);
   --shadow-lg: var(--elevation-lg);
@@ -787,7 +689,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border-default outline-focus/50;
   }
   html,
   body,
@@ -802,7 +704,7 @@
     overflow: clip;
   }
   body {
-    @apply bg-background text-base text-foreground antialiased;
+    @apply bg-surface text-base text-fg antialiased;
     user-select: none;
   }
   pre,
@@ -820,7 +722,7 @@
   }
 }
 
-/* slim scrollbars: the thumb only, tinted from the text colour */
+/* slim scrollbars: the thumb only, tinted from the text color */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -840,77 +742,12 @@
   background: color-mix(in oklab, var(--fg) 32%, transparent);
 }
 
-/* the Shell header is the window's title bar (main: titleBarOverlay); the padding keeps clear of the OS buttons */
-.titlebar {
-  -webkit-app-region: drag;
-  padding-left: max(0.75rem, env(titlebar-area-x, 0px));
-  padding-right: max(
-    0.75rem,
-    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
-  );
-}
-.titlebar :is(a, button) {
-  -webkit-app-region: no-drag;
-}
-
-.workspace {
-  container-name: workspace;
-  container-type: inline-size;
-}
-
-@container workspace (max-width: 1100px) {
-  .workspace-toolbar[data-comparing='true'] .workspace-version-select {
-    width: 6.5rem;
-  }
-  .workspace-toolbar[data-comparing='true'] [data-slot='slider'] {
-    width: 4rem;
-  }
-  .workspace-version-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-.workspace :is(button, a, select, input, summary, pre):focus-visible,
-.workspace-menu [role='menuitem']:focus-visible {
-  outline: var(--focus-width) solid var(--ring);
-  outline-offset: var(--focus-offset);
-}
-
-@media (max-height: 500px) {
-  .workspace {
-    overflow-y: auto;
-  }
-  .workspace-body {
-    min-height: 360px;
-    flex-shrink: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace *,
-  .workspace-details,
-  .workspace-details *,
-  .workspace-draft,
-  .workspace-draft *,
-  .workspace-menu {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 /* the viewer glass (--overlay, above) as a component, so utilities can override */
 @layer components {
   .viewer-overlay {
     background: var(--overlay);
     border: 1px solid var(--overlay-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-overlay);
   }
 }
@@ -962,87 +799,6 @@
   }
 }
 
-/* DESIGN.md on the Design log screen */
-.markdown {
-  user-select: text;
-  & h1 {
-    @apply mb-4 text-2xl font-semibold;
-  }
-  & h2 {
-    @apply mt-8 mb-3 border-b pb-1 text-lg font-semibold;
-  }
-  & h3 {
-    @apply mt-6 mb-2 scroll-mt-4 font-semibold text-primary;
-  }
-  & h4 {
-    @apply mt-4 mb-1 font-semibold;
-  }
-  & p,
-  & ul,
-  & ol,
-  & table,
-  & pre {
-    @apply mb-3;
-  }
-  & ul {
-    @apply list-disc pl-5;
-  }
-  & ol {
-    @apply list-decimal pl-5;
-  }
-  & li {
-    @apply mb-0.5;
-  }
-  & code {
-    @apply rounded bg-muted px-1 font-mono text-[0.85em];
-  }
-  & pre {
-    @apply overflow-x-auto rounded bg-muted p-3;
-  }
-  & pre code {
-    @apply bg-transparent p-0;
-  }
-  & table {
-    @apply block overflow-x-auto text-xs;
-  }
-  & th,
-  & td {
-    @apply border px-2 py-1 text-left;
-  }
-  & a {
-    @apply text-primary underline;
-  }
-  & img {
-    @apply max-w-full rounded;
-  }
-  & blockquote {
-    @apply border-l-2 pl-3 text-muted-foreground;
-  }
-}
-
-/* agent replies: DESIGN.md's markdown at chat size */
-.markdown.chat {
-  & h1 {
-    @apply mb-2 text-lg;
-  }
-  & h2 {
-    @apply mt-4 mb-2 border-b-0 pb-0 text-base;
-  }
-  & h3 {
-    @apply mt-3 mb-1 text-foreground;
-  }
-  & p,
-  & ul,
-  & ol,
-  & table,
-  & pre {
-    @apply mb-2;
-  }
-  & > :last-child {
-    @apply mb-0;
-  }
-}
-
 /* consecutive tool rows sit tight under the transcript's space-y */
 .tool-row:has(+ .tool-row) {
   margin-block-end: 2px;
@@ -1050,27 +806,22 @@
 
 /* the Agent panel's working status: a glowing dot and a shimmering label */
 .working-dot {
-  @apply size-2 shrink-0 rounded-full bg-primary;
+  @apply size-2 shrink-0 rounded-full bg-primary-solid;
   animation: working-glow 1.4s ease-in-out infinite;
 }
 @keyframes working-glow {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary-solid) 55%, transparent);
   }
   50% {
-    box-shadow: 0 0 8px 3px color-mix(in oklab, var(--primary) 45%, transparent);
+    box-shadow: 0 0 8px 3px color-mix(in oklab, var(--primary-solid) 45%, transparent);
     opacity: 0.75;
   }
 }
 .shimmer {
-  background: linear-gradient(
-      90deg,
-      var(--muted-foreground) 40%,
-      var(--foreground) 50%,
-      var(--muted-foreground) 60%
-    )
-    0 0 / 200% 100%;
+  background: linear-gradient(90deg, var(--fg-muted) 40%, var(--fg) 50%, var(--fg-muted) 60%) 0 0 /
+    200% 100%;
   background-clip: text;
   color: transparent;
   animation: shimmer 2s linear infinite;

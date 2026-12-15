@@ -1,8 +1,7 @@
 // Build tab definitions and per-tab Chat dock availability.
 // Chat is only available inside a build, on tabs where `chat` is true.
-
 /**
- * Build tabs in display order. Set `chat: false` on any tab to hide the Chat dock, its toggle and
+ * All build tabs in display order. Set `chat: false` on any tab to hide the Chat dock, its toggle and
  * its Ctrl+J shortcut on that tab.
  */
 export const BUILD_SCREENS = [

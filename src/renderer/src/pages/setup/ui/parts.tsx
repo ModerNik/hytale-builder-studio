@@ -26,7 +26,7 @@ export function StepHeader({
         <p
           className={cn(
             'text-sm font-medium',
-            eyebrow.endsWith('Required') ? 'text-accent-text' : 'text-fg-muted'
+            eyebrow.endsWith('Required') ? 'text-primary-text' : 'text-fg-muted'
           )}
         >
           {eyebrow}

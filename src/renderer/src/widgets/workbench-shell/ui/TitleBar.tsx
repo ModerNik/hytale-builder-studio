@@ -1,5 +1,5 @@
 // Minimal studio title bar (Header C): framed app mark + active build switcher on the left,
-// open drag area in the centre, and compact search + setup + global actions on the right.
+// open drag area in the center, and compact search + setup + global actions on the right.
 import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
@@ -117,7 +117,7 @@ export function TitleBar({
           <button
             type="button"
             onClick={onHome}
-            aria-label="Builder Studio: all builds"
+            aria-label="Hytale Builder Studio: all builds"
             className={cn(
               'group inline-flex min-w-0 shrink items-center gap-2 rounded-lg text-left transition-colors duration-fast ease-standard',
               showBrandWordmark && 'pe-1.5 hover:bg-surface-hover',
@@ -126,14 +126,14 @@ export function TitleBar({
           >
             <span
               className={cn(
-                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-accent-text transition-colors duration-fast ease-standard',
+                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
                 'group-hover:border-border-default group-hover:bg-surface-hover'
               )}
             >
               <Boxes aria-hidden="true" className="size-4" />
             </span>
             {showBrandWordmark && (
-              <span className="truncate text-sm font-semibold text-fg">Builder Studio</span>
+              <span className="truncate text-sm font-semibold text-fg">Hytale Builder Studio</span>
             )}
           </button>
         </Tip>
@@ -158,7 +158,7 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Open centre drag region */}
+      {/* Open center drag region */}
       <div aria-hidden="true" className="min-w-2 flex-1" />
 
       <div className="workbench-title-actions flex shrink-0 items-center gap-2">
@@ -170,7 +170,7 @@ export function TitleBar({
               aria-keyshortcuts="Control+K"
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-md border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}

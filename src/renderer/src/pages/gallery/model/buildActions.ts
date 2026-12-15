@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { normalizeProjectName, projectNameIssue, slugFromProjectName } from '@shared/project-name'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE, type HytalePatchline } from '@shared/hytale'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { studio } from '@/shared/api/studio'
 import { useSettings } from '@/entities/settings/model/settings'
@@ -29,10 +29,10 @@ export function useNewBuild(
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const settings = useSettings()
-  const defaultVersion = settings.data?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
-  const minecraftVersion = selectedVersion ?? defaultVersion
-  const schematic = useSchematicFile(undefined, minecraftVersion)
+  const defaultPatchline = settings.data?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const [selectedPatchline, setSelectedPatchline] = useState<HytalePatchline | null>(null)
+  const patchline = selectedPatchline ?? defaultPatchline
+  const schematic = useSchematicFile(undefined, patchline)
   // a chosen file names the build when the name is still empty
   const file = {
     ...schematic,
@@ -64,9 +64,9 @@ export function useNewBuild(
     try {
       const created = file.source
         ? (await commitSchematic({ id: file.source.id, name: clean })).build
-        : await studio.builds.create(clean, minecraftVersion)
+        : await studio.builds.create(clean, patchline)
       file.clear()
-      setSelectedVersion(null)
+      setSelectedPatchline(null)
       onOpenChange(false)
       setNameValue('')
       await navigate({ to: '/build/$name', params: { name: created } })
@@ -79,7 +79,7 @@ export function useNewBuild(
   }
   const close = (): void => {
     file.clear()
-    setSelectedVersion(null)
+    setSelectedPatchline(null)
     setFailure('')
     onOpenChange(false)
   }
@@ -89,8 +89,8 @@ export function useNewBuild(
     setName,
     busy,
     failure,
-    minecraftVersion,
-    setSelectedVersion,
+    patchline,
+    setSelectedPatchline,
     file,
     folder,
     rule,

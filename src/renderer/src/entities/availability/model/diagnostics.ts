@@ -7,7 +7,7 @@ import { queryClient, studio } from '@/shared/api/studio'
 async function report(a: Availability): Promise<string> {
   const { version } = await studio.updater.get()
   return [
-    `Builder Studio ${version}, checked ${new Date(a.checkedAt).toISOString()}`,
+    `Hytale Builder Studio ${version}, checked ${new Date(a.checkedAt).toISOString()}`,
     '',
     'Requirements:',
     ...(Object.keys(a.requirements) as Requirement[]).map(

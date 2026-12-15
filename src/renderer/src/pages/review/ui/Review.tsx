@@ -65,6 +65,7 @@ import { cn } from '@/shared/lib/utils'
 import type { Marker } from '@/entities/viewer/ui/BuildViewer'
 import { VIEWS, type ViewName } from '@/entities/viewer/model/look'
 import type { ReviewPin } from '@shared/api'
+import { EMPTY_BLOCK } from '@shared/hytale-edits'
 import { short } from '@/shared/lib/format'
 import { ViewerGrid } from '@/widgets/version-compare/ui/ViewerGrid'
 import { VoxelDiff } from '@/widgets/version-compare/ui/VoxelDiff'
@@ -75,6 +76,10 @@ const CAMERAS = [...(Object.keys(VIEWS) as ViewName[]), 'orbit' as ViewName]
 
 export function Review(): ReactElement {
   const { name } = useParams({ from: '/build/$name/review' })
+  return <ReviewScreen key={name} name={name} />
+}
+
+function ReviewScreen({ name }: { name: string }): ReactElement {
   const navigate = useNavigate()
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
@@ -301,7 +306,7 @@ export function Review(): ReactElement {
             n: nextPin,
             file: stem(path),
             block: p.cell,
-            state: p.state ?? 'minecraft:air',
+            state: p.state ?? EMPTY_BLOCK,
             view,
             text: ''
           })

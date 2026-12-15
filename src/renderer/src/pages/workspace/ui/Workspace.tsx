@@ -12,7 +12,7 @@ import { cancelJob } from '@/entities/job/model/jobs'
 import { lastOf, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { clearShow, matchShow, useBuild, useShow } from '@/entities/build/model/builds'
-import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
+import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { useSaveSettings } from '@/entities/settings/model/save'
 import { type LintRule } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
@@ -37,7 +37,7 @@ import { CanvasState, Stage3D } from './Canvas'
 import { Editor, type EditorTab } from './Editor'
 import { ActivityPane } from './Activity'
 import { DeleteVersion, DraftSettings, StopJob, UpgradeTarget } from './dialogs'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import { ImportSchematicDialog } from '@/features/import-schematic/ui/ImportSchematic'
 import { useBlockEditor } from '@/widgets/block-editor/model/editor'
 
@@ -66,9 +66,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const engine = !!availability?.features.engine.ok
   const { data: build, isLoading, error: buildError, refetch } = useBuild(name)
   const settings = useSettings().data
-  const minecraftVersion =
-    build?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
-  const targetPack = useMinecraftPack(build ? minecraftVersion : undefined)
+  const patchline = build?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const targetPack = useHytalePack(build ? patchline : undefined)
   const jobs = useJobs(useShallow((s) => s.jobs.filter((j) => j.spec.build === name)))
   const job = jobs[0]
   const running = job?.state === 'running'
@@ -96,7 +95,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     !!importDraft &&
     job?.spec.part === 'proto' &&
     job.spec.name === importDraft &&
-    (job.state === 'failed' || job.state === 'cancelled')
+    (job.state === 'failed' || job.state === 'canceled')
   useEffect(() => {
     if (importDraftFailed)
       toast.error('Part imported. Generate a draft to see it in 3D.', { id: importDraft })
@@ -201,7 +200,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     origin: version?.origin,
     hasVersion: !!version,
     newest: !!version && version.path === build?.versions[0]?.path,
-    minecraftVersion: a.minecraftVersion ?? minecraftVersion,
+    patchline: a.patchline ?? patchline,
     pack: a.pack,
     onSelect: a.onPick,
     selectParts: a.partsView
@@ -344,8 +343,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       <WorkspaceToolbar
         buildId={name}
         name={displayName}
-        onUpgradeTarget={() => setUpgradeOpen(true)}
-        canUpgradeTarget={!!build && !running}
         versions={build?.versions ?? []}
         version={version}
         onVersion={setPicked}
@@ -362,6 +359,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         onDraftSettings={() => setDraftOpen(true)}
         canImport={!!build && engine && !running}
         onImport={() => setImportOpen(true)}
+        onUpgradeTarget={() => setUpgradeOpen(true)}
+        canUpgradeTarget={!!build && !running}
         canDelete={!!version && !running}
         onDelete={() => version && setDoomed(version.path)}
         moreRef={moreTrigger}
@@ -417,7 +416,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       />
       <UpgradeTarget
         name={name}
-        current={minecraftVersion}
+        current={patchline}
         open={upgradeOpen}
         onOpenChange={setUpgradeOpen}
         onClosed={() => moreTrigger.current?.focus()}

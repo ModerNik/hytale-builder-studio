@@ -61,11 +61,12 @@ it('runs jobs in the workspace with the shared environment and stages shipping i
   expect(python).toBe(mock.settings!.python)
   expect(args).toEqual(['builds/starter/build.py', 'full'])
   expect(options.cwd).toBe(mock.settings!.workspace)
-  expect(options.env.MCB_WORKSPACE).toBe(mock.settings!.workspace)
-  expect(options.env.MCB_RESOURCES).toBe(mock.settings!.resources)
-  expect(options.env.MCB_SCHEMATICS).toBe(jobs.list()[0].staging)
+  expect(options.env.HYB_WORKSPACE).toBe(mock.settings!.workspace)
+  expect(options.env.HYB_RESOURCES).toBe(mock.settings!.resources)
+  expect(options.env.HYB_PREFABS).toBe(jobs.list()[0].staging)
+  expect(options.env.HYB_SCHEMATICS).toBe(jobs.list()[0].staging)
   expect(jobs.list()[0].staging).toContain(join(mock.settings!.cache, 'ship'))
-  proc.stdout.emit('data', '@mcb {"v":1,"event":"sheet","path":"builds/starter/out/sheet.png"}\n')
+  proc.stdout.emit('data', '@hyb {"v":1,"event":"sheet","path":"builds/starter/out/sheet.png"}\n')
   proc.emit('close', 0)
   expect(jobs.list()[0].state).toBe('done')
   expect(jobs.list()[0].events[0]).toEqual({
@@ -75,12 +76,12 @@ it('runs jobs in the workspace with the shared environment and stages shipping i
   })
   jobs.clear()
   expect(jobs.list()).toEqual([])
-  jobs.run({ build: 'starter', part: 'full', ship: true, format: 'schem' })
+  jobs.run({ build: 'starter', part: 'full', ship: true, format: 'lpf' })
   expect(mock.spawn.mock.calls[1][1]).toEqual([
     'builds/starter/build.py',
     'full',
     '--format',
-    'schem'
+    'lpf'
   ])
 })
 
@@ -91,7 +92,7 @@ it('batches job log lines, in order with events, and keeps the last MAX_JOB_LOG 
   const send = vi.fn()
   const jobs = new JobService(send)
   jobs.run({ build: 'starter', part: 'proto' })
-  proc.stdout.emit('data', 'a\nb\n@mcb {"v":1,"event":"stage","name":"lint"}\nc\n')
+  proc.stdout.emit('data', 'a\nb\n@hyb {"v":1,"event":"stage","name":"lint"}\nc\n')
   proc.stderr.emit('data', 'd\n')
   const sent = (): unknown[] => send.mock.calls.slice(1).map(([u]) => u.lines ?? u.kind)
   expect(sent()).toEqual([['a', 'b'], 'event'])
@@ -118,9 +119,9 @@ it('restarts the bridge after location changes without accepting replies from th
   const next = bridge.call('ping')
   const [python, args, options] = mock.spawn.mock.calls[1]
   expect(python).toBe(mock.settings.python)
-  expect(args).toEqual(['-u', '-m', 'mcb.bridge'])
+  expect(args).toEqual(['-u', '-m', 'hyb.bridge'])
   expect(options.cwd).toBe(mock.settings.workspace)
-  expect(options.env.MCB_CACHE).toBe(mock.settings.cache)
+  expect(options.env.HYB_CACHE).toBe(mock.settings.cache)
   first.emit('exit', 1)
   second.stdout.emit('data', '{"id":2,"type":"result","data":{"protocol":1}}\n')
   await expect(next).resolves.toEqual({ protocol: 1 })

@@ -281,10 +281,6 @@ function stripAutoReviewGist(body: string): string {
   return kept.join('\n').trim()
 }
 
-function shortBlock(state: string): string {
-  return state.replace(/^minecraft:/, '')
-}
-
 function roundToPins(saved: ReviewRound): JournalPin[] {
   return saved.pins.map((p) =>
     'block' in p
@@ -292,7 +288,7 @@ function roundToPins(saved: ReviewRound): JournalPin[] {
           n: p.n,
           file: p.file,
           location: p.block.join(', '),
-          state: shortBlock(p.state),
+          state: p.state,
           text: p.text.trim()
         }
       : {

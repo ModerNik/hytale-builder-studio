@@ -108,8 +108,6 @@ function VersionSelect({
 export function WorkspaceToolbar({
   buildId,
   name,
-  onUpgradeTarget,
-  canUpgradeTarget,
   versions,
   version,
   onVersion,
@@ -126,6 +124,8 @@ export function WorkspaceToolbar({
   onDraftSettings,
   canImport,
   onImport,
+  onUpgradeTarget,
+  canUpgradeTarget,
   canDelete,
   onDelete,
   moreRef,
@@ -133,8 +133,6 @@ export function WorkspaceToolbar({
 }: {
   buildId: string
   name: string
-  onUpgradeTarget: () => void
-  canUpgradeTarget: boolean
   versions: BuildVersion[]
   version: BuildVersion | null
   onVersion: (path: string) => void
@@ -151,6 +149,8 @@ export function WorkspaceToolbar({
   onDraftSettings: () => void
   canImport: boolean
   onImport: () => void
+  onUpgradeTarget: () => void
+  canUpgradeTarget: boolean
   canDelete: boolean
   onDelete: () => void
   moreRef: Ref<HTMLButtonElement>
@@ -253,21 +253,20 @@ export function WorkspaceToolbar({
               if (onMenuCloseFocus()) event.preventDefault()
             }}
           >
-            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
-              Upgrade target…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
               <DropdownMenuShortcut>Ctrl Enter</DropdownMenuShortcut>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>
-              Import schematic…
+              Import prefab
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
+              Change version
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={onDelete}>
-              Delete selected version…
+              Delete selected version
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

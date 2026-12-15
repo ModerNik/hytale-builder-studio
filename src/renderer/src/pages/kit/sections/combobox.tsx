@@ -6,23 +6,28 @@ import { Guidance, Specimen, Specimens } from '../specimen'
 export const meta = { group: 'Forms', title: 'Combobox' }
 
 const blocks: ComboboxOption[] = [
-  'oak_planks',
-  'spruce_planks',
-  'stone_bricks',
-  'deepslate_tiles',
-  'cut_copper',
-  'weathered_copper',
-  'oxidized_cut_copper',
-  'glass_pane',
-  'lantern',
+  'Wood_Oak_Planks',
+  'Wood_Softwood_Planks',
+  'Rock_Stone_Brick',
+  'Rock_Stone_Cobble',
+  'Rock_Basalt',
+  'Rock_Marble',
+  'Rock_Sandstone',
+  'Glass_Clear',
+  'Deco_Lantern',
   'chain'
 ].map((id) => ({
   value: id,
   label: id.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()),
-  description: `minecraft:${id}`,
+  description: id,
   keywords: [id]
 }))
-blocks.push({ value: 'barrier', label: 'Barrier', description: 'Not allowed in builds', disabled: true })
+blocks.push({
+  value: 'barrier',
+  label: 'Barrier',
+  description: 'Not allowed in builds',
+  disabled: true
+})
 
 export default function ComboboxSection(): ReactElement {
   const [block, setBlock] = useState<string | null>('cut_copper')
@@ -62,7 +67,13 @@ export default function ComboboxSection(): ReactElement {
           />
         </Specimen>
         <Specimen label="disabled">
-          <Combobox aria-label="Disabled" options={blocks} value="lantern" onValueChange={() => {}} disabled />
+          <Combobox
+            aria-label="Disabled"
+            options={blocks}
+            value="lantern"
+            onValueChange={() => {}}
+            disabled
+          />
         </Specimen>
         <Specimen label="in a Field with an error">
           <Field label="Roof block" error="Pick a block for the roof" required className="w-full">
@@ -70,13 +81,19 @@ export default function ComboboxSection(): ReactElement {
           </Field>
         </Specimen>
         <Specimen label="empty list">
-          <Combobox aria-label="Empty" options={[]} value={null} onValueChange={() => {}} emptyText="No blocks in this palette" />
+          <Combobox
+            aria-label="Empty"
+            options={[]}
+            value={null}
+            onValueChange={() => {}}
+            emptyText="No blocks in this palette"
+          />
         </Specimen>
       </Specimens>
       <Guidance>
-        Opens on Enter, Space or click; type to filter, arrows to move, Enter to pick, Esc to close (focus
-        returns to the trigger). For async lists pass onSearchChange and loading, and supply the filtered
-        options yourself.
+        Opens on Enter, Space or click; type to filter, arrows to move, Enter to pick, Esc to close
+        (focus returns to the trigger). For async lists pass onSearchChange and loading, and supply
+        the filtered options yourself.
       </Guidance>
     </div>
   )

@@ -1,13 +1,10 @@
 import { createHash } from 'crypto'
 import { statSync } from 'fs'
 import { delimiter, dirname, join, resolve } from 'path'
-import type { Settings } from '@shared/api'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
-
-/** The Minecraft version the engine targets (mcb.config.MC_VERSION). */
-export const MC_VERSION = DEFAULT_MINECRAFT_VERSION
-/** The engine's default pack under the cache (mcb.locations.PACK); r2 flattens sprite objects. */
-export const DEFAULT_PACK = join('packs', `vanilla-${MC_VERSION}-r2.zip`)
+import { isValidAssetPackName, type HytaleExportDestination, type Settings } from '@shared/api'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
+import { findCachedPack } from '../runtime/blocks'
+import { under } from '../workspace/paths'
 
 export function fileRevision(path: string): string {
   const stat = statSync(path, { throwIfNoEntry: false })
@@ -19,12 +16,46 @@ export function fileRevision(path: string): string {
 
 export interface LocationDefaults {
   workspace?: string
-  schematics?: string
-  jar?: string
+  prefabs?: string
+  hytaleHome?: string
+  assetsZip?: string
+  modsDir?: string
   resources: string
   runtime: string
   cache: string
   claude: string
+}
+
+/** Resolves the configured default export destination from `Settings`. */
+export function configuredExportDestination(s: Settings): HytaleExportDestination | null {
+  if (s.exportMode === 'world') {
+    const worldPath = s.exportWorld.trim()
+    return worldPath ? { mode: 'world', worldPath } : null
+  }
+  if (s.exportMode === 'asset-pack') {
+    const modsDir = s.exportModsDir.trim()
+    const packName = s.exportAssetPack.trim()
+    return modsDir && isValidAssetPackName(packName) && under(modsDir, packName)
+      ? { mode: 'asset-pack', modsDir, packName }
+      : null
+  }
+  const dir = s.prefabs.trim()
+  return dir ? { mode: 'folder', dir } : null
+}
+
+/** Effective target directory passed to `HYB_PREFABS` (and `HYB_SCHEMATICS` fallback). */
+export function resolveActiveExportDir(s: Settings): string {
+  if (s.exportMode === 'world' && s.exportWorld.trim()) {
+    return join(s.exportWorld.trim(), 'prefabs')
+  }
+  if (s.exportMode === 'asset-pack' && s.exportModsDir.trim() && s.exportAssetPack.trim()) {
+    const modsDir = s.exportModsDir.trim()
+    const packName = s.exportAssetPack.trim()
+    const packRoot = isValidAssetPackName(packName) ? under(modsDir, packName) : null
+    if (!packRoot) return ''
+    return join(packRoot, 'Server', 'Prefabs')
+  }
+  return s.prefabs
 }
 
 export function resolveLocations(s: Settings, defaults: LocationDefaults): Settings {
@@ -34,11 +65,23 @@ export function resolveLocations(s: Settings, defaults: LocationDefaults): Setti
     s.runtime || (s.runtimeHome ? join(s.runtimeHome, 'current') : defaults.runtime)
   )
   const cache = resolve(s.cache || defaults.cache)
-  const version = s.minecraftVersion ?? MC_VERSION
-  const files = s.minecraftFiles?.[version]
-  const jarPath = files?.jar ?? (version === MC_VERSION ? s.jar : '')
-  const jar = jarPath ? resolve(workspace || '.', jarPath) : defaults.jar || ''
-  const pack = files?.pack ?? (version === MC_VERSION ? s.pack : '')
+  const patchline = s.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const hytaleHome = s.hytaleHome
+    ? resolve(workspace || '.', s.hytaleHome)
+    : defaults.hytaleHome || ''
+  const assetsZip = s.assetsZip ? resolve(workspace || '.', s.assetsZip) : defaults.assetsZip || ''
+  const extraPacks = (s.extraPacks ?? [])
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => resolve(workspace || '.', p))
+  const explicitPack = s.pack ? resolve(workspace || '.', s.pack) : ''
+  const cachedPack = explicitPack || findCachedPack(cache, patchline) || ''
+  const prefabs = s.prefabs ? resolve(workspace || '.', s.prefabs) : defaults.prefabs || ''
+  const exportModsDir = s.exportModsDir
+    ? resolve(workspace || '.', s.exportModsDir)
+    : defaults.modsDir || ''
+  const exportWorld = s.exportWorld ? resolve(workspace || '.', s.exportWorld) : ''
+
   return {
     ...s,
     workspace,
@@ -56,30 +99,26 @@ export function resolveLocations(s: Settings, defaults: LocationDefaults): Setti
         ? resolve(workspace || '.', s.python)
         : s.python
       : join(runtime, 'python.exe'),
-    pack: pack
-      ? resolve(workspace || '.', pack)
-      : join(
-          cache,
-          jar
-            ? join('packs', `vanilla-${version}-r3-${fileRevision(jar)}.zip`)
-            : version === MC_VERSION
-              ? DEFAULT_PACK
-              : join('packs', `vanilla-${version}-r3.zip`)
-        ),
-    jar,
+    hytaleHome,
+    patchline,
+    assetsZip,
+    extraPacks,
+    pack: cachedPack,
     saves: s.saves ? resolve(workspace || '.', s.saves) : '',
-    schematics: s.schematics ? resolve(workspace || '.', s.schematics) : defaults.schematics || '',
+    exportWorld,
+    exportModsDir,
+    prefabs,
     claude: s.claude || defaults.claude
   }
 }
 
 /** One environment for jobs, bridge and agent-launched commands. Never inherit a checkout's PYTHONPATH. */
 export function runtimeEnv(s: Settings): NodeJS.ProcessEnv {
+  const prefabsDir = resolveActiveExportDir(s)
   return {
     ...process.env,
     PYTHONHOME: '',
     PYTHONNOUSERSITE: '1',
-    MPLCONFIGDIR: join(s.cache, 'matplotlib'),
     PATH: s.git
       ? [process.env.PATH, join(s.git, '..')].filter(Boolean).join(delimiter)
       : process.env.PATH,
@@ -89,19 +128,18 @@ export function runtimeEnv(s: Settings): NodeJS.ProcessEnv {
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     PYTHONDONTWRITEBYTECODE: '1',
-    MCB_EVENTS: '1',
-    MCB_WORKSPACE: s.workspace,
-    MCB_RESOURCES: s.resources,
-    MCB_RUNTIME: s.runtime,
-    MCB_CACHE: s.cache,
-    MCB_ASSETS: s.assets,
-    MCB_PACK: s.pack,
-    MCB_PYTHON: s.python,
-    MCB_SCHEMATICS: s.schematics,
-    MCB_MC_JAR: s.jar,
-    SCHEMATICA_MC_VERSION: s.minecraftVersion ?? MC_VERSION,
-    SCHEMATICA_MINECRAFT_DATA:
-      (s.python !== join(s.runtime, 'python.exe') && process.env.SCHEMATICA_MINECRAFT_DATA) ||
-      join(s.resources, '.claude/skills/schematica/minecraft_data')
+    HYB_EVENTS: '1',
+    HYB_WORKSPACE: s.workspace,
+    HYB_RESOURCES: s.resources,
+    HYB_RUNTIME: s.runtime,
+    HYB_CACHE: s.cache,
+    HYB_ASSETS: s.assets,
+    HYB_HYTALE_HOME: s.hytaleHome,
+    HYB_PATCHLINE: s.patchline,
+    HYB_EXTRA_PACKS: s.extraPacks.length ? JSON.stringify(s.extraPacks) : '',
+    HYB_PACK: s.pack,
+    HYB_PYTHON: s.python,
+    HYB_PREFABS: prefabsDir,
+    HYB_SCHEMATICS: prefabsDir
   }
 }

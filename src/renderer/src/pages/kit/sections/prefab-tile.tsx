@@ -11,7 +11,7 @@ const COPPER = ['#6c9f8a', '#5e8c7c', '#b4694c', '#8a5a44']
 const PREFABS = [
   { name: 'lamp_room_copper', image: sprite(COPPER, 1), blocks: 312, warnings: 0 },
   { name: 'gallery_railing', image: sprite(STONE, 2), blocks: 96, warnings: 1 },
-  { name: 'deepslate_brick_base_course', image: sprite(STONE, 3), blocks: 1204, warnings: 3 },
+  { name: 'basalt_brick_base_course', image: sprite(STONE, 3), blocks: 1204, warnings: 3 },
   { name: 'missing_sprite', image: null, blocks: 18, warnings: 0 }
 ]
 
@@ -24,7 +24,7 @@ export default function PrefabTileSection(): ReactElement {
             <PrefabTile
               key={p.name}
               {...p}
-              tooltip={`Top blocks: stone_bricks, andesite${p.warnings ? ` · ${p.warnings} floating` : ''}`}
+              tooltip={`Top blocks: Rock_Stone_Brick, Rock_Shale${p.warnings ? ` · ${p.warnings} support` : ''}`}
               copyText={`assets/${p.name}`}
             />
           ))}

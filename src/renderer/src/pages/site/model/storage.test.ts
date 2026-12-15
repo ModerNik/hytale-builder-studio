@@ -43,9 +43,9 @@ describe('Location site state persistence', () => {
     const state: SiteStoredState = {
       version: 1,
       world: 'C:\\saves\\Survival',
-      dimension: 'nether',
+      dimension: 'overworld',
       mode: 'build',
-      versionPath: 'builds/keep/out/v3.litematic',
+      versionPath: 'builds/keep/out/v3.prefab.json',
       cameraMode: 'iso',
       lighting: 'game',
       areaBox: [-20, -10, 40, 50],

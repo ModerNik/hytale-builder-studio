@@ -6,39 +6,39 @@ import { Cell, Grid, Sub } from '../composites-demo'
 
 export const meta = { group: 'Code', title: 'Code block and log viewer' }
 
-const BUILD_PY = `from mcb import Canvas, blocks as b
+const BUILD_PY = `from hyb import Canvas, blocks as b
 
 def build(c: Canvas) -> None:
     with c.op("keep"):
-        c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)
-        c.ring(y=22, radius=8, block=b.cobblestone_wall)
+        c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)
+        c.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)
     with c.op("keep/roof"):
-        c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks, stairs=b.dark_oak_stairs)
+        c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Oak_Planks, stairs=b.Wood_Oak_Stairs)
     with c.op("gatehouse"):
-        c.arch((16, 0, 4), width=5, height=7, block=b.stone_bricks)  # long line: wraps when Wrap is on, scrolls sideways when off
+        c.arch((16, 0, 4), width=5, height=7, block=b.Rock_Stone_Brick)  # long line: wraps when Wrap is on, scrolls sideways when off
 `
 
 const SCRIPT = [
-  '@mcb job proto builds/stone_watchtower/build.py',
-  '@mcb stage generate',
+  '@hyb job proto builds/stone_watchtower/build.py',
+  '@hyb stage generate',
   'generated 9211 blocks in 2.4 s',
-  '@mcb stage lint',
-  'lint: floating 0, unattached 0, gravity 2, halves 1',
-  'WARNING: leaves may decay at 12 64 -3',
-  '@mcb stage hollow',
+  '@hyb stage lint',
+  'lint: filler_broken 0, support 0, dark 2',
+  'WARNING: dark interior at 12 64 -3',
+  '@hyb stage hollow',
   'hollow: removed 2314 hidden blocks',
-  '@mcb stage write',
-  'wrote builds/stone_watchtower/out/stone_watchtower_v3.litematic',
-  '@mcb stage render',
+  '@hyb stage write',
+  'wrote builds/stone_watchtower/out/stone_watchtower_v3.prefab.json',
+  '@hyb stage render',
   'render: 6 views → out/stone_watchtower_v3_3d/sheet.png',
-  '@mcb done 14.2 s'
+  '@hyb done 14.2 s'
 ]
 const FAILED = [
-  '@mcb job check builds/stone_watchtower/build.py',
+  '@hyb job check builds/stone_watchtower/build.py',
   'Traceback (most recent call last):',
   '  File "builds/stone_watchtower/build.py", line 9, in build',
-  '    c.arch((16, 0, 4), width=5, height=7, block=b.stone_brick)',
-  "AttributeError: module 'mcb.blocks' has no attribute 'stone_brick'. Did you mean: 'stone_bricks'?",
+  '    c.arch((16, 0, 4), width=5, height=7, block=b.Rock_Stone_Brik)',
+  "AttributeError: module 'hyb.blocks' has no attribute 'Rock_Stone_Brik'. Did you mean: 'Rock_Stone_Brick'?",
   'job failed after 0.8 s'
 ]
 

@@ -68,7 +68,7 @@ import { plain } from '@/shared/lib/format'
 import { ImportDialog } from '@/features/import-projects/ui/ImportProjects'
 import { SchematicFileField } from '@/features/import-schematic/ui/ImportSchematic'
 import { useFixIssue } from '@/entities/availability/model/setupFix'
-import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
+import { HytalePatchlineSelect } from '@/entities/settings/ui/HytalePatchlineSelect'
 import { openSetup, useDeleteBuild, useNewBuild, useRenameBuild } from '../model/buildActions'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
@@ -102,7 +102,12 @@ export function Gallery(): ReactElement {
   const [state, setState] = useState<BuildState | 'all'>('all')
   const [sort, setSort] = useState<Sort>('changed')
   const workspace = settings?.workspace ?? ''
+  const [layoutFor, setLayoutFor] = useState(workspace)
   const [layout, setLayoutState] = useState<Layout>(() => readLayout(workspace))
+  if (layoutFor !== workspace) {
+    setLayoutFor(workspace)
+    setLayoutState(readLayout(workspace))
+  }
   const setLayout = (l: Layout): void => {
     setLayoutState(l)
     try {
@@ -171,7 +176,7 @@ export function Gallery(): ReactElement {
           </Button>
         }
       >
-        Builder Studio keeps your builds in a workspace folder. Choose one to start.
+        Hytale Builder Studio keeps your builds in a workspace folder. Choose one to start.
       </EmptyState>
     )
   else if (builds.isError)
@@ -516,8 +521,8 @@ function NewBuildDialog({
     setName,
     busy,
     failure,
-    minecraftVersion,
-    setSelectedVersion,
+    patchline,
+    setSelectedPatchline,
     file,
     folder,
     rule,
@@ -568,15 +573,15 @@ function NewBuildDialog({
             />
           </Field>
           <Field
-            label="Minecraft target"
-            hint="New versions from this build use this game version."
+            label="Hytale patchline"
+            hint="New versions from this build use this Hytale patchline."
           >
-            <MinecraftVersionSelect
-              value={minecraftVersion}
+            <HytalePatchlineSelect
+              value={patchline}
               disabled={busy || file.choosing}
               onChange={(next) => {
                 file.clear()
-                setSelectedVersion(next)
+                setSelectedPatchline(next)
               }}
             />
           </Field>
@@ -678,7 +683,7 @@ function DeleteBuild({
         {size.data !== undefined ? `, ${(size.data / 1e6).toFixed(1)} MB` : ''}) goes to the Recycle
         Bin.
       </p>
-      <p>Full builds already copied to the game’s schematics folder are not touched.</p>
+      <p>Full builds already copied to the prefabs folder are not touched.</p>
     </ConfirmDestructive>
   )
 }

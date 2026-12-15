@@ -10,7 +10,7 @@ import {
   loadResources,
   releaseResources,
   type BlockColorMap,
-  type Resources
+  type HytaleResources
 } from '../lib/render'
 import {
   applyLook,
@@ -22,7 +22,8 @@ import {
 } from '../model/look'
 import { readBlock, type Cell, type CellBounds } from '../model/inspection'
 import type { Orientation } from '../model/axis-gizmo'
-import { AIR, cellKey, layerCells, type EditLayer } from '../model/edits'
+import { cellKey, layerCells, type EditLayer } from '../model/edits'
+import { formatCellState } from '@shared/hytale-edits'
 import { useProjection, type Projection } from '../model/projection'
 import { distanceOf, legs, type Measure } from '../model/ruler'
 import { drive, type CamState, type ViewSync } from '../model/view-sync'
@@ -47,6 +48,8 @@ export interface ViewerHit {
   normal: Cell
   adjacent: Cell
   state: string | undefined
+  /** Resolved multi-block origin cell when `cell` is a filler cell. */
+  origin?: Cell
 }
 export interface ViewerPick extends ViewerHit {
   add: boolean // shift was held
@@ -60,11 +63,11 @@ export interface EditBox {
 }
 const BOX_TONES = {
   hover: '--fg',
-  place: '--accent-solid',
+  place: '--primary-solid',
   erase: '--danger-solid',
-  select: '--accent-solid'
+  select: '--primary-solid'
 } as const
-/** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is cancelled. */
+/** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is canceled. */
 export type StrokePhase = 'start' | 'move' | 'end' | 'cancel'
 /** A cell a tool is about to change (DESIGN › Edit ghost): tinted with `color`, or removed. */
 export interface GhostCell {
@@ -93,8 +96,8 @@ export interface ViewerOverlayFile {
 }
 
 interface Props {
-  src: string | null // build:// URL of a .litematic
-  pack: string // mcpack:// URL of the jar-built pack
+  src: string | null // build:// URL of a .prefab.json or .lpf
+  pack: string // hypack:// URL of the cached Hytale pack
   view: ViewName
   onViewChange?: (view: ViewName) => void
   /** Change it to turn the camera to `view` again, even when `view` did not change. */
@@ -138,7 +141,7 @@ interface Props {
   // more files drawn over the build, cell for cell from the min corner (the voxel diff's tinted glass)
   overlays?: ViewerOverlayFile[]
   onOverlayProgress?: (key: string, progress: BridgeProgress | null) => void
-  /** Incoming schematic, positioned by its destination minimum corner. */
+  /** Incoming prefab, positioned by its destination minimum corner. */
   placement?: {
     src: string
     position: Cell
@@ -151,14 +154,14 @@ interface Props {
 const MARKERS = 'studio-markers'
 type Box = CellBounds
 
-/** Handles in the axis colours, the hovered one in the focus ring's. */
+/** Handles in the axis colors, the hovered one in the focus ring's. */
 function axisColors(controls: TransformControls): void {
   const color = (token: string): THREE.Color =>
     new THREE.Color().setStyle(cssColor(token), THREE.LinearSRGBColorSpace)
   controls.setColors(color('--axis-x'), color('--axis-y'), color('--axis-z'), color('--focus-ring'))
 }
 
-/** The cells' extent in world units: cell centres sit on integer coordinates. */
+/** The cells' extent in world units: cell centers sit on integer coordinates. */
 const cellBox = (b: Box): THREE.Box3 =>
   new THREE.Box3(
     new THREE.Vector3(...b.min).subScalar(0.5),
@@ -181,14 +184,30 @@ function focusCell(renderer: Renderer, cell: Cell): void {
   cm.lookAt(target.clone().addScaledVector(dir, 24), target)
 }
 
-/** Block colours for the colour-only fallback (no texture pack), from the engine's measured colours. */
+/** Block colors for the color-only fallback (no Hytale assets), from the cached pack or installed resource. */
 async function blockColors(): Promise<BlockColorMap | null> {
-  try {
-    const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
-    return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
-  } catch {
-    return null
+  for (const url of [
+    'hypack://colors/release.json',
+    resourceUrl('lib/hyb/data/block_colors.json')
+  ]) {
+    try {
+      const r = await fetch(url)
+      if (r.ok) return ((await r.json()) as { colors: BlockColorMap }).colors
+    } catch {
+      // try fallback
+    }
   }
+  return null
+}
+
+function encodeObjCell(
+  obj: ReturnType<Renderer['getPrefab']> | undefined,
+  x: number,
+  y: number,
+  z: number
+): string | null {
+  const cell = obj?.cellAt(x, y, z)
+  return cell ? formatCellState(cell) : null
 }
 
 /** Light-gray lines `step` blocks apart under the build, through the corner of cell `origin`. */
@@ -208,6 +227,81 @@ function gridUnder(box: Box, origin: Cell, step: number): THREE.LineSegments {
   )
   grid.position.y = box.min[1] - 0.5
   return grid
+}
+
+/** Reusable dynamic-capacity InstancedMesh for tool ghost previews (avoids per-frame GPU teardown). */
+class GhostPool {
+  private renderer: Renderer | null = null
+  private geo: THREE.BoxGeometry | null = null
+  private mat: THREE.MeshBasicMaterial | null = null
+  private mesh: THREE.InstancedMesh | null = null
+  private capacity = 0
+
+  sync(renderer: Renderer, ghost: GhostCell[] | undefined): void {
+    if (!ghost?.length) {
+      if (this.mesh && this.renderer === renderer && this.mesh.visible) {
+        this.mesh.count = 0
+        this.mesh.visible = false
+        renderer.invalidate()
+      }
+      return
+    }
+    const nextCap = (n: number): number => {
+      let cap = 64
+      while (cap < n) cap *= 2
+      return cap
+    }
+    if (!this.mesh || this.renderer !== renderer) {
+      this.dispose()
+      this.geo = new THREE.BoxGeometry(1.04, 1.04, 1.04)
+      this.mat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0.45,
+        depthTest: false,
+        depthWrite: false
+      })
+      this.capacity = nextCap(ghost.length)
+      this.mesh = new THREE.InstancedMesh(this.geo, this.mat, this.capacity)
+      this.mesh.frustumCulled = false
+      this.mesh.renderOrder = 18
+      renderer.scene.add(this.mesh)
+      this.renderer = renderer
+    } else if (this.capacity < ghost.length) {
+      this.capacity = nextCap(ghost.length)
+      const next = new THREE.InstancedMesh(this.geo!, this.mat!, this.capacity)
+      next.frustumCulled = false
+      next.renderOrder = 18
+      this.mesh.removeFromParent()
+      this.mesh.dispose()
+      renderer.scene.add(next)
+      this.mesh = next
+    }
+    const [accent, danger] = [cssColor('--primary-solid'), cssColor('--danger-solid')]
+    const m = new THREE.Matrix4()
+    const c = new THREE.Color()
+    for (let i = 0; i < ghost.length; i++) {
+      const g = ghost[i]
+      this.mesh.setMatrixAt(i, m.makeTranslation(...g.cell))
+      this.mesh.setColorAt(i, c.set(g.erase ? danger : (g.color ?? accent)))
+    }
+    this.mesh.count = ghost.length
+    this.mesh.visible = true
+    this.mesh.instanceMatrix.needsUpdate = true
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    renderer.invalidate()
+  }
+
+  dispose(): void {
+    this.mesh?.removeFromParent()
+    this.mesh?.dispose()
+    this.geo?.dispose()
+    this.mat?.dispose()
+    this.mesh = null
+    this.geo = null
+    this.mat = null
+    this.renderer = null
+    this.capacity = 0
+  }
 }
 
 /** X and Z lines on the floor through the corner of cell `origin`: solid toward plus, faint toward minus. */
@@ -314,7 +408,9 @@ export function BuildViewer({
     src: string | null
   } | null>(null)
   const inspected = useRef<Props['inspectCell']>(null)
-  const [ready, setReady] = useState(false) // renderer and pack loaded
+  const rendererSeq = useRef(0)
+  const [rendererRev, setRendererRev] = useState(0) // monotonic revision of the mounted renderer/pack
+  const ready = rendererRev > 0
   const [orientation, setOrientation] = useState<Orientation>([0, 0, 0, 1])
   const [said, setSaid] = useState({ text: null as string | null, at: 0 }) // the gizmo's last choice
   const projection = useProjection((s) => s.projection)
@@ -351,12 +447,17 @@ export function BuildViewer({
   const [status, setStatus] = useState('') // a load failure
   const [progress, setProgress] = useState<{ label: string; frac?: number } | null>(null)
   const box = useRef<Box | null>(null)
-  const originals = useRef(new Map<string, string>()) // the file's blocks under the hand edits
+  const originals = useRef(new Map<string, string | null>()) // the file's encoded cells under hand edits
   const editing = useRef(Promise.resolve()) // one apply at a time
-  const main = (): ReturnType<Renderer['getSchematic']> => r.current?.getSchematic(mainId.current)
-  // under a hand edit, the file's block is the one the edit replaced
+  const main = (): ReturnType<Renderer['getPrefab']> => r.current?.getPrefab(mainId.current)
+  // under a hand edit, the file's cell is the one the edit replaced
   const reader = useRef<BlockReader>({
-    at: (c) => originals.current.get(cellKey(c)) ?? main()?.blockAt(...c) ?? null,
+    at: (c) => {
+      const k = cellKey(c)
+      return originals.current.has(k)
+        ? (originals.current.get(k) ?? null)
+        : encodeObjCell(main(), ...c)
+    },
     box: () => main()?.box ?? null
   })
   const frameBounds = (): THREE.Box3 | null => {
@@ -376,26 +477,33 @@ export function BuildViewer({
     canvasEl.current = canvas
     let disposed = false
     let cleanup = (): void => {}
-    const load = async (): Promise<Resources> => {
+    const load = async (): Promise<HytaleResources> => {
       const res = await fetch(pack)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
+      if (!res.ok) throw new Error(`Hytale assets: ${res.status}`)
       return loadResources(await res.arrayBuffer())
     }
     // the pack is parsed and the atlas built once for every shared viewer
     const resources = shared ? acquireResources(`pack:${pack}`, load) : load()
     void resources
       .catch((e) => {
-        console.warn('viewer: no texture pack, drawing block colours', e)
+        console.warn('viewer: no Hytale assets, drawing block colors', e)
         return null
       })
       .then(async (res) => {
         const colors = res ? null : await blockColors()
-        if (!disposed) cleanup = create(res, colors)
+        if (disposed) {
+          if (!shared) res?.dispose()
+          return
+        }
+        cleanup = create(res, colors)
       })
-    const create = (resources: Resources | null, colors: BlockColorMap | null): (() => void) => {
+    const create = (
+      resources: HytaleResources | null,
+      colors: BlockColorMap | null
+    ): (() => void) => {
       const renderer = new Renderer(canvas, { resources, colors })
       r.current = renderer
-      setReady(true)
+      setRendererRev(++rendererSeq.current)
       // dev-only handles for measuring frame cost from DevTools
       const dev = window as unknown as { __viewer?: Renderer; __viewers?: Set<Renderer> }
       // `||` not `??=`: React Compiler can't compile `??=` and would skip the whole viewer
@@ -424,11 +532,13 @@ export function BuildViewer({
         r.current = null
         dev.__viewers?.delete(renderer)
         renderer.dispose()
+        if (!shared) resources?.dispose()
       }
     }
     return () => {
       disposed = true
       cleanup()
+      setRendererRev(0)
       // kept warm at zero references: the next build opens without parsing the pack again
       if (shared) releaseResources(`pack:${pack}`)
       canvas.remove()
@@ -444,7 +554,7 @@ export function BuildViewer({
     box.current = null
     originals.current = new Map()
     latest.current.onReader?.(null)
-    if (!ready || !renderer) return
+    if (!rendererRev || !renderer) return
     let stale = false
     t0.current = performance.now()
     setStatus('')
@@ -460,7 +570,7 @@ export function BuildViewer({
       if (!src) return
       const buf = await (await fetch(src)).arrayBuffer()
       if (stale) return
-      const obj = await renderer.loadSchematic(id, buf, {
+      const obj = await renderer.loadPrefab(id, buf, {
         onProgress: (frac) => !stale && setProgress({ label: 'Preparing preview…', frac }),
         stale: () => stale
       })
@@ -470,7 +580,7 @@ export function BuildViewer({
       box.current = obj.box
       setProgress(null)
       latest.current.onStats?.({
-        dims: obj.schematic.size,
+        dims: obj.volume.size,
         loadMs: Math.round(performance.now() - t0.current)
       })
       latest.current.onReader?.(reader.current)
@@ -483,12 +593,12 @@ export function BuildViewer({
     return () => {
       stale = true
     }
-  }, [ready, src])
+  }, [rendererRev, src])
 
   useEffect(() => {
     const renderer = r.current
     const canvas = canvasEl.current
-    if (!ready || !renderer || !canvas || !placementSrc) return
+    if (!rendererRev || !renderer || !canvas || !placementSrc) return
     let stale = false
     let dispose = (): void => {}
     const id = 'placement-' + mainId.current
@@ -499,7 +609,7 @@ export function BuildViewer({
       if (!res.ok) throw new Error(`incoming schematic: ${res.status}`)
       const data = await res.arrayBuffer()
       if (stale) return
-      const obj = await renderer.loadSchematic(id, data, { stale: () => stale })
+      const obj = await renderer.loadPrefab(id, data, { stale: () => stale })
       if (!obj || stale || !latestPlacement.current) return
 
       const target = new THREE.Group()
@@ -563,9 +673,9 @@ export function BuildViewer({
     return () => {
       stale = true
       dispose()
-      renderer.removeSchematic(id)
+      renderer.removePrefab(id)
     }
-  }, [ready, placementSrc, src])
+  }, [rendererRev, placementSrc, src])
 
   const [placementX, placementY, placementZ] = placement?.position ?? []
   const placementEnabled = placement?.enabled
@@ -605,7 +715,7 @@ export function BuildViewer({
     const renderer = r.current
     const canvas = canvasEl.current
     const first = latestTransform.current
-    if (!ready || !renderer || !canvas || !first) return
+    if (!rendererRev || !renderer || !canvas || !first) return
     const cameras = renderer.cameras
     const target = new THREE.Object3D()
     target.position.set(...first.at)
@@ -648,7 +758,7 @@ export function BuildViewer({
       ray.setFromCamera(ndc, cameras.active)
       level.constant = -target.position.y
       const p = ray.ray.intersectPlane(level, new THREE.Vector3())
-      // from +Z towards +X: a clockwise turn seen from above makes it smaller
+      // from +Z toward +X: a clockwise turn seen from above makes it smaller
       return p && Math.atan2(p.x - target.position.x, p.z - target.position.z)
     }
     let pressed: PointerEvent | null = null
@@ -701,7 +811,7 @@ export function BuildViewer({
       handleTarget.current = null
       renderer.invalidate()
     }
-  }, [ready, transforming, src])
+  }, [rendererRev, transforming, src])
   const [tx, ty, tz] = transform?.at ?? []
   useEffect(() => {
     if (tx === undefined || ty === undefined || tz === undefined) return
@@ -754,7 +864,7 @@ export function BuildViewer({
 
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !ready || !showGizmo) return
+    if (!renderer || !rendererRev || !showGizmo) return
     const cm = renderer.cameras
     let frame: number | null = null
     const update = (): void => {
@@ -773,13 +883,13 @@ export function BuildViewer({
       if (frame !== null) cancelAnimationFrame(frame)
       cm.removeEventListener('change', update)
     }
-  }, [ready, showGizmo])
+  }, [rendererRev, showGizmo])
 
   // the floor grid's step: lines stay 8px apart on screen as the view zooms (DESIGN › Floor grid)
   const [step, setStep] = useState(1)
   useEffect(() => {
     const cm = r.current?.cameras
-    if (!ready || !cm) return
+    if (!rendererRev || !cm) return
     const update = (): void => {
       const cam = cm.active
       const h = holder.current?.clientHeight
@@ -793,7 +903,7 @@ export function BuildViewer({
     update()
     cm.addEventListener('change', update)
     return () => cm.removeEventListener('change', update)
-  }, [ready])
+  }, [rendererRev])
 
   // the floor grid and the ground axes
   useEffect(() => {
@@ -821,11 +931,11 @@ export function BuildViewer({
   useEffect(() => {
     const renderer = r.current
     if (!renderer || !main() || !loaded) return
-    // cells are centred on integer coordinates: cell y spans [y - 0.5, y + 0.5]; the plane sits a hair above
+    // cells are centered on integer coordinates: cell y spans [y - 0.5, y + 0.5]; the plane sits a hair above
     // the top faces it keeps, or depth precision clips them in streaks
     const planes =
       clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), clipY + 0.501)] : []
-    for (const s of renderer.getAllSchematics()) s.clippingPlanes = planes
+    for (const s of renderer.getAllPrefabs()) s.clippingPlanes = planes
     renderer.invalidate()
   }, [clipY, loaded, overlaid])
 
@@ -845,7 +955,7 @@ export function BuildViewer({
     ;(async () => {
       for (const [i, url] of urls.entries()) {
         const existing = overlayFiles.current.get(url)
-        if (existing && renderer.getSchematic(existing)) {
+        if (existing && renderer.getPrefab(existing)) {
           next.set(url, existing)
           continue
         }
@@ -855,7 +965,7 @@ export function BuildViewer({
         if (stale) return
         const id = `overlay-${run}-${i}`
         created.push(id)
-        const o = await renderer.loadSchematic(id, buf, {
+        const o = await renderer.loadPrefab(id, buf, {
           stale: () => stale,
           onProgress: (fraction) => {
             if (!stale) notify({ stage: 'meshing', fraction })
@@ -867,7 +977,7 @@ export function BuildViewer({
       }
       if (stale) return
       renderer.setSelection([], 0)
-      for (const [url, id] of overlayFiles.current) if (!next.has(url)) renderer.removeSchematic(id)
+      for (const [url, id] of overlayFiles.current) if (!next.has(url)) renderer.removePrefab(id)
       overlayFiles.current = next
       overlayIds.current = [...next.values()]
       committedOverlayKey.current = overlayKey
@@ -875,7 +985,7 @@ export function BuildViewer({
       setOverlaid((n) => n + 1)
       notify(null)
     })().catch((e) => {
-      for (const id of created) renderer.removeSchematic(id)
+      for (const id of created) renderer.removePrefab(id)
       if (!stale) {
         notify(null)
         setStatus(`overlay failed: ${e}`)
@@ -885,7 +995,7 @@ export function BuildViewer({
       stale = true
       notify(null)
       for (const id of created)
-        if (![...overlayFiles.current.values()].includes(id)) renderer.removeSchematic(id)
+        if (![...overlayFiles.current.values()].includes(id)) renderer.removePrefab(id)
     }
   }, [overlayKey, loaded])
   const visibleKey = JSON.stringify(
@@ -897,7 +1007,7 @@ export function BuildViewer({
     const selected: string[] = []
     for (const file of overlayLatest.current.overlays) {
       const id = overlayFiles.current.get(file.src)
-      const o = id && renderer.getSchematic(id)
+      const o = id && renderer.getPrefab(id)
       if (!o) continue
       o.visible = file.visible
       o.maskOnly = !!file.maskOnly
@@ -905,13 +1015,13 @@ export function BuildViewer({
     }
     const planes =
       clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), clipY + 0.501)] : []
-    renderer.setSelection(selected, cssColor('--accent-solid'), planes)
+    renderer.setSelection(selected, cssColor('--primary-solid'), planes)
     const obj = main()
     if (obj) obj.visible = !overlayLatest.current.hideBuild
     renderer.invalidate()
   }, [visibleKey, overlaid, overlayKey, hideBuild, loaded, clipY, look, theme])
 
-  // markers (lint cells): small coloured cubes in the schematic group
+  // markers (lint cells): small colored cubes in the schematic group
   // keyed by content: callers rebuild the array every render, and each rebuild makes new GPU objects
   const markerKey = JSON.stringify(markers)
   useEffect(() => {
@@ -991,7 +1101,9 @@ export function BuildViewer({
     )
       return
     inspected.current = pending.request
-    const picked = readBlock(pending.request.cell, box.current, (...cell) => obj.blockAt(...cell))
+    const picked = readBlock(pending.request.cell, box.current, (...cell) =>
+      encodeObjCell(obj, ...cell)
+    )
     if (!picked) return
     const adjacent = [picked.cell[0], picked.cell[1] + 1, picked.cell[2]] as Cell
     latest.current.onPick?.({
@@ -1009,7 +1121,7 @@ export function BuildViewer({
   // (schematic coordinates are world coordinates: every file's cells sit at their own coordinates)
   useEffect(() => {
     const renderer = r.current
-    if (!sync || !renderer || !ready) return
+    if (!sync || !renderer || !rendererRev) return
     const el = holder.current!
     const me = syncOwner.current
     const take = (): void => drive(sync, me)
@@ -1044,9 +1156,9 @@ export function BuildViewer({
       cm.removeEventListener('change', publish)
       if (sync.driver === me) sync.driver = null
     }
-  }, [sync, ready])
+  }, [sync, rendererRev])
 
-  // pick: a click (not a drag) raycasts the schematic meshes; half a block against the face normal, rounded.
+  // pick: a click (not a drag) raycasts the schematic meshes; nudged slightly inward against the face normal, rounded.
   // Hover does the same while the pointer moves with no button held, once a frame.
   useEffect(() => {
     const el = holder.current! // clicks bubble up from the canvas the renderer effect creates
@@ -1065,7 +1177,7 @@ export function BuildViewer({
       ray.setFromCamera(ndc, renderer.cameras.active)
       // the build and the overlays share one coordinate space, so a hit on either is a cell of the build
       const meshes: THREE.Object3D[] = []
-      for (const s of [obj, ...overlayIds.current.map((id) => renderer.getSchematic(id))])
+      for (const s of [obj, ...overlayIds.current.map((id) => renderer.getPrefab(id))])
         if (s?.visible)
           s.group.traverse(
             (o) =>
@@ -1077,14 +1189,20 @@ export function BuildViewer({
         .find((h) => clip === null || h.point.y <= clip + 0.5 + 1e-3)
       if (!hit?.face) return null
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-      const p = hit.point.clone().addScaledVector(n, -0.5)
+      const p = hit.point.clone().addScaledVector(n, -0.005)
       const cell = [Math.round(p.x), Math.round(p.y), Math.round(p.z)] as Cell
       // the face's axis: block models have slanted faces too (stairs, rails), so take the largest component
       const axis = [n.x, n.y, n.z].map(Math.abs).reduce((a, v, i, all) => (v > all[a] ? i : a), 0)
       const normal = [0, 0, 0] as Cell
       normal[axis] = Math.sign([n.x, n.y, n.z][axis])
       const adjacent = cell.map((c, i) => c + normal[i]) as Cell
-      return { cell, normal, adjacent, state: obj.blockAt(...cell) ?? undefined }
+      const state = encodeObjCell(obj, ...cell) ?? undefined
+      const resolved = obj.resolveOrigin(...cell)
+      const origin =
+        resolved && (resolved[0] !== cell[0] || resolved[1] !== cell[1] || resolved[2] !== cell[2])
+          ? resolved
+          : undefined
+      return { cell, normal, adjacent, state, origin }
     }
     // a drawing drag: the pointer that started it on the build; orbit waits until it ends
     let stroke: number | null = null
@@ -1161,22 +1279,27 @@ export function BuildViewer({
   useEffect(() => {
     const obj = main()
     if (!obj || !loaded || !edits) return
-    editing.current = editing.current.then(async () => {
-      const layer = latest.current.edits
-      if (main() !== obj || !layer) return
-      const cells = layerCells(layer, originals.current, (c) => obj.blockAt(...c) ?? AIR)
-      if (!cells.length) return
-      await obj.apply(cells)
-      if (main() !== obj) return
-      box.current = obj.box
-      r.current?.invalidate()
-    })
+    editing.current = editing.current
+      .then(async () => {
+        const layer = latest.current.edits
+        if (main() !== obj || !layer) return
+        const cells = layerCells(layer, originals.current, (c) => encodeObjCell(obj, ...c))
+        if (!cells.length) return
+        await obj.apply(cells)
+        if (main() !== obj) return
+        box.current = obj.box
+        r.current?.invalidate()
+      })
+      .catch((e) => {
+        console.error('viewer: failed to apply hand edits', e)
+        if (main() === obj) setStatus(`edit failed: ${e instanceof Error ? e.message : String(e)}`)
+      })
   }, [edits, loaded])
 
   // the editor's boxes, outside the build's group so picking and the look's bounds skip them
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !editBoxes?.length) return
+    if (!rendererRev || !renderer || !editBoxes?.length) return
     const group = new THREE.Group()
     for (const { min, max, tone } of editBoxes) {
       const color = cssColor(BOX_TONES[tone])
@@ -1216,44 +1339,29 @@ export function BuildViewer({
       })
       renderer.invalidate()
     }
-  }, [editBoxes, theme])
+  }, [editBoxes, theme, rendererRev])
 
-  // the cells a tool is about to change: one instanced cube each, drawn through the build
+  // the cells a tool is about to change: one reusable dynamic-capacity InstancedMesh drawn through the build
+  const ghostPool = useRef<GhostPool | null>(null)
+  useEffect(() => {
+    const pool = new GhostPool()
+    ghostPool.current = pool
+    return () => {
+      pool.dispose()
+      if (ghostPool.current === pool) ghostPool.current = null
+    }
+  }, [rendererRev])
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !ghost?.length) return
-    const geo = new THREE.BoxGeometry(1.04, 1.04, 1.04)
-    const mat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0.45,
-      depthTest: false,
-      depthWrite: false
-    })
-    const mesh = new THREE.InstancedMesh(geo, mat, ghost.length)
-    const [accent, danger] = [cssColor('--accent-solid'), cssColor('--danger-solid')]
-    const m = new THREE.Matrix4()
-    const c = new THREE.Color()
-    ghost.forEach((g, i) => {
-      mesh.setMatrixAt(i, m.makeTranslation(...g.cell))
-      mesh.setColorAt(i, c.set(g.erase ? danger : (g.color ?? accent)))
-    })
-    mesh.renderOrder = 18
-    renderer.scene.add(mesh)
-    renderer.invalidate()
-    return () => {
-      mesh.removeFromParent()
-      mesh.dispose()
-      geo.dispose()
-      mat.dispose()
-      renderer.invalidate()
-    }
-  }, [ghost, theme])
+    if (!rendererRev || !renderer) return
+    ghostPool.current?.sync(renderer, ghost)
+  }, [ghost, theme, rendererRev])
 
-  // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colours, then a dashed straight line
+  // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colors, then a dashed straight line
   const measureKey = measure ? JSON.stringify(measure) : null
   useEffect(() => {
     const renderer = r.current
-    if (!renderer || !measureKey) return
+    if (!rendererRev || !renderer || !measureKey) return
     const m = JSON.parse(measureKey) as Measure
     const group = new THREE.Group()
     const line = (a: Cell, b: Cell, mat: THREE.LineBasicMaterial): THREE.Line => {
@@ -1311,7 +1419,7 @@ export function BuildViewer({
       })
       renderer.invalidate()
     }
-  }, [measureKey, theme])
+  }, [measureKey, theme, rendererRev])
 
   useEffect(() => {
     if (!onFps) return
@@ -1348,7 +1456,7 @@ export function BuildViewer({
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
       {(!ready || progress) && (
         <ViewerLoadingCard
-          label={!ready ? 'Loading texture pack…' : progress!.label}
+          label={!ready ? 'Loading Hytale assets…' : progress!.label}
           value={ready ? progress?.frac : undefined}
         />
       )}

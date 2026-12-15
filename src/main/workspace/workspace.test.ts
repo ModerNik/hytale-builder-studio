@@ -38,12 +38,12 @@ it('initializes a fresh workspace with exclusions, no source history and a local
   )
   await expect(command(git, ['rev-parse', 'HEAD'], { cwd: s })).rejects.toThrow()
   const config = readFileSync(join(s, '.git/config'), 'utf8')
-  expect(config).toContain('Builder Studio User')
-  expect(config).toContain('user@builder-studio.invalid')
+  expect(config).toContain('Hytale Builder Studio User')
+  expect(config).toContain('user@hytale-builder-studio.invalid')
   expect(readFileSync(global, 'utf8')).toBe('')
   const paths = [
-    'builds/starter/out/proto.litematic',
-    'assets/library/a.schem',
+    'builds/starter/out/proto.prefab.json',
+    'assets/library/a.lpf',
     '.cache/x',
     '.venv/x',
     'builds/starter/__pycache__/x.pyc',
@@ -74,7 +74,7 @@ it('keeps inherited identity and fills only a missing email in local config', as
   await bootstrapWorkspace(dir)
   const local = readFileSync(join(dir, '.git/config'), 'utf8')
   expect(local).not.toContain('name =')
-  expect(local).toContain('user@builder-studio.invalid')
+  expect(local).toContain('user@hytale-builder-studio.invalid')
   expect(readFileSync(global, 'utf8')).toBe(content)
 })
 
@@ -85,6 +85,7 @@ it('preserves an existing repository, its identity, tracked files and custom ign
   await command(git, ['config', '--local', 'user.name', 'Existing User'], { cwd: s })
   await command(git, ['config', '--local', 'user.email', 'existing@example.test'], { cwd: s })
   writeFileSync(join(s, '.gitignore'), 'custom-output/\n')
+  writeFileSync(join(s, '.git/info/exclude'), '# custom exclude\nmy-local.tmp\n')
   writeFileSync(join(s, 'keep.txt'), 'keep')
   await command(git, ['add', '.'], { cwd: s })
   await command(git, ['commit', '-m', 'fixture'], { cwd: s })
@@ -95,6 +96,9 @@ it('preserves an existing repository, its identity, tracked files and custom ign
   expect(readFileSync(join(s, '.git/config'), 'utf8')).toBe(config)
   expect(readFileSync(join(s, '.gitignore'), 'utf8')).toBe('custom-output/\n')
   expect(readFileSync(join(s, 'keep.txt'), 'utf8')).toBe('keep')
+  const exclude = readFileSync(join(s, '.git/info/exclude'), 'utf8')
+  expect(exclude.match(/my-local\.tmp/g)).toHaveLength(1)
+  expect(exclude.match(/Builder Studio workspace data/g)).toHaveLength(1)
 })
 
 it('creates a workspace repository inside a parent repo instead of using parent history', async () => {

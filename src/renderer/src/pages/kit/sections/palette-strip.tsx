@@ -4,26 +4,26 @@ import { Guidance, Specimen, Specimens } from '../specimen'
 
 export const meta = { group: 'Data display', title: 'Palette strip' }
 
-// the canvas board's ramp: deepslate to calcite, with a cluster of close steps and one jump
+// the canvas board's ramp: basalt to chalk, with a cluster of close steps and one jump
 const RAMP: PaletteBlock[] = [
-  { id: 'deepslate_tiles', color: '#3b3b40', l: 0.36 },
-  { id: 'deepslate_bricks', color: '#4f4f54', l: 0.47 },
-  { id: 'polished_deepslate', color: '#57575c', l: 0.52 },
-  { id: 'cobbled_deepslate', color: '#5c5c61', l: 0.55 },
-  { id: 'tuff', color: '#626660', l: 0.57 },
-  { id: 'polished_tuff', color: '#646862', l: 0.58 },
-  { id: 'calcite', color: '#dfe0dc', l: 0.89 }
+  { id: 'Rock_Basalt_Brick', color: '#3b3b40', l: 0.36 },
+  { id: 'Rock_Basalt_Cobble', color: '#4f4f54', l: 0.47 },
+  { id: 'Rock_Shale_Brick', color: '#57575c', l: 0.52 },
+  { id: 'Rock_Shale_Cobble', color: '#5c5c61', l: 0.55 },
+  { id: 'Rock_Stone', color: '#626660', l: 0.57 },
+  { id: 'Rock_Stone_Brick', color: '#646862', l: 0.58 },
+  { id: 'Rock_Chalk', color: '#dfe0dc', l: 0.89 }
 ]
 const COPPER: PaletteBlock[] = [
-  { id: 'copper_block', color: '#c0704f', l: 0.62 },
-  { id: 'exposed_copper', color: '#a17e68', l: 0.61 },
-  { id: 'weathered_copper', color: '#6c9f72', l: 0.63 },
-  { id: 'oxidized_copper', color: '#52a387', l: 0.64 },
-  { id: 'modded_block_without_texture', color: null, l: 0.5 }
+  { id: 'Metal_Copper_Block', color: '#c0704f', l: 0.62 },
+  { id: 'Metal_Bronze_Block', color: '#a17e68', l: 0.61 },
+  { id: 'Rock_Quartzite', color: '#6c9f72', l: 0.63 },
+  { id: 'Rock_Aqua_Brick', color: '#52a387', l: 0.64 },
+  { id: 'Custom_Modded_Block', color: null, l: 0.5 }
 ]
 
 export default function PaletteStripSection(): ReactElement {
-  const [picked, setPicked] = useState('weathered_copper')
+  const [picked, setPicked] = useState('Rock_Quartzite')
   return (
     <div className="flex flex-col gap-6">
       <Specimens title="Tile sizes: sm 72 (no L), md 96, lg 120">
@@ -48,7 +48,7 @@ export default function PaletteStripSection(): ReactElement {
       <Specimens title="Tool result: click a tile to copy its id">
         <Specimen label="selectable" className="w-full max-w-3xl">
           <PaletteStrip
-            label="Copper ageing"
+            label="Copper aging"
             blocks={COPPER}
             selected={picked}
             onSelect={setPicked}
@@ -58,7 +58,7 @@ export default function PaletteStripSection(): ReactElement {
       <Specimens title="Ramp with the shade check">
         <Specimen label="check" className="w-full max-w-3xl">
           <PaletteStrip
-            label="Ramp from deepslate tiles to calcite"
+            label="Ramp from basalt brick to chalk"
             blocks={RAMP}
             check
             summary="L 0.36 → 0.89. Three steps under 0.04 read as one shade; the last step jumps 0.31."

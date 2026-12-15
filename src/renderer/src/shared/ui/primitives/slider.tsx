@@ -61,7 +61,7 @@ function Slider({
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute bg-accent-solid data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
+          className="absolute bg-primary-solid data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
         />
       </SliderPrimitive.Track>
       {showStops && (
@@ -77,7 +77,7 @@ function Slider({
                 key={index}
                 className={cn(
                   'size-2 rounded-full transition-colors duration-fast ease-standard',
-                  reached ? 'bg-accent-solid' : 'bg-border-strong'
+                  reached ? 'bg-primary-solid' : 'bg-border-strong'
                 )}
               />
             )
@@ -90,7 +90,7 @@ function Slider({
           key={index}
           aria-label={ariaLabel}
           aria-valuetext={ariaValueText ?? (formatValue ? text(v) : undefined)}
-          className="focus-ring relative z-10 block size-3.5 shrink-0 rounded-full border-2 border-accent-solid bg-surface-panel shadow-sm transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[''] can-hover:border-accent-solid-hover data-disabled:border-border-strong"
+          className="focus-ring relative z-10 block size-3.5 shrink-0 rounded-full border-2 border-primary-solid bg-surface-panel shadow-sm transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[''] can-hover:border-primary-solid-hover data-disabled:border-border-strong"
         />
       ))}
     </SliderPrimitive.Root>

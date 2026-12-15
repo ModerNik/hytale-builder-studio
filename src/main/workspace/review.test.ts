@@ -59,13 +59,13 @@ const ROUND: ReviewRound = {
   files: [
     {
       name: 'tower_A',
-      path: 'builds/narkina5/out/tower_A.litematic',
+      path: 'builds/narkina5/out/tower_A.prefab.json',
       paste: [1200, 62, -340],
       sheet: null
     },
     {
       name: 'tower_B',
-      path: 'builds/narkina5/out/tower_B.litematic',
+      path: 'builds/narkina5/out/tower_B.prefab.json',
       paste: [1200, 62, -340],
       sheet: 'builds/narkina5/out/tower_B_3d/sheet.png'
     }
@@ -78,7 +78,7 @@ const ROUND: ReviewRound = {
       n: 1,
       file: 'tower_B',
       block: [14, 96, 3],
-      state: 'minecraft:polished_tuff_wall[east=low]',
+      state: 'Rock_Stone_Brick_Wall',
       view: 'iso_se',
       text: 'frame reads too thin'
     },
@@ -93,9 +93,9 @@ const ROUND: ReviewRound = {
 }
 
 describe('round schema', () => {
-  it('takes the finalised shape and refuses paths outside builds/', () => {
+  it('takes the finalized shape and refuses paths outside builds/', () => {
     expect(ReviewRoundSchema.parse(ROUND)).toEqual(ROUND)
-    const bad = { ...ROUND, files: [{ ...ROUND.files[0], path: 'builds/../secret.litematic' }] }
+    const bad = { ...ROUND, files: [{ ...ROUND.files[0], path: 'builds/../secret.prefab.json' }] }
     expect(() => ReviewRoundSchema.parse(bad)).toThrow()
     expect(() => ReviewRoundSchema.parse({ ...ROUND, files: [] })).toThrow()
   })
@@ -107,9 +107,7 @@ describe('gist', () => {
     expect(g.split('\n')[0]).toBe('### Round 16: Which crown do we keep? (2026-10-27)')
     expect(g).toContain('pick **tower_B** of tower_A, tower_B; approved: crown.')
     expect(g).toContain("- Notes: B's crown,\n  A's window rhythm")
-    expect(g).toContain(
-      '- Pin 1, tower_B (14, 96, 3) polished_tuff_wall[east=low]: frame reads too thin'
-    )
+    expect(g).toContain('- Pin 1, tower_B (14, 96, 3) Rock_Stone_Brick_Wall: frame reads too thin')
     expect(g).toContain('- Pin 2, tower_B sheet px (412, 80)')
   })
 
@@ -156,6 +154,28 @@ describe('saveRound', () => {
       files: [{ ...ROUND.files[0], sheet: 'builds/other/out/a_3d/sheet.png' }]
     }
     await expect(saveRound(repo, other)).rejects.toThrow(/not in builds\/narkina5/)
+  })
+
+  it('serializes concurrent saveRound calls and escapes newlines in pin text', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'studio-review-concurrent-'))
+    const dir = join(repo, 'builds', 'narkina5')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'DESIGN.md'), MD)
+    const trickyPin: ReviewRound = {
+      ...ROUND,
+      pins: [
+        {
+          ...ROUND.pins[0],
+          text: 'line one\n## Status\n- hacked'
+        }
+      ]
+    }
+    const [a, b] = await Promise.all([saveRound(repo, trickyPin), saveRound(repo, ROUND)])
+    expect([a.round.round, b.round.round]).toEqual([16, 17])
+    const md = readFileSync(join(dir, 'DESIGN.md'), 'utf8')
+    expect(statusBlock(md).trimEnd()).toBe(statusBlock(MD).trimEnd())
+    expect(md).toContain('line one\n  ## Status\n  - hacked')
+    expect((await listRounds(repo, 'narkina5')).map((r) => r.round)).toEqual([16, 17])
   })
 })
 

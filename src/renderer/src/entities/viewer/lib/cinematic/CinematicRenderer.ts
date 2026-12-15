@@ -8,11 +8,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
-import { CameraManager, SchematicObject, type Projection } from '../render/renderer'
+import { CameraManager, PrefabObject, type Projection } from '../render/renderer'
 import { fitDirectionalShadow } from '../render/look'
-import { Mesher, type BlockColorMap } from '../render/mesher'
-import { LIQUID, TRANSLUCENT, type Resources } from '../render/resources'
-import { readSchematic, type Vec3 } from '../render/schematic'
+import { HytaleMesher, type BlockColorMap } from '../render/mesher'
+import { LIQUID, TRANSLUCENT, type HytaleResources } from '../render/resources'
+import { readPrefab, type Vec3 } from '../render/prefab'
 import { buildEmissiveLayer, type EmissiveLayer } from './emissive'
 import {
   CinematicGradeShader,
@@ -77,24 +77,24 @@ export class CinematicRenderer {
   private bloomPass: UnrealBloomPass
   private gradePass: ShaderPass
   private smaaPass: SMAAPass
-  private schematicObj: SchematicObject | null = null
+  private prefabObj: PrefabObject | null = null
   private baseWaterMaterial: THREE.MeshLambertMaterial | null = null
   private sheenWaterMaterial: THREE.MeshStandardMaterial | null = null
   private emissiveLayer: EmissiveLayer | null = null
   private box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1))
-  private centre = new THREE.Vector3()
+  private center = new THREE.Vector3()
   private radius = 1
   private currentLook: LookPresetSettings | null = null
   private clipY: number | null = null
   private dirty = true
   private paused = false
   private raf = 0
-  private resources: Resources | null
+  private resources: HytaleResources | null
   private colors: BlockColorMap | null
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    opts: { resources: Resources | null; colors?: BlockColorMap | null }
+    opts: { resources: HytaleResources | null; colors?: BlockColorMap | null }
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
@@ -176,7 +176,7 @@ export class CinematicRenderer {
   }
 
   get dims(): Vec3 | null {
-    return this.schematicObj ? [...this.schematicObj.schematic.size] : null
+    return this.prefabObj ? [...this.prefabObj.volume.size] : null
   }
 
   get emissiveCount(): number {
@@ -203,18 +203,26 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  async loadSchematic(
+  async loadPrefab(
     buf: ArrayBuffer | Uint8Array,
     opts: {
-      edits?: [number, number, number, string][]
+      edits?: [
+        number,
+        number,
+        number,
+        string,
+        number?,
+        number?,
+        ({ name: string; level: number } | null)?
+      ][]
       onProgress?: (frac: number) => void
       stale?: () => boolean
     } = {}
   ): Promise<boolean> {
-    const schematic = await readSchematic(buf)
+    const volume = await readPrefab(buf)
     if (opts.stale?.()) return false
-    const obj = new SchematicObject('studio-build', schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
+    const obj = new PrefabObject('studio-build', volume, this.resources)
+    obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
     const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
     if (!ok || opts.stale?.()) {
       obj.dispose()
@@ -226,7 +234,13 @@ export class CinematicRenderer {
       return false
     }
 
-    const emissive = await buildEmissiveLayer(obj.schematic, this.resources, this.colors)
+    const emissive = await buildEmissiveLayer(
+      obj.volume,
+      this.resources,
+      this.colors,
+      6,
+      opts.stale
+    )
     if (opts.stale?.()) {
       obj.dispose()
       emissive.dispose()
@@ -234,7 +248,7 @@ export class CinematicRenderer {
     }
 
     this.clearBuild()
-    this.schematicObj = obj
+    this.prefabObj = obj
     this.baseWaterMaterial = obj.materials[LIQUID]
     this.sheenWaterMaterial = new THREE.MeshStandardMaterial({
       map: this.resources?.texture ?? null,
@@ -256,14 +270,14 @@ export class CinematicRenderer {
       new THREE.Vector3(...obj.box.min).subScalar(0.5),
       new THREE.Vector3(...obj.box.max).addScalar(0.5)
     )
-    this.centre = this.box.getCenter(new THREE.Vector3())
+    this.center = this.box.getCenter(new THREE.Vector3())
     this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
     this.cameras.setBounds(this.box)
 
     // Position the invisible shadow catcher right under the schematic floor
     const span = Math.max(this.radius * 8, 64)
     this.shadowCatcher.scale.set(span, span, 1)
-    this.shadowCatcher.position.set(this.centre.x, this.box.min.y - 0.002, this.centre.z)
+    this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
 
     this.applyClip()
     if (this.currentLook) this.applyLook(this.currentLook)
@@ -273,8 +287,8 @@ export class CinematicRenderer {
   }
 
   private clearBuild(): void {
-    this.schematicObj?.dispose()
-    this.schematicObj = null
+    this.prefabObj?.dispose()
+    this.prefabObj = null
     this.baseWaterMaterial = null
     this.sheenWaterMaterial?.dispose()
     this.sheenWaterMaterial = null
@@ -292,7 +306,7 @@ export class CinematicRenderer {
   private applyClip(): void {
     const planes =
       this.clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipY + 0.501)] : []
-    if (this.schematicObj) this.schematicObj.clippingPlanes = planes
+    if (this.prefabObj) this.prefabObj.clippingPlanes = planes
     if (this.sheenWaterMaterial) this.sheenWaterMaterial.clippingPlanes = planes
     if (this.emissiveLayer) {
       this.emissiveLayer.materials.forEach((m) => (m.clippingPlanes = planes))
@@ -374,18 +388,18 @@ export class CinematicRenderer {
     const dirLight = (
       intensity: number,
       pos: THREE.Vector3,
-      color = 0xffffff
+      color: THREE.ColorRepresentation = 0xffffff
     ): THREE.DirectionalLight => {
       const l = new THREE.DirectionalLight(color, intensity * K)
       l.position.copy(pos)
-      l.target.position.copy(this.centre)
+      l.target.position.copy(this.center)
       return l
     }
 
     if (look.lightingMode === 'flat') {
       this.lights.add(new THREE.AmbientLight(0xffffff, K))
     } else if (look.lightingMode === 'game') {
-      const c = this.centre
+      const c = this.center
       this.lights.add(
         new THREE.AmbientLight(0xffffff, 0.5 * K),
         dirLight(0.5, new THREE.Vector3(c.x, c.y + 1, c.z)),
@@ -399,42 +413,40 @@ export class CinematicRenderer {
       const lightDir = dir.clone()
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
-      const sunPos = this.centre.clone().addScaledVector(lightDir, this.radius * 2.5)
-      const sun = dirLight(
-        0.68 * look.sunIntensity * palette.sunStrength,
-        sunPos,
-        palette.sunColor.getHex()
-      )
+      const sunPos = this.center.clone().addScaledVector(lightDir, this.radius * 2.5)
+      const sun = dirLight(0.68 * look.sunIntensity * palette.sunStrength, sunPos, palette.sunColor)
       sun.castShadow = true
       const mapSize = Math.min(look.shadowMapSize, this.gl.capabilities.maxTextureSize)
       fitDirectionalShadow(sun, this.box, lightDir, mapSize, look.groundShadow)
       const hemi = new THREE.HemisphereLight(
-        palette.hemiSky.getHex(),
-        palette.hemiGround.getHex(),
+        palette.hemiSky,
+        palette.hemiGround,
         (look.backdrop === 'sky' ? 0.56 : 0.62) * K
       )
-      const rimPos = this.centre
+      const rimPos = this.center
         .clone()
         .addScaledVector(lightDir.clone().negate().setY(0.35).normalize(), this.radius * 2)
-      const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky.getHex())
+      const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky)
       this.lights.add(hemi, sun, rim)
     }
     for (const child of [...this.lights.children]) {
       if (child instanceof THREE.DirectionalLight) this.lights.add(child.target)
     }
 
-    // Localized warm/cool point lights around glowing block clusters
+    // Localized RGB point lights around glowing block & fluid clusters
+    for (const l of this.emissiveLights.children) if (l instanceof THREE.Light) l.dispose()
     this.emissiveLights.clear()
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
-      const dist = Math.max(14, this.radius * 0.65)
+      const baseDist = Math.max(14, this.radius * 0.65)
       for (const c of this.emissiveLayer.clusters) {
+        const dist = Math.max(c.radius * 1.4, baseDist)
         const pt = new THREE.PointLight(c.color, c.intensity * look.emissiveGlow * 1.8, dist, 1.4)
         pt.position.copy(c.position)
         this.emissiveLights.add(pt)
       }
     }
 
-    // Backdrop & Sky
+    // Backdrop & Sky (outputColorSpace is LinearSRGBColorSpace, so parse hex directly without sRGB darkening)
     this.skyDome.mesh.visible = look.backdrop === 'sky'
     this.studioBackdrop.mesh.visible = look.backdrop === 'studio'
     if (look.backdrop === 'sky') {
@@ -442,9 +454,9 @@ export class CinematicRenderer {
       this.scene.background = palette.horizon.clone()
     } else if (look.backdrop === 'studio') {
       this.studioBackdrop.update(look.bgColor)
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
     } else if (look.backdrop === 'solid') {
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
     } else {
       this.scene.background = null
     }
@@ -488,8 +500,8 @@ export class CinematicRenderer {
   }
 
   private updateMaterials(look: LookPresetSettings): void {
-    if (!this.schematicObj) return
-    const glassMat = this.schematicObj.materials[TRANSLUCENT]
+    if (!this.prefabObj) return
+    const glassMat = this.prefabObj.materials[TRANSLUCENT]
     glassMat.transparent = glassMat.opacity < 1 || look.glass !== 'opaque'
     glassMat.depthWrite = !glassMat.transparent
     glassMat.needsUpdate = true
@@ -503,7 +515,7 @@ export class CinematicRenderer {
       this.sheenWaterMaterial.needsUpdate = true
     }
     const targetWater = useSheen ? this.sheenWaterMaterial! : this.baseWaterMaterial!
-    this.schematicObj.group.traverse((o) => {
+    this.prefabObj.group.traverse((o) => {
       if (
         o instanceof THREE.Mesh &&
         (o.material === this.baseWaterMaterial || o.material === this.sheenWaterMaterial)
@@ -528,11 +540,11 @@ export class CinematicRenderer {
       look.backdrop !== 'transparent' &&
       cam instanceof THREE.PerspectiveCamera
     ) {
-      const dist = cam.position.distanceTo(this.centre)
+      const dist = cam.position.distanceTo(this.center)
       const fogCol =
         look.backdrop === 'sky'
           ? skyPalette(look.sunElevation).fogColor
-          : new THREE.Color(look.bgColor)
+          : new THREE.Color().setStyle(look.bgColor, THREE.LinearSRGBColorSpace)
       const far =
         dist + Math.max(this.radius * 1.4, (1.15 - look.fogDensity * 0.8) * this.radius * 4.5)
       this.fog.color.copy(fogCol)
@@ -565,14 +577,11 @@ export class CinematicRenderer {
     this.dirty = false
     this.configurePassesForCamera()
     const transparent = this.currentLook?.backdrop === 'transparent'
+    this.gl.setClearColor(0x000000, transparent ? 0 : 1)
     if (transparent) {
-      this.gl.setClearColor(0x000000, 0)
+      this.gl.setRenderTarget(null)
       this.gl.clear(true, true, true)
-      // Direct render preserves true WebGL alpha including soft ground shadows on live stage
-      this.gl.render(this.scene, this.cameras.active)
-      return
     }
-    this.gl.setClearColor(0x000000, 1)
     this.composer.render()
   }
 
@@ -612,33 +621,14 @@ export class CinematicRenderer {
       this.cameras.setAspect(rw / rh)
 
       this.configurePassesForCamera()
+      this.gl.setClearColor(0x000000, transparent ? 0 : 1)
       if (transparent) {
-        // Pass 1: capture true alpha (build + soft shadow catcher)
-        this.gl.setClearColor(0x000000, 0)
+        this.gl.setRenderTarget(null)
         this.gl.clear(true, true, true)
-        this.gl.render(this.scene, this.cameras.active)
-        const alphaCanvas = document.createElement('canvas')
-        alphaCanvas.width = rw
-        alphaCanvas.height = rh
-        const aCtx = alphaCanvas.getContext('2d', { willReadFrequently: true })!
-        aCtx.drawImage(this.canvas, 0, 0, rw, rh)
-        const alphaPixels = aCtx.getImageData(0, 0, rw, rh).data
-
-        // Pass 2: run post-processing (Bloom + ACES Grade + SMAA) for RGB, then restore true alpha
-        this.smaaPass.enabled = ssaa === 1
-        this.composer.render()
-        ctx.drawImage(this.canvas, 0, 0, rw, rh)
-        const rgbImg = ctx.getImageData(0, 0, rw, rh)
-        for (let i = 3; i < rgbImg.data.length; i += 4) {
-          rgbImg.data[i] = alphaPixels[i]
-        }
-        ctx.putImageData(rgbImg, 0, 0)
-      } else {
-        this.gl.setClearColor(0x000000, 1)
-        this.smaaPass.enabled = ssaa === 1
-        this.composer.render()
-        ctx.drawImage(this.canvas, 0, 0, rw, rh)
       }
+      this.smaaPass.enabled = ssaa === 1
+      this.composer.render()
+      ctx.drawImage(this.canvas, 0, 0, rw, rh)
     } finally {
       this.smaaPass.enabled = true
       this.gl.setPixelRatio(prevRatio)
@@ -689,14 +679,21 @@ export class CinematicRenderer {
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this
     this.clearBuild()
+    for (const l of this.lights.children) if (l instanceof THREE.Light) l.dispose()
+    this.lights.clear()
+    for (const l of this.emissiveLights.children) if (l instanceof THREE.Light) l.dispose()
+    this.emissiveLights.clear()
     this.skyDome.dispose()
     this.studioBackdrop.dispose()
     this.waterNormal.dispose()
     this.shadowCatcher.geometry.dispose()
     this.shadowCatcher.material.dispose()
     this.cameras.dispose()
+    this.renderPass.dispose()
     this.aoPass.dispose()
     this.bloomPass.dispose()
+    this.gradePass.dispose()
+    this.smaaPass.dispose()
     this.composer.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()

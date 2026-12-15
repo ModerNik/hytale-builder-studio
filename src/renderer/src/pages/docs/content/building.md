@@ -8,11 +8,11 @@ The home screen lists every build in the workspace with its full isometric previ
 shipped build, full build, or latest draft), sorted by the most recent change.
 
 - **New build** creates the engine's starter scaffold in `builds/<slug>/` and opens it. Project
-  names can use spaces, numbers, Unicode and printable symbols up to 100 characters; Builder Studio
+  names can use spaces, numbers, Unicode and printable symbols up to 100 characters; Hytale Builder Studio
   saves the display name in `project.json` and generates a safe folder slug automatically. Needs the
   build engine and Git.
 - **Rename** updates the project's display name in `project.json` without moving its folder on disk.
-- To start from an existing schematic, choose **Start from a schematic** in **New build**. The
+- To start from an existing prefab, choose **Start from a prefab** in **New build**. The
   project opens with the imported blocks as its first version.
 - **Delete** archives the build's sources to `builds/_archive/` and sends only `out/` to the Recycle
   Bin (see [Workspace and files](workspace.md#deleting-a-build)).
@@ -27,49 +27,46 @@ panels.
 
 ### Header
 
-| Control                        | Does                                                                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Version picker                 | Chooses which `.litematic` in `out/` is shown. The newest is selected by default                                               |
-| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                           |
-| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                               |
-| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                               |
-| **Export** (rocket icon)       | Opens the **Export** screen to build and save the schematic                                                                    |
-| **⋯** menu                     | **Upgrade target…**, **Generate draft** (Ctrl Enter), **Draft settings…**, **Import schematic…**, **Delete selected version…** |
+| Control                        | Does                                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default                            |
+| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                    |
+| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                        |
+| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                        |
+| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                                                |
+| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import prefab**, **Change version**, **Delete selected version** |
 
-### Importing a schematic as a part
+### Importing a prefab as a part
 
-In a build’s **⋯** menu, choose **Import schematic…** and select a Litematica (`.litematic`),
-Sponge/WorldEdit (`.schem`), Java structure (`.nbt`), or legacy MCEdit (`.schematic`) file.
-Drag an axis arrow to move the incoming schematic by whole blocks. The X, Y and Z fields give
+In a build’s **⋯** menu, choose **Import prefab** and select a Hytale prefab (`.prefab.json` v8 or
+binary `.lpf` v22) file.
+Drag an axis arrow to move the incoming prefab by whole blocks. The X, Y and Z fields give
 the position of its minimum corner in build-local coordinates. You can place it beyond the
 current edges of the build.
 
 When blocks overlap, choose **Keep existing** or **Replace overlapping blocks** for each
-affected part. Air in the schematic leaves existing blocks alone. **Import part** saves
+affected part. Empty cells in the prefab leave existing blocks alone. **Import part** saves
 the placement and generates a draft. Future drafts and exports use the same placement and
 priority, followed by the build’s normal checks and finishing. New overlaps keep the existing
 blocks unless the imported part already has priority over their owner.
 
-Imports require an engine with schematic import support and a build that uses the standard
-`mcb.cli.run` entry point. The source file can be up to 32 MiB, with up to 64 MiB of decoded
-data and 8,388,608 cells in the source and combined bounds. The app retains the original
-file and flags data such as entity contents that the generated versions omit.
+Imports require an engine with prefab import support and a build that uses the standard
+`hyb.cli.run` entry point. The source file can be up to 32 MiB. The app retains the original
+file and flags any data that generated versions omit.
 
-Builder Studio checks every used block state against the project’s Minecraft version. A schematic
-from a newer release can be imported if all its states fit. If it needs newer blocks, the import
-reports the incompatible states. Upgrade the project from the Workspace menu, then choose the
-schematic again.
+Hytale Builder Studio validates every block ID and rotation against the active Hytale patchline catalog
+before importing.
 
 ### Generating a draft
 
 **Generate draft** runs the engine's quick _proto_ job on `build.py` and renders a preview. The
 **Activity** button beside the screen tabs shows a live dot while it runs (or a red dot if it
 fails). Open **Activity** (`Ctrl \``) to see the stage (generating blocks, checking blocks, removing
-hidden blocks, saving the schematic, creating preview images), the result, time and the version's
+hidden blocks, saving the prefab, creating preview images), the result, time and the version's
 size in blocks, the full job log, and **Copy paste position**, which copies where the file goes in
 the world. **Esc** stops a running job after a confirm.
 
-**Draft settings…** limits the draft to an area and names the output. Empty fields use the build's
+**Draft settings** limits the draft to an area and names the output. Empty fields use the build's
 defaults, and your choices are remembered per build.
 
 | Field                         | Meaning                           |
@@ -144,11 +141,14 @@ the Edit tab shows how many blocks you changed and whether they are saved.
 | **Transform** | `M` | Move or copy the selected box: drag the arrows to move it, the ring or `Q` / `R` to turn it, and flip it in the Edit tab. **Enter** applies, **Esc** cancels. Air in the box is left out                                                                      |
 | **Ruler**     | `L` | Click two blocks to measure the box between them and the distance. **Copy** puts the numbers on the clipboard                                                                                                                                                 |
 
-- **Blocks** lists every block of the build's Minecraft version. Search by name or id, pick a
-  category (Recent, Building, Colored, Natural, Functional, Redstone) and any shapes (Full, Stairs,
-  Slab, Wall, Fence, Door). Choosing a block switches to Place.
-- **Block** sets the block's state: facing, half, waterlogged and so on. The star makes it a
-  favourite, first in Recent.
+- **Blocks** lists every block in the build's Hytale catalog. Search by name, id, set or category,
+  pick a namespace (**Recent**, **Blocks**, **Furniture**, **Items**, **Tools**), narrow by
+  subcategory, and filter by shape (Full, Stairs, Roof, Half, Wall, Fence, Beam, Door, Model).
+  Choosing a block switches to Place.
+- **Block** configures Hytale **State** variants, **Rotation** constrained to the block's
+  `VariantRotation` (Yaw/Pitch/Roll), and optional **Fluid** overlays (Water, Lava, Fire, etc.).
+  Multi-block furniture and doors stamp and erase their entire footprint atomically. The star makes a
+  block a favorite, first in Recent.
 - **History** lists every edit. Click a row to undo or redo to it; **Start** is the build as you
   opened it. **Ctrl Z** undoes and **Ctrl Y** (or Ctrl Shift Z) redoes; in a text field they edit
   the text instead. History lasts until you close the Workspace. **Discard hand edits…** in its ⋯
@@ -183,19 +183,16 @@ appear in the 3D view when you enable them.
 
 The engine's lint reports each kind separately; the app labels them:
 
-| Label                    | Engine key    | Default |
-| ------------------------ | ------------- | ------- |
-| Floating blocks          | `floating`    | Off     |
-| Missing support          | `unattached`  | On      |
-| Blocks that will fall    | `gravity`     | On      |
-| Incomplete doors or beds | `halves`      | On      |
-| Fire risk                | `fire`        | On      |
-| Leaves that may decay    | `leaves`      | On      |
-| Invalid block states     | `invalid`     | On      |
-| Dark areas               | `dark`        | On      |
-| See-through gaps         | `see_through` | On      |
-| Slab gaps                | `groove`      | On      |
-| Block types              | `palette`     | Info    |
+| Label                       | Engine key       | Default |
+| --------------------------- | ---------------- | ------- |
+| Invalid blocks or rotations | `invalid`        | On      |
+| Broken multi-blocks         | `filler_broken`  | On      |
+| Overlapping multi-blocks    | `filler_overlap` | On      |
+| Missing support             | `support`        | On      |
+| Dark areas                  | `dark`           | On      |
+| Hitbox gaps                 | `gap`            | On      |
+| Hitbox clips                | `clip`           | On      |
+| Block types                 | `palette`        | Info    |
 
 The exact rules belong to the engine. When the linter is enabled, **Export** runs the enabled lint
 rules as non-blocking suggestions during export. When the linter (or every rule) is turned off,

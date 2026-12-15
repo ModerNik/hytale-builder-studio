@@ -20,7 +20,7 @@ import { claudePrerequisites, ollamaModels, providerExecutable } from './provide
 import { AgentCheckpoints } from './agent-checkpoints'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
-export const MAX_LIVE = 4
+const MAX_LIVE = 4
 export type Service = AgentService | CodexAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
@@ -322,7 +322,7 @@ export class ProviderAgent {
             const models = await ollamaModels(s)
             if (!s.ollamaModel || !models.includes(s.ollamaModel))
               throw new Error(
-                'Set an already-installed Ollama model in Settings. No models are downloaded by Builder Studio.'
+                'Set an already-installed Ollama model in Settings. No models are downloaded by Hytale Builder Studio.'
               )
           }
           probe = new CodexAgent(
@@ -333,7 +333,7 @@ export class ProviderAgent {
           await probe.checkConnection()
           if (provider === 'codex' && !(await probe.account()))
             throw new Error(
-              'Codex executable works. Sign in with ChatGPT below; Builder Studio uses its own Codex credentials and sessions.'
+              'Codex executable works. Sign in with ChatGPT below; Hytale Builder Studio uses its own Codex credentials and sessions.'
             )
           return {
             provider,

@@ -117,9 +117,9 @@ export default function DropdownMenuSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Arrow keys move, Right/Left open and close submenus, typing jumps to an item, Esc closes and returns
-        focus. Shortcuts shown in menus are hints; bind keys separately. Put destructive items last, after a
-        separator; confirm them with an AlertDialog when they cannot be undone.
+        Arrow keys move, Right/Left open and close submenus, typing jumps to an item, Esc closes and
+        returns focus. Shortcuts shown in menus are hints; bind keys separately. Put destructive
+        items last, after a separator; confirm them with an AlertDialog when they cannot be undone.
       </Guidance>
     </div>
   )

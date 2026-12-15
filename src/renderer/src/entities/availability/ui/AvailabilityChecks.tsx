@@ -23,7 +23,7 @@ const FEATURES: Record<Feature, string> = {
   viewer: '3D view',
   render: 'Preview images',
   proto: 'Drafts without previews',
-  export: 'Export to Minecraft',
+  export: 'Export to Hytale',
   ai: 'AI assistant',
   variants: 'Parallel variants',
   newBuild: 'New builds',
@@ -97,7 +97,7 @@ export function AvailabilityChecks({
               </h3>
               <Checklist
                 label="Requirements"
-                className="rounded-lg border border-border-default bg-surface-raised px-4"
+                className="rounded-2xl border border-border-default/80 bg-surface-raised px-4"
               >
                 {ordered.map((name) => {
                   const item = data.requirements[name]

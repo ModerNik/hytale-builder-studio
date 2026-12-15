@@ -62,7 +62,7 @@ const tools = {
   request_review: { shape: SHAPES.request_review, description: DESCRIPTIONS.request_review },
   log_round: { shape: SHAPES.log_round, description: DESCRIPTIONS.log_round }
 }
-export const codexTools = Object.entries(tools).map(([name, t]) => ({
+const codexTools = Object.entries(tools).map(([name, t]) => ({
   type: 'function',
   name,
   description: t.description,
@@ -84,7 +84,7 @@ export interface CodexDeps extends AgentDeps {
 export class CodexAgent {
   state: AgentState
   private rpc: CodexConnection | null = null
-  private minecraftVersion: string | undefined
+  private patchline: string | undefined
   private connecting: Promise<CodexConnection> | null = null
   private epoch = 0
   private turn: string | null = null
@@ -189,7 +189,7 @@ export class CodexAgent {
       const mcp = codexMcp(s.workspace)
       if (mcp.error)
         this.emit({ type: 'note', id: `mcp:${Date.now()}`, text: mcp.error, error: true })
-      const env = { ...pythonEnv(s), ...mcp.env, CODEX_HOME: this.d.home, MCB_EVENTS: '1' }
+      const env = { ...mcp.env, ...pythonEnv(s), CODEX_HOME: this.d.home, HYB_EVENTS: '1' }
       // Authentication is owned by this app-server home, never inherited from a development shell.
       // shortcut: an MCP server env named like one of these keys reaches the server empty, map them if one needs it
       for (const key of [
@@ -220,10 +220,14 @@ export class CodexAgent {
       )
       this.rpc = rpc
       await rpc.request('initialize', {
-        clientInfo: { name: 'builder_studio', title: 'Builder Studio', version: '1.0.3' },
+        clientInfo: {
+          name: 'hytale_builder_studio',
+          title: 'Hytale Builder Studio',
+          version: '0.1.0'
+        },
         capabilities: { experimentalApi: true }
       })
-      if (epoch !== this.epoch) throw new Error('Provider connection cancelled')
+      if (epoch !== this.epoch) throw new Error('Provider connection canceled')
       rpc.initialized()
       return rpc
     })()
@@ -267,7 +271,7 @@ export class CodexAgent {
         'account/login/start',
         { type: 'chatgpt' }
       )
-      if (epoch !== this.epoch) throw new Error('Codex sign-in cancelled')
+      if (epoch !== this.epoch) throw new Error('Codex sign-in canceled')
       this.loginId = z.string().min(1).parse(result.loginId)
       try {
         const url = new URL(result.authUrl)
@@ -314,8 +318,8 @@ export class CodexAgent {
     if (a.resume) this.owned(a.resume.id, tag)
     if (this.provider === 'ollama' && a.effort)
       throw new Error('Reasoning effort is unavailable with Ollama.')
-    if (this.rpc && this.minecraftVersion !== s.minecraftVersion) this.close()
-    this.minecraftVersion = s.minecraftVersion
+    if (this.rpc && this.patchline !== s.patchline) this.close()
+    this.patchline = s.patchline
     const epoch = this.epoch
     this.set({ status: 'starting', error: null })
     try {
@@ -324,15 +328,15 @@ export class CodexAgent {
         const models = await ollamaModels(s)
         if (!s.ollamaModel || !models.includes(s.ollamaModel))
           throw new Error(
-            'Select an already-installed Ollama model in Settings. Builder Studio does not download models.'
+            'Select an already-installed Ollama model in Settings. Hytale Builder Studio does not download models.'
           )
         if (a.model && a.model !== s.ollamaModel)
           throw new Error('Change the Ollama model in Settings first.')
       } else if (!(await this.account()))
         throw new Error(
-          'Codex is not signed in to Builder Studio. Use Sign in with ChatGPT in Settings.'
+          'Codex is not signed in to Hytale Builder Studio. Use Sign in with ChatGPT in Settings.'
         )
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       const live =
         this.state.sessionId &&
         this.state.build === a.build &&
@@ -351,7 +355,7 @@ export class CodexAgent {
                 dynamicTools: this.lane ? codexTools.filter((t) => t.name === 'status') : codexTools
               }
         )
-        if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+        if (epoch !== this.epoch) throw new Error('Agent start canceled')
         const id = z.uuid().parse(result.thread.id)
         const title = a.resume ? this.owned(id).title : (a.title ?? a.text.slice(0, 100))
         this.remember(id, tag, title)
@@ -372,7 +376,7 @@ export class CodexAgent {
       }
       const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))
       const skills = names.size ? (await this.skills(rpc)).filter((k) => names.has(k.name)) : []
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       const mode = a.mode ?? 'default'
       // Collaboration mode sticks to the thread, so leaving plan mode is sent too — even when
       // setMode() already updated state.mode before this turn, or a resumed thread ended in plan mode.
@@ -440,14 +444,14 @@ export class CodexAgent {
       ),
       developerInstructions:
         agentResources(s).instructions +
-        (s.minecraftVersion
-          ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
+        (s.patchline
+          ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
           : '') +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
         'Do not invoke the companion MCP server from shell commands.\n' +
-        'On Windows PowerShell, run Python with & $env:MCB_PYTHON (e.g. & $env:MCB_PYTHON -m tools.new_build <name>); Bash examples use "$MCB_PYTHON". Use your native editing and shell tools for workflow references to Write/Bash. Critique renders yourself.'
+        'On Windows PowerShell, run Python with & $env:HYB_PYTHON (e.g. & $env:HYB_PYTHON -m tools.new_build <name>); Bash examples use "$HYB_PYTHON". Use your native editing and shell tools for workflow references to Write/Bash. Critique renders yourself.'
     }
   }
 
@@ -658,7 +662,7 @@ export class CodexAgent {
     if (m.method === 'account/login/completed') {
       this.loginId = null
       if (p.success) await this.account()
-      else this.set({ error: String(p.error ?? 'Codex sign-in cancelled') })
+      else this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
       return
     }
     if (m.id !== undefined) {
@@ -667,7 +671,7 @@ export class CodexAgent {
         (p.turnId && this.turn && p.turnId !== this.turn) ||
         this.abort.signal.aborted
       ) {
-        rpc.reject(m.id, 'Request is not for the active Builder Studio turn')
+        rpc.reject(m.id, 'Request is not for the active Hytale Builder Studio turn')
         return
       }
       if (m.method === 'item/tool/call') {
@@ -803,12 +807,10 @@ export class CodexAgent {
       const error =
         turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)
       this.set({ status: 'idle', error })
-      if (this.state.sessionId && this.state.build)
-        this.remember(
-          this.state.sessionId,
-          this.state.build,
-          this.owned(this.state.sessionId).title
-        )
+      if (this.state.sessionId && this.state.build) {
+        const tag = this.lane ? `${this.state.build}#${this.lane}` : this.state.build
+        this.remember(this.state.sessionId, tag, this.owned(this.state.sessionId, tag).title)
+      }
       this.emit({
         type: 'turn-end',
         id: turn.id,
@@ -948,9 +950,9 @@ export class CodexAgent {
     else this.disabled.add(name)
     const wasPlan = this.threadPlanMode
     this.close()
-    // reopen with the project's target, as send() does, so the thread keeps its Minecraft version
+    // reopen with the project's target, as send() does, so the thread keeps its Hytale patchline
     const s = this.d.projectSettings?.(build) ?? this.d.settings()
-    this.minecraftVersion = s.minecraftVersion
+    this.patchline = s.patchline
     const epoch = this.epoch
     this.set({ status: 'starting' })
     try {
@@ -959,7 +961,7 @@ export class CodexAgent {
         ...this.threadOptions(mode, model, s),
         threadId: sessionId
       })
-      if (epoch !== this.epoch) throw new Error('Agent start cancelled')
+      if (epoch !== this.epoch) throw new Error('Agent start canceled')
       this.threadPlanMode = wasPlan
       this.set({ status: 'idle', build, sessionId, mode, model: result.model, effort })
     } catch (e) {

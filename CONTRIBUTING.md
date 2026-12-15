@@ -1,6 +1,6 @@
-# Contributing to Builder Studio
+# Contributing to Hytale Builder Studio
 
-Thank you for your interest in contributing to Builder Studio! This guide explains how to set up your environment, follow our architecture and UI rules, and submit pull requests.
+Thank you for your interest in contributing to Hytale Builder Studio! This guide explains how to set up your environment, follow our architecture and UI rules, and submit pull requests.
 
 ## Prerequisites
 
@@ -13,8 +13,8 @@ You can run the dev server, inspect the UI kit (`/kit`), work on the 3D viewer a
 ## Getting started
 
 ```bash
-git clone https://github.com/ModerNik/builder-studio.git
-cd builder-studio
+git clone https://github.com/ModerNik/hytale-builder-studio.git
+cd hytale-builder-studio
 npm install
 npm run dev
 ```
@@ -45,7 +45,7 @@ shared < entities < features < widgets < pages < app
 
 ### Design system and UI kit
 
-All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Deepslate & Copper** OKLCH token system in `src/renderer/src/app/styles/main.css`.
+All UI work follows [docs/DESIGN.md](docs/DESIGN.md) and the custom **Neutral Surface & Primary** OKLCH token system in `src/renderer/src/app/styles/main.css`.
 
 When adding or changing a component, variant, state, or token:
 
@@ -63,14 +63,14 @@ npm run lint
 npm test
 ```
 
-If you changed colour tokens, `src/renderer/src/app/styles/tokens.test.ts` automatically verifies WCAG 2.2 contrast ratios across both themes. If you changed user documentation in `src/renderer/src/pages/docs/content/`, `src/renderer/src/pages/docs/model/docs.test.ts` verifies all page links and heading anchors.
+If you changed color tokens, `src/renderer/src/app/styles/tokens.test.ts` automatically verifies WCAG 2.2 contrast ratios across both themes. If you changed user documentation in `src/renderer/src/pages/docs/content/`, `src/renderer/src/pages/docs/model/docs.test.ts` verifies all page links and heading anchors.
 
 ## Branches and commit messages
 
-- Create a topic branch from `main` using lowercase kebab-case: `<type>/<short-description>` (for example `fix/viewer-selection` or `feat/ruler-copy`).
+- Create a topic branch from `development` using lowercase kebab-case: `<type>/<short-description>` (for example `fix/viewer-selection` or `feat/ruler-copy`).
 - Follow conventional commits: `type: message` or `type(scope): message` (for example `fix(editor): preserve stair shape when painting`). Never use `repo` as a scope.
-- Pull requests are squash-merged into `main` to keep release history clean.
+- Pull requests are squash-merged into `development` to keep release history clean.
 
 ## Licensing of contributions
 
-By submitting a contribution to Builder Studio, you agree that your contribution is licensed under **AGPL-3.0-only**, together with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the additional terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE) and [legal/licensing.md](legal/licensing.md) for details.
+By submitting a contribution to Hytale Builder Studio, you agree that your contribution is licensed under **AGPL-3.0-only**, together with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the additional terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE) and [legal/licensing.md](legal/licensing.md) for details.

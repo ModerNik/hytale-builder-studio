@@ -45,8 +45,8 @@ const state = vi.hoisted(() => ({
   unavailable: new Set<Requirement>(),
   validate: vi.fn<(workspace: string, protectedPaths?: string[]) => Promise<void>>(),
   jobRun: vi.fn(() => 1),
-  minecraftVersion: '1.12.2',
-  checkOutput: 'Minecraft target validated',
+  patchline: 'release',
+  checkOutput: 'Hytale target validated',
   writeAtomic: vi.fn(),
   bridgeCall: vi.fn(async () => ({})),
   send: vi.fn(async () => {}),
@@ -118,14 +118,15 @@ vi.mock('./app/settings', () => ({
   resolved: (s = state.settings) => s,
   projectSettings: () => state.settings,
   setSettings: (s: Settings) => (state.settings = s),
-  pythonEnv: () => ({ MCB_WORKSPACE: state.settings!.workspace })
+  pythonEnv: () => ({ HYB_WORKSPACE: state.settings!.workspace })
 }))
-vi.mock('./workspace/projects', () => ({
+vi.mock('./workspace/projects', async (original) => ({
+  ...(await original<typeof import('./workspace/projects')>()),
   buildDir: (workspace: string, name: string) => join(workspace, 'builds', name),
-  projectMinecraftVersion: () => state.minecraftVersion,
-  draftMinecraftVersion: () => '26.3',
+  projectPatchline: () => state.patchline,
+  draftPatchline: () => 'release',
   listBuilds: async () => [
-    { name: 'starter', versions: [{ path: 'builds/starter/out/draft.litematic' }] }
+    { name: 'starter', versions: [{ path: 'builds/starter/out/draft.prefab.json' }] }
   ],
   ProjectService: class {
     watch = state.watch
@@ -212,12 +213,17 @@ vi.mock('./runtime/runtime', () => ({
     if (state.unavailable.has('browser')) throw new Error('Install Chromium')
   },
   packCheck: async () => {
-    if (state.unavailable.has('pack')) throw new Error('Select a texture pack')
+    if (state.unavailable.has('pack'))
+      throw new Error('Select a usable Hytale installation or render pack zip')
   }
 }))
 vi.mock('./runtime/setup', async (original) => ({
   ...(await original<typeof import('./runtime/setup')>()),
   prepareFolders: state.prepareFolders
+}))
+vi.mock('./workspace/paths', async (original) => ({
+  ...(await original<typeof import('./workspace/paths')>()),
+  writeAtomic: state.writeAtomic
 }))
 vi.mock('./workspace/workspace', () => ({
   noLinks: async () => {},
@@ -255,8 +261,7 @@ beforeEach(async () => {
     cache: 'D:/cache',
     python: 'python.exe',
     pack: '',
-    jar: '',
-    schematics: '',
+    prefabs: '',
     claude: '',
     provider: 'ollama',
     codex: 'codex.exe',
@@ -270,8 +275,9 @@ beforeEach(async () => {
   state.reviews = []
   state.runtimeBusy = false
   state.gitRoot = ''
-  state.minecraftVersion = '1.12.2'
-  state.checkOutput = 'Minecraft target validated'
+  state.patchline = 'release'
+  state.checkOutput = 'Hytale target validated'
+  state.writeAtomic.mockClear()
   state.unavailable.clear()
   state.validate.mockImplementation(async (workspace, protectedPaths = []) => {
     if (!workspace || state.unavailable.has('workspace'))
@@ -284,25 +290,25 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(state.handlers.has('workspace:import')).toBe(true))
 })
 
-it('upgrades only after the generator validates and rejects the same or an older target', async () => {
-  await expect(invoke('builds:upgrade', { name: 'starter', version: '1.12.1' })).rejects.toThrow(
-    'newer'
+it('changes version only after the generator validates and rejects the current patchline', async () => {
+  await expect(invoke('builds:upgrade', { name: 'starter', patchline: 'release' })).rejects.toThrow(
+    'already uses release'
   )
-  await expect(invoke('builds:upgrade', { name: 'starter', version: '1.12.2' })).rejects.toThrow(
-    'newer'
-  )
-  state.checkOutput = ''
-  await expect(invoke('builds:upgrade', { name: 'starter', version: '1.13' })).rejects.toThrow(
-    'mcb.cli.run'
-  )
-  expect(state.writeAtomic).not.toHaveBeenCalled()
-  state.checkOutput = 'Minecraft target validated'
   await expect(
-    invoke('builds:upgrade', { name: 'starter', version: '1.13' })
+    invoke('builds:upgrade', { name: 'starter', patchline: 'nightly' })
+  ).rejects.toThrow()
+  state.checkOutput = ''
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
+  ).rejects.toThrow('hyb.cli.run')
+  expect(state.writeAtomic).not.toHaveBeenCalled()
+  state.checkOutput = 'Hytale target validated'
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
   ).resolves.toBeUndefined()
   expect(state.writeAtomic).toHaveBeenCalledWith(
-    join(state.settings!.workspace, 'builds', 'starter', 'minecraft.json'),
-    '{"minecraftVersion":"1.13"}\n'
+    join(state.settings!.workspace, 'builds', 'starter', 'hytale.json'),
+    '{"patchline":"pre-release"}\n'
   )
 })
 
@@ -435,11 +441,11 @@ it('keeps settings on import failure and releases the operation lock for retry',
 })
 
 it('requires usable tools, permits setup without textures or AI, and reopens without resetting configuration', async () => {
-  state.settings!.schematics = process.cwd()
+  state.settings!.prefabs = process.cwd()
   state.unavailable = new Set(['engine', 'pack', 'browser', 'git', 'ai'])
   const original = { ...state.settings! }
-  await invoke('setup:progress', { step: 'minecraft', completed: false })
-  expect(state.settings!.setup).toEqual({ step: 'minecraft', completed: false })
+  await invoke('setup:progress', { step: 'hytale', completed: false })
+  expect(state.settings!.setup).toEqual({ step: 'hytale', completed: false })
   await expect(invoke('setup:progress', { step: 'verify', completed: true })).rejects.toThrow(
     'Install engine'
   )
@@ -492,15 +498,15 @@ it('deduplicates automatic preparation, blocks mutations, and releases the lock 
   expect(state.bootstrap).toHaveBeenCalledTimes(1)
 })
 
-it('saves installed tools without converting automatic folders and Minecraft detection into overrides', () => {
+it('saves installed tools without converting automatic folders and Hytale detection into overrides', () => {
   const before = { ...state.settings! }
   state.runtimeSave!({
     ...before,
     runtime: 'D:/new-engine',
     python: '',
     assets: 'D:/detected-assets',
-    jar: 'D:/detected.jar',
-    schematics: 'D:/detected-exports'
+    assetsZip: 'D:/detected-Assets.zip',
+    prefabs: 'D:/detected-exports'
   })
   expect(state.settings).toEqual({ ...before, runtime: 'D:/new-engine', python: '' })
 })
@@ -536,7 +542,12 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   await expect(invoke('jobs:run', { build: 'starter', part: 'check' })).rejects.toThrow(
     'Install engine'
   )
-  await expect(invoke('bridge:call', { method: 'lint' })).rejects.toThrow('Install engine')
+  await expect(
+    invoke('bridge:call', {
+      method: 'lint',
+      params: { path: 'builds/starter/out/proto.prefab.json' }
+    })
+  ).rejects.toThrow('Install engine')
   await expect(invoke('builds:create', 'starter')).rejects.toThrow('Install engine')
   await expect(
     invoke('agent:send', {
@@ -559,9 +570,14 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   state.unavailable.delete('ai')
   await invoke('availability:get', true)
   await expect(invoke('jobs:run', { build: 'starter', part: 'proto' })).rejects.toThrow(
-    'texture pack'
+    'render pack'
   )
-  await expect(invoke('bridge:call', { method: 'render' })).rejects.toThrow('texture pack')
+  await expect(
+    invoke('bridge:call', {
+      method: 'render',
+      params: { path: 'builds/starter/out/proto.prefab.json' }
+    })
+  ).rejects.toThrow('render pack')
   await expect(
     invoke('jobs:run', { build: 'starter', part: 'proto', noRender: true })
   ).resolves.toBe(1)
@@ -594,12 +610,12 @@ it('gates companion and application viewer tools while keeping existing sheets a
     mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
     const h = handlers(state.tools!)
-    await expect(h.show({ path: 'builds/starter/out/draft.litematic' })).rejects.toThrow(
-      'texture pack'
+    await expect(h.show({ path: 'builds/starter/out/draft.prefab.json' })).rejects.toThrow(
+      'render pack'
     )
     await expect(
       h.request_review({ build: 'starter', question: '?', variants: ['draft'] })
-    ).rejects.toThrow('texture pack')
+    ).rejects.toThrow('render pack')
     await expect(h.sheet({ path: 'builds/starter/out/sheet.png' })).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })
@@ -618,19 +634,19 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
   try {
     mkdirSync(join(staging, 'Starter'), { recursive: true })
     mkdirSync(customOut, { recursive: true })
-    const stagedFile = join(staging, 'Starter', 'starter.litematic')
+    const stagedFile = join(staging, 'Starter', 'starter.prefab.json')
     writeFileSync(stagedFile, 'payload')
     writeFileSync(outside, 'secret')
 
     state.settings!.workspace = root
-    state.settings!.schematics = ''
-    state.settings!.minecraftVersion = '26.3'
+    state.settings!.prefabs = ''
+    state.settings!.patchline = 'release'
     state.jobs = [
       {
         id: 7,
         state: 'done',
         staging,
-        minecraftVersion: '26.3',
+        patchline: 'release',
         spec: { build: 'starter', part: 'full', ship: true },
         events: [{ event: 'copied', path: stagedFile }]
       }
@@ -644,17 +660,58 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
       'workspace invalid'
     )
 
-    // With a valid workspace, custom targetDir bypasses missing default schematics folder
+    // With a valid workspace, custom targetDir bypasses missing default prefabs folder
     state.validate.mockResolvedValue(undefined)
     await invoke('availability:get', true)
     const exported = (await invoke('ship:finalize', { job: 7, targetDir: customOut })) as string
-    expect(exported).toBe(join(customOut, 'Starter', 'starter.litematic'))
+    expect(exported).toBe(join(customOut, 'Starter', 'starter.prefab.json'))
 
     // ship:reveal allows the finalized file and rejects arbitrary or relative paths
     await expect(invoke('ship:reveal', exported)).resolves.toBeUndefined()
     expect(state.showItemInFolder).toHaveBeenCalledWith(exported)
-    await expect(invoke('ship:reveal', outside)).rejects.toThrow('Only exported schematic files')
-    await expect(invoke('ship:reveal', 'relative/file.litematic')).rejects.toThrow('absolute')
+    await expect(invoke('ship:reveal', outside)).rejects.toThrow('Only exported prefab files')
+    await expect(invoke('ship:reveal', 'relative/file.prefab.json')).rejects.toThrow('absolute')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('validates dump job target paths and blocks escaping workspace', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-dump-ipc-'))
+  try {
+    mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
+    writeFileSync(join(root, 'builds/starter/out/v1.prefab.json'), '{}')
+    state.settings!.workspace = root
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: '../outside.prefab.json',
+        axis: 'y',
+        index: 0
+      })
+    ).rejects.toThrow('workspace')
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: 'builds/starter/build.py',
+        axis: 'y',
+        index: 0
+      })
+    ).rejects.toThrow('.prefab.json or .lpf')
+
+    await expect(
+      invoke('jobs:run', {
+        part: 'dump',
+        build: 'starter',
+        path: 'builds/starter/out/v1.prefab.json',
+        axis: 'y',
+        index: 0
+      })
+    ).resolves.toBe(1)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

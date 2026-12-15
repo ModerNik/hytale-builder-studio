@@ -23,7 +23,7 @@ import {
   type Section
 } from '@/entities/availability/model/setupIssues'
 import { General } from './General'
-import { Minecraft } from './Minecraft'
+import { Hytale } from './Hytale'
 import { Linter } from './Linter'
 import { Ai } from './Ai'
 import { Agents } from './Agents'
@@ -37,10 +37,10 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
     icon: Settings2,
     lead: 'How the app looks, where your builds are kept, and app updates.'
   },
-  minecraft: {
-    label: 'Minecraft',
+  hytale: {
+    label: 'Hytale',
     icon: Gamepad2,
-    lead: 'Leave a field empty to use what Builder Studio finds, shown in gray.'
+    lead: 'Leave a field empty to use what Hytale Builder Studio detects, shown in gray.'
   },
   linter: {
     label: 'Linter',
@@ -55,12 +55,12 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
   agents: {
     label: 'External agents',
     icon: Cable,
-    lead: 'While Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask you to review variants.'
+    lead: 'While Hytale Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask you to review variants.'
   },
   tools: {
     label: 'Build tools',
     icon: Wrench,
-    lead: 'Tools Builder Studio installs and manages in its own folder.'
+    lead: 'Tools Hytale Builder Studio installs and manages in its own folder.'
   },
   advanced: {
     label: 'Advanced',
@@ -132,7 +132,7 @@ export function SettingsPage(): ReactElement {
             }
           />
           {section === 'general' && <General settings={data} />}
-          {section === 'minecraft' && <Minecraft settings={data} />}
+          {section === 'hytale' && <Hytale settings={data} />}
           {section === 'linter' && <Linter settings={data} />}
           {section === 'ai' && <Ai settings={data} />}
           {section === 'agents' && <Agents />}

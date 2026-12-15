@@ -23,7 +23,7 @@ export const unseen = (state: Follow, total: number): number =>
 
 export type LineTone = 'error' | 'warning' | null
 
-/** Tints a log line by what it says; the text stays the same, so tone is never colour alone. */
+/** Tints a log line by what it says; the text stays the same, so tone is never color alone. */
 export function lineTone(line: string): LineTone {
   if (/\b(error|traceback|exception|failed|fatal)\b/i.test(line)) return 'error'
   if (/\b(warn|warning|deprecated)\b/i.test(line)) return 'warning'

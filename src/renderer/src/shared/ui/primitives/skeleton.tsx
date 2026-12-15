@@ -8,7 +8,7 @@ function Skeleton({ className, ...props }: React.ComponentProps<'div'>): React.R
       data-slot="skeleton"
       aria-hidden
       className={cn(
-        'animate-pulse rounded-sm bg-surface-hover motion-reduce:animate-none',
+        'animate-pulse rounded-md bg-surface-hover motion-reduce:animate-none',
         className
       )}
       {...props}

@@ -49,7 +49,7 @@ const BUILDS = [
   },
   {
     name: 'Mill House (Survival)',
-    status: 'Exported to schematics/',
+    status: 'Exported to prefabs/',
     meta: 'Review 3 · Exported v3 · 4 days ago',
     image: 'missing-file.png',
     badge: <Badge variant="success">Exported</Badge>

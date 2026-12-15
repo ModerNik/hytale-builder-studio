@@ -21,7 +21,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Field } from '@/shared/ui/primitives/field'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import {
@@ -259,7 +259,7 @@ export function StudioRail({
 
           {(settings.backdrop === 'studio' || settings.backdrop === 'solid') && (
             <Field label="Background color">
-              <ColourField
+              <ColorField
                 value={settings.bgColor}
                 onChange={(bgColor) => onPatch({ bgColor }, true)}
               />
@@ -421,10 +421,10 @@ export function StudioRail({
             </>
           )}
 
-          <Field label="Stained glass">
+          <Field label="Glass">
             <SegmentedControl
               size="sm"
-              aria-label="Stained glass rendering"
+              aria-label="Glass rendering"
               value={settings.glass}
               onValueChange={(v) => v && onPatch({ glass: v as 'blend' | 'opaque' }, true)}
               className="w-full"

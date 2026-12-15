@@ -46,7 +46,7 @@ export function raymarchHeightfield(
   }
 
   let prevT = tStart
-  for (let t = tStart; t <= tEnd; ) {
+  for (let t = tStart; t <= tEnd;) {
     const px = ox + dx * t
     const py = oy + dy * t
     const pz = oz + dz * t

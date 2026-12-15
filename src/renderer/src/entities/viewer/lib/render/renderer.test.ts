@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { CameraManager, computeClipPlanes } from './renderer'
+import { CameraManager, PrefabObject, computeClipPlanes } from './renderer'
+import { createVolume } from './prefab'
+import { LIQUID, OPAQUE } from './resources'
 
 function fakeDom(): HTMLElement {
   const noop = (): void => {}
@@ -78,13 +80,36 @@ describe('CameraManager', () => {
   it('pulls the orthographic camera outside the build bounds when switching from a close perspective view', () => {
     const cm = new CameraManager(fakeDom())
     const box = new THREE.Box3(new THREE.Vector3(-200, 0, -200), new THREE.Vector3(200, 100, 200))
-    const centre = box.getCenter(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     const radius = box.getSize(new THREE.Vector3()).length() / 2
     cm.setBounds(box)
-    cm.lookAt(new THREE.Vector3(10, 20, 10), centre)
+    cm.lookAt(new THREE.Vector3(10, 20, 10), center)
     cm.setProjection('isometric')
-    expect(cm.ortho.position.distanceTo(centre)).toBeGreaterThanOrEqual(radius * 2.49)
-    expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(centre) + radius)
+    expect(cm.ortho.position.distanceTo(center)).toBeGreaterThanOrEqual(radius * 2.49)
+    expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(center) + radius)
     cm.dispose()
+  })
+})
+
+describe('PrefabObject', () => {
+  it('keeps liquid meshes castShadow=false when toggling maskOnly', () => {
+    const obj = new PrefabObject('test', createVolume([1, 1, 1]), null)
+    const solidMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), obj.materials[OPAQUE])
+    const liquidMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), obj.materials[LIQUID])
+    obj.group.add(solidMesh, liquidMesh)
+
+    obj.maskOnly = false
+    expect(solidMesh.castShadow).toBe(true)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.maskOnly = true
+    expect(solidMesh.castShadow).toBe(false)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.maskOnly = false
+    expect(solidMesh.castShadow).toBe(true)
+    expect(liquidMesh.castShadow).toBe(false)
+
+    obj.dispose()
   })
 })

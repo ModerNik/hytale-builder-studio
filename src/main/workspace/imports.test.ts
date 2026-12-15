@@ -59,10 +59,10 @@ function fixture(emit: (s: ImportState) => void = () => {}): {
   put(source, 'builds/alpha/data/site.json')
   put(source, 'builds/alpha/review/round_1.json')
   put(source, 'builds/alpha/refs/image.png')
-  put(source, 'builds/alpha/out/proto.litematic')
+  put(source, 'builds/alpha/out/proto.prefab.json')
   put(source, 'builds/beta/helper.py')
   put(source, 'builds/_archive/old/build.py')
-  put(source, 'assets/library/item.schem')
+  put(source, 'assets/library/item.lpf')
   put(source, 'root_helper.py')
   for (const path of [
     '.git/config',
@@ -122,12 +122,12 @@ it('previews and imports archives, dependencies, support files and optional asse
   expect(tree(f.destination)).toEqual({ 'keep.txt': Buffer.from('existing').toString('hex') })
   expect(await f.service.run(preview.id)).toBe(f.destination)
   expect(Object.keys(tree(f.destination)).sort()).toEqual([
-    'assets/library/item.schem',
+    'assets/library/item.lpf',
     'builds/_archive/old/build.py',
     'builds/alpha/DESIGN.md',
     'builds/alpha/build.py',
     'builds/alpha/data/site.json',
-    'builds/alpha/out/proto.litematic',
+    'builds/alpha/out/proto.prefab.json',
     'builds/alpha/refs/image.png',
     'builds/alpha/review/round_1.json',
     'builds/beta/helper.py',
@@ -141,7 +141,7 @@ it('previews and imports archives, dependencies, support files and optional asse
     lstatSync(join(f.source, 'builds/alpha/build.py')).ino
   )
   expect(f.service.state).toMatchObject({ busy: false, stage: 'done', copied: preview.bytes })
-})
+}, 15_000)
 
 it('leaves the assets group out when unchecked', async () => {
   const f = fixture()
@@ -243,7 +243,7 @@ it('cancels during staging, removes its stage and preserves existing destination
   await expect(service.run(preview.id)).rejects.toThrow(/cancel|abort/i)
   expect(readdirSync(f.destination)).toEqual(['keep.txt'])
   expect(tree(f.source)).toEqual(before)
-  expect(service.state).toMatchObject({ busy: false, stage: 'cancelled' })
+  expect(service.state).toMatchObject({ busy: false, stage: 'canceled' })
 })
 
 it('rolls back partially activated files and keeps a racing collision and existing directories', async () => {

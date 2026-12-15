@@ -168,6 +168,9 @@ describe('loading settings', () => {
 it('looks for Hytale Assets.zip once per patchline in 5 seconds, not on every resolved() call', async () => {
   vi.resetModules()
   vi.useFakeTimers()
+  vi.stubEnv('BS_ASSETS_ZIP', '')
+  vi.stubEnv('BS_HYTALE_HOME', '')
+  vi.stubEnv('BS_PACK', '')
   state.dir = mkdtempSync(join(tmpdir(), 'studio settings hytale '))
   const findAssetsZip = vi.fn(
     (_home: string | null, patchline = 'release') => `${patchline}-Assets.zip`

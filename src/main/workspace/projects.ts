@@ -98,7 +98,11 @@ export function parseDesign(md: string): { status: string[]; rounds: Round[]; sh
     const s = /^###\s+Shipped\s+(.+?)(?:\s+\(\d{4}-\d{2}-\d{2}\))?\s*$/.exec(line)
     if (s) shipped.push(s[1].trim())
   }
-  return { status, rounds, shipped }
+  return {
+    status: status.filter((line) => !/^[^:]+:\s*$/.test(line.trim())),
+    rounds,
+    shipped
+  }
 }
 
 async function dirs(p: string): Promise<string[]> {

@@ -53,6 +53,11 @@ describe('parseDesign', () => {
       'Grand Keep v2'
     ])
   })
+
+  it('omits unfilled template placeholders from Status bullets', () => {
+    const template = `## Status\n- Current version:\n- Approved parts:  \n- Open items: add roof\n`
+    expect(parseDesign(template).status).toEqual(['Open items: add roof'])
+  })
 })
 
 function repo(): { root: string; trashed: string[]; trash: (p: string) => Promise<void> } {

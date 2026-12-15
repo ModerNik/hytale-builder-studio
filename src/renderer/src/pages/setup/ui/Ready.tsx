@@ -19,6 +19,8 @@ export function Ready({
   const availability = useFreshAvailability()
   const data = availability.data
   const ready = data && SETUP_REQUIREMENTS.every((r) => data.requirements[r].ok)
+  const hytaleReady = !!data?.requirements.pack.ok
+  const aiReady = !!data?.requirements.ai.ok
   return (
     <div className="flex flex-col gap-6">
       <span className="grid size-12 place-items-center rounded-full bg-primary-subtle">
@@ -30,7 +32,11 @@ export function Ready({
       </span>
       <StepHeader title={ready ? 'You’re ready to build' : 'Let’s finish getting ready'}>
         {ready
-          ? 'Your folders and tools are ready. You can create and export prefabs; connect Hytale Assets.zip whenever you want the 3D view. AI can be connected later in Settings.'
+          ? hytaleReady
+            ? aiReady
+              ? 'Your workspace, build tools, Hytale assets, and AI assistant are ready.'
+              : 'Your workspace, build tools, and Hytale assets are ready. AI can be connected later in Settings.'
+            : 'Your folders and tools are ready. You can create and export prefabs; connect Hytale Assets.zip whenever you want the 3D view. AI can be connected later in Settings.'
           : 'Return to any step that needs attention. We check everything required before opening Hytale Builder Studio.'}
       </StepHeader>
       <SettingsPanel>

@@ -12,7 +12,9 @@ import {
   type HistoryPage,
   type PermissionAsk,
   type Provider,
-  type SessionRef
+  type SessionRef,
+  type ToolOutputChunk,
+  type ToolOutputExportRequest
 } from '@shared/api'
 import { CAPABILITIES, EFFORTS } from '@shared/constants'
 import { queryClient, studio } from '@/shared/api/studio'
@@ -577,6 +579,21 @@ export async function revisePlan(feedback: string): Promise<boolean> {
 export async function interrupt(): Promise<void> {
   const { active } = useAgent.getState()
   if (active) await studio.agent.interrupt(active)
+}
+
+export function readToolOutput(
+  id: string,
+  opts?: { offset?: number; limit?: number }
+): Promise<ToolOutputChunk> {
+  return studio.agent.toolOutput(id, opts)
+}
+
+export function copyToolOutput(id: string): Promise<void> {
+  return studio.agent.copyToolOutput(id)
+}
+
+export function exportToolOutput(req: ToolOutputExportRequest): Promise<string | null> {
+  return studio.agent.exportToolOutput(req)
 }
 
 /** Ends a thread's live session (it stays resumable from the session list) and drops it from the panel. */

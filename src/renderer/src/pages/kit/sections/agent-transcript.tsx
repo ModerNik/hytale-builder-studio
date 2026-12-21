@@ -16,7 +16,7 @@ import {
 } from '@/features/agent-chat/ui/ToolCallRow'
 import { Transcript } from '@/features/agent-chat/ui/Transcript'
 import { DiffView } from '@/shared/ui/code/DiffView'
-import type { AgentQuestion, PermissionAsk } from '@shared/api'
+import type { AgentQuestion, PermissionAsk, ToolOutputChunk, ToolOutputRef } from '@shared/api'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import hero from '../../../../../../.github/assets/hero.svg?url'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
@@ -66,6 +66,34 @@ const QUIZ: AgentQuestion[] = [
 ]
 
 const NOW = Date.now()
+const LAZY_LOG = Array.from(
+  { length: 420 },
+  (_, i) =>
+    `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 24)} · Wood_Oak_Roof=${42 + (i % 8)}`
+).join('\n')
+const LAZY_REF: ToolOutputRef = {
+  id: 'kit-demo-output',
+  bytes: LAZY_LOG.length,
+  chars: LAZY_LOG.length,
+  lines: 420,
+  truncated: true
+}
+const loadKitOutput = async (
+  _id: string,
+  opts?: { offset?: number; limit?: number }
+): Promise<ToolOutputChunk> => {
+  const offset = opts?.offset ?? 0
+  const limit = opts?.limit ?? 16_384
+  const text = LAZY_LOG.slice(offset, offset + limit)
+  return {
+    text,
+    offset,
+    totalChars: LAZY_LOG.length,
+    totalBytes: LAZY_LOG.length,
+    totalLines: 420,
+    hasMore: offset + text.length < LAZY_LOG.length
+  }
+}
 const ITEMS: Item[] = [
   { kind: 'note', id: 'n', text: 'New session · stone_watchtower' },
   {
@@ -286,6 +314,20 @@ export default function AgentTranscript(): ReactElement {
               <ToolResult
                 error
                 text="Web access is off for this provider (sandbox: network disabled)."
+              />
+            </ToolCallRow>
+            <ToolCallRow
+              name="Bash"
+              input={{ command: 'python builds/stone_watchtower/build.py full --verbose' }}
+              status="done"
+            >
+              <ToolResult
+                text=""
+                output={LAZY_REF}
+                exportName="build-py.log"
+                onLoadOutput={loadKitOutput}
+                onCopyOutput={() => navigator.clipboard.writeText(LAZY_LOG)}
+                onExportOutput={async () => 'build-py.log'}
               />
             </ToolCallRow>
           </div>

@@ -3,17 +3,20 @@ import type {
   AgentCapabilities,
   AgentCommand,
   AgentMode,
+  AgentMsg,
   AgentRewindPoint,
   AgentRewindPreview,
   AgentSend,
   AgentState,
   Effort,
+  HistoryPage,
   McpStatus,
   PermissionAsk,
   Permit,
   Provider,
   ProviderDiagnostic,
-  SessionRef
+  SessionRef,
+  ToolOutputChunk
 } from '@shared/api'
 import { AgentService, NO_KEY, type AgentDeps } from './agent'
 import { CodexAgent } from './codex-agent'
@@ -23,6 +26,7 @@ import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
 import { AntigravityAgent } from './antigravity-agent'
 import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints } from './agent-checkpoints'
+import { ToolOutputStore } from './tool-output'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
 const MAX_LIVE = 4
@@ -40,6 +44,7 @@ export class ProviderAgent {
   private threads = new Map<string, Service>()
   private checkpoints = new AgentCheckpoints()
   private rewinding = new Set<string>()
+  private toolOutputs: ToolOutputStore
 
   constructor(
     private d: AgentDeps,
@@ -47,6 +52,18 @@ export class ProviderAgent {
     private openAuth: (url: string) => Promise<void>
   ) {
     this.provider = d.settings().provider
+    this.toolOutputs = new ToolOutputStore({
+      spillDir: join(home, 'tool-outputs'),
+      reloadFromSession: async (ref, toolId) => {
+        if (ref.provider !== this.provider) return null
+        const raw = await this.primary.history(ref.id)
+        for (let i = raw.length - 1; i >= 0; i--) {
+          const m = raw[i]
+          if (m.type === 'tool-result' && m.id === toolId) return m.text
+        }
+        return null
+      }
+    })
     this.primary = this.create(null)
   }
   // shortcut: one app-server per thread, multiplex one connection if memory becomes a problem
@@ -75,22 +92,44 @@ export class ProviderAgent {
   }
   private create(thread: string | null): Service {
     let wasWorking = false
-    return this.make(
+    const service: Service = this.make(
       (ch, data) => {
         if (thread && ch === 'agent:state') {
           const state = data as AgentState
           if (state.status === 'off' && wasWorking) this.checkpoints.cancel(thread)
           wasWorking = working(state)
         }
-        this.d.emit(ch, { thread, data })
+        const out =
+          ch === 'agent:msg'
+            ? this.toolOutputs.compactMessage(data as AgentMsg, {
+                scope: thread ? `thread:${thread}` : 'primary',
+                sessionRef: service.state.sessionId
+                  ? { provider: this.provider, id: service.state.sessionId }
+                  : undefined
+              })
+            : data
+        this.d.emit(ch, { thread, data: out })
       },
       null,
       thread ? (session, turn) => this.checkpoints.finish(thread, session, turn) : undefined
     )
+    return service
   }
   /** A parallel variant lane (main/variants.ts) on the selected provider, held to its own files. */
   lane(lane: string, emit: AgentDeps['emit']): Service {
-    return this.make(emit, lane)
+    const service: Service = this.make((ch, data) => {
+      const out =
+        ch === 'agent:msg'
+          ? this.toolOutputs.compactMessage(data as AgentMsg, {
+              scope: `lane:${lane}`,
+              sessionRef: service.state.sessionId
+                ? { provider: this.provider, id: service.state.sessionId }
+                : undefined
+            })
+          : data
+      emit(ch, out)
+    }, lane)
+    return service
   }
   get selected(): Provider {
     return this.provider
@@ -198,6 +237,11 @@ export class ProviderAgent {
   }
   closeAll(): void {
     for (const id of [...this.threads.keys()]) this.close(id)
+    this.toolOutputs.clearAll()
+  }
+  dispose(): void {
+    for (const id of [...this.threads.keys()]) this.close(id)
+    this.toolOutputs.dispose()
   }
   async configure(thread: string, model: string | null, effort: Effort | null): Promise<void> {
     if (effort && !this.capabilities.effort)
@@ -240,16 +284,33 @@ export class ProviderAgent {
   sessions(build: string): ReturnType<AgentService['sessions']> {
     return this.primary.sessions(build)
   }
-  history(ref: SessionRef): ReturnType<AgentService['history']> {
+  async history(ref: SessionRef): Promise<AgentMsg[]> {
     this.check(ref)
-    return this.primary.history(ref.id)
+    const msgs = await this.primary.history(ref.id)
+    return this.toolOutputs.compactMessages(msgs, {
+      scope: `session:${ref.provider}:${ref.id}`,
+      sessionRef: ref
+    })
   }
-  historyPage(
+  async historyPage(
     ref: SessionRef,
     opts?: { cursor?: string | null; limit?: number }
-  ): ReturnType<AgentService['historyPage']> {
+  ): Promise<HistoryPage> {
     this.check(ref)
-    return this.primary.historyPage(ref.id, opts)
+    const page = await this.primary.historyPage(ref.id, opts)
+    return {
+      ...page,
+      messages: this.toolOutputs.compactMessages(page.messages, {
+        scope: `session:${ref.provider}:${ref.id}`,
+        sessionRef: ref
+      })
+    }
+  }
+  readToolOutput(id: string, opts?: { offset?: number; limit?: number }): Promise<ToolOutputChunk> {
+    return this.toolOutputs.read(id, opts)
+  }
+  readFullToolOutput(id: string): Promise<string> {
+    return this.toolOutputs.readFull(id)
   }
   /** tag: the build, or `<build>#<lane>` for a variant lane, so lanes stay out of the panel's list. */
   async fork(ref: SessionRef, tag: string, point?: string): Promise<SessionRef> {
@@ -350,7 +411,8 @@ export class ProviderAgent {
   async remove(ref: SessionRef): Promise<void> {
     this.check(ref)
     if (this.liveIn(ref.id)) throw new Error('Close the thread using this session first.')
-    return this.primary.remove(ref.id)
+    await this.primary.remove(ref.id)
+    this.toolOutputs.clearScope(`session:${ref.provider}:${ref.id}`)
   }
   models(): ReturnType<AgentService['models']> {
     return this.primary.models()

@@ -1,7 +1,7 @@
 // The Agent panel's transcript: normalized live or stored provider events reduced to a flat list
 // of items. Subagent items carry the Agent/Task tool call they belong to in `parent`.
-import type { AgentMsg, McbEvent } from '@shared/api'
-import { parseEvent } from '@shared/events'
+import type { AgentMsg, McbEvent, ToolOutputRef } from '@shared/api'
+import { extractBuildEvents } from '@shared/events'
 
 export type Item =
   | {
@@ -30,19 +30,29 @@ export type Item =
       result?: string
       error?: boolean
       events?: McbEvent[] // a Bash run of build.py: its @hyb lines
+      output?: ToolOutputRef
     }
   | { kind: 'note'; id: string; text: string; error?: boolean }
 
 export const isBuildRun = (input: Record<string, unknown>): boolean =>
   /\bbuild\.py\b/.test(String(input.command ?? ''))
 
-function parseBuildEvents(text: string): McbEvent[] {
-  const events: McbEvent[] = []
-  for (const line of text.split(/\r?\n/)) {
-    const parsed = parseEvent(line.trim())
-    if (parsed) events.push(parsed)
+function applyToolResult(
+  t: Extract<Item, { kind: 'tool' }>,
+  m: Extract<AgentMsg, { type: 'tool-result' }>
+): Extract<Item, { kind: 'tool' }> {
+  const events = isBuildRun(t.input) ? (m.events ?? extractBuildEvents(m.text)) : undefined
+  return {
+    kind: 'tool',
+    id: t.id,
+    name: t.name,
+    input: t.input,
+    parent: t.parent,
+    result: m.text,
+    error: m.error,
+    events,
+    ...(m.output ? { output: m.output } : {})
   }
-  return events
 }
 
 function makeTextItem(
@@ -108,8 +118,7 @@ export class TranscriptBuilder {
       const at = this.toolIndexById.get(m.id)
       if (at === undefined) return this
       const t = this.slots[at] as Extract<Item, { kind: 'tool' }>
-      const events = isBuildRun(t.input) ? parseBuildEvents(m.text) : undefined
-      this.slots[at] = { ...t, result: m.text, error: m.error, events }
+      this.slots[at] = applyToolResult(t, m)
       return this
     }
     if (m.type === 'text') {
@@ -262,8 +271,7 @@ export function reduce(items: Item[], m: AgentMsg): Item[] {
     const at = items.findIndex((x) => x.kind === 'tool' && x.id === m.id)
     if (at < 0) return items
     const t = items[at] as Extract<Item, { kind: 'tool' }>
-    const events = isBuildRun(t.input) ? parseBuildEvents(m.text) : undefined
-    return items.with(at, { ...t, result: m.text, error: m.error, events })
+    return items.with(at, applyToolResult(t, m))
   }
   if (m.type === 'text') {
     const liveItem = m.replaceLive

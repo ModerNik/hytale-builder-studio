@@ -443,6 +443,55 @@ describe('buildTranscript & TranscriptBuilder', () => {
     }
     expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
   })
+
+  it('retains pre-extracted build events and lazy output refs on compacted tool results', () => {
+    const output = {
+      id: 'out-build-1',
+      bytes: 48_000,
+      chars: 48_000,
+      lines: 900,
+      truncated: true as const
+    }
+    const msgs: AgentMsg[] = [
+      { type: 'tool', id: 'b1', name: 'Bash', input: { command: CHECK }, parent: null },
+      {
+        type: 'tool-result',
+        id: 'b1',
+        text: '',
+        error: false,
+        events: [
+          { v: 1, event: 'stage', name: 'lint' },
+          {
+            v: 1,
+            event: 'wrote',
+            path: 'builds/castle/out/v2.prefab.json',
+            shape: [16, 20, 16],
+            paste: [0, 0, 0]
+          },
+          { v: 1, event: 'done', seconds: 9.4 }
+        ],
+        output
+      }
+    ]
+    const built = buildTranscript(msgs)
+    expect(built).toEqual(msgs.reduce(reduce, [] as Item[]))
+    expect(built).toHaveLength(1)
+    const tool = built[0]
+    expect(tool.kind).toBe('tool')
+    if (tool.kind === 'tool') {
+      expect(tool.result).toBe('')
+      expect(tool.output).toEqual(output)
+      expect(jobSummary(tool.events ?? []).done).toEqual({ v: 1, event: 'done', seconds: 9.4 })
+      expect(jobSummary(tool.events ?? []).wrote).toEqual({
+        v: 1,
+        event: 'wrote',
+        path: 'builds/castle/out/v2.prefab.json',
+        shape: [16, 20, 16],
+        paste: [0, 0, 0]
+      })
+    }
+    expect(activity(built, 0)).toBe('Thinking')
+  })
 })
 
 describe('activity', () => {

@@ -1,3 +1,5 @@
+import { clipboard, dialog } from 'electron'
+import { writeFile } from 'fs/promises'
 import { installProvider } from '../agent/provider-setup'
 import { resetClaudeDetection } from '../app/settings'
 import { join } from 'path'
@@ -8,7 +10,9 @@ import {
   MODES,
   PermitSchema,
   SessionRefSchema,
-  ThreadSendSchema
+  ThreadSendSchema,
+  ToolOutputExportRequestSchema,
+  ToolOutputReadRequestSchema
 } from '@shared/api'
 import { buildDir } from '../workspace/projects'
 import { resolved } from '../app/settings'
@@ -65,6 +69,28 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   handle('agent:historyPage', HistoryPageRequestSchema, (a) =>
     agent.historyPage(a.ref, { cursor: a.cursor, limit: a.limit })
   )
+  handle('agent:toolOutput', ToolOutputReadRequestSchema, (a) =>
+    agent.readToolOutput(a.id, { offset: a.offset, limit: a.limit })
+  )
+  handle('agent:copyToolOutput', z.string().min(1).max(256), async (id) => {
+    clipboard.writeText(await agent.readFullToolOutput(id))
+  })
+  handle('agent:exportToolOutput', ToolOutputExportRequestSchema, async (a) => {
+    const content = a.id !== undefined ? await agent.readFullToolOutput(a.id) : (a.text ?? '')
+    const clean = (a.defaultName ?? 'tool-output.log').replace(/[<>:"/\\|?*]+/g, '_').trim()
+    const defaultPath = /\.(log|txt)$/i.test(clean) ? clean : `${clean || 'tool-output'}.log`
+    const result = await dialog.showSaveDialog(ctx.state.win!, {
+      title: 'Export tool output',
+      defaultPath,
+      filters: [
+        { name: 'Log & Text Files', extensions: ['log', 'txt'] },
+        { name: 'All Files', extensions: ['*'] }
+      ]
+    })
+    if (result.canceled || !result.filePath) return null
+    await writeFile(result.filePath, content, 'utf8')
+    return result.filePath
+  })
   handle(
     'agent:fork',
     z.object({

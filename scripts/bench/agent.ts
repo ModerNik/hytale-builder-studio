@@ -1,6 +1,8 @@
 import type { AgentMsg } from '../../src/shared/api'
 import { batchDeltas } from '../../src/main/agent/delta-batch'
+import { ToolOutputStore } from '../../src/main/agent/tool-output'
 import { parseChatCommand } from '../../src/renderer/src/features/agent-chat/model/commands'
+import { createLazyToolOutputSession } from '../../src/renderer/src/features/agent-chat/model/tool-output'
 import {
   buildTranscript,
   reduceLive,
@@ -276,6 +278,111 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
         unit: 'count',
         direction: 'lower-is-better',
         warm: summarizeSamples([maxMountedRows])
+      }
+    ]
+  })
+
+  // 5. Lazy tool output IPC payload budget, log fidelity, and repeated expand/collapse cycles
+  const heavyTurns = 40
+  const heavyLogBody = Array.from(
+    { length: 320 },
+    (_, i) =>
+      `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 16)} · Wood_Oak_Roof=${32 + (i % 8)}`
+  ).join('\n')
+  const heavyMsgs: AgentMsg[] = []
+  for (let i = 0; i < heavyTurns; i++) {
+    const isBuild = i % 2 === 0
+    heavyMsgs.push({
+      type: 'user',
+      id: `hu-${i}`,
+      text: `Run iteration ${i}`,
+      point: `hu-${i}`,
+      timestamp: 1700000000000 + i * 1000
+    })
+    heavyMsgs.push({
+      type: 'tool',
+      id: `ht-${i}`,
+      name: isBuild ? 'Bash' : 'Read',
+      input: isBuild
+        ? { command: 'python builds/tower/build.py full' }
+        : { file_path: 'builds/tower/build.py' },
+      parent: null
+    })
+    heavyMsgs.push({
+      type: 'tool-result',
+      id: `ht-${i}`,
+      text: isBuild
+        ? [
+            '@hyb {"v":1,"event":"stage","name":"build"}',
+            heavyLogBody,
+            '@hyb {"v":1,"event":"wrote","path":"builds/tower/out/full.prefab.json","shape":[16,24,16],"paste":[0,0,0]}',
+            '@hyb {"v":1,"event":"done","seconds":8.5}'
+          ].join('\n')
+        : heavyLogBody,
+      error: false
+    })
+    heavyMsgs.push({
+      type: 'text',
+      id: `ha-${i}`,
+      text: `Iteration ${i} finished.`,
+      parent: null
+    })
+    heavyMsgs.push({ type: 'turn-end', id: `he-${i}`, text: 'Done', error: false })
+  }
+  const rawHistoryBytes = Buffer.byteLength(JSON.stringify(heavyMsgs), 'utf8')
+  let compactedHistoryBytes = 0
+  let lazyMemoryPeakBytes = 0
+  const lazyMetric = await measureMetric({
+    name: 'lazy tool output compact + 20 expand/collapse cycles (40 heavy turns)',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: async () => {
+      const store = new ToolOutputStore()
+      const t0 = performance.now()
+      const compacted = store.compactMessages(heavyMsgs, { scope: 'session:claude:bench' })
+      compactedHistoryBytes = Buffer.byteLength(JSON.stringify(compacted), 'utf8')
+      const items = buildTranscript(compacted)
+      const firstTool = items.find((x) => x.kind === 'tool' && x.output)
+      if (!firstTool || firstTool.kind !== 'tool' || !firstTool.output) {
+        throw new Error('Expected compacted tool output')
+      }
+      for (let cycle = 0; cycle < 20; cycle++) {
+        const session = createLazyToolOutputSession(firstTool.output, (id, o) => store.read(id, o))
+        let st = await session.loadInitial()
+        while (st.hasMore) st = await session.loadMore()
+        if (st.text.length !== firstTool.output.chars) {
+          throw new Error('Tool output fidelity mismatch')
+        }
+        session.release()
+      }
+      lazyMemoryPeakBytes = Math.max(lazyMemoryPeakBytes, store.stats().memoryBytes)
+      store.dispose()
+      return performance.now() - t0
+    }
+  })
+
+  scenarios.push({
+    id: 'agent-lazy-tool-output',
+    title: 'Lazy tool output history compaction and expand/collapse cycles (40 heavy turns)',
+    params: {
+      turns: heavyTurns,
+      rawHistoryKB: Math.round((rawHistoryBytes / 1024) * 100) / 100,
+      compactedHistoryKB: Math.round((compactedHistoryBytes / 1024) * 100) / 100,
+      reductionPct:
+        rawHistoryBytes > 0
+          ? Math.round(((rawHistoryBytes - compactedHistoryBytes) / rawHistoryBytes) * 1000) / 10
+          : 0,
+      storeMemoryKB: Math.round((lazyMemoryPeakBytes / 1024) * 100) / 100
+    },
+    metrics: [
+      lazyMetric,
+      {
+        name: 'initial history IPC payload',
+        unit: 'KB',
+        direction: 'lower-is-better',
+        warm: summarizeSamples([Math.round((compactedHistoryBytes / 1024) * 100) / 100])
       }
     ]
   })

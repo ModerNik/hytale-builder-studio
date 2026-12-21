@@ -2,11 +2,22 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { HytalePatchline, Settings } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
+import { setShortcutOverrides } from '@/shared/lib/commands'
 
-studio.settings.onChanged((s) => queryClient.setQueryData(['settings'], s))
+studio.settings.onChanged((s) => {
+  queryClient.setQueryData(['settings'], s)
+  setShortcutOverrides(s.shortcuts)
+})
 
 export const useSettings = (): UseQueryResult<Settings> =>
-  useQuery({ queryKey: ['settings'], queryFn: () => studio.settings.get() })
+  useQuery({
+    queryKey: ['settings'],
+    queryFn: async () => {
+      const s = await studio.settings.get()
+      setShortcutOverrides(s.shortcuts)
+      return s
+    }
+  })
 export function reloadWorkspace(): void {
   localStorage.removeItem('run-options')
   for (const key of Object.keys(localStorage))

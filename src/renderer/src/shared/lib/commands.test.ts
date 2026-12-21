@@ -4,9 +4,15 @@ import {
   dispatchCommandKey,
   executeCommand,
   getCommand,
+  getCommandKeys,
   getHelpCommands,
   getPaletteCommands,
   registerCommand,
+  resetAllShortcutOverrides,
+  resetShortcutOverride,
+  screenCommandId,
+  setShortcutCaptureActive,
+  setShortcutOverride,
   type CommandContext
 } from './commands'
 import type { KeyLike } from './keys'
@@ -38,6 +44,7 @@ describe('unified command registry', () => {
   const offs: (() => void)[] = []
   afterEach(() => {
     offs.splice(0).forEach((off) => off())
+    resetAllShortcutOverrides()
     vi.unstubAllGlobals()
   })
 
@@ -294,5 +301,149 @@ describe('unified command registry', () => {
     expect(dispatchCommandKey(key('y', { ctrlKey: true }))).toBe(true)
     expect(dispatchCommandKey(key('z', { ctrlKey: true, shiftKey: true }))).toBe(true)
     expect(redo).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies persisted overrides, unbinding, and reset across dispatch, palette, help, and hints', () => {
+    const redo = vi.fn()
+    offs.push(
+      registerCommand({
+        id: COMMAND_IDS.editorRedo,
+        label: 'Redo hand edit',
+        category: 'Editor',
+        scope: 'editor',
+        keys: 'Ctrl+Y',
+        altKeys: ['Ctrl+Shift+Z'],
+        run: redo
+      })
+    )
+
+    // Rebind to Alt+R: old default and altKeys stop firing; palette/help/hints update immediately
+    setShortcutOverride(COMMAND_IDS.editorRedo, 'alt+r', 'Ctrl+Y')
+    expect(getCommand(COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
+    expect(getCommand(COMMAND_IDS.editorRedo)?.customized).toBe(true)
+    expect(getCommandKeys(COMMAND_IDS.editorRedo, 'Ctrl+Y')).toBe('Alt+R')
+    expect(getPaletteCommands().find((c) => c.id === COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
+    expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
+
+    expect(dispatchCommandKey(key('y', { ctrlKey: true }))).toBe(false)
+    expect(dispatchCommandKey(key('z', { ctrlKey: true, shiftKey: true }))).toBe(false)
+    expect(dispatchCommandKey(key('r', { altKey: true }))).toBe(true)
+    expect(redo).toHaveBeenCalledTimes(1)
+
+    // Unbind explicitly (null): hidden from help, hint returns undefined (not fallback), palette still runs it
+    setShortcutOverride(COMMAND_IDS.editorRedo, null, 'Ctrl+Y')
+    expect(getCommand(COMMAND_IDS.editorRedo)?.keys).toBeUndefined()
+    expect(getCommandKeys(COMMAND_IDS.editorRedo, 'Ctrl+Y')).toBeUndefined()
+    expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.editorRedo)).toBeUndefined()
+    expect(dispatchCommandKey(key('r', { altKey: true }))).toBe(false)
+    expect(executeCommand(COMMAND_IDS.editorRedo, 'palette')).toBe(true)
+    expect(redo).toHaveBeenCalledTimes(2)
+
+    // Reset restores default binding and altKeys
+    resetShortcutOverride(COMMAND_IDS.editorRedo)
+    expect(getCommand(COMMAND_IDS.editorRedo)?.keys).toBe('Ctrl+Y')
+    expect(getCommand(COMMAND_IDS.editorRedo)?.customized).toBe(false)
+    expect(dispatchCommandKey(key('z', { ctrlKey: true, shiftKey: true }))).toBe(true)
+    expect(redo).toHaveBeenCalledTimes(3)
+  })
+
+  it('pauses all global/modal dispatch while shortcut capture is active', () => {
+    const openPalette = vi.fn()
+    offs.push(
+      registerCommand({
+        id: COMMAND_IDS.appPalette,
+        label: 'Search builds and commands',
+        category: 'App',
+        keys: 'Ctrl+K',
+        inModals: true,
+        run: openPalette
+      })
+    )
+
+    setShortcutCaptureActive(true)
+    expect(dispatchCommandKey(key('k', { ctrlKey: true }))).toBe(false)
+    expect(openPalette).not.toHaveBeenCalled()
+
+    setShortcutCaptureActive(false)
+    expect(dispatchCommandKey(key('k', { ctrlKey: true }))).toBe(true)
+    expect(openPalette).toHaveBeenCalledOnce()
+  })
+
+  it('preserves typing, editor inFields, and modal guards after rebinding shortcuts', () => {
+    vi.stubGlobal('Element', MockElement)
+    const inputTarget = new MockElement(true, false)
+    const modalTarget = new MockElement(false, true)
+    const openSettings = vi.fn()
+    const undo = vi.fn()
+    const openPalette = vi.fn()
+
+    offs.push(
+      registerCommand({
+        id: COMMAND_IDS.appSettings,
+        label: 'Open Settings',
+        category: 'App',
+        keys: 'Ctrl+,',
+        run: openSettings
+      }),
+      registerCommand({
+        id: COMMAND_IDS.editorUndo,
+        label: 'Undo hand edit',
+        category: 'Editor',
+        scope: 'editor',
+        keys: 'Ctrl+Z',
+        inFields: false,
+        run: undo
+      }),
+      registerCommand({
+        id: COMMAND_IDS.appPalette,
+        label: 'Search builds and commands',
+        category: 'App',
+        keys: 'Ctrl+K',
+        inModals: true,
+        run: openPalette
+      })
+    )
+
+    // Rebind chord command to a plain key -> still blocked while typing in an input
+    setShortcutOverride(COMMAND_IDS.appSettings, 'K', 'Ctrl+,')
+    expect(dispatchCommandKey({ ...key('k'), target: inputTarget as never })).toBe(false)
+    expect(dispatchCommandKey(key('k'))).toBe(true)
+
+    // Rebind editorUndo (inFields: false) to Alt+Z -> blocked inside input, works in editor canvas
+    setShortcutOverride(COMMAND_IDS.editorUndo, 'Alt+Z', 'Ctrl+Z')
+    expect(
+      dispatchCommandKey({ ...key('z', { altKey: true }), target: inputTarget as never })
+    ).toBe(false)
+    expect(dispatchCommandKey(key('z', { altKey: true }))).toBe(true)
+
+    // Rebind appPalette (inModals: true) to Ctrl+P -> still fires inside modal; non-modal stays blocked
+    setShortcutOverride(COMMAND_IDS.appPalette, 'Ctrl+P', 'Ctrl+K')
+    expect(dispatchCommandKey({ ...key('k'), target: modalTarget as never })).toBe(false)
+    expect(
+      dispatchCommandKey({ ...key('p', { ctrlKey: true }), target: modalTarget as never })
+    ).toBe(true)
+    expect(openSettings).toHaveBeenCalledTimes(1)
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(openPalette).toHaveBeenCalledTimes(1)
+  })
+
+  it('surfaces customized range-hidden screen commands in help', () => {
+    const reviewId = screenCommandId('review')
+    offs.push(
+      registerCommand({
+        id: reviewId,
+        label: 'Review',
+        category: 'Screens',
+        scope: 'build',
+        keys: 'Ctrl+2',
+        inHelp: false,
+        palette: true,
+        run: vi.fn()
+      })
+    )
+
+    expect(getHelpCommands().find((c) => c.id === reviewId)).toBeUndefined()
+    setShortcutOverride(reviewId, 'Alt+2', 'Ctrl+2')
+    expect(getHelpCommands().find((c) => c.id === reviewId)?.keys).toBe('Alt+2')
   })
 })

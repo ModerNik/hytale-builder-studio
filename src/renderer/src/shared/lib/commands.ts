@@ -1,5 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore, type ComponentType } from 'react'
-import { isEditableTarget, isModalTarget, matches, type KeyLike } from './keys'
+import {
+  isEditableTarget,
+  isModalTarget,
+  keyCanonicalId,
+  matches,
+  normalizeKeys,
+  type KeyLike
+} from './keys'
 
 export const COMMAND_IDS = {
   appPalette: 'app.palette',
@@ -56,7 +63,15 @@ export const screenCommandId = (screenId: string): string => `screen.${screenId}
 export const editorToolCommandId = (toolId: string): string => `editor.tool.${toolId}`
 
 export type CommandScope =
-  'global' | 'build' | 'workspace' | 'viewer' | 'editor' | 'agent' | 'design-log'
+  | 'global'
+  | 'build'
+  | 'workspace'
+  | 'viewer'
+  | 'editor'
+  | 'review'
+  | 'site'
+  | 'agent'
+  | 'design-log'
 
 export type CommandCategory =
   | 'App'
@@ -73,6 +88,9 @@ export type CommandCategory =
   | (string & {})
 
 export type CommandSource = 'shortcut' | 'palette' | 'menu' | 'button' | 'programmatic'
+
+/** Map of command ID -> normalized key string, or `null` when explicitly unbound. */
+export type ShortcutOverrides = Record<string, string | null>
 
 export interface CommandContext {
   source: CommandSource
@@ -99,9 +117,9 @@ export interface CommandDefinition {
   keywords?: readonly string[]
   /** Optional secondary context shown alongside the label in the palette. */
   description?: string
-  /** Primary keybinding, e.g. `Ctrl+Shift+E`, `F`, `?`. */
+  /** Primary default keybinding, e.g. `Ctrl+Shift+E`, `F`, `?`. */
   keys?: string
-  /** Additional keybindings that also invoke this command (not repeated in default hints). */
+  /** Additional default keybindings that also invoke this command (cleared when overridden). */
   altKeys?: readonly string[]
   /** Optional icon rendered in palette or menus. */
   icon?: CommandIcon
@@ -132,7 +150,12 @@ export interface ResolvedCommand {
   readonly scope: CommandScope
   readonly keywords: readonly string[]
   readonly description?: string
+  /** Effective active keybinding after applying any user override (undefined if unbound). */
   readonly keys?: string
+  /** Original default keybinding registered by the command. */
+  readonly defaultKeys?: string
+  /** True when the user has overridden or explicitly unbound this command's shortcut. */
+  readonly customized: boolean
   readonly altKeys: readonly string[]
   readonly icon?: CommandIcon
   readonly badge?: string | number
@@ -150,7 +173,54 @@ interface Entry {
   def: CommandDefinition
 }
 
+const OVERRIDES_STORAGE_KEY = 'bs.shortcut-overrides.v1'
+
+function sanitizeOverrides(raw: unknown): ShortcutOverrides {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const next: ShortcutOverrides = {}
+  for (const [id, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id || id.length > 128) continue
+    if (val === null) {
+      next[id] = null
+    } else if (typeof val === 'string') {
+      const normalized = normalizeKeys(val)
+      if (normalized) next[id] = normalized
+    }
+  }
+  return next
+}
+
+function readStoredOverrides(): ShortcutOverrides {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY)
+    return raw ? sanitizeOverrides(JSON.parse(raw)) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeStoredOverrides(next: ShortcutOverrides): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (Object.keys(next).length === 0) localStorage.removeItem(OVERRIDES_STORAGE_KEY)
+    else localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function sameOverrides(a: ShortcutOverrides, b: ShortcutOverrides): boolean {
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+  if (aKeys.length !== bKeys.length) return false
+  for (const k of aKeys) if (a[k] !== b[k]) return false
+  return true
+}
+
 let entries: Entry[] = []
+let overrides: ShortcutOverrides = readStoredOverrides()
+let captureCount = 0
 const listeners = new Set<() => void>()
 
 let cachedAll: ResolvedCommand[] | null = null
@@ -170,6 +240,88 @@ const emit = (): void => {
   listeners.forEach((l) => l())
 }
 
+const hasOverride = (id: string): boolean => Object.prototype.hasOwnProperty.call(overrides, id)
+
+function effectiveKeysOf(def: CommandDefinition): {
+  keys?: string
+  altKeys: readonly string[]
+  customized: boolean
+} {
+  if (hasOverride(def.id)) {
+    const value = overrides[def.id]
+    return { keys: value ?? undefined, altKeys: [], customized: true }
+  }
+  return {
+    keys: def.keys,
+    altKeys: def.altKeys ?? [],
+    customized: false
+  }
+}
+
+/** Replaces all persisted shortcut overrides (typically synced from settings.json). */
+export function setShortcutOverrides(next: ShortcutOverrides | undefined): void {
+  const clean = sanitizeOverrides(next)
+  if (sameOverrides(overrides, clean)) return
+  overrides = clean
+  writeStoredOverrides(clean)
+  emit()
+}
+
+/** Sets or clears (null) a single command's shortcut override; removes the override if equal to defaultKeys. */
+export function setShortcutOverride(
+  id: string,
+  keys: string | null,
+  defaultKeys?: string
+): ShortcutOverrides {
+  const normalized = keys === null ? null : normalizeKeys(keys)
+  if (keys !== null && !normalized) return overrides
+  const next: ShortcutOverrides = { ...overrides }
+  const defNorm = defaultKeys ? normalizeKeys(defaultKeys) : null
+  if (normalized === defNorm) {
+    delete next[id]
+  } else {
+    next[id] = normalized
+  }
+  if (sameOverrides(overrides, next)) return overrides
+  overrides = next
+  writeStoredOverrides(next)
+  emit()
+  return overrides
+}
+
+/** Restores a single command to its default keybinding. */
+export function resetShortcutOverride(id: string): ShortcutOverrides {
+  if (!hasOverride(id)) return overrides
+  const next: ShortcutOverrides = { ...overrides }
+  delete next[id]
+  overrides = next
+  writeStoredOverrides(next)
+  emit()
+  return overrides
+}
+
+/** Restores all commands to their default keybindings. */
+export function resetAllShortcutOverrides(): ShortcutOverrides {
+  if (Object.keys(overrides).length === 0) return overrides
+  overrides = {}
+  writeStoredOverrides(overrides)
+  emit()
+  return overrides
+}
+
+export function getShortcutOverrides(): Readonly<ShortcutOverrides> {
+  return overrides
+}
+
+/** Temporarily pauses global command key dispatch while recording a new shortcut. */
+export function setShortcutCaptureActive(active: boolean): void {
+  captureCount = Math.max(0, captureCount + (active ? 1 : -1))
+}
+
+export function isShortcutCaptureActive(): boolean {
+  return captureCount > 0
+}
+
 const evalActive = (def: CommandDefinition): boolean => (def.when ? Boolean(def.when()) : true)
 const evalEnabled = (def: CommandDefinition): boolean =>
   def.enabled ? Boolean(def.enabled()) : true
@@ -177,6 +329,9 @@ const evalEnabled = (def: CommandDefinition): boolean =>
 const resolveEntry = (def: CommandDefinition): ResolvedCommand => {
   const active = evalActive(def)
   const enabled = active && evalEnabled(def)
+  const { keys, altKeys, customized } = effectiveKeysOf(def)
+  // Commands hidden from help only because of a range summary (e.g. screen.review) surface when customized.
+  const showInHelp = (def.inHelp !== false || (customized && def.palette !== false)) && !!keys
   return {
     id: def.id,
     label: def.label,
@@ -184,14 +339,16 @@ const resolveEntry = (def: CommandDefinition): ResolvedCommand => {
     scope: def.scope ?? 'global',
     keywords: def.keywords ?? [],
     description: def.description,
-    keys: def.keys,
-    altKeys: def.altKeys ?? [],
+    keys,
+    defaultKeys: def.keys,
+    customized,
+    altKeys,
     icon: def.icon,
     badge: def.badge,
     active,
     enabled,
     palette: def.palette !== false,
-    inHelp: def.inHelp !== false && !!def.keys,
+    inHelp: showInHelp,
     inFields: def.inFields,
     inModals: !!def.inModals,
     order: def.order ?? 100
@@ -213,6 +370,8 @@ const metaEqual = (prev: ResolvedCommand, next: ResolvedCommand): boolean =>
   prev.scope === next.scope &&
   prev.description === next.description &&
   prev.keys === next.keys &&
+  prev.defaultKeys === next.defaultKeys &&
+  prev.customized === next.customized &&
   prev.icon === next.icon &&
   prev.badge === next.badge &&
   prev.active === next.active &&
@@ -269,11 +428,10 @@ function contextFromTarget(
 }
 
 const matchesAnyKey = (e: KeyLike, def: CommandDefinition): boolean => {
-  if (def.keys && matches(e, def.keys)) return true
-  if (def.altKeys) {
-    for (const k of def.altKeys) {
-      if (matches(e, k)) return true
-    }
+  const { keys, altKeys } = effectiveKeysOf(def)
+  if (keys && matches(e, keys)) return true
+  for (const k of altKeys) {
+    if (matches(e, k)) return true
   }
   return false
 }
@@ -282,6 +440,7 @@ const matchesAnyKey = (e: KeyLike, def: CommandDefinition): boolean => {
 export function dispatchCommandKey(
   e: KeyLike & { target?: EventTarget | null; preventDefault?: () => void }
 ): boolean {
+  if (captureCount > 0) return false
   const target = typeof Element !== 'undefined' && e.target instanceof Element ? e.target : null
   const inField = isEditableTarget(target)
   const inModal = isModalTarget(target)
@@ -347,8 +506,12 @@ export function getCommand(id: string): ResolvedCommand | null {
   return entry ? resolveEntry(entry.def) : null
 }
 
-export function getCommandKeys(id: string): string | undefined {
-  return getCommand(id)?.keys
+/** Returns the effective active keybinding for `id`, honoring persisted overrides even before registration. */
+export function getCommandKeys(id: string, fallback?: string): string | undefined {
+  if (hasOverride(id)) return overrides[id] ?? undefined
+  const cmd = getCommand(id)
+  if (cmd) return cmd.keys
+  return fallback
 }
 
 /** All active commands, deduplicated by ID (newest registration wins), in registration order. */
@@ -368,7 +531,13 @@ export function getHelpCommands(): readonly ResolvedCommand[] {
   const seenKeys = new Set<string>()
   return effectiveEntriesNewestFirst()
     .map((e) => resolveEntry(e.def))
-    .filter((c) => c.inHelp && !!c.keys && !seenKeys.has(c.keys) && seenKeys.add(c.keys))
+    .filter((c) => {
+      if (!c.inHelp || !c.keys) return false
+      const keyId = keyCanonicalId(c.keys)
+      if (seenKeys.has(keyId)) return false
+      seenKeys.add(keyId)
+      return true
+    })
     .reverse()
 }
 
@@ -461,6 +630,14 @@ const subscribe = (l: () => void): (() => void) => {
   return () => listeners.delete(l)
 }
 
+export function useShortcutOverrides(): Readonly<ShortcutOverrides> {
+  return useSyncExternalStore(
+    subscribe,
+    () => overrides,
+    () => ({})
+  )
+}
+
 export function useCommand(id: string | undefined): ResolvedCommand | null {
   return useSyncExternalStore(
     subscribe,
@@ -471,7 +648,11 @@ export function useCommand(id: string | undefined): ResolvedCommand | null {
 
 export function useCommandKeys(id: string | undefined, fallback?: string): string | undefined {
   const cmd = useCommand(id)
-  return cmd?.keys ?? fallback
+  const currentOverrides = useShortcutOverrides()
+  if (id && Object.prototype.hasOwnProperty.call(currentOverrides, id)) {
+    return currentOverrides[id] ?? undefined
+  }
+  return cmd ? cmd.keys : fallback
 }
 
 export function useCommandList(): readonly ResolvedCommand[] {

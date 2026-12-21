@@ -83,6 +83,7 @@ function Location({ name }: { name: string }): ReactElement {
       title: 'Inspector',
       icon: SlidersHorizontal,
       keys: 'Ctrl+I',
+      scope: 'site',
       size: '--dock-editor',
       defaultOpen: true,
       content: <div ref={setRailHost} className="flex h-full min-h-0 flex-col" />

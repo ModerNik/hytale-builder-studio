@@ -148,6 +148,31 @@ describe('loading settings', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.support).toBe(false)
   })
 
+  it('defaults shortcuts to {} and persists command overrides including explicit unbinds', async () => {
+    vi.resetModules()
+    state.dir = mkdtempSync(join(tmpdir(), 'studio settings shortcuts '))
+    const file = join(state.dir, 'settings.json')
+    const { getSettings, setSettings } = await import('./settings')
+    const initial = getSettings()
+    expect(initial.shortcuts).toEqual({})
+
+    setSettings({
+      ...initial,
+      shortcuts: { 'workspace.focusPart': 'Alt+F', 'help.shortcuts': null }
+    })
+    expect(JSON.parse(readFileSync(file, 'utf8')).shortcuts).toEqual({
+      'workspace.focusPart': 'Alt+F',
+      'help.shortcuts': null
+    })
+
+    vi.resetModules()
+    const reloaded = await import('./settings')
+    expect(reloaded.getSettings().shortcuts).toEqual({
+      'workspace.focusPart': 'Alt+F',
+      'help.shortcuts': null
+    })
+  })
+
   it('applies BS_* env overrides in development and ignores them when packaged', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio settings env '))

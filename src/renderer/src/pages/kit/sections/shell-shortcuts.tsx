@@ -1,8 +1,18 @@
 import { useState, type ReactElement } from 'react'
 import { Keyboard, LocateFixed, RotateCw } from 'lucide-react'
-import { executeCommand, useCommand, useCommands } from '@/shared/lib/commands'
+import {
+  executeCommand,
+  resetShortcutOverride,
+  setShortcutOverride,
+  useCommand,
+  useCommands,
+  useShortcutOverrides,
+  type ShortcutOverrides
+} from '@/shared/lib/commands'
 import { Kbd } from '@/shared/ui/common/parts'
 import { ShortcutsDialog } from '@/widgets/workbench-shell/ui/ShortcutsDialog'
+import { ShortcutsManager } from '@/features/shortcuts/ui/ShortcutsManager'
+import type { CommandCatalogEntry } from '@/features/shortcuts/model/catalog'
 import { Button } from '@/shared/ui/primitives/button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
 import { Specimen } from './shell-demo/Specimen'
@@ -21,11 +31,42 @@ const ORDER = [
 
 const DEMO_ROTATE = 'kit.demo.rotate'
 const DEMO_FOCUS = 'kit.demo.focus'
+const DEMO_LOG_SAVE = 'kit.demo.logSave'
+
+const DEMO_CATALOG: readonly CommandCatalogEntry[] = [
+  {
+    id: DEMO_ROTATE,
+    label: 'Rotate the view a quarter turn',
+    category: 'Kit demo',
+    scope: 'viewer',
+    defaultKeys: 'Alt+R',
+    keywords: ['rotate', 'camera']
+  },
+  {
+    id: DEMO_FOCUS,
+    label: 'Focus selected part',
+    category: 'Kit demo',
+    scope: 'workspace',
+    defaultKeys: 'Alt+F',
+    keywords: ['focus', 'part']
+  },
+  {
+    id: DEMO_LOG_SAVE,
+    label: 'Save design log',
+    category: 'Design log',
+    scope: 'design-log',
+    defaultKeys: 'Alt+S',
+    keywords: ['save', 'log']
+  }
+]
 
 export default function ShortcutsDemo(): ReactElement {
   const [open, setOpen] = useState(false)
   const [hasSelection, setHasSelection] = useState(false)
   const [last, setLast] = useState<string | null>(null)
+  const [demoOverrides, setDemoOverrides] = useState<ShortcutOverrides>({})
+  const liveOverrides = useShortcutOverrides()
+
   useCommands([
     {
       id: DEMO_ROTATE,
@@ -42,21 +83,52 @@ export default function ShortcutsDemo(): ReactElement {
       keys: 'Alt+F',
       label: 'Focus selected part',
       category: 'Kit demo',
-      scope: 'viewer',
+      scope: 'workspace',
       keywords: ['focus', 'part', 'kit'],
       icon: LocateFixed,
       enabled: () => hasSelection,
       run: ({ source }) => setLast(`Focus selected part (${source})`)
     }
   ])
+
+  const rotateCmd = useCommand(DEMO_ROTATE)
   const focusCmd = useCommand(DEMO_FOCUS)
+  const mergedOverrides: ShortcutOverrides = { ...liveOverrides, ...demoOverrides }
+
+  const onSetDemoOverride = (id: string, keys: string | null, defaultKeys?: string): void => {
+    setShortcutOverride(id, keys, defaultKeys)
+    setDemoOverrides((prev) => {
+      const next = { ...prev }
+      if (keys === defaultKeys) delete next[id]
+      else next[id] = keys
+      return next
+    })
+  }
+
+  const onResetDemoOne = (id: string): void => {
+    resetShortcutOverride(id)
+    setDemoOverrides((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }
+
+  const onResetDemoAll = (): void => {
+    for (const item of DEMO_CATALOG) resetShortcutOverride(item.id)
+    setDemoOverrides({})
+  }
+
+  const onUnbindDemoConflicts = (ids: readonly string[]): void => {
+    for (const id of ids) onSetDemoOverride(id, null)
+  }
+
   return (
     <div>
       <p className="mb-4 max-w-prose text-fg-secondary">
         Screens register commands once with stable IDs, predicates, and handlers; the Command
         Palette (Ctrl+K), Keyboard shortcuts list (?), tooltips, and menus all read from the same
-        registry. Disabled commands stay discoverable without firing, single keys stay out of text
-        inputs, and modal dialogs block non-modal shortcuts.
+        registry and stay synchronized when shortcuts are customized, cleared, or reset.
       </p>
       <Specimen label="Unified command registry" className="flex flex-wrap items-center gap-3">
         <Button variant="outline" onClick={() => setOpen(true)}>
@@ -75,13 +147,33 @@ export default function ShortcutsDemo(): ReactElement {
           Focus part {focusCmd?.keys && <Shortcut keys={focusCmd.keys} />}
         </Button>
         <span className="text-fg-secondary">
-          Try <Kbd keys="Alt+R" className="pointer-coarse:inline-flex" /> or{' '}
-          <Kbd keys="Alt+F" className="pointer-coarse:inline-flex" />
+          Try{' '}
+          {rotateCmd?.keys ? (
+            <Kbd keys={rotateCmd.keys} className="pointer-coarse:inline-flex" />
+          ) : (
+            'unbound'
+          )}{' '}
+          or{' '}
+          {focusCmd?.keys ? (
+            <Kbd keys={focusCmd.keys} className="pointer-coarse:inline-flex" />
+          ) : (
+            'unbound'
+          )}
         </span>
         <output aria-live="polite" className="text-fg">
           {last ? `Ran: ${last}` : 'Nothing run yet'}
         </output>
         <ShortcutsDialog open={open} onOpenChange={setOpen} />
+      </Specimen>
+      <Specimen label="Configurable shortcuts with scope-aware conflict detection">
+        <ShortcutsManager
+          catalog={DEMO_CATALOG}
+          overrides={mergedOverrides}
+          onSetOverride={onSetDemoOverride}
+          onResetOne={onResetDemoOne}
+          onResetAll={onResetDemoAll}
+          onUnbindConflicts={onUnbindDemoConflicts}
+        />
       </Specimen>
       <Specimen label="Focus order in the workbench; F6 and Shift F6 jump between regions">
         <ol className="grid gap-x-6 gap-y-1 sm:grid-cols-[auto_1fr]">

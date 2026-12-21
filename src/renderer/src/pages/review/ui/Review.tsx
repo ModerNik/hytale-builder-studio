@@ -96,6 +96,7 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
       title: 'Review',
       icon: ClipboardCheck,
       keys: 'Ctrl+I',
+      scope: 'review',
       size: '--dock-review',
       defaultOpen: true,
       content: <div ref={setRailHost} className="flex h-full min-h-0 flex-col" />

@@ -57,6 +57,7 @@ const baseSettings = (overrides: Partial<Settings> = {}): Settings => ({
   variantCap: 3,
   appearance: { theme: 'dark', scale: 1 },
   linter: DEFAULT_LINTER_SETTINGS,
+  shortcuts: {},
   ...overrides
 })
 

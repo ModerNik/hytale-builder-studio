@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { WebGLRenderer } from 'three'
 import { studio } from '@/shared/api/studio'
+import { readStartupTimings } from '@/shared/lib/startup'
 import type { PerfSample } from '@shared/api'
 import {
   frameStats,
@@ -70,8 +71,6 @@ export function usePerfHud(open: boolean): PerfGroup[] {
     observer?.observe({ type: 'longtask' })
     let main: PerfSample | null = null
     let mainError = false
-    const nav = performance.getEntriesByType('navigation')[0] as
-      PerformanceNavigationTiming | undefined
     const second = (): void => {
       void studio.perf
         .sample()
@@ -133,18 +132,44 @@ export function usePerfHud(open: boolean): PerfGroup[] {
           })
       }
       const bootMarks = main ? Object.entries(main.marks) : []
-      const shell = performance.getEntriesByName('bs:shell-mounted')[0]
-      const gallery = performance.getEntriesByName('bs:gallery-ready')[0]
+      const timings = readStartupTimings(studio?.perf?.preload)
       const boot: PerfRow[] = [
         ...bootMarks.map(([label, t]) => ({ label, value: ms(t) })),
-        ...(nav
+        ...(timings.preload
           ? [
-              { label: 'page DOM ready', value: ms(nav.domContentLoadedEventEnd) },
-              { label: 'page load', value: ms(nav.loadEventEnd) }
+              {
+                label: 'preload',
+                value: `${ms(timings.preload.durationMs)} (@ ${ms(timings.preload.endMs)})`
+              }
             ]
           : []),
-        ...(shell ? [{ label: 'shell mounted', value: ms(shell.startTime) }] : []),
-        ...(gallery ? [{ label: 'gallery ready', value: ms(gallery.startTime) }] : [])
+        ...(timings.rendererEntryMs !== undefined
+          ? [{ label: 'renderer entry', value: ms(timings.rendererEntryMs) }]
+          : []),
+        ...(timings.domContentLoadedMs !== undefined
+          ? [{ label: 'page DOM ready', value: ms(timings.domContentLoadedMs) }]
+          : []),
+        ...(timings.firstContentfulPaintMs !== undefined
+          ? [{ label: 'first paint (FCP)', value: ms(timings.firstContentfulPaintMs) }]
+          : []),
+        ...(timings.setupGateReadyMs !== undefined
+          ? [{ label: 'setup gate ready', value: ms(timings.setupGateReadyMs) }]
+          : []),
+        ...(timings.shellMountedMs !== undefined
+          ? [{ label: 'shell mounted', value: ms(timings.shellMountedMs) }]
+          : []),
+        ...(timings.initialRouteMs !== undefined
+          ? [{ label: 'initial route', value: ms(timings.initialRouteMs) }]
+          : []),
+        ...(timings.galleryReadyMs !== undefined
+          ? [{ label: 'gallery ready', value: ms(timings.galleryReadyMs) }]
+          : []),
+        ...(timings.firstUsableFrameMs !== undefined
+          ? [{ label: 'first usable frame', value: ms(timings.firstUsableFrameMs) }]
+          : []),
+        ...(timings.pageLoadMs !== undefined
+          ? [{ label: 'page load', value: ms(timings.pageLoadMs) }]
+          : [])
       ]
       const ipc = main ? ipcRows(main) : []
       setGroups([

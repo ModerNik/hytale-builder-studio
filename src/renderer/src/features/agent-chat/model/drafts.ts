@@ -1,41 +1,173 @@
 import { create } from 'zustand'
-import { z } from 'zod'
-import { ProviderSchema, type Provider, type Settings } from '@shared/api'
+import type { PartInfo, Settings } from '@shared/api'
+import { PROVIDERS, type Provider } from '@shared/constants'
 import { queryClient } from '@/shared/api/studio'
 
-const xyz = z.tuple([z.number(), z.number(), z.number()])
-const part = z.object({
-  name: z.string(),
-  blocks: z.number(),
-  box: z.tuple([xyz, xyz]),
-  sources: z.array(z.tuple([z.string(), z.number(), z.string()]))
-})
-const planSchema = z.object({
-  key: z.string(),
-  editedText: z.string().nullable(),
-  pendingQuote: z.string().nullable(),
-  commentDraft: z.string(),
-  comments: z.array(z.object({ id: z.string(), quote: z.string(), text: z.string() })),
-  note: z.string()
-})
-export type PlanDraft = z.infer<typeof planSchema>
-const saved = z.object({
-  id: z.uuid(),
-  build: z.string().min(1),
-  provider: ProviderSchema,
-  session: z.uuid().nullable(),
-  text: z.string(),
-  selection: z.tuple([
-    z.int().nonnegative(),
-    z.int().nonnegative(),
-    z.enum(['none', 'forward', 'backward'])
-  ]),
-  files: z.array(z.string()).max(10),
-  refIds: z.array(z.string()),
-  ask: z.object({ version: z.string(), mtime: z.number(), parts: z.array(part).min(1) }).nullable(),
-  plans: z.array(planSchema)
-})
-type Saved = z.infer<typeof saved>
+export interface PlanDraft {
+  key: string
+  editedText: string | null
+  pendingQuote: string | null
+  commentDraft: string
+  comments: { id: string; quote: string; text: string }[]
+  note: string
+}
+
+interface Saved {
+  id: string
+  build: string
+  provider: Provider
+  session: string | null
+  text: string
+  selection: [number, number, 'none' | 'forward' | 'backward']
+  files: string[]
+  refIds: string[]
+  ask: { version: string; mtime: number; parts: PartInfo[] } | null
+  plans: PlanDraft[]
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PROVIDER_SET = new Set<string>(PROVIDERS)
+const SELECTION_DIRS = new Set(['none', 'forward', 'backward'])
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isNonNegInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string')
+
+function isXyz(v: unknown): v is [number, number, number] {
+  return Array.isArray(v) && v.length === 3 && v.every(isFiniteNum)
+}
+
+function parsePart(v: unknown): PartInfo | null {
+  if (!isRecord(v)) return null
+  if (typeof v.name !== 'string' || !isFiniteNum(v.blocks)) return null
+  if (!Array.isArray(v.box) || v.box.length !== 2 || !isXyz(v.box[0]) || !isXyz(v.box[1])) {
+    return null
+  }
+  if (!Array.isArray(v.sources)) return null
+  const sources: [string, number, string][] = []
+  for (const s of v.sources) {
+    if (
+      !Array.isArray(s) ||
+      s.length !== 3 ||
+      typeof s[0] !== 'string' ||
+      !isFiniteNum(s[1]) ||
+      typeof s[2] !== 'string'
+    ) {
+      return null
+    }
+    sources.push([s[0], s[1], s[2]])
+  }
+  return {
+    name: v.name,
+    blocks: v.blocks,
+    box: [
+      [v.box[0][0], v.box[0][1], v.box[0][2]],
+      [v.box[1][0], v.box[1][1], v.box[1][2]]
+    ],
+    sources
+  }
+}
+
+function parsePlanDraft(v: unknown): PlanDraft | null {
+  if (!isRecord(v)) return null
+  if (
+    typeof v.key !== 'string' ||
+    (v.editedText !== null && typeof v.editedText !== 'string') ||
+    (v.pendingQuote !== null && typeof v.pendingQuote !== 'string') ||
+    typeof v.commentDraft !== 'string' ||
+    typeof v.note !== 'string' ||
+    !Array.isArray(v.comments)
+  ) {
+    return null
+  }
+  const comments: { id: string; quote: string; text: string }[] = []
+  for (const c of v.comments) {
+    if (
+      !isRecord(c) ||
+      typeof c.id !== 'string' ||
+      typeof c.quote !== 'string' ||
+      typeof c.text !== 'string'
+    ) {
+      return null
+    }
+    comments.push({ id: c.id, quote: c.quote, text: c.text })
+  }
+  return {
+    key: v.key,
+    editedText: v.editedText,
+    pendingQuote: v.pendingQuote,
+    commentDraft: v.commentDraft,
+    comments,
+    note: v.note
+  }
+}
+
+/** Pure, zero-dependency validator for persisted composer drafts (keeps zod out of the renderer entry chunk). */
+export function parseSavedDraft(v: unknown): Saved | null {
+  if (!isRecord(v)) return null
+  if (typeof v.id !== 'string' || !UUID_RE.test(v.id)) return null
+  if (typeof v.build !== 'string' || v.build.length < 1) return null
+  if (typeof v.provider !== 'string' || !PROVIDER_SET.has(v.provider)) return null
+  if (v.session !== null && (typeof v.session !== 'string' || !UUID_RE.test(v.session))) return null
+  if (typeof v.text !== 'string') return null
+  if (
+    !Array.isArray(v.selection) ||
+    v.selection.length !== 3 ||
+    !isNonNegInt(v.selection[0]) ||
+    !isNonNegInt(v.selection[1]) ||
+    typeof v.selection[2] !== 'string' ||
+    !SELECTION_DIRS.has(v.selection[2])
+  ) {
+    return null
+  }
+  if (!isStringArray(v.files) || v.files.length > 10) return null
+  if (!isStringArray(v.refIds)) return null
+
+  let ask: Saved['ask'] = null
+  if (v.ask !== null) {
+    if (
+      !isRecord(v.ask) ||
+      typeof v.ask.version !== 'string' ||
+      !isFiniteNum(v.ask.mtime) ||
+      !Array.isArray(v.ask.parts) ||
+      v.ask.parts.length < 1
+    ) {
+      return null
+    }
+    const parts: PartInfo[] = []
+    for (const p of v.ask.parts) {
+      const parsedPart = parsePart(p)
+      if (!parsedPart) return null
+      parts.push(parsedPart)
+    }
+    ask = { version: v.ask.version, mtime: v.ask.mtime, parts }
+  }
+
+  if (!Array.isArray(v.plans)) return null
+  const plans: PlanDraft[] = []
+  for (const p of v.plans) {
+    const parsedPlan = parsePlanDraft(p)
+    if (!parsedPlan) return null
+    plans.push(parsedPlan)
+  }
+
+  return {
+    id: v.id,
+    build: v.build,
+    provider: v.provider as Provider,
+    session: v.session,
+    text: v.text,
+    selection: [v.selection[0], v.selection[1], v.selection[2] as 'none' | 'forward' | 'backward'],
+    files: [...v.files],
+    refIds: [...v.refIds],
+    ask,
+    plans
+  }
+}
 type Upload = { name: string }
 export type Draft = Saved & { uploads: Upload[]; revision: number }
 export type Owner = {
@@ -68,12 +200,11 @@ export function loadDrafts(): void {
     const rows: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
     if (!Array.isArray(rows)) throw Error()
     for (const row of rows) {
-      const parsed = saved.safeParse(row)
-      if (!parsed.success) {
+      const d = parseSavedDraft(row)
+      if (!d) {
         invalid = true
         continue
       }
-      const d = parsed.data
       if (!hasWork(d)) continue
       const prefix = 'builds/' + d.build + '/attachments/'
       if (

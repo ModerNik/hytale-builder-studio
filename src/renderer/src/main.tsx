@@ -1,5 +1,8 @@
 import '@/app/styles/main.css'
 import '@/shared/lib/theme'
+import { STARTUP_MARKS, markStartupOnce } from '@/shared/lib/startup'
+
+markStartupOnce(STARTUP_MARKS.rendererEntry)
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,7 +20,6 @@ import { queryClient } from '@/shared/api/studio'
 import { SetupGate } from '@/app/ui/SetupGate'
 import { Shell } from '@/app/ui/Shell'
 import { Gallery } from '@/pages/gallery/ui/Gallery'
-import { PAGES, loadDocs } from '@/pages/docs/model/docs'
 import { SECTIONS, type Section } from '@/entities/availability/model/setupIssues'
 import { Crashed, CrashedWindow } from '@/app/ui/Crashed'
 
@@ -53,10 +55,13 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/docs',
-    loader: loadDocs,
+    loader: () => import('@/pages/docs/model/docs').then((m) => m.loadDocs()),
     component: lazyRouteComponent(() => import('@/pages/docs/ui/Docs'), 'Docs'),
     validateSearch: (search): { page?: string; at?: string } => ({
-      page: PAGES.find((p) => p === search.page),
+      page:
+        typeof search.page === 'string' && /^[\w.-]+\.md$/.test(search.page)
+          ? search.page
+          : undefined,
       at: typeof search.at === 'string' ? search.at : undefined
     })
   }),
@@ -121,3 +126,4 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>
 )
+markStartupOnce(STARTUP_MARKS.rootRender)

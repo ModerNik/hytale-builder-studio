@@ -1595,7 +1595,15 @@ export interface StudioApi {
   perf: {
     sample(): Promise<PerfSample>
     reset(): Promise<void>
+    /** Preload script evaluation timing in the renderer process timeline. */
+    preload?: PreloadPerfTiming
   }
+}
+
+export interface PreloadPerfTiming {
+  startMs: number
+  endMs: number
+  durationMs: number
 }
 
 export interface PerfHardware {

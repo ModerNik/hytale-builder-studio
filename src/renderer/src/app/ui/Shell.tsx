@@ -39,6 +39,7 @@ import { BUILD_ROUTE, BUILD_SCREENS, hasChatDock, type ScreenId } from '../model
 import { RenderStudioPortal } from '@/features/render-studio/ui/RenderStudioPortal'
 import { recordCommit } from '@/widgets/perf-hud/model/perf'
 import { useSheetViewer } from '@/features/render-studio/model/store'
+import { STARTUP_MARKS, markStartupOnce } from '@/shared/lib/startup'
 
 // dev only: production builds drop the HUD chunk with the dead branch
 const PerfHud = import.meta.env.DEV ? lazy(() => import('@/widgets/perf-hud/ui/PerfHud')) : null
@@ -64,7 +65,7 @@ const SCREEN_ICONS: Record<ScreenId, LucideIcon> = {
 }
 
 export function Shell(): ReactElement {
-  useEffect(() => void performance.mark('bs:shell-mounted'), [])
+  useEffect(() => void markStartupOnce(STARTUP_MARKS.shellMounted), [])
   // null until first opened: the palette's chunk loads then
   const [palette, setPalette] = useState<boolean | null>(null)
   const sheetOpen = useSheetViewer((s) => !!s.item)

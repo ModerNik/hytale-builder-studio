@@ -74,7 +74,7 @@ export function AgentThreads({
     hit(label(t, list.data), drafts?.[t.id]?.text ?? '', labelOf(t.build), t.build)
   )
   const shownSessions = (list.data ?? []).filter((s) => hit(s.title, s.id))
-  const verb = provider === 'claude' ? 'Delete' : 'Archive'
+  const verb = capabilities.sessionRemove === 'delete' ? 'Delete' : 'Archive'
 
   const show = (t: Thread): void => {
     activate(t.id)
@@ -294,7 +294,7 @@ export function AgentThreads({
         onConfirm={() => void remove(removing!).catch(err)}
       >
         <p>
-          {provider === 'claude'
+          {capabilities.sessionRemove === 'delete'
             ? 'Its transcript is deleted for good.'
             : 'The thread is archived and leaves this list.'}{' '}
           Its draft is discarded. The build&apos;s files stay as they are.

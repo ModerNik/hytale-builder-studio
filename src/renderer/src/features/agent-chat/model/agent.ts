@@ -105,15 +105,15 @@ export function resolveAgentPrefs(
   prefs: Pick<Prefs, 'model' | 'effort'>,
   models: AgentModel[] = []
 ): Pick<Prefs, 'model' | 'effort'> & { efforts: readonly Effort[] } {
-  const model =
-    provider === 'ollama'
-      ? (models[0]?.value ?? null)
-      : (prefs.model ??
-        (provider === 'claude'
-          ? 'sonnet'
-          : (models.find((option) => option.isDefault)?.value ?? models[0]?.value ?? null)))
+  const caps = CAPABILITIES[provider]
+  const model = !caps.modelSelect
+    ? (models[0]?.value ?? null)
+    : (prefs.model ??
+      (provider === 'claude'
+        ? 'sonnet'
+        : (models.find((option) => option.isDefault)?.value ?? models[0]?.value ?? null)))
   const option = models.find((option) => option.value === model)
-  const efforts = CAPABILITIES[provider].effort ? (option?.efforts ?? EFFORTS) : []
+  const efforts = caps.effort ? (option?.efforts ?? EFFORTS) : []
   const candidates = [prefs.effort, 'medium', option?.defaultEffort] as const
   const effort = candidates.find((e) => e && efforts.includes(e)) ?? efforts[0] ?? null
   return { model, effort, efforts }
@@ -476,11 +476,11 @@ export async function send(
 /** The active thread's mode; a live thread switches now, an idle one on its next send. */
 export async function setMode(mode: AgentMode): Promise<void> {
   const { active, threads } = useAgent.getState()
-  if (!threads[active]) return
+  const t = threads[active]
+  if (!t || !t.state.capabilities.modes.includes(mode)) return
   patch(active, () => ({ mode }))
   if (mode !== 'plan') useAgentPrefs.setState({ mode })
-  if (threads[active].state.status !== 'off')
-    await studio.agent.setMode(active, mode).catch(fail(active))
+  if (t.state.status !== 'off') await studio.agent.setMode(active, mode).catch(fail(active))
 }
 
 /** Clears the active thread's ghost-text prompt suggestion. */

@@ -21,7 +21,14 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
 import { Composer, type Option } from '@/features/agent-chat/ui/Composer'
-import type { ChatCommand, ChatCommandResult } from '@/features/agent-chat/model/commands'
+import {
+  availableChatCommands,
+  chatCommandUnavailableReason,
+  composerPlaceholder,
+  skillSigils,
+  type ChatCommand,
+  type ChatCommandResult
+} from '@/features/agent-chat/model/commands'
 import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
@@ -197,10 +204,16 @@ export function AgentComposer({
         change: (text, start, end, direction) =>
           changeDraft(thread, { text, selection: [start, end, direction] })
       }}
-      sigils={provider === 'claude' || provider === 'antigravity' ? ['/'] : ['$', '/']}
+      sigils={skillSigils(capabilities)}
       commands={commands.data ?? []}
+      chatCommands={availableChatCommands(capabilities)}
       onCommand={(name, args) => {
         if (name === 'skills') {
+          const unavailable = chatCommandUnavailableReason('skills', capabilities)
+          if (unavailable) {
+            toast.info(unavailable)
+            return
+          }
           if (commands.data?.some((c) => c.skill !== false)) return 'skills'
           if (commands.error) toast.error(errorMessage(commands.error))
           else
@@ -212,9 +225,9 @@ export function AgentComposer({
           return
         }
         if (name === 'model') {
+          const unavailable = chatCommandUnavailableReason('model', capabilities)
           if (running) toast.info('Wait for the current turn to finish before choosing a model.')
-          else if (provider === 'ollama')
-            toast.info('Choose the Ollama model in Settings → AI assistant.')
+          else if (unavailable) toast.info(unavailable)
           else if (modelOptions.length) return 'model'
           else toast.info(disabledReason ?? 'No models are available.')
           return
@@ -222,7 +235,7 @@ export function AgentComposer({
         return onCommand(name, args)
       }}
       attachments={attachments}
-      onAttach={(fs) => void attach(fs)}
+      onAttach={capabilities.attachments ? (fs) => void attach(fs) : undefined}
       onRemoveAttachment={(p) => changeDraft(thread, { files: files.filter((f) => f !== p) })}
       maxFiles={MAX_FILES}
       picks={
@@ -277,13 +290,13 @@ export function AgentComposer({
       onModeChange={(m) => void setMode(m as AgentMode)}
       models={modelOptions}
       model={resolved.model ?? undefined}
-      onModelChange={provider === 'ollama' ? undefined : (model) => pick({ model })}
+      onModelChange={capabilities.modelSelect ? (model) => pick({ model }) : undefined}
       efforts={resolved.efforts.map((e) => ({ value: e, label: effortLabel(e) }))}
       effort={resolved.effort ?? undefined}
       onEffortChange={(effort) => pick({ effort: effort as Effort })}
       suggestion={suggestion}
       onDismissSuggestion={dismissSuggestion}
-      placeholder={`Ask the agent (/ for commands${provider === 'claude' || provider === 'antigravity' ? '' : ', $ for skills'})`}
+      placeholder={composerPlaceholder(capabilities)}
     />
   )
 }

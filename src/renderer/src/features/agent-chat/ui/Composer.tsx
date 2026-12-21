@@ -25,7 +25,7 @@ import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { DropOverlay } from '@/shared/ui/feedback/DropOverlay'
 import { matchCommands, type Command } from '../model/logic'
 import {
-  chatCommands,
+  chatCommands as defaultChatCommands,
   parseChatCommand,
   type ChatCommand,
   type ChatCommandResult
@@ -115,6 +115,7 @@ export function Composer({
   disabledReason,
   sigils = ['/'],
   commands = [],
+  chatCommands = defaultChatCommands,
   onCommand,
   attachments = [],
   onAttach,
@@ -149,6 +150,7 @@ export function Composer({
   /** "/" for Claude Code, "$" and "/" for Codex and Ollama. */
   sigils?: string[]
   commands?: Command[]
+  chatCommands?: Command[]
   onCommand?: (name: ChatCommand, args: string) => ChatCommandResult
   attachments?: Attachment[]
   onAttach?: (files: File[]) => void

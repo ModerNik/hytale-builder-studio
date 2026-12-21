@@ -1,5 +1,5 @@
 // Plain constants shared by main and renderer. No zod here: the renderer imports this at boot.
-import type { AgentCapabilities, LinterSettings, LintRuleToggles, Provider } from './api'
+import type { LinterSettings, LintRuleToggles } from './api'
 
 export const PROJECT_NAME_MAX_LENGTH = 100
 
@@ -8,23 +8,68 @@ export const MCP_PORT = 7342
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
 export const PROVIDERS = ['claude', 'codex', 'antigravity', 'ollama'] as const
-const CLAUDE = {
+export type Provider = (typeof PROVIDERS)[number]
+// the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
+export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const
+export type AgentMode = (typeof MODES)[number]
+export type SkillPrefix = '/' | '$'
+export type SessionRemoveMode = 'delete' | 'archive'
+export interface AgentCapabilities {
+  variants: boolean
+  fork: boolean
+  rewind: boolean
+  editPrompt: boolean
+  checkpoints: boolean
+  compact: boolean
+  compactArgs: boolean
+  cost: boolean
+  effort: boolean
+  modelSelect: boolean
+  mcpToggle: boolean // MCP servers switch on and off in a live session
+  skillPrefix: SkillPrefix | null // null when the provider has no discoverable skills
+  attachments: boolean
+  planRevision: boolean
+  liveModeSwitch: boolean // permission mode can switch while a turn is running
+  sessionRemove: SessionRemoveMode
+  modes: readonly AgentMode[] // the permission modes the composer offers
+}
+const CLAUDE: AgentCapabilities = {
   variants: true,
   fork: true,
+  rewind: true,
+  editPrompt: true,
+  checkpoints: true,
   compact: true,
+  compactArgs: true,
   cost: true,
   effort: true,
+  modelSelect: true,
   mcpToggle: true,
+  skillPrefix: '/',
+  attachments: true,
+  planRevision: true,
+  liveModeSwitch: true,
+  sessionRemove: 'delete',
   modes: ['default', 'acceptEdits', 'auto', 'plan'] as const
 }
 // no acceptEdits: Codex's workspace-write sandbox never asks for edits inside the workspace anyway
-const CODEX = {
+const CODEX: AgentCapabilities = {
   variants: true,
   fork: true,
+  rewind: true,
+  editPrompt: true,
+  checkpoints: true,
   compact: true,
+  compactArgs: false,
   cost: false,
   effort: true,
+  modelSelect: true,
   mcpToggle: true,
+  skillPrefix: '$',
+  attachments: true,
+  planRevision: true,
+  liveModeSwitch: false,
+  sessionRemove: 'archive',
   modes: ['default', 'auto', 'plan'] as const
 }
 export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
@@ -34,12 +79,17 @@ export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
     ...CODEX,
     variants: false,
     fork: false,
+    rewind: false,
+    editPrompt: false,
+    checkpoints: false,
     compact: false,
     effort: false,
     mcpToggle: false,
+    skillPrefix: null,
+    planRevision: false,
     modes: CLAUDE.modes
   },
-  ollama: { ...CODEX, effort: false }
+  ollama: { ...CODEX, effort: false, modelSelect: false }
 }
 export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'hytale', 'ai', 'verify'] as const
 /** UI scale steps for Ctrl - and Ctrl +, as in browsers. */
@@ -70,5 +120,3 @@ export const DEFAULT_LINTER_SETTINGS: LinterSettings = {
 export const MAX_JOBS = 30 // jobs main and the renderer keep, newest first
 export const MAX_JOB_LOG = 5000 // lines a job keeps: the tail, where a failure's traceback is
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-// the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
-export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const

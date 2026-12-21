@@ -14,8 +14,13 @@ export interface Lane {
   items: Item[]
   asks: PermissionAsk[]
   state: AgentState | null
+  startedAt?: number
+  endedAt?: number
+  lastOutcome?: 'done' | 'failed' | 'canceled'
 }
 const empty = (): Lane => ({ items: [], asks: [], state: null })
+const laneBusy = (s: AgentState | null): boolean =>
+  !!s && (s.status === 'running' || s.status === 'starting')
 
 /** What the round was started with, for its header and each lane's "Tries:" line (this window only). */
 export interface Round {
@@ -34,11 +39,37 @@ export const useVariants = create<{
   lanes: {}
 }))
 
+const interruptedLanes = new Set<string>()
+
 const patch = (lane: string, f: (l: Lane) => Partial<Lane>): void =>
   useVariants.setState((s) => {
     const l = s.lanes[lane] ?? empty()
     return { lanes: { ...s.lanes, [lane]: { ...l, ...f(l) } } }
   })
+
+function applyLaneState(lane: string, data: AgentState): void {
+  patch(lane, (cur) => {
+    const wasBusy = laneBusy(cur.state)
+    const isBusy = laneBusy(data)
+    const now = Date.now()
+    let lifecycle: Pick<Lane, 'startedAt' | 'endedAt' | 'lastOutcome'> = {}
+    if (isBusy && !wasBusy) {
+      interruptedLanes.delete(lane)
+      lifecycle = { startedAt: cur.startedAt ?? now, endedAt: undefined, lastOutcome: undefined }
+    } else if (!isBusy && wasBusy) {
+      const wasInterrupted = interruptedLanes.delete(lane)
+      lifecycle = {
+        startedAt: cur.startedAt ?? now,
+        endedAt: now,
+        lastOutcome: data.error ? 'failed' : wasInterrupted ? 'canceled' : 'done'
+      }
+    } else if (!isBusy && data.error && data.error !== cur.state?.error) {
+      interruptedLanes.delete(lane)
+      lifecycle = { startedAt: cur.startedAt ?? now, endedAt: now, lastOutcome: 'failed' }
+    }
+    return { state: data, ...lifecycle }
+  })
+}
 
 studio.variants.onMsg(({ lane, data }) => {
   let wroteCapture: {
@@ -79,7 +110,7 @@ studio.variants.onMsg(({ lane, data }) => {
     })
   }
 })
-studio.variants.onState(({ lane, data }) => patch(lane, () => ({ state: data })))
+studio.variants.onState(({ lane, data }) => applyLaneState(lane, data))
 studio.variants.onAsk(({ lane, data: a }) =>
   patch(lane, (l) => ({
     asks:
@@ -90,7 +121,7 @@ studio.variants.onAsk(({ lane, data: a }) =>
 )
 void studio.variants.state().then(async (st) => {
   const build = Object.values(st).find((s) => s.build)?.build ?? null
-  for (const [lane, state] of Object.entries(st)) patch(lane, () => ({ state }))
+  for (const [lane, state] of Object.entries(st)) applyLaneState(lane, state)
   if (build) useVariants.setState((s) => (s.build ? s : { build }))
   const pending = await studio.variants.pending()
   for (const { lane, ask } of pending) {
@@ -102,6 +133,8 @@ void studio.variants.state().then(async (st) => {
 
 /** Starts fresh transcripts for these lanes; main forks or starts their sessions. */
 export function begin(build: string, prompts: Record<string, string>, round?: Round): void {
+  interruptedLanes.clear()
+  const now = Date.now()
   beginVariantRoundArtifacts(build, Object.keys(prompts))
   useVariants.setState({
     build,
@@ -109,7 +142,7 @@ export function begin(build: string, prompts: Record<string, string>, round?: Ro
     lanes: Object.fromEntries(
       Object.entries(prompts).map(([l, text]) => [
         l,
-        { ...empty(), items: [{ kind: 'user', id: `me:${l}`, text }] }
+        { ...empty(), startedAt: now, items: [{ kind: 'user', id: `me:${l}`, text }] }
       ])
     )
   })
@@ -123,12 +156,24 @@ export function addUser(lane: string, text: string): void {
       otherLanes: Object.keys(lanes).filter((x) => x !== lane)
     })
   }
-  patch(lane, (l) => ({ items: [...l.items, { kind: 'user', id: `me:${Date.now()}`, text }] }))
+  patch(lane, (l) => ({
+    startedAt: Date.now(),
+    endedAt: undefined,
+    lastOutcome: undefined,
+    items: [...l.items, { kind: 'user', id: `me:${Date.now()}`, text }]
+  }))
 }
 
 export function addError(lane: string, e: unknown): void {
   const text = String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
   patch(lane, (l) => ({
+    endedAt: Date.now(),
+    lastOutcome: 'failed',
     items: [...l.items, { kind: 'note', id: `err:${Date.now()}`, text, error: true }]
   }))
+}
+
+export function stopVariantLane(lane: string): Promise<void> {
+  interruptedLanes.add(lane)
+  return studio.variants.interrupt(lane)
 }

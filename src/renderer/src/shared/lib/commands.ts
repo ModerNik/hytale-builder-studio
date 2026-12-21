@@ -7,6 +7,7 @@ export const COMMAND_IDS = {
   appHome: 'app.home',
   appDocs: 'app.docs',
   appLabs: 'app.labs',
+  appActivity: 'app.activity',
   appPerfHud: 'app.perfHud',
   helpShortcuts: 'help.shortcuts',
   buildNew: 'build.new',

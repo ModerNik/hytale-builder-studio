@@ -45,6 +45,9 @@ export type Thread = {
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   sending?: boolean
+  runStartedAt?: number
+  runEndedAt?: number
+  lastOutcome?: 'done' | 'failed' | 'canceled'
   items: Item[]
   asks: PermissionAsk[]
   suggestion: string | null
@@ -286,13 +289,16 @@ function receivePrimary(state: AgentState): void {
   useAgent.setState({ primary: state, threads: {}, active: '' })
   if (build) follow(build)
 }
+const interruptedThreads = new Set<string>()
+
 function receiveState(id: string, state: AgentState): void {
   if (state.provider !== useAgent.getState().primary.provider) return
   const t = useAgent.getState().threads[id]
   if (state.sessionId && state.build && (!t || state.build === t.build))
     associate(t ?? { id, build: state.build, state, session: null }, state.sessionId)
   if (!t) {
-    if (state.build)
+    if (state.build) {
+      const now = Date.now()
       useAgent.setState((s) => ({
         threads: {
           ...s.threads,
@@ -300,21 +306,49 @@ function receiveState(id: string, state: AgentState): void {
             ...blank(id, state.build!, s.primary),
             session: state.sessionId,
             state,
-            mode: state.mode
+            mode: state.mode,
+            ...(busy(state) ? { runStartedAt: now } : {}),
+            ...(state.error ? { runStartedAt: now, runEndedAt: now, lastOutcome: 'failed' } : {})
           }
         }
       }))
+    }
     return
   }
   if (state.provider === 'claude' && state.sessionId && !t.session) {
     void queryClient.invalidateQueries({ queryKey: agentModelsQuery(state.provider).queryKey })
   }
-  patch(id, (t) => ({
-    state,
-    ...(busy(state) ? { suggestion: null } : {}),
-    ...(state.status !== 'off' ? { mode: state.mode } : {}),
-    ...(state.build === t.build && state.sessionId ? { session: state.sessionId } : {})
-  }))
+  patch(id, (cur) => {
+    const wasBusy = busy(cur.state)
+    const isBusy = busy(state)
+    const now = Date.now()
+    let lifecycle: Pick<Thread, 'runStartedAt' | 'runEndedAt' | 'lastOutcome'> = {}
+    if (isBusy && !wasBusy) {
+      interruptedThreads.delete(id)
+      lifecycle = { runStartedAt: now, runEndedAt: undefined, lastOutcome: undefined }
+    } else if (!isBusy && wasBusy) {
+      const wasInterrupted = interruptedThreads.delete(id)
+      lifecycle = {
+        runStartedAt: cur.runStartedAt ?? now,
+        runEndedAt: now,
+        lastOutcome: state.error ? 'failed' : wasInterrupted ? 'canceled' : 'done'
+      }
+    } else if (!isBusy && state.error && state.error !== cur.state.error) {
+      interruptedThreads.delete(id)
+      lifecycle = {
+        runStartedAt: cur.runStartedAt ?? now,
+        runEndedAt: now,
+        lastOutcome: 'failed'
+      }
+    }
+    return {
+      state,
+      ...lifecycle,
+      ...(isBusy ? { suggestion: null } : {}),
+      ...(state.status !== 'off' ? { mode: state.mode } : {}),
+      ...(state.build === cur.build && state.sessionId ? { session: state.sessionId } : {})
+    }
+  })
 }
 
 studio.agent.onMsg(({ thread, data }) => {
@@ -598,10 +632,17 @@ export async function revisePlan(feedback: string): Promise<boolean> {
   return send(text, { thread })
 }
 
+/** Stops a specific thread's turn; its session stays live. */
+export async function interruptThread(id: string): Promise<void> {
+  if (!id) return
+  interruptedThreads.add(id)
+  await studio.agent.interrupt(id)
+}
+
 /** Stops the active thread's turn; its session stays live. */
 export async function interrupt(): Promise<void> {
   const { active } = useAgent.getState()
-  if (active) await studio.agent.interrupt(active)
+  if (active) await interruptThread(active)
 }
 
 export function readToolOutput(

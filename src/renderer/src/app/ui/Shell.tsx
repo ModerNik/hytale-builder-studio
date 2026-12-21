@@ -7,6 +7,7 @@ import { lazy, Profiler, Suspense, useEffect, useState, type ReactElement } from
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import {
+  Activity,
   Bell,
   BookOpen,
   Box,
@@ -31,8 +32,14 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { Toaster } from '@/shared/ui/primitives/sonner'
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
 import { WorkbenchShell } from '@/widgets/workbench-shell/ui/WorkbenchShell'
 import { TitleBar, type Crumb } from '@/widgets/workbench-shell/ui/TitleBar'
+import {
+  ActivityMenuItem,
+  ActivityTriggerButton
+} from '@/widgets/activity-center/ui/ActivityTrigger'
+import { useActivityCenter, useActivityCounts } from '@/widgets/activity-center/model/store'
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { menuItem } from '@/shared/ui/common/styles'
 import { useWorkbench } from '@/widgets/workbench-shell/model/context'
@@ -79,6 +86,7 @@ const SheetViewerHost = lazy(() =>
   }))
 )
 const Palette = lazy(() => import('./Palette'))
+const ActivityCenterPanel = lazy(() => import('@/widgets/activity-center/ui/ActivityCenterPanel'))
 
 const SCREEN_ICONS: Record<ScreenId, LucideIcon> = {
   workspace: Box,
@@ -94,6 +102,10 @@ export function Shell(): ReactElement {
   useEffect(() => void markStartupOnce(STARTUP_MARKS.shellMounted), [])
   // null until first opened: the palette's chunk loads then
   const [palette, setPalette] = useState<boolean | null>(null)
+  const activityOpen = useActivityCenter((s) => s.open)
+  const setActivityOpen = useActivityCenter((s) => s.setOpen)
+  const [activityLoaded, setActivityLoaded] = useState(false)
+  if (activityOpen && !activityLoaded) setActivityLoaded(true)
   const sheetOpen = useSheetViewer((s) => !!s.item)
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -128,6 +140,7 @@ export function Shell(): ReactElement {
     variants: { build: variantBuild, lanes: variantLanes },
     reviews: drafts
   })
+  const activityCounts = useActivityCounts(current)
   const currentLatestRender = latestRenderOf(currentBuild, currentBuild?.versions[0])
 
   const openGalleryDialog = (open: 'new' | 'import'): void => {
@@ -185,6 +198,33 @@ export function Shell(): ReactElement {
       inModals: true,
       palette: false,
       run: () => setPalette((o) => !o)
+    },
+    {
+      id: COMMAND_IDS.appActivity,
+      keys: 'Ctrl+Shift+B',
+      label: 'Background activity',
+      category: 'App',
+      scope: 'global',
+      keywords: [
+        'activity',
+        'background',
+        'jobs',
+        'running',
+        'exports',
+        'tasks',
+        'progress',
+        'setup',
+        'approvals'
+      ],
+      icon: Activity,
+      badge:
+        activityCounts.runningCount > 0
+          ? `${activityCounts.runningCount} running`
+          : activityCounts.failedCount > 0
+            ? `${activityCounts.failedCount} failed`
+            : undefined,
+      order: 2,
+      run: () => useActivityCenter.getState().toggleOpen()
     },
     {
       id: COMMAND_IDS.appSettings,
@@ -355,6 +395,7 @@ export function Shell(): ReactElement {
 
   const settingsKeys = useCommandKeys(COMMAND_IDS.appSettings, 'Ctrl+,')
   const approvalsKeys = useCommandKeys(COMMAND_IDS.agentOpenApprovals, 'Ctrl+Shift+A')
+  const activityKeys = useCommandKeys(COMMAND_IDS.appActivity, 'Ctrl+Shift+B')
 
   useAppSubscriptions(pathname, current)
 
@@ -454,6 +495,17 @@ export function Shell(): ReactElement {
                     </span>
                   </span>
                 )}
+                <ActivityDesktopPopover
+                  open={activityOpen}
+                  loaded={activityLoaded}
+                  onOpenChange={setActivityOpen}
+                  runningCount={activityCounts.runningCount}
+                  approvalCount={activityCounts.approvalCount}
+                  failedCount={activityCounts.failedCount}
+                  keys={activityKeys}
+                  currentBuild={current}
+                  chatEnabled={chatEnabled}
+                />
                 {links.map((l) => (
                   <IconButton
                     key={l.commandId}
@@ -469,6 +521,12 @@ export function Shell(): ReactElement {
             overflow={
               <>
                 <SetupMenuItem notices={notices} />
+                <ActivityMenuItem
+                  runningCount={activityCounts.runningCount}
+                  failedCount={activityCounts.failedCount}
+                  keys={activityKeys}
+                  onSelect={() => setActivityOpen(true)}
+                />
                 {pendingApprovals > 0 && (
                   <DropdownMenu.Item
                     className={menuItem}
@@ -544,6 +602,17 @@ export function Shell(): ReactElement {
         skipLabel="Skip to the page"
       >
         <AssistantBridge enabled={chatEnabled} />
+        <ActivityDockBridge
+          current={current}
+          hasActivityPanel={panels.some((p) => p.id === 'activity')}
+        />
+        <ActivityCompactSheet
+          open={activityOpen}
+          loaded={activityLoaded}
+          onOpenChange={setActivityOpen}
+          currentBuild={current}
+          chatEnabled={chatEnabled}
+        />
         {import.meta.env.DEV ? (
           <Profiler id="screen" onRender={recordCommit}>
             <Outlet />
@@ -583,4 +652,103 @@ function AssistantBridge({ enabled }: { enabled: boolean }): null {
     useAgentPrefs.setState({ open: false })
   }, [asked, enabled, dock])
   return null
+}
+
+/** Opens Workspace's bottom Activity dock when navigated to from the Background Activity Center. */
+function ActivityDockBridge({
+  current,
+  hasActivityPanel
+}: {
+  current: string | null
+  hasActivityPanel: boolean
+}): null {
+  const { dock } = useWorkbench()
+  const pending = useActivityCenter((s) => s.pendingDock)
+  const clear = useActivityCenter((s) => s.clearPendingDock)
+  useEffect(() => {
+    if (!pending || !hasActivityPanel || pending.build !== current) return
+    dock({ type: 'open', id: pending.panel })
+    clear()
+  }, [pending, hasActivityPanel, current, dock, clear])
+  return null
+}
+
+function ActivityDesktopPopover({
+  open,
+  loaded,
+  onOpenChange,
+  runningCount,
+  approvalCount,
+  failedCount,
+  keys,
+  currentBuild,
+  chatEnabled
+}: {
+  open: boolean
+  loaded: boolean
+  onOpenChange: (open: boolean) => void
+  runningCount: number
+  approvalCount: number
+  failedCount: number
+  keys?: string
+  currentBuild: string | null
+  chatEnabled: boolean
+}): ReactElement {
+  const { tier } = useWorkbench()
+  const compact = tier === 'tablet' || tier === 'phone'
+  return (
+    <Popover open={!compact && open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <ActivityTriggerButton
+          open={!compact && open}
+          runningCount={runningCount}
+          approvalCount={approvalCount}
+          failedCount={failedCount}
+          keys={keys}
+        />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={6}
+        aria-label="Background activity"
+        className="w-104 max-w-[calc(100vw-2rem)] p-0"
+      >
+        {loaded && (
+          <Suspense fallback={null}>
+            <ActivityCenterPanel currentBuild={currentBuild} chatEnabled={chatEnabled} />
+          </Suspense>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function ActivityCompactSheet({
+  open,
+  loaded,
+  onOpenChange,
+  currentBuild,
+  chatEnabled
+}: {
+  open: boolean
+  loaded: boolean
+  onOpenChange: (open: boolean) => void
+  currentBuild: string | null
+  chatEnabled: boolean
+}): ReactElement | null {
+  const { tier } = useWorkbench()
+  const compact = tier === 'tablet' || tier === 'phone'
+  if (!compact || !loaded) return null
+  return (
+    <Suspense fallback={null}>
+      <ActivityCenterPanel
+        mode="sheet"
+        open={open}
+        onOpenChange={onOpenChange}
+        side={tier === 'phone' ? 'bottom' : 'end'}
+        currentBuild={currentBuild}
+        chatEnabled={chatEnabled}
+      />
+    </Suspense>
+  )
 }

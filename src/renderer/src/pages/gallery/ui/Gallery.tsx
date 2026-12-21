@@ -1,5 +1,5 @@
 // Builds: every build in the workspace as a card (or a row), with what needs you on each one.
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, FolderOpen, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -93,6 +93,11 @@ const readLayout = (workspace: string): Layout => {
 export function Gallery(): ReactElement {
   const settings = useSettings().data
   const builds = useBuilds()
+  useEffect(() => {
+    if (builds.isSuccess && performance.getEntriesByName('bs:gallery-ready').length === 0) {
+      performance.mark('bs:gallery-ready')
+    }
+  }, [builds.isSuccess])
   const navigate = useNavigate()
   const jobs = useJobs((s) => s.jobs)
   const drafts = useReview((s) => s.drafts)

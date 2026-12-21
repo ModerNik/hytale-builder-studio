@@ -1,10 +1,19 @@
 // Dev-only live performance numbers: frame rate, long tasks, heap, React commits, per-process CPU and RAM
-// from main, and WebGL counters of every live viewer and the world map. Loaded only in `npm run dev`.
+// from main, IPC payload counters, and WebGL counters of every live viewer and the world map. Loaded only in `npm run dev`.
 import { useEffect, useState } from 'react'
 import type { WebGLRenderer } from 'three'
 import { studio } from '@/shared/api/studio'
 import type { PerfSample } from '@shared/api'
-import { mb, ms, processRows, tone, type PerfGroup, type PerfRow } from './rows'
+import {
+  frameStats,
+  ipcRows,
+  mb,
+  ms,
+  processRows,
+  tone,
+  type PerfGroup,
+  type PerfRow
+} from './rows'
 
 export type { PerfGroup, PerfRow }
 
@@ -39,12 +48,10 @@ export function usePerfHud(open: boolean): PerfGroup[] {
   const [groups, setGroups] = useState<PerfGroup[]>([])
   useEffect(() => {
     if (!open) return
-    let frames = 0
-    let worst = 0
+    let deltas: number[] = []
     let last = performance.now()
     let raf = requestAnimationFrame(function tick(now) {
-      frames++
-      worst = Math.max(worst, now - last)
+      deltas.push(now - last)
       last = now
       raf = requestAnimationFrame(tick)
     })
@@ -75,9 +82,23 @@ export function usePerfHud(open: boolean): PerfGroup[] {
           memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number }
         }
       ).memory
+      const frame = frameStats(deltas)
       const renderer: PerfRow[] = [
-        { label: 'Frame rate', value: `${frames} fps`, tone: frames < 30 ? 'warn' : undefined },
-        { label: 'Worst frame', value: ms(worst), tone: tone(worst, 50, 200) },
+        {
+          label: 'Frame rate',
+          value: `${frame.fps} fps`,
+          tone: frame.fps < 30 ? 'warn' : undefined
+        },
+        {
+          label: 'p95 / worst',
+          value: `${ms(frame.p95Ms)} / ${ms(frame.worstMs)}`,
+          tone: tone(frame.worstMs, 50, 200)
+        },
+        {
+          label: 'Dropped (>20/33ms)',
+          value: `${frame.dropped16} · ${frame.dropped33}`,
+          tone: tone(frame.dropped33, 2, 10)
+        },
         {
           label: 'Long tasks',
           value: `${longCount} · ${ms(longMs)}`,
@@ -91,8 +112,7 @@ export function usePerfHud(open: boolean): PerfGroup[] {
         { label: 'JS heap', value: heap ? mb(heap.usedJSHeapSize) : 'n/a' },
         { label: 'DOM nodes', value: String(document.getElementsByTagName('*').length) }
       ]
-      frames = 0
-      worst = 0
+      deltas = []
       longCount = 0
       longMs = 0
       commits = 0
@@ -114,6 +134,7 @@ export function usePerfHud(open: boolean): PerfGroup[] {
       }
       const bootMarks = main ? Object.entries(main.marks) : []
       const shell = performance.getEntriesByName('bs:shell-mounted')[0]
+      const gallery = performance.getEntriesByName('bs:gallery-ready')[0]
       const boot: PerfRow[] = [
         ...bootMarks.map(([label, t]) => ({ label, value: ms(t) })),
         ...(nav
@@ -122,8 +143,10 @@ export function usePerfHud(open: boolean): PerfGroup[] {
               { label: 'page load', value: ms(nav.loadEventEnd) }
             ]
           : []),
-        ...(shell ? [{ label: 'shell mounted', value: ms(shell.startTime) }] : [])
+        ...(shell ? [{ label: 'shell mounted', value: ms(shell.startTime) }] : []),
+        ...(gallery ? [{ label: 'gallery ready', value: ms(gallery.startTime) }] : [])
       ]
+      const ipc = main ? ipcRows(main) : []
       setGroups([
         { title: 'Renderer', rows: renderer },
         {
@@ -132,6 +155,7 @@ export function usePerfHud(open: boolean): PerfGroup[] {
             ? processRows(main)
             : [{ label: mainError ? 'Main sampler off' : 'Waiting…', value: '' }]
         },
+        ...(ipc.length ? [{ title: 'IPC', rows: ipc }] : []),
         ...(gpu.length ? [{ title: 'WebGL', rows: gpu }] : []),
         { title: 'Boot', rows: boot }
       ])

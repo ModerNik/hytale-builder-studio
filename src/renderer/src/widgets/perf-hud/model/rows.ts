@@ -1,5 +1,6 @@
-// Pure formatting for the perf HUD rows (kept apart from perf.ts so tests load without window.studio).
+// Kept apart from perf.ts so tests load without window.studio.
 import type { PerfSample } from '@shared/api'
+import { percentile } from '@shared/perf-bench'
 
 export interface PerfRow {
   label: string
@@ -12,9 +13,40 @@ export interface PerfGroup {
 }
 
 export const mb = (bytes: number): string => `${(bytes / 1048576).toFixed(0)} MB`
+export const kb = (bytes: number): string =>
+  bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`
 export const ms = (n: number): string => `${n.toFixed(n < 10 ? 1 : 0)} ms`
 export const tone = (v: number, warn: number, bad: number): PerfRow['tone'] =>
   v >= bad ? 'bad' : v >= warn ? 'warn' : undefined
+
+export interface FrameWindowStats {
+  fps: number
+  p95Ms: number
+  worstMs: number
+  dropped16: number
+  dropped33: number
+}
+
+/** Summarizes a window of requestAnimationFrame frame deltas (ms). */
+export function frameStats(deltas: readonly number[]): FrameWindowStats {
+  if (deltas.length === 0) {
+    return { fps: 0, p95Ms: 0, worstMs: 0, dropped16: 0, dropped33: 0 }
+  }
+  const sorted = [...deltas].sort((a, b) => a - b)
+  let dropped16 = 0
+  let dropped33 = 0
+  for (const d of sorted) {
+    if (d > 20) dropped16++
+    if (d > 33.4) dropped33++
+  }
+  return {
+    fps: deltas.length,
+    p95Ms: percentile(sorted, 95),
+    worstMs: sorted[sorted.length - 1],
+    dropped16,
+    dropped33
+  }
+}
 
 const PROCESS_LABEL: Record<string, string> = {
   Browser: 'Main',
@@ -23,7 +55,6 @@ const PROCESS_LABEL: Record<string, string> = {
   Utility: 'Utility'
 }
 
-/** Per-process CPU and RAM, grouped by type, plus the total. Pure, so it is tested. */
 export function processRows(sample: PerfSample): PerfRow[] {
   const by = new Map<string, { cpu: number; kb: number; n: number }>()
   for (const p of sample.processes) {
@@ -37,6 +68,28 @@ export function processRows(sample: PerfSample): PerfRow[] {
     tone: tone(a.cpu, 25, 60)
   }))
   const cpu = sample.processes.reduce((s, p) => s + p.cpu, 0)
-  const kb = sample.processes.reduce((s, p) => s + p.workingSetKB, 0)
-  return [...rows, { label: 'Total', value: `${cpu.toFixed(1)}% · ${mb(kb * 1024)}` }]
+  const kbTotal = sample.processes.reduce((s, p) => s + p.workingSetKB, 0)
+  return [...rows, { label: 'Total', value: `${cpu.toFixed(1)}% · ${mb(kbTotal * 1024)}` }]
+}
+
+export function ipcRows(sample: PerfSample): PerfRow[] {
+  const entries = Object.entries(sample.ipc ?? {})
+  if (entries.length === 0) return []
+  let calls = 0
+  let bytes = 0
+  let heaviest: [string, { count: number; bytes: number; maxMs: number }] | null = null
+  for (const [channel, stat] of entries) {
+    calls += stat.count
+    bytes += stat.bytes
+    if (!heaviest || stat.bytes > heaviest[1].bytes) heaviest = [channel, stat]
+  }
+  const rows: PerfRow[] = [{ label: 'Calls · payload', value: `${calls} · ${kb(bytes)}` }]
+  if (heaviest) {
+    rows.push({
+      label: heaviest[0],
+      value: `${heaviest[1].count}× · ${kb(heaviest[1].bytes)} · max ${ms(heaviest[1].maxMs)}`,
+      tone: tone(heaviest[1].maxMs, 50, 200)
+    })
+  }
+  return rows
 }

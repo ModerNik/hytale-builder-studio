@@ -16,7 +16,12 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 } from './constants'
 
 export { PROJECT_NAME_MAX_LENGTH }
@@ -47,22 +52,17 @@ export {
   MODES,
   PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
-export type Provider = z.infer<typeof ProviderSchema>
 export const SessionRefSchema = z.object({ provider: ProviderSchema, id: z.uuid() })
 export type SessionRef = z.infer<typeof SessionRefSchema>
-export interface AgentCapabilities {
-  variants: boolean
-  fork: boolean
-  compact: boolean
-  cost: boolean
-  effort: boolean
-  mcpToggle: boolean // MCP servers switch on and off in a live session
-  modes: readonly AgentMode[] // the permission modes the composer offers
-}
 export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
   install?: ProviderInstall
@@ -986,7 +986,6 @@ export type AgentModel = {
   efforts?: Effort[]
   defaultEffort?: Effort
 }
-export type AgentMode = (typeof MODES)[number]
 
 /** One user turn for the embedded agent. A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({

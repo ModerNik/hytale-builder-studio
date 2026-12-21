@@ -21,7 +21,10 @@ import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { cn } from '@/shared/lib/utils'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
-import type { ChatCommand } from '@/features/agent-chat/model/commands'
+import {
+  chatCommandUnavailableReason,
+  type ChatCommand
+} from '@/features/agent-chat/model/commands'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   Dialog,
@@ -196,7 +199,12 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       .finally(() => setRenaming(false))
   }
   const command = (name: ChatCommand, args: string): void => {
-    if (args && name !== 'rename' && !(name === 'compact' && state.provider === 'claude')) {
+    const unavailable = chatCommandUnavailableReason(name, state.capabilities)
+    if (unavailable) {
+      toast.info(unavailable)
+      return
+    }
+    if (args && name !== 'rename' && !(name === 'compact' && state.capabilities.compactArgs)) {
       toast.info(`/${name} runs without arguments.`)
       return
     }
@@ -223,10 +231,6 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       case 'compact':
       case 'rewind':
       case 'fork':
-        if (state.provider === 'antigravity') {
-          toast.info('This command is unavailable for Antigravity.')
-          return
-        }
         if (!ref) {
           toast.info('Send a message to start a conversation first.')
           return
@@ -303,7 +307,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       {panel === 'context' && (
         <ContextDialog
           context={state.context}
-          onCompact={ref ? () => command('compact', '') : undefined}
+          onCompact={ref && state.capabilities.compact ? () => command('compact', '') : undefined}
           compactDisabled={running}
           onClose={close}
         />
@@ -479,12 +483,16 @@ function ActiveTranscript({
       asks={asks}
       working={working}
       onSwitchToAuto={
-        state.provider === 'claude' && mode !== 'auto' ? () => void setMode('auto') : undefined
+        state.capabilities.liveModeSwitch &&
+        state.capabilities.modes.includes('auto') &&
+        mode !== 'auto'
+          ? () => void setMode('auto')
+          : undefined
       }
-      onImplementPlan={implementPlan}
-      onRevisePlan={revisePlan}
+      onImplementPlan={state.capabilities.planRevision ? implementPlan : undefined}
+      onRevisePlan={state.capabilities.planRevision ? revisePlan : undefined}
       onEditMessage={
-        ref && state.provider !== 'antigravity'
+        ref && state.capabilities.editPrompt
           ? (item) => {
               if (!item.point) return
               setEditError(undefined)
@@ -500,7 +508,7 @@ function ActiveTranscript({
       }
       onForkMessage={ref && state.capabilities.fork ? (item) => void handleFork(item) : undefined}
       onRewindMessage={
-        ref && state.provider !== 'antigravity'
+        ref && state.capabilities.rewind
           ? (item) => {
               if (!item.point) return
               setEditTarget(null)

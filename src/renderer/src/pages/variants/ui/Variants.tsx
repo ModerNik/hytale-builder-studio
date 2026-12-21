@@ -7,7 +7,7 @@ import { useState, type ReactElement } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { Columns3, Paperclip, Send, Square } from 'lucide-react'
 import { type Ref } from '@shared/api'
-import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
+import { CAPABILITIES, DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { Field } from '@/shared/ui/primitives/field'
@@ -46,6 +46,7 @@ import {
 import { LETTERS, laneFiles, laneState, laneSummary } from '../model/lanes'
 import { permitLane, sendToLane, stopLane, useStartVariants } from '../model/actions'
 import { useAgentModels } from '@/features/agent-chat/model/composer'
+import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { useVariants, type Lane } from '@/features/agent-chat/model/variants'
 import { blank, useReview } from '@/entities/review/model/review'
 import { refPath, useRefs } from '@/entities/ref/model/refs'
@@ -174,6 +175,7 @@ function Setup({
   const availability = useAvailability().data
   const prefs = useAgentPrefs()
   const { mode, provider } = prefs
+  const capabilities = CAPABILITIES[provider]
   const models = useAgentModels(provider)
   const { model, effort } = resolveAgentPrefs(provider, prefs, models.data)
   const modelName =
@@ -186,7 +188,7 @@ function Setup({
   const [picked, setPicked] = useState<string[]>([])
   const refs = useRefs(build).data ?? []
   const forkable = useThread((t) =>
-    t.build === build && t.session && !busy(t.state) ? t.session : null
+    capabilities.fork && t.build === build && t.session && !busy(t.state) ? t.session : null
   )
   const [fork, setFork] = useState(true)
   const { starting, start: startRound } = useStartVariants(build, onStarted)
@@ -209,11 +211,11 @@ function Setup({
       mode
     })
 
-  if (provider === 'antigravity')
+  if (!capabilities.variants)
     return (
       <p className="p-6 text-fg-secondary">
-        Antigravity cannot isolate parallel edits. Choose another assistant in Settings to draft
-        variants.
+        {PROVIDER_TEXT[provider].name} cannot isolate parallel edits. Choose another assistant in
+        Settings to draft variants.
       </p>
     )
   return (

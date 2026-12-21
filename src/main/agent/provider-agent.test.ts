@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { SettingsSchema, type AgentState, type ThreadEvent } from '@shared/api'
+import {
+  CAPABILITIES,
+  SettingsSchema,
+  type AgentState,
+  type Provider,
+  type ThreadEvent
+} from '@shared/api'
 import type { AgentDeps } from './agent'
 
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
@@ -16,20 +22,38 @@ const fake = vi.hoisted(() => ({
 vi.mock('./agent', () => ({
   NO_KEY: 'Claude needs your own Anthropic API key.',
   AgentService: class {
-    state = { status: 'off', sessionId: null as string | null }
+    readonly capabilities = CAPABILITIES.claude
+    state = {
+      status: 'off',
+      sessionId: null as string | null,
+      capabilities: CAPABILITIES.claude,
+      cost: 0
+    }
     constructor(private d: { emit(ch: string, p: unknown): void }) {
       fake.made.push(this)
     }
     async send(a: { resume: { id: string } | null }): Promise<string> {
-      this.state = { status: 'running', sessionId: a.resume?.id ?? crypto.randomUUID() }
+      this.state = {
+        status: 'running',
+        sessionId: a.resume?.id ?? crypto.randomUUID(),
+        capabilities: CAPABILITIES.claude,
+        cost: 0
+      }
       this.d.emit('agent:state', this.state)
       return 'turn-1'
     }
     fork(id: string, tag: string, point?: string): Promise<string> {
       return fake.fork(id, tag, point)
     }
+    setMode = vi.fn(async () => undefined)
+    configure = vi.fn(async () => undefined)
     close(): void {
-      this.state = { status: 'off', sessionId: null }
+      this.state = {
+        status: 'off',
+        sessionId: null,
+        capabilities: CAPABILITIES.claude,
+        cost: 0
+      }
       this.d.emit('agent:state', this.state)
     }
     pending(): unknown[] {
@@ -162,4 +186,113 @@ it('refuses targeted fork while session is busy and forwards point when idle', a
     id: '00000000-0000-4000-8000-000000000099'
   })
   expect(fake.fork).toHaveBeenCalledWith(S1, 'tower', 'u1')
+})
+
+it('enforces capabilities consistently across providers, modes and unavailable actions', async () => {
+  root = mkdtempSync(join(tmpdir(), 'studio caps '))
+  const { ProviderAgent } = await import('./provider-agent')
+  const makeAgent = (provider: Provider): import('./provider-agent').ProviderAgent => {
+    const s = SettingsSchema.parse({
+      workspace: root,
+      python: '',
+      pack: '',
+      claude: '',
+      provider
+    })
+    return new ProviderAgent(
+      { settings: () => s, emit: () => {}, apiKey: () => null } as unknown as AgentDeps,
+      root,
+      async () => {}
+    )
+  }
+
+  for (const provider of ['claude', 'codex', 'antigravity', 'ollama'] as const) {
+    const agent = makeAgent(provider)
+    expect(agent.capabilities).toEqual(CAPABILITIES[provider])
+    expect(agent.state().primary.capabilities).toEqual(CAPABILITIES[provider])
+    expect(agent.state().primary.cost).toBe(CAPABILITIES[provider].cost ? 0 : null)
+    agent.closeAll()
+  }
+
+  // Antigravity rejects unavailable operations consistently in main
+  const agy = makeAgent('antigravity')
+  const agyRef = { provider: 'antigravity' as const, id: S1 }
+  expect(() => agy.lane('A', () => {})).toThrow(/isolate parallel variant/)
+  await expect(agy.fork(agyRef, 'tower')).rejects.toThrow(/Forking/)
+  await expect(agy.rewindPoints(agyRef)).rejects.toThrow(/Rewinding/)
+  await expect(agy.rewind(agyRef, 'tower', 'u1', null, () => {})).rejects.toThrow(/Rewinding/)
+  await expect(agy.rewindPreview(agyRef, 'tower', 'u1')).resolves.toEqual({
+    files: [],
+    unavailable: expect.stringMatching(/Rewinding/)
+  })
+  await expect(agy.mcpToggle('t1', 'docs', false)).rejects.toThrow(/Switching MCP/)
+  await expect(agy.commands('t1')).resolves.toEqual([])
+  await expect(agy.configure('t1', 'model-a', 'high')).rejects.toThrow(/Reasoning effort/)
+  await expect(
+    agy.send('t1', {
+      provider: 'antigravity',
+      build: 'tower',
+      text: '/compact',
+      resume: null,
+      model: null,
+      effort: null
+    })
+  ).rejects.toThrow(/compaction/i)
+  await expect(
+    agy.send('t1', {
+      provider: 'antigravity',
+      build: 'tower',
+      text: 'hi',
+      resume: null,
+      model: null,
+      effort: 'medium'
+    })
+  ).rejects.toThrow(/Reasoning effort/)
+
+  // Codex rejects unsupported modes and compact arguments
+  const codex = makeAgent('codex')
+  await expect(codex.setMode('t1', 'acceptEdits')).rejects.toThrow(/Permission mode/)
+  await expect(
+    codex.send('t1', {
+      provider: 'codex',
+      build: 'tower',
+      text: 'hi',
+      resume: null,
+      model: null,
+      effort: null,
+      mode: 'acceptEdits'
+    })
+  ).rejects.toThrow(/Permission mode/)
+  await expect(
+    codex.send('t1', {
+      provider: 'codex',
+      build: 'tower',
+      text: '/compact keep roof notes',
+      resume: null,
+      model: null,
+      effort: null
+    })
+  ).rejects.toThrow(/Compact instructions/)
+
+  // Ollama rejects effort, model switching and unsupported modes
+  const ollama = makeAgent('ollama')
+  await expect(ollama.setMode('t1', 'acceptEdits')).rejects.toThrow(/Permission mode/)
+  await expect(ollama.configure('t1', 'llama3', null)).rejects.toThrow(/Changing the model/)
+  await expect(ollama.configure('t1', null, 'low')).rejects.toThrow(/Reasoning effort/)
+
+  // Claude allows live mode switch while running
+  const { agent: claude, send } = await pool()
+  await send('t1', S1)
+  await expect(claude.setMode('t1', 'auto')).resolves.toBeUndefined()
+  await expect(
+    claude.send('t1', {
+      provider: 'claude',
+      build: 'tower',
+      text: '/compact keep roof notes',
+      resume: { provider: 'claude', id: S1 },
+      model: null,
+      effort: 'high',
+      mode: 'acceptEdits'
+    })
+  ).resolves.toBe('turn-1')
 })

@@ -11,6 +11,7 @@ import type {
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import type {
+  AgentCapabilities,
   AgentCommand,
   AgentModel,
   AgentMode,
@@ -185,6 +186,7 @@ let sdkLoad: Promise<Sdk> | undefined
 // the Agent SDK loads on the first chat or session list, not at app start
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
+  readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = OFF
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null

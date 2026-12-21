@@ -485,3 +485,29 @@ it('isolates malformed records, rejects foreign files and survives unavailable s
   expect(restored.d.useDrafts.getState().warning).toContain('could not be saved')
   expect(restored.d.getDraft(t.id)?.text).toBe('in memory')
 })
+
+it('ignores unsupported modes in setMode and respects modelSelect/effort capabilities', async () => {
+  const { useAgent, follow, setMode, resolveAgentPrefs } = await import('./agent')
+  await Promise.resolve()
+  follow('tower')
+  state.onState({
+    thread: null,
+    data: { ...OFF, provider: 'codex', capabilities: CAPABILITIES.codex, cost: null }
+  })
+  await setMode('acceptEdits')
+  expect(useAgent.getState().threads[useAgent.getState().active].mode).not.toBe('acceptEdits')
+  expect(state.api.setMode).not.toHaveBeenCalled()
+  await setMode('plan')
+  expect(useAgent.getState().threads[useAgent.getState().active].mode).toBe('plan')
+
+  expect(
+    resolveAgentPrefs('ollama', { model: 'ignored', effort: 'high' }, [
+      { value: 'qwen3:8b', name: 'qwen3:8b' }
+    ])
+  ).toEqual({ model: 'qwen3:8b', effort: null, efforts: [] })
+  expect(
+    resolveAgentPrefs('antigravity', { model: null, effort: 'high' }, [
+      { value: 'gemini', name: 'Gemini', isDefault: true }
+    ])
+  ).toEqual({ model: 'gemini', effort: null, efforts: [] })
+})

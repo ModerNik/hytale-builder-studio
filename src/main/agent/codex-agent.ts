@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   CAPABILITIES,
   EFFORTS,
+  type AgentCapabilities,
   type AgentModel,
   type AgentCommand,
   type AgentMode,
@@ -82,6 +83,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
   private patchline: string | undefined
@@ -103,13 +105,14 @@ export class CodexAgent {
     readonly provider: 'codex' | 'ollama',
     readonly lane: string | null = null
   ) {
+    this.capabilities = CAPABILITIES[this.provider]
     this.state = this.off()
   }
 
   private off(): AgentState {
     return {
       provider: this.provider,
-      capabilities: CAPABILITIES[this.provider],
+      capabilities: this.capabilities,
       build: null,
       sessionId: null,
       status: 'off',
@@ -118,7 +121,7 @@ export class CodexAgent {
       effort: null,
       context: null,
       usage: null,
-      cost: null,
+      cost: this.capabilities.cost ? 0 : null,
       auth: null,
       error: null
     }

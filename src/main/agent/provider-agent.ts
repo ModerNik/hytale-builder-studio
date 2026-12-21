@@ -1,5 +1,6 @@
 import { join } from 'path'
 import type {
+  AgentCapabilities,
   AgentCommand,
   AgentMode,
   AgentRewindPoint,
@@ -20,7 +21,7 @@ import { claudePrerequisites, ollamaModels, providerExecutable } from './provide
 import { CliLogin, signedIn } from './provider-setup'
 import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
 import { AntigravityAgent } from './antigravity-agent'
-import { PROVIDERS } from '@shared/constants'
+import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints } from './agent-checkpoints'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
@@ -54,10 +55,10 @@ export class ProviderAgent {
     lane: string | null,
     checkpoint?: AgentDeps['checkpoint']
   ): Service {
-    if (this.provider === 'antigravity') {
-      if (lane) throw new Error('Antigravity cannot isolate parallel variant edits.')
+    if (lane && !CAPABILITIES[this.provider].variants)
+      throw new Error('The selected provider cannot isolate parallel variant edits.')
+    if (this.provider === 'antigravity')
       return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
-    }
     return this.provider === 'claude'
       ? new AgentService({ ...this.d, emit, checkpoint }, lane)
       : new CodexAgent(
@@ -93,6 +94,9 @@ export class ProviderAgent {
   }
   get selected(): Provider {
     return this.provider
+  }
+  get capabilities(): AgentCapabilities {
+    return this.primary.capabilities ?? CAPABILITIES[this.provider]
   }
   state(): { primary: AgentState; threads: Record<string, AgentState> } {
     return {
@@ -134,6 +138,20 @@ export class ProviderAgent {
     if (a.resume) this.check(a.resume)
     if (this.authenticating) throw new Error('Finish or cancel provider sign-in before sending.')
     if (this.rewinding.has(a.build)) throw new Error('Wait for the conversation rewind to finish.')
+    const mode = a.mode ?? 'default'
+    if (!this.capabilities.modes.includes(mode))
+      throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
+    if (a.effort && !this.capabilities.effort)
+      throw new Error('Reasoning effort is unavailable for this provider.')
+    if (a.attachments?.length && !this.capabilities.attachments)
+      throw new Error('Attachments are unavailable for this provider.')
+    const isCompact = /^\/compact(?:\s|$)/.test(a.text)
+    if (isCompact) {
+      if (!this.capabilities.compact)
+        throw new Error('Conversation compaction is unavailable for this provider.')
+      if (a.text.trim() !== '/compact' && !this.capabilities.compactArgs)
+        throw new Error('Compact instructions are unavailable for this provider.')
+    }
     const holder = a.resume && this.liveIn(a.resume.id)
     if (holder && holder !== thread)
       throw new Error('This session is already open in another thread. Switch to that thread.')
@@ -146,7 +164,7 @@ export class ProviderAgent {
     s ??= this.create(thread)
     this.threads.delete(thread)
     this.threads.set(thread, s)
-    if (this.provider !== 'antigravity' && !/^\/compact(?:\s|$)/.test(a.text)) {
+    if (this.capabilities.checkpoints && !isCompact) {
       const isolated = ![...this.threads].some(
         ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
       )
@@ -182,10 +200,20 @@ export class ProviderAgent {
     for (const id of [...this.threads.keys()]) this.close(id)
   }
   async configure(thread: string, model: string | null, effort: Effort | null): Promise<void> {
-    await this.threads.get(thread)?.configure(model, effort)
+    if (effort && !this.capabilities.effort)
+      throw new Error('Reasoning effort is unavailable for this provider.')
+    const s = this.threads.get(thread)
+    if (model !== null && !this.capabilities.modelSelect && model !== s?.state.model)
+      throw new Error('Changing the model here is unavailable for this provider.')
+    await s?.configure(model, effort)
   }
   async setMode(thread: string, mode: AgentMode): Promise<void> {
-    await this.threads.get(thread)?.setMode(mode)
+    if (!this.capabilities.modes.includes(mode))
+      throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
+    const s = this.threads.get(thread)
+    if (s && working(s.state) && !this.capabilities.liveModeSwitch)
+      throw new Error('Wait for the current turn to finish before changing the mode.')
+    await s?.setMode(mode)
   }
   pending(): { thread: string; ask: PermissionAsk }[] {
     return [...this.threads].flatMap(([thread, t]) => t.pending().map((ask) => ({ thread, ask })))
@@ -195,6 +223,7 @@ export class ProviderAgent {
   }
   /** Claude asks the thread's live session; Codex lists the workspace skills, the same for every thread. */
   commands(thread: string | null): Promise<AgentCommand[]> {
+    if (!this.capabilities.skillPrefix) return Promise.resolve([])
     const live = thread && this.provider === 'claude' ? this.threads.get(thread) : undefined
     return (live ?? this.primary).commands()
   }
@@ -202,6 +231,8 @@ export class ProviderAgent {
     return (await (thread ? this.threads.get(thread) : this.primary)?.mcp()) ?? []
   }
   async mcpToggle(thread: string, name: string, enabled: boolean): Promise<void> {
+    if (!this.capabilities.mcpToggle)
+      throw new Error('Switching MCP servers is unavailable for this provider.')
     const s = this.threads.get(thread)
     if (!s) throw new Error('Send a message first: MCP servers start with the session.')
     return s.mcpToggle(name, enabled)
@@ -216,12 +247,16 @@ export class ProviderAgent {
   /** tag: the build, or `<build>#<lane>` for a variant lane, so lanes stay out of the panel's list. */
   async fork(ref: SessionRef, tag: string, point?: string): Promise<SessionRef> {
     this.check(ref)
+    if (!this.capabilities.fork)
+      throw new Error('Forking conversations is unavailable for this provider.')
     if (point) this.assertIdleSession(ref, 'forking')
     return { provider: this.provider, id: await this.primary.fork(ref.id, tag, point) }
   }
 
-  rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]> {
+  async rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]> {
     this.check(ref)
+    if (!this.capabilities.rewind)
+      throw new Error('Rewinding conversations is unavailable for this provider.')
     this.assertIdleSession(ref)
     return this.primary.rewindPoints(ref.id)
   }
@@ -240,6 +275,10 @@ export class ProviderAgent {
   }
 
   async rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview> {
+    if (!this.capabilities.rewind)
+      return { files: [], unavailable: 'Rewinding conversations is unavailable for this provider.' }
+    if (!this.capabilities.checkpoints)
+      return { files: [], unavailable: 'File checkpoints are unavailable for this provider.' }
     try {
       const turns = await this.rewindTurns(ref, point)
       const { files } = this.checkpoints.plan(this.d.settings().workspace, build, ref.id, turns)
@@ -257,6 +296,10 @@ export class ProviderAgent {
     assertIdle: () => void
   ): Promise<SessionRef | null> {
     this.check(ref)
+    if (!this.capabilities.rewind)
+      throw new Error('Rewinding conversations is unavailable for this provider.')
+    if (files && !this.capabilities.checkpoints)
+      throw new Error('File checkpoints are unavailable for this provider.')
     this.assertIdleSession(ref)
     if (this.rewinding.has(build)) throw new Error('A rewind is already running on this build.')
     const owned = (await this.sessions(build)).some((session) => session.id === ref.id)

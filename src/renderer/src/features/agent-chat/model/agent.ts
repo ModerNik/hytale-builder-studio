@@ -24,7 +24,7 @@ import {
   loadDrafts,
   matchingDrafts
 } from './drafts'
-import { reduce, reduceLive, type Item } from './transcript'
+import { buildTranscript, reduceLive, type Item } from './transcript'
 
 export type Thread = {
   id: string
@@ -227,10 +227,11 @@ export function activate(id: string, extra: Thread[] = []): void {
       .history({ provider: t.state.provider, id: t.session })
       .then(
         (msgs) => {
-          if (seq !== openSessionSeq) return
+          if (seq !== openSessionSeq || !useAgent.getState().threads[id]) return
+          const history = buildTranscript(msgs)
           patch(id, (cur) => ({
             restoreHistory: false,
-            items: [...msgs.reduce((acc, m) => reduce(acc, m), [] as Item[]), ...cur.items]
+            items: cur.items.length ? [...history, ...cur.items] : history
           }))
         },
         (e) => {
@@ -401,7 +402,7 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
     {
       ...blank(id, build, useAgent.getState().primary),
       session: ref.id,
-      items: msgs.reduce((acc, m) => reduce(acc, m), [] as Item[])
+      items: buildTranscript(msgs)
     }
   ])
 }

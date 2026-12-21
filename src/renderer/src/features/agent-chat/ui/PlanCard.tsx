@@ -16,9 +16,13 @@ import { Button } from '@/shared/ui/primitives/button'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Textarea } from '@/shared/ui/primitives/textarea'
-import { formatPlanRevision, type PlanComment } from '../model/plans'
+import { getDraft, updatePlan, useDrafts, type Owner, type PlanDraft } from '../model/drafts'
+import { formatPlanRevision } from '../model/plans'
 
+export type PlanResult = void | Promise<boolean | void>
 export interface PlanCardProps {
+  owner?: Owner
+  planId?: string
   plan: string
   /** 1-based revision number in the current planning sequence; shows "Rev N" badge when > 1. */
   revision?: number
@@ -27,11 +31,11 @@ export interface PlanCardProps {
   /** Renders a unified diff view between previous and current plan text. */
   renderDiff?: (before: string, after: string) => ReactNode
   /** Omit for read-only historical plans. Receives editedPlan only when the user edited the plan text. */
-  onApprove?: (editedPlan?: string) => void
+  onApprove?: (editedPlan?: string) => PlanResult
   /** Omit for read-only historical plans. Sends comments and/or revision note back to the agent. */
-  onRevise?: (feedback: string) => void
+  onRevise?: (feedback: string) => PlanResult
   /** Omit for Codex, whose plans are text: only Approve and Revise apply. */
-  onKeepPlanning?: () => void
+  onKeepPlanning?: () => PlanResult
   approveLabel?: string
   className?: string
 }
@@ -43,6 +47,8 @@ interface SelectionAnchor {
 }
 
 export function PlanCard({
+  owner,
+  planId,
   plan,
   revision,
   previousPlan,
@@ -57,12 +63,38 @@ export function PlanCard({
   const proseRef = useRef<HTMLDivElement>(null)
   const [showDiff, setShowDiff] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [editedText, setEditedText] = useState<string | null>(null)
   const [selection, setSelection] = useState<SelectionAnchor | null>(null)
-  const [pendingQuote, setPendingQuote] = useState<string | null>(null)
-  const [commentDraft, setCommentDraft] = useState('')
-  const [comments, setComments] = useState<PlanComment[]>([])
-  const [note, setNote] = useState('')
+  const key = JSON.stringify([planId, revision, plan])
+  const saved = useDrafts((s) =>
+    owner ? s.byId[owner.id]?.plans.find((p) => p.key === key) : undefined
+  )
+  const [local, setLocal] = useState<PlanDraft>()
+  const empty: PlanDraft = {
+    key,
+    editedText: null,
+    pendingQuote: null,
+    commentDraft: '',
+    comments: [],
+    note: ''
+  }
+  const draft = (owner ? saved : local) ?? empty
+  const { editedText, pendingQuote, commentDraft, comments, note } = draft
+  const change = (patch: Partial<PlanDraft>): void => {
+    const next = { ...draft, ...patch }
+    if (owner) updatePlan(owner, key, next)
+    else setLocal(next)
+  }
+  const [submitting, setSubmitting] = useState(false)
+  const submit = (result: PlanResult): void => {
+    setSubmitting(true)
+    void Promise.resolve(result)
+      .then((accepted) => {
+        if (accepted === false) return
+        if (!owner) setLocal(undefined)
+        else if (saved && getDraft(owner.id)?.plans.includes(saved)) updatePlan(owner, key)
+      })
+      .finally(() => setSubmitting(false))
+  }
 
   const interactive = !!(onApprove || onRevise)
   const currentPlan = editedText ?? plan
@@ -97,8 +129,7 @@ export function PlanCard({
 
   const startComment = (): void => {
     if (!selection) return
-    setPendingQuote(selection.quote)
-    setCommentDraft('')
+    change({ pendingQuote: selection.quote, commentDraft: '' })
     setSelection(null)
     window.getSelection()?.removeAllRanges()
   }
@@ -106,19 +137,18 @@ export function PlanCard({
   const addComment = (): void => {
     const text = commentDraft.trim()
     if (!pendingQuote || !text) return
-    setComments((prev) => [...prev, { id: crypto.randomUUID(), quote: pendingQuote, text }])
-    setPendingQuote(null)
-    setCommentDraft('')
+    change({
+      comments: [...comments, { id: crypto.randomUUID(), quote: pendingQuote, text }],
+      pendingQuote: null,
+      commentDraft: ''
+    })
   }
 
   const submitRevision = (): void => {
-    if (!onRevise || !canRevise) return
+    if (submitting || !onRevise || !canRevise) return
     const feedback = formatPlanRevision(comments, note)
     if (!feedback) return
-    onRevise(feedback)
-    setComments([])
-    setNote('')
-    setPendingQuote(null)
+    submit(onRevise(feedback))
     setSelection(null)
   }
 
@@ -172,7 +202,7 @@ export function PlanCard({
               setEditing((e) => !e)
               setShowDiff(false)
               setSelection(null)
-              setPendingQuote(null)
+              change({ pendingQuote: null, commentDraft: '' })
             }}
           >
             {editing ? <Check aria-hidden /> : <Pencil aria-hidden />}
@@ -187,7 +217,9 @@ export function PlanCard({
         <div className="flex min-w-0 flex-col gap-1.5">
           <Textarea
             value={currentPlan}
-            onChange={(e) => setEditedText(e.target.value)}
+            onChange={(e) =>
+              change({ editedText: e.target.value === plan ? null : e.target.value })
+            }
             aria-label="Edit plan markdown"
             className="max-h-96 min-h-36 font-mono text-sm"
           />
@@ -197,7 +229,7 @@ export function PlanCard({
                 size="xs"
                 variant="ghost"
                 className="h-(--density-control-sm)"
-                onClick={() => setEditedText(null)}
+                onClick={() => change({ editedText: null })}
               >
                 <RotateCcw aria-hidden /> Reset edits
               </Button>
@@ -239,14 +271,14 @@ export function PlanCard({
           <Input
             autoFocus
             value={commentDraft}
-            onChange={(e) => setCommentDraft(e.target.value)}
+            onChange={(e) => change({ commentDraft: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 addComment()
               } else if (e.key === 'Escape') {
                 e.preventDefault()
-                setPendingQuote(null)
+                change({ pendingQuote: null, commentDraft: '' })
               }
             }}
             aria-label="Comment on selected plan text"
@@ -257,7 +289,7 @@ export function PlanCard({
               size="xs"
               variant="ghost"
               className="h-(--density-control-sm)"
-              onClick={() => setPendingQuote(null)}
+              onClick={() => change({ pendingQuote: null, commentDraft: '' })}
             >
               Cancel
             </Button>
@@ -290,7 +322,7 @@ export function PlanCard({
               <IconButton
                 size="icon-sm"
                 label="Remove comment"
-                onClick={() => setComments((prev) => prev.filter((item) => item.id !== c.id))}
+                onClick={() => change({ comments: comments.filter((item) => item.id !== c.id) })}
               >
                 <X aria-hidden />
               </IconButton>
@@ -306,7 +338,8 @@ export function PlanCard({
               <Button
                 size="sm"
                 className="h-(--density-control-sm)"
-                onClick={() => onApprove(isEdited ? currentPlan : undefined)}
+                disabled={submitting}
+                onClick={() => submit(onApprove(isEdited ? currentPlan : undefined))}
               >
                 {isEdited ? 'Approve edited plan' : approveLabel}
               </Button>
@@ -316,7 +349,8 @@ export function PlanCard({
                 size="sm"
                 variant="ghost"
                 className="h-(--density-control-sm)"
-                onClick={onKeepPlanning}
+                disabled={submitting}
+                onClick={() => submit(onKeepPlanning())}
               >
                 Keep planning
               </Button>
@@ -327,7 +361,7 @@ export function PlanCard({
               <div className="flex min-w-0 items-center gap-1.5">
                 <Input
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={(e) => change({ note: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing && canRevise) {
                       e.preventDefault()
@@ -346,7 +380,7 @@ export function PlanCard({
                   size="sm"
                   variant="outline"
                   className="h-(--density-control-sm) shrink-0"
-                  disabled={!canRevise}
+                  disabled={!canRevise || submitting}
                   onClick={submitRevision}
                 >
                   {comments.length

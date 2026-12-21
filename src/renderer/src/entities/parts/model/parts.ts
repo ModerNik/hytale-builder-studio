@@ -1,5 +1,4 @@
 // The Parts tab's context for the agent: which ops of a draft are selected, where their code is, what to leave alone.
-import { create } from 'zustand'
 import type { PartInfo } from '@shared/api'
 
 /** A text block naming each part's blocks, inclusive cell box and the build code that opened it. */
@@ -27,8 +26,3 @@ export function pickPart(selected: string[], name: string, add: boolean): string
   if (add) return selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name]
   return selected.length === 1 && selected[0] === name ? [] : [name]
 }
-
-/** The parts the Parts tab's Ask agent handed to the composer, shown there as a chip until sent or removed. */
-export const useAskParts = create<{
-  ask: { build: string; version: string; parts: PartInfo[] } | null
-}>(() => ({ ask: null }))

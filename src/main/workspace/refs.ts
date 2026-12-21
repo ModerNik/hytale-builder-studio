@@ -126,8 +126,10 @@ export function addAttachment(
       .slice(-80) || 'file'
   const file = `${now.toISOString().replace(/\D/g, '').slice(0, 14)}-${safe}`
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, file), data)
-  return file
+  // Two threads can attach different files with the same name within one second.
+  const available = existsSync(join(dir, file)) ? randomBytes(6).toString('hex') + '-' + file : file
+  writeFileSync(join(dir, available), data, { flag: 'wx' })
+  return available
 }
 
 /** Attachment paths split into images the model sees inline and other files it is told to Read. */

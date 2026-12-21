@@ -297,3 +297,191 @@ it('guards openSession() with a request sequence so stale history responses are 
   expect(useAgent.getState().active).toBe(activeAfterNew)
   expect(useAgent.getState().threads[useAgent.getState().active].session).toBe('sess-new')
 })
+
+// A module reload simulates a fresh renderer over the same profile.
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test helper
+async function boot(workspace = 'one') {
+  vi.resetModules()
+  const { queryClient } = await import('@/shared/api/studio')
+  vi.mocked(queryClient.getQueryData).mockImplementation((key) =>
+    key[0] === 'settings' ? { workspace } : undefined
+  )
+  const a = await import('./agent')
+  const d = await import('./drafts')
+  a.follow('castle')
+  return { a, d, active: () => a.activeThread(a.useAgent.getState()) }
+}
+
+it('keeps unsent threads, selections, context and late uploads in their workspace and provider', async () => {
+  const { a, d, active } = await boot()
+  const first = active()
+  d.changeDraft(first, {
+    text: 'castle',
+    selection: [1, 5, 'backward'],
+    ask: {
+      version: 'east',
+      mtime: 4,
+      parts: [
+        {
+          name: 'wall',
+          blocks: 4,
+          box: [
+            [0, 0, 0],
+            [1, 1, 1]
+          ],
+          sources: []
+        }
+      ]
+    }
+  })
+  d.toggleRef(first, 'x')
+  d.toggleRef(first, 'y')
+  d.toggleRef(first, 'x')
+  const [upload] = d.beginUploads(first, ['screenshot.png'])
+  const second = a.newThread('castle')
+  d.changeDraft(active(), { text: 'second' })
+  a.follow('castle-2')
+  d.finishUpload(first, upload, 'builds/castle/attachments/screenshot.png')
+  expect(d.getDraft(active().id)).toBeUndefined()
+  expect(d.getDraft(second)?.files).toEqual([])
+  a.follow('castle')
+  expect(active().id).toBe(second)
+  a.activate(first.id)
+  state.onState({
+    thread: null,
+    data: { ...OFF, provider: 'antigravity', capabilities: CAPABILITIES.antigravity }
+  })
+  expect(d.getDraft(active().id)).toBeUndefined()
+  state.onState({ thread: null, data: OFF })
+  expect(d.matchingDrafts('castle', 'claude')).toHaveLength(2)
+  expect((await boot('two')).d.matchingDrafts('castle', 'claude')).toEqual([])
+  const restored = await boot()
+  expect(restored.d.getDraft(first.id)).toMatchObject({
+    text: 'castle',
+    selection: [1, 5, 'backward'],
+    refIds: ['y'],
+    files: ['builds/castle/attachments/screenshot.png'],
+    ask: { version: 'east', mtime: 4 }
+  })
+  expect(restored.d.getDraft(second)?.text).toBe('second')
+  expect(state.api.send).not.toHaveBeenCalled()
+})
+
+it('associates the first session once, including edits made before acceptance, and restores plan feedback', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  const session = crypto.randomUUID()
+  const pending = Promise.withResolvers<string>()
+  state.api.send.mockReturnValueOnce(pending.promise)
+  d.changeDraft(t, { text: 'first' })
+  const result = d.submitDraft(t, () => a.send('first'))
+  await vi.waitFor(() => expect(state.api.send).toHaveBeenCalledOnce())
+  d.changeDraft(t, { text: 'next' })
+  d.updatePlan(t, 'one', {
+    key: 'one',
+    note: 'change',
+    editedText: 'edited',
+    pendingQuote: 'wall',
+    commentDraft: 'here',
+    comments: [{ id: 'a', text: 'revise', quote: 'door' }]
+  })
+  state.onState({
+    thread: t.id,
+    data: { ...OFF, build: t.build, sessionId: session, status: 'idle' }
+  })
+  pending.resolve('point')
+  await result
+  const restored = await boot()
+  await restored.a.openSession({ id: session, provider: 'claude' })
+  expect(restored.active().id).toBe(t.id)
+  expect(restored.d.matchingDrafts('castle', 'claude')).toMatchObject([
+    {
+      text: 'next',
+      session,
+      plans: [{ key: 'one', note: 'change', commentDraft: 'here', comments: [{ quote: 'door' }] }]
+    }
+  ])
+  expect(state.api.send).toHaveBeenCalledOnce()
+  await restored.d.submitDraft(restored.active(), () => restored.a.send('next'))
+  expect(restored.d.getDraft(t.id)).toMatchObject({ text: '', plans: [{ note: 'change' }] })
+  await restored.a.closeThread(t.id)
+  expect((await boot()).d.matchingDrafts('castle', 'claude')).toEqual([])
+})
+
+it('keeps rejected prompts for explicit retry and only clears the submitted revision', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  d.changeDraft(t, { text: 'retry', refIds: ['a'] })
+  state.api.send.mockRejectedValueOnce(Error('rejected'))
+  await d.submitDraft(t, () => a.send('retry'))
+  expect(d.getDraft(t.id)).toMatchObject({ text: 'retry', refIds: ['a'] })
+  expect(active().items).toMatchObject([{ kind: 'note', error: true }])
+  const p = Promise.withResolvers<boolean>()
+  const accepted = d.submitDraft(t, () => p.promise)
+  d.discardDraft(t.id)
+  d.changeDraft(t, { text: 'retry' })
+  p.resolve(true)
+  await accepted
+  expect(d.getDraft(t.id)?.text).toBe('retry')
+  await d.submitDraft(t, () => a.send('retry'))
+  expect(state.api.send).toHaveBeenCalledTimes(2)
+  expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('reserves upload slots and ignores late completions after discard', async () => {
+  const { d, active } = await boot()
+  const t = active()
+  const batch = d.beginUploads(t, Array(11).fill('image.png'))
+  expect(batch).toHaveLength(10)
+  expect(d.beginUploads(t, ['another'])).toHaveLength(0)
+  d.finishUpload(t, batch[0])
+  expect(d.getDraft(t.id)?.uploads).toHaveLength(9)
+  d.discardDraft(t.id)
+  d.finishUpload(t, batch[1], 'builds/castle/attachments/file.png')
+  expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('ignores a delayed history result after switching builds or opening a new thread', async () => {
+  const { a, d, active } = await boot()
+  for (const switchTo of [() => a.follow('castle-2'), () => a.newThread('castle-2')]) {
+    const p = Promise.withResolvers<AgentMsg[]>()
+    state.api.history.mockReturnValueOnce(p.promise)
+    const loading = a.openSession({ id: crypto.randomUUID(), provider: 'claude' })
+    switchTo()
+    const t = active()
+    d.changeDraft(t, { text: 'keep' })
+    p.resolve([])
+    await loading
+    expect(active().id).toBe(t.id)
+    expect(d.getDraft(t.id)?.text).toBe('keep')
+  }
+  d.flushDrafts()
+})
+
+it('isolates malformed records, rejects foreign files and survives unavailable storage', async () => {
+  const key = 'agent-drafts:v1:one'
+  localStorage.setItem(key, '{')
+  const { active, d } = await boot()
+  expect(d.useDrafts.getState().warning).toBeTruthy()
+  const t = active()
+  d.changeDraft(t, { text: 'valid' })
+  d.flushDrafts()
+  const [valid] = JSON.parse(localStorage.getItem(key)!)
+  localStorage.setItem(
+    key,
+    JSON.stringify([
+      null,
+      valid,
+      { ...valid, id: crypto.randomUUID(), files: ['builds/other/attachments/file.txt'] }
+    ])
+  )
+  const restored = await boot()
+  expect(restored.d.matchingDrafts('castle', 'claude')).toHaveLength(1)
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw Error('quota')
+  })
+  restored.d.changeDraft(restored.active(), { text: 'in memory' })
+  restored.d.flushDrafts()
+  expect(restored.d.useDrafts.getState().warning).toContain('could not be saved')
+  expect(restored.d.getDraft(t.id)?.text).toBe('in memory')
+})

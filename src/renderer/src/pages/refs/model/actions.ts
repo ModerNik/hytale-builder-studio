@@ -4,7 +4,7 @@ import type { Ref, RefUpdate } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import { fetchImageBytes } from '@/shared/lib/image-clipboard'
 import { errorText } from '@/entities/build/model/workspace'
-import { refreshRefs, useChatRefs } from '@/entities/ref/model/refs'
+import { refreshRefs } from '@/entities/ref/model/refs'
 
 export async function saveNote(name: string, r: Ref, note: string): Promise<boolean> {
   const trimmed = note.trim()
@@ -32,7 +32,6 @@ export async function updateRefItem(name: string, r: Ref, patch: RefUpdate): Pro
 
 export async function removeRef(name: string, r: Ref): Promise<boolean> {
   try {
-    useChatRefs.getState().remove(name, r.id)
     await studio.refs.remove(name, r.id)
     await refreshRefs(name)
     return true

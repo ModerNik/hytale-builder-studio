@@ -17,8 +17,8 @@ import { useSaveSettings } from '@/entities/settings/model/save'
 import { type LintRule } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule } from '@/shared/lib/format'
-import { useAgentPrefs } from '@/features/agent-chat/model/agent'
-import { useAskParts } from '@/entities/parts/model/parts'
+import { activeThread, follow, useAgent, useAgentPrefs } from '@/features/agent-chat/model/agent'
+import { changeDraft } from '@/features/agent-chat/model/drafts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
 import { useShortcuts } from '@/shared/lib/shortcuts'
 import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
@@ -247,7 +247,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   }
   const askAgent = (): void => {
     if (!version) return
-    useAskParts.setState({ ask: { build: name, version: version.path, parts: a.chosen } })
+    follow(name)
+    changeDraft(activeThread(useAgent.getState()), {
+      ask: { version: version.path, mtime: version.mtime, parts: a.chosen }
+    })
     useAgentPrefs.setState({ open: true })
   }
 

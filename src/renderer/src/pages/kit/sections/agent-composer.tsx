@@ -254,6 +254,18 @@ export default function AgentComposer(): ReactElement {
               <LiveComposer />
             </Narrow>
           </Cell>
+          <Cell label="Recovered draft with missing context" surface="none">
+            <Composer
+              initialText="Check the east wall"
+              onSend={() => undefined}
+              onStop={() => undefined}
+              onDiscard={() => undefined}
+              disabledReason="Remove the missing attachment: east.png"
+              draftWarning="Draft changes could not be saved on this device."
+              attachments={[{ path: 'builds/castle/attachments/east.png' }]}
+              onRemoveAttachment={() => undefined}
+            />
+          </Cell>
           <Cell label="Running: Stop instead of Send" surface="none" className="overflow-hidden">
             <LiveComposer running />
           </Cell>

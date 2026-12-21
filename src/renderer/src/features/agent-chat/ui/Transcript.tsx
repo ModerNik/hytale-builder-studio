@@ -12,6 +12,8 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
+import type { Owner } from '../model/drafts'
+import type { PlanResult } from './PlanCard'
 import { ArrowDown } from 'lucide-react'
 import type { PermissionAsk, Permit } from '@shared/api'
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
@@ -50,19 +52,20 @@ function DiffView(props: ComponentProps<typeof LazyDiffView>): ReactElement {
 }
 
 export interface TranscriptProps {
+  owner?: Owner
   items: Item[]
   asks: PermissionAsk[]
   /** On a turn: the working line shows what it is doing and for how long. */
   working?: boolean
-  onPermit: (p: Permit) => void
+  onPermit: (p: Permit) => PlanResult
   /** Offer "Allow and switch to Auto" on asks (Claude, the Agent panel, while not in Auto). */
   onSwitchToAuto?: () => void
   /** The mode an approved plan continues in. */
   planMode?: Permit['mode']
   /** Codex plan text: "Implement plan" (optional editedPlan if user edited before approving). */
-  onImplementPlan?: (editedPlan?: string) => void
+  onImplementPlan?: (editedPlan?: string) => PlanResult
   /** Codex plan text: send revision comments or notes while staying in Plan mode. */
-  onRevisePlan?: (feedback: string) => void
+  onRevisePlan?: (feedback: string) => PlanResult
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
   /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
@@ -222,6 +225,8 @@ function Items(
         return (
           <PlanCard
             key={i.id}
+            owner={p.owner}
+            planId={i.id}
             plan={i.text}
             revision={meta?.revision}
             previousPlan={meta?.previousPlan}
@@ -335,12 +340,15 @@ function ToolItem({
 function Ask({
   ask,
   planMeta,
+  owner,
   onPermit,
   onSwitchToAuto,
   planMode
 }: TranscriptProps & { ask: PermissionAsk; planMeta?: PlanRevisionInfo }): ReactElement {
-  const permit = (decision: Permit['decision'], extra?: Omit<Permit, 'id' | 'decision'>): void =>
-    onPermit({ id: ask.id, decision, ...extra })
+  const permit = (
+    decision: Permit['decision'],
+    extra?: Omit<Permit, 'id' | 'decision'>
+  ): PlanResult => onPermit({ id: ask.id, decision, ...extra })
   if (ask.kind === 'question' || (ask.questions && ask.questions.length > 0))
     return (
       <QuestionCard
@@ -352,6 +360,8 @@ function Ask({
   if (ask.tool === 'ExitPlanMode')
     return (
       <PlanCard
+        owner={owner}
+        planId={ask.id}
         plan={String(ask.input.plan ?? '')}
         revision={planMeta?.revision}
         previousPlan={planMeta?.previousPlan}

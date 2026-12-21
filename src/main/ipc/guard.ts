@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { BridgeCallSchema, JobSpecSchema, type Feature, type Channel } from '@shared/api'
 import { getSettings, projectSettings, resolved } from '../app/settings'
 import { jobFeature } from '@shared/availability'
+import { perfByteLength, perfEnabled, perfRecordIpc } from '../app/perf'
 import type { IpcContext } from '../index'
 
 const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
@@ -110,7 +111,8 @@ export function createHandle(ctx: IpcContext): Handle {
           'review:pending',
           'updater:get',
           'bridge:log',
-          'perf:sample'
+          'perf:sample',
+          'perf:reset'
         ].includes(channel)
       )
         throw new Error('Wait for the workspace operation to finish, or cancel the import')
@@ -144,7 +146,13 @@ export function createHandle(ctx: IpcContext): Handle {
         if ((runtime.state.busy || state.preparing) && RUNTIME_EXCLUSIVE_CHANNELS.has(channel))
           throw new Error('Wait for runtime installation to finish')
       }
-      return fn(parsed)
+      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+        return fn(parsed)
+      }
+      const started = performance.now()
+      const result = await fn(parsed)
+      perfRecordIpc(channel, performance.now() - started, perfByteLength(result))
+      return result
     })
   }
 }

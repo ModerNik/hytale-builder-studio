@@ -1502,7 +1502,26 @@ export interface StudioApi {
   /** Dev performance numbers; main answers only in development or with BS_PERF=1, otherwise it rejects. */
   perf: {
     sample(): Promise<PerfSample>
+    reset(): Promise<void>
   }
+}
+
+export interface PerfHardware {
+  platform: string
+  arch: string
+  osRelease: string
+  cpuModel: string
+  cpuCores: number
+  totalMemoryMB: number
+  nodeVersion: string
+  electronVersion?: string
+}
+
+export interface PerfIpcChannel {
+  count: number
+  totalMs: number
+  maxMs: number
+  bytes: number
 }
 
 export interface PerfProcess {
@@ -1525,6 +1544,10 @@ export interface PerfSample {
   processes: PerfProcess[]
   /** Main process heap, bytes. */
   mainHeapUsed: number
+  /** Host hardware and runtime metadata. */
+  hardware?: PerfHardware
+  /** Per-channel IPC call count, timing and serialized response bytes since launch or reset. */
+  ipc?: Record<string, PerfIpcChannel>
 }
 
 /** Invoke channels: `${group}:${name}`. */
@@ -1645,6 +1668,7 @@ export const CHANNELS = [
   'variants:state',
   'variants:pending',
   'variants:permit',
-  'perf:sample'
+  'perf:sample',
+  'perf:reset'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

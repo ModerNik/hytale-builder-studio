@@ -1,6 +1,11 @@
 import { appendFileSync } from 'node:fs'
 import path from 'node:path'
-import { listBuilds } from '../../src/main/workspace/projects'
+import {
+  compareBuildSummaries,
+  listBuilds,
+  resolveWorkspaceChanges
+} from '../../src/main/workspace/projects'
+import type { BuildSummary } from '../../src/shared/api'
 import {
   measureMetric,
   type BenchReport,
@@ -30,6 +35,7 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
 
       let lastCount = 0
       let lastIpcBytes = 0
+      let cachedBuilds: BuildSummary[] = []
       let peakHeapDeltaMB = 0
 
       const scanMetric = await measureMetric({
@@ -44,6 +50,7 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
           const list = await listBuilds(root)
           const elapsed = performance.now() - t0
           const afterHeap = process.memoryUsage().heapUsed
+          cachedBuilds = list
           lastCount = list.length
           lastIpcBytes = Buffer.byteLength(JSON.stringify(list), 'utf8')
           peakHeapDeltaMB = Math.max(
@@ -54,9 +61,10 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
         }
       })
 
-      // Baseline for Step 04 (incremental refresh): touch 1 build and measure full refresh cost.
+      // Incremental refresh path (Step 04): touch 1 build, resolve coalesced delta, and patch cached sorted list.
       const targetDesign = path.join(root, 'builds', ...buildNames[0].split('/'), 'DESIGN.md')
       let singleChangeReads = 0
+      let singleChangeIpcBytes = 0
       const singleChangeMetric = await measureMetric({
         name: 'single-build change refresh',
         unit: 'ms',
@@ -66,10 +74,32 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
         measureCold: false,
         run: async (_phase, idx) => {
           appendFileSync(targetDesign, `\n<!-- edit ${idx} -->`)
+          let reads = 0
           const t0 = performance.now()
-          const list = await listBuilds(root)
+          const event = await resolveWorkspaceChanges(
+            root,
+            [{ event: 'change', path: targetDesign }],
+            { onSummaryRead: () => void reads++ }
+          )
+          if (event?.kind === 'delta') {
+            singleChangeIpcBytes = Buffer.byteLength(JSON.stringify(event), 'utf8')
+            const next = [...cachedBuilds]
+            for (const change of event.changes) {
+              if (change.summary === undefined) continue
+              const pos = next.findIndex((b) => b.name === change.build)
+              if (change.summary === null) {
+                if (pos !== -1) next.splice(pos, 1)
+              } else if (pos === -1) {
+                next.push(change.summary)
+              } else {
+                next[pos] = change.summary
+              }
+            }
+            next.sort(compareBuildSummaries)
+            cachedBuilds = next
+          }
           const elapsed = performance.now() - t0
-          singleChangeReads = list.length
+          singleChangeReads = reads
           return elapsed
         }
       })
@@ -92,6 +122,7 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
           builds: size,
           summaryReads: lastCount,
           singleChangeSummaryReads: singleChangeReads,
+          singleChangeIpcBytes,
           ipcPayloadBytes: lastIpcBytes,
           avgBytesPerBuild: Math.round(lastIpcBytes / Math.max(1, lastCount))
         },

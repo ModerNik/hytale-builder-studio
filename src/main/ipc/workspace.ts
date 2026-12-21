@@ -14,6 +14,7 @@ import {
   ImportRequestSchema
 } from '@shared/api'
 import {
+  ALL_BUILD_AREAS,
   archiveBuild,
   buildDir,
   deleteVersion,
@@ -21,6 +22,7 @@ import {
   isPrefabFile,
   listBuilds,
   outSize,
+  parseBuildVersionPath,
   projectPatchline,
   renameBuild
 } from '../workspace/projects'
@@ -164,19 +166,11 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('schematic:cancel', z.uuid(), (id) => schematicImports.cancel(id))
   handle('builds:list', none, () => listBuilds(resolved().workspace))
-  // the watcher holds handles on Windows, so folder moves pause it
-  const moving = async <T>(fn: () => Promise<T>): Promise<T> => {
-    await projects.dispose()
-    try {
-      return await fn()
-    } finally {
-      void projects.watch(resolved().workspace)
-      broadcast('builds:changed')
-    }
-  }
-  handle('builds:deleteVersion', z.string(), (path) => {
-    idle(path.split('/').slice(1, -2).join('/'))
-    return deleteVersion(resolved().workspace, path, trash)
+  handle('builds:deleteVersion', z.string(), async (path) => {
+    const build = parseBuildVersionPath(path)?.build ?? path.split('/').slice(1, -2).join('/')
+    idle(build)
+    await deleteVersion(resolved().workspace, path, trash)
+    await projects.notifyBuild(resolved().workspace, build, ['summary', 'out'])
   })
   handle(
     'builds:rename',
@@ -184,13 +178,38 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     async ({ name, to }) => {
       idle(name)
       const renamed = await renameBuild(resolved().workspace, name, to)
-      broadcast('builds:changed')
+      await projects.notifyBuild(resolved().workspace, renamed, ['summary'])
       return renamed
     }
   )
-  handle('builds:archive', z.string(), (name) => {
+  // the watcher holds handles on Windows, so folder moves pause it
+  handle('builds:archive', z.string(), async (name) => {
     idle(name)
-    return moving(() => archiveBuild(resolved().workspace, name, trash))
+    await projects.dispose()
+    let archived = false
+    try {
+      const target = await archiveBuild(resolved().workspace, name, trash)
+      archived = true
+      return target
+    } finally {
+      void projects.watch(resolved().workspace)
+      broadcast(
+        'builds:changed',
+        archived
+          ? {
+              kind: 'delta',
+              changes: [
+                {
+                  build: name,
+                  summary: null,
+                  areas: [...ALL_BUILD_AREAS],
+                  events: ['ipc']
+                }
+              ]
+            }
+          : { kind: 'full', reason: 'watcher-recovery' }
+      )
+    }
   })
   handle('builds:outSize', z.string(), (name) => outSize(resolved().workspace, name))
   handle('jobs:run', JobSpecSchema, async (spec) => {

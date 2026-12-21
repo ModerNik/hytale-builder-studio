@@ -1,8 +1,35 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
-import { CameraManager, PrefabObject, computeClipPlanes } from './renderer'
-import { createVolume } from './prefab'
+import { describe, expect, it, vi } from 'vitest'
+import { CameraManager, PrefabObject, Renderer, computeClipPlanes } from './renderer'
+import { createVolume, setBlock, type HytaleVolume } from './prefab'
+import { createAbortError, type ParsePrefabOptions, type PrefabParser } from './prefab-worker'
 import { LIQUID, OPAQUE } from './resources'
+
+function makeTinyVolume(block: string): HytaleVolume {
+  const v = createVolume([2, 2, 2], [0, 0, 0], [0, 0, 0])
+  setBlock(v, 0, 0, 0, block)
+  return v
+}
+
+function makeHeadlessRenderer(parser: PrefabParser): {
+  renderer: Renderer
+  invalidate: ReturnType<typeof vi.fn<() => void>>
+} {
+  const renderer = Object.create(Renderer.prototype) as Renderer & Record<string, unknown>
+  const invalidate = vi.fn<() => void>()
+  Object.assign(renderer, {
+    scene: new THREE.Scene(),
+    cameras: { setBounds: vi.fn(), dispose: vi.fn() },
+    resources: null,
+    colors: null,
+    objects: new Map<string, PrefabObject>(),
+    activeLoads: new Map<string, AbortController>(),
+    parser,
+    disposed: false,
+    invalidate
+  })
+  return { renderer, invalidate }
+}
 
 function fakeDom(): HTMLElement {
   const noop = (): void => {}
@@ -111,5 +138,83 @@ describe('PrefabObject', () => {
     expect(liquidMesh.castShadow).toBe(false)
 
     obj.dispose()
+  })
+})
+
+describe('Renderer.loadPrefab cancellation & stale guards', () => {
+  it('supersedes an earlier in-flight load for the same id and keeps stale results out of the scene', async () => {
+    const deferred: Array<{
+      signal?: AbortSignal
+      resolve: (v: HytaleVolume) => void
+      reject: (err: Error) => void
+    }> = []
+
+    const parser: PrefabParser = {
+      parse: (_buf, opts?: ParsePrefabOptions) =>
+        new Promise<HytaleVolume>((resolve, reject) => {
+          opts?.signal?.addEventListener('abort', () => reject(createAbortError()), { once: true })
+          deferred.push({ signal: opts?.signal, resolve, reject })
+        }),
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    const pOld = renderer.loadPrefab('build-1', new ArrayBuffer(8))
+    const pNew = renderer.loadPrefab('build-1', new ArrayBuffer(8))
+
+    expect(deferred[0].signal?.aborted).toBe(true)
+    expect(deferred[1].signal?.aborted).toBe(false)
+
+    deferred[1].resolve(makeTinyVolume('Rock_Stone_Brick'))
+    const [oldObj, newObj] = await Promise.all([pOld, pNew])
+
+    expect(oldObj).toBeNull()
+    expect(newObj).not.toBeNull()
+    expect(renderer.getPrefab('build-1')?.blockAt(0, 0, 0)).toBe('Rock_Stone_Brick')
+    expect(renderer.getAllPrefabs()).toHaveLength(1)
+  })
+
+  it('cancels in-flight loads on removePrefab so late results never mount', async () => {
+    let signalRef: AbortSignal | undefined
+    let resolveParse: ((v: HytaleVolume) => void) | null = null
+    const parser: PrefabParser = {
+      parse: (_buf, opts?: ParsePrefabOptions) =>
+        new Promise<HytaleVolume>((resolve) => {
+          signalRef = opts?.signal
+          resolveParse = resolve
+        }),
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    const pending = renderer.loadPrefab('overlay-1', new ArrayBuffer(4))
+    renderer.removePrefab('overlay-1')
+    expect(signalRef?.aborted).toBe(true)
+
+    resolveParse!(makeTinyVolume('Wood_Oak_Planks'))
+    expect(await pending).toBeNull()
+    expect(renderer.getPrefab('overlay-1')).toBeUndefined()
+    expect(renderer.scene.children).toHaveLength(0)
+  })
+
+  it('propagates malformed-file parse errors while returning null on external AbortSignal', async () => {
+    const parser: PrefabParser = {
+      parse: (_buf, opts?: ParsePrefabOptions) => {
+        if (opts?.signal?.aborted) return Promise.reject(createAbortError())
+        return Promise.reject(new Error('Truncated LPF header'))
+      },
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    await expect(renderer.loadPrefab('bad', new ArrayBuffer(4))).rejects.toThrow(
+      /Truncated LPF header/
+    )
+
+    const ac = new AbortController()
+    ac.abort()
+    expect(
+      await renderer.loadPrefab('aborted', new ArrayBuffer(4), { signal: ac.signal })
+    ).toBeNull()
   })
 })

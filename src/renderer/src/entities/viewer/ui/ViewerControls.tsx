@@ -1,11 +1,12 @@
-// Viewer controls: the parts toolbar (color by Blocks or Parts, Isolate, n selected) and the
-// clip height control ([ and ] step a layer).
 import type { ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'
-import { Focus, Layers, X } from 'lucide-react'
+import { Focus, Layers, LocateFixed, X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Slider } from '@/shared/ui/primitives/slider'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { Shortcut } from '@/shared/ui/primitives/kbd'
+import { Tip } from '@/shared/ui/common/Tip'
+import { COMMAND_IDS, useCommandKeys, useCommands } from '@/shared/lib/commands'
+import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
 import { ViewerOverlay, ViewerSegmented, ViewerToolbarSeparator } from './ViewerOverlay'
 import { viewerToolButton } from '../model/styles'
 
@@ -16,6 +17,7 @@ export function PartsToolbar({
   onColorBy,
   isolate,
   onIsolate,
+  onFocus,
   selected,
   onClear,
   className
@@ -24,12 +26,14 @@ export function PartsToolbar({
   onColorBy: (v: ColorBy) => void
   isolate: boolean
   onIsolate: (on: boolean) => void
-  /** Parts picked in the inspector or the view. */
+  onFocus?: () => void
   selected: number
   onClear: () => void
   className?: string
 }): ReactElement {
   const none = selected === 0
+  const focusKeys = useCommandKeys(COMMAND_IDS.workspaceFocusPart)
+  const isolateKeys = useCommandKeys(COMMAND_IDS.workspaceIsolatePart)
   return (
     <Toolbar.Root
       aria-label="Parts"
@@ -46,40 +50,72 @@ export function PartsToolbar({
         ]}
       />
       <ViewerToolbarSeparator />
-      <Toolbar.Button
-        aria-pressed={isolate}
-        disabled={none}
-        onClick={() => onIsolate(!isolate)}
-        title={none ? 'Pick a part to isolate it' : 'Show only the selected parts'}
-        className={cn(viewerToolButton, 'aria-pressed:bg-primary-subtle')}
+      {onFocus && (
+        <Tip
+          side="bottom"
+          label={
+            <>
+              {none ? 'Pick a part to focus it' : 'Focus selected part'}
+              {focusKeys && <Shortcut keys={focusKeys} />}
+            </>
+          }
+        >
+          <Toolbar.Button
+            disabled={none}
+            aria-keyshortcuts={ariaKeyShortcuts(focusKeys)}
+            onClick={onFocus}
+            className={viewerToolButton}
+          >
+            <LocateFixed aria-hidden="true" />
+            Focus
+          </Toolbar.Button>
+        </Tip>
+      )}
+      <Tip
+        side="bottom"
+        label={
+          <>
+            {none
+              ? 'Pick a part to isolate it'
+              : isolate
+                ? 'Show all parts'
+                : 'Show only the selected parts'}
+            {isolateKeys && <Shortcut keys={isolateKeys} />}
+          </>
+        }
       >
-        <Focus aria-hidden="true" />
-        Isolate
-      </Toolbar.Button>
+        <Toolbar.Button
+          aria-pressed={isolate}
+          disabled={none && !isolate}
+          aria-keyshortcuts={ariaKeyShortcuts(isolateKeys)}
+          onClick={() => onIsolate(!isolate)}
+          className={cn(viewerToolButton, 'aria-pressed:bg-primary-subtle')}
+        >
+          <Focus aria-hidden="true" />
+          Isolate
+        </Toolbar.Button>
+      </Tip>
       {!none && (
         <>
           <ViewerToolbarSeparator />
           <span className="px-1.5 text-sm text-fg-secondary tabular-nums" aria-live="polite">
             {selected} selected
           </span>
-          <Toolbar.Button
-            aria-label="Clear the selection"
-            title="Clear the selection"
-            onClick={onClear}
-            className={viewerToolButton}
-          >
-            <X aria-hidden="true" />
-          </Toolbar.Button>
+          <Tip side="bottom" label="Clear the selection">
+            <Toolbar.Button
+              aria-label="Clear the selection"
+              onClick={onClear}
+              className={viewerToolButton}
+            >
+              <X aria-hidden="true" />
+            </Toolbar.Button>
+          </Tip>
         </>
       )}
     </Toolbar.Root>
   )
 }
 
-/**
- * Clip height: layers above Y are hidden. At `max` every layer shows. Vertical stands beside the viewer
- * (Workspace A): the readout on top, the track running up, so higher on screen is higher in the build.
- */
 export function ClipHeightControl({
   value,
   min,
@@ -99,24 +135,35 @@ export function ClipHeightControl({
   className?: string
 }): ReactElement {
   const clamp = (y: number): number => Math.min(max, Math.max(min, y))
-  useShortcuts(
+  useCommands(
     shortcuts
       ? [
           {
+            id: COMMAND_IDS.viewClipLower,
             keys: '[',
             label: 'Clip one layer lower',
-            group: 'View',
+            category: 'View',
+            scope: 'viewer',
+            keywords: ['clip', 'height', 'layer', 'slice', 'down'],
+            palette: false,
             run: () => onChange(clamp(value - 1))
           },
           {
+            id: COMMAND_IDS.viewClipHigher,
             keys: ']',
             label: 'Clip one layer higher',
-            group: 'View',
+            category: 'View',
+            scope: 'viewer',
+            keywords: ['clip', 'height', 'layer', 'slice', 'up'],
+            palette: false,
             run: () => onChange(clamp(value + 1))
           }
         ]
       : []
   )
+  const lowerKey = useCommandKeys(COMMAND_IDS.viewClipLower, '[')
+  const higherKey = useCommandKeys(COMMAND_IDS.viewClipHigher, ']')
+  const keyHint = [lowerKey, higherKey].filter(Boolean).join(' ')
   const all = value >= max
   const vertical = orientation === 'vertical'
   const readout = (
@@ -135,7 +182,7 @@ export function ClipHeightControl({
     <Slider
       aria-label="Clip height"
       aria-valuetext={all ? 'All layers' : `Y ${value}`}
-      aria-keyshortcuts="[ ]"
+      aria-keyshortcuts={ariaKeyShortcuts(keyHint)}
       orientation={orientation}
       min={min}
       max={max}

@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { Box, FolderX, Play } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
+import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
@@ -52,6 +53,7 @@ export function CanvasState({
   onDraft: () => void
   onDraftSettings: () => void
 }): ReactElement | null {
+  const draftKeys = useCommandKeys(COMMAND_IDS.buildDraft, 'Ctrl+Enter')
   if (error)
     return (
       <ErrorState
@@ -83,7 +85,7 @@ export function CanvasState({
         title="No versions yet"
         action={
           <Button variant="primary" disabled={!canDraft} onClick={onDraft}>
-            <Play aria-hidden="true" /> Generate draft <Shortcut keys="Ctrl+Enter" />
+            <Play aria-hidden="true" /> Generate draft {draftKeys && <Shortcut keys={draftKeys} />}
           </Button>
         }
         secondary={
@@ -106,6 +108,7 @@ export function Stage3D({
   onClip,
   height,
   focus,
+  onFocusSelected,
   onStats,
   edit
 }: {
@@ -117,6 +120,7 @@ export function Stage3D({
   /** Layers in the build, once loaded; 0 while loading. */
   height: number
   focus: { cell: Cell; t: number } | null
+  onFocusSelected: () => void
   onStats: (stats: ViewerStats) => void
   edit: BlockEditor
 }): ReactElement {
@@ -181,6 +185,7 @@ export function Stage3D({
             onColorBy={(v) => a.setPartsView(v === 'parts')}
             isolate={a.isolate}
             onIsolate={a.setIsolate}
+            onFocus={onFocusSelected}
             selected={a.names.length}
             onClear={() => a.setSelected([])}
           />

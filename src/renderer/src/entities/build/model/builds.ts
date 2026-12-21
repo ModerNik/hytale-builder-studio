@@ -153,3 +153,12 @@ export function matchShow(
 export function clearShow(shown: ShowRequest): void {
   if (useShow.getState() === shown) useShow.setState(EMPTY_SHOW)
 }
+
+/** Requests the Workspace screen to open directly in Compare mode for a pair of versions. */
+export function requestShowCompare(
+  base: string,
+  target: string,
+  mode: 'changes' | 'side-by-side'
+): void {
+  useShow.setState({ path: null, sheet: null, compare: { base, target, mode }, t: Date.now() })
+}

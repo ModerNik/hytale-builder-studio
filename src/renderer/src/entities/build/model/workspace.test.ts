@@ -1,12 +1,31 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { PartInfo } from '@shared/api'
 
 // every window.studio call resolves to [] (lib/studio reads window.studio on import)
 vi.hoisted(() => {
   const api: object = new Proxy(() => Promise.resolve([]), { get: () => api })
   Object.assign(globalThis, { window: { studio: api, location: {} } })
 })
-const { groupMaterials, locatableChecks, partCenter, shiftedChecks, versionName } =
-  await import('./workspace')
+const {
+  groupMaterials,
+  latestRenderOf,
+  locatableChecks,
+  partCenter,
+  selectedPartsCenter,
+  shiftedChecks,
+  versionName
+} = await import('./workspace')
+
+const part = (
+  name: string,
+  min: [number, number, number],
+  max: [number, number, number]
+): PartInfo => ({
+  name,
+  blocks: 10,
+  box: [min, max],
+  sources: []
+})
 
 describe('workspace helpers', () => {
   it('groups Hytale block states under their base id, biggest first', () => {
@@ -71,5 +90,40 @@ describe('workspace helpers', () => {
         sources: []
       })
     ).toEqual([2, 1, 4])
+  })
+
+  it('computes the combined bounding-box center for selected parts', () => {
+    expect(selectedPartsCenter([])).toBeNull()
+    expect(selectedPartsCenter([part('roof', [0, 10, 0], [10, 20, 10])])).toEqual([5, 15, 5])
+    expect(
+      selectedPartsCenter([
+        part('west_tower', [0, 0, 0], [4, 12, 4]),
+        part('east_tower', [16, 4, 8], [20, 16, 12])
+      ])
+    ).toEqual([10, 8, 6])
+  })
+
+  it('resolves the latest available render image in priority order', () => {
+    const build = {
+      sheet: 'builds/castle/out/v2_3d/sheet.png',
+      preview: 'builds/castle/out/v2_preview.png',
+      previewMtime: 200,
+      mtime: 150
+    }
+    expect(
+      latestRenderOf(build, { sheet: 'builds/castle/out/v1_3d/sheet.png', mtime: 100.4 })
+    ).toEqual({
+      path: 'builds/castle/out/v1_3d/sheet.png',
+      mtime: 100
+    })
+    expect(latestRenderOf(build, { mtime: 100 })).toEqual({
+      path: 'builds/castle/out/v2_3d/sheet.png',
+      mtime: 150
+    })
+    expect(latestRenderOf({ preview: build.preview, previewMtime: 200, mtime: 150 })).toEqual({
+      path: 'builds/castle/out/v2_preview.png',
+      mtime: 200
+    })
+    expect(latestRenderOf({ mtime: 150 })).toBeNull()
   })
 })

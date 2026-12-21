@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { claudeEvents } from '../../../../../main/agent/claude-events'
+import { codexEvents, type CodexItem } from '../../../../../main/agent/codex-events'
 import type { AgentMsg } from '@shared/api'
-import { activity, jobSummary, reduce, reduceLive, type Item } from './transcript'
+import {
+  activity,
+  buildTranscript,
+  jobSummary,
+  reduce,
+  reduceLive,
+  TranscriptBuilder,
+  type Item
+} from './transcript'
 
 // recorded shapes of SDK 0.3.311 messages, trimmed to the fields the reducer reads
 const CHECK = '.venv/Scripts/python builds/narkina5/build.py check --x0 40 --sx 30'
@@ -218,6 +227,221 @@ describe('transcript', () => {
     expect(items).toEqual([
       { kind: 'text', id: 'final:0', parent: null, text: 'Hi there', timestamp: t0 }
     ])
+  })
+})
+
+const HYB_OUT = [
+  '@hyb {"v":1,"event":"stage","name":"lint"}',
+  'lint: floating 0, dark 2',
+  '@hyb {"v":1,"event":"lint","counts":{"floating":0,"dark":2}}',
+  '@hyb {"v":1,"event":"done","seconds":3.4}'
+].join('\n')
+
+describe('buildTranscript & TranscriptBuilder', () => {
+  it('matches reduce exactly on the recorded Claude SDK fixture', () => {
+    const msgs = MSGS.flatMap(claudeEvents)
+    expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
+    for (let i = 1; i <= MSGS.length; i++) {
+      const slice = MSGS.slice(0, i).flatMap(claudeEvents)
+      expect(buildTranscript(slice)).toEqual(slice.reduce(reduce, [] as Item[]))
+    }
+  })
+
+  it('matches reduce exactly on recorded Codex items, streamed plans, tools and compaction', () => {
+    const codexItems: [CodexItem, boolean][] = [
+      [
+        {
+          type: 'userMessage',
+          id: 'u-1',
+          createdAt: 1_700_000_000,
+          content: [{ type: 'text', text: 'Plan the keep walls' }]
+        },
+        true
+      ],
+      [{ type: 'commandExecution', id: 'cmd-1', command: CHECK, cwd: 'repo' }, false],
+      [
+        {
+          type: 'commandExecution',
+          id: 'cmd-1',
+          command: CHECK,
+          cwd: 'repo',
+          aggregatedOutput: HYB_OUT,
+          exitCode: 0,
+          status: 'completed'
+        },
+        true
+      ],
+      [
+        {
+          type: 'mcpToolCall',
+          id: 'mcp-1',
+          server: 'studio',
+          tool: 'show',
+          arguments: { path: 'out/v1.lpf' },
+          error: 'file missing',
+          status: 'failed'
+        },
+        true
+      ],
+      [{ type: 'contextCompaction', id: 'cmp-1' }, true]
+    ]
+    const msgs: AgentMsg[] = [
+      ...codexItems.flatMap(([item, done]) => codexEvents(item, done)),
+      { type: 'text', id: 'plan-1', parent: null, text: '1. Stone ', delta: true, timestamp: 5000 },
+      { type: 'text', id: 'plan-1', parent: null, text: 'walls', delta: true },
+      ...codexEvents({ type: 'plan', id: 'plan-1', text: '1. Stone walls\n2. Timber roof' }, true),
+      { type: 'turn-end', id: 'end-1', text: 'done', error: false }
+    ]
+    expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
+  })
+
+  it('matches reduceLive step-by-step including nested subagent streams and timestamps', () => {
+    const stream: [AgentMsg, number][] = [
+      [{ type: 'user', id: 'u1', text: 'Inspect tower' }, 1000],
+      [{ type: 'text', id: 'live:', parent: null, text: 'Checking ', delta: true }, 1100],
+      [
+        { type: 'tool', id: 'ag1', name: 'Agent', input: { description: 'critic' }, parent: null },
+        1150
+      ],
+      [{ type: 'text', id: 'live:ag1', parent: 'ag1', text: 'Sub ', delta: true }, 1200],
+      [{ type: 'text', id: 'live:ag1', parent: 'ag1', text: 'note', delta: true }, 1250],
+      [{ type: 'text', id: 'sub-final', parent: 'ag1', text: 'Sub note', replaceLive: true }, 1300],
+      [{ type: 'tool-result', id: 'ag1', text: 'looks good', error: false }, 1350],
+      [{ type: 'text', id: 'live:', parent: null, text: 'now.', delta: true }, 1400],
+      [
+        { type: 'text', id: 'root-final', parent: null, text: 'Checking now.', replaceLive: true },
+        1500
+      ],
+      [{ type: 'text', id: 'live:', parent: null, text: 'Dangling live', delta: true }, 1600],
+      [{ type: 'turn-end', id: 'end1', text: 'done', error: false }, 1700]
+    ]
+    const builder = new TranscriptBuilder()
+    let reduced: Item[] = []
+    for (const [msg, now] of stream) {
+      builder.pushLive(msg, now)
+      reduced = reduceLive(reduced, msg, now)
+      expect(builder.toItems()).toEqual(reduced)
+    }
+  })
+
+  it('handles duplicate ids from turn-end, self-replacing live ids, tool replacements and snapshots', () => {
+    const msgs: AgentMsg[] = [
+      { type: 'suggestion', id: 's0', text: 'ignored' },
+      { type: 'tool-result', id: 'missing', text: 'orphan', error: true },
+      { type: 'tool', id: 'dup', name: 'Read', input: { file_path: 'a.py' }, parent: null },
+      { type: 'text', id: 'live:', parent: null, text: 'Part 1', delta: true, timestamp: 10 },
+      { type: 'turn-end', id: 'dup', text: 'first turn', error: false },
+      { type: 'tool-result', id: 'dup', text: 'contents', error: false },
+      { type: 'text', id: 'live:', parent: null, text: 'Replaced self', replaceLive: true },
+      { type: 'turn-end', id: 'live:', text: 'colliding note', error: false },
+      { type: 'text', id: 'final', parent: null, text: 'Clears all live:', replaceLive: true },
+      { type: 'user', id: 'dup', text: 'replaces tool at first slot', timestamp: 42 },
+      {
+        type: 'tool-result',
+        id: 'dup',
+        text: 'should be ignored after non-tool replacement',
+        error: true
+      },
+      { type: 'user', id: 'dup', text: 'keeps prior user timestamp' }
+    ]
+    expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
+
+    const initial: Item[] = [
+      { kind: 'tool', id: 't1', name: 'Read', input: {}, parent: null },
+      { kind: 'tool', id: 't1', name: 'Bash', input: { command: CHECK }, parent: null }
+    ]
+    const b = new TranscriptBuilder(initial)
+    const snap1 = b.toItems()
+    b.push({ type: 'note', id: 't1', text: 'replaces first t1' })
+    b.push({ type: 'tool-result', id: 't1', text: HYB_OUT, error: false })
+    const expected = [
+      { type: 'note', id: 't1', text: 'replaces first t1' } as AgentMsg,
+      { type: 'tool-result', id: 't1', text: HYB_OUT, error: false } as AgentMsg
+    ].reduce(reduce, initial)
+    expect(b.toItems()).toEqual(expected)
+    expect(snap1).toEqual(initial)
+    expect(buildTranscript([])).toEqual([])
+  })
+
+  it('matches reduce across a 200-turn mixed history with subagents, deltas, plans and build runs', () => {
+    const msgs: AgentMsg[] = []
+    for (let i = 0; i < 200; i++) {
+      const t = 1_700_000_000_000 + i * 1000
+      msgs.push({ type: 'user', id: `u-${i}`, text: `Turn ${i}`, point: `u-${i}`, timestamp: t })
+      msgs.push({ type: 'suggestion', id: `sug-${i}`, text: 'skip me' })
+      msgs.push({
+        type: 'text',
+        id: 'live:',
+        parent: null,
+        text: 'Draft ',
+        delta: true,
+        timestamp: t + 10
+      })
+      msgs.push({ type: 'text', id: 'live:', parent: null, text: `${i}`, delta: true })
+      msgs.push({ type: 'text', id: `a-${i}`, parent: null, text: `Draft ${i}`, replaceLive: true })
+      if (i % 4 === 0) {
+        msgs.push({
+          type: 'tool',
+          id: `bash-${i}`,
+          name: 'Bash',
+          input: { command: CHECK },
+          parent: null
+        })
+        msgs.push({ type: 'tool-result', id: `bash-${i}`, text: HYB_OUT, error: false })
+      } else if (i % 4 === 1) {
+        msgs.push({
+          type: 'tool',
+          id: `ag-${i}`,
+          name: 'Agent',
+          input: { subagent_type: 'critic' },
+          parent: null
+        })
+        msgs.push({
+          type: 'text',
+          id: `live:ag-${i}`,
+          parent: `ag-${i}`,
+          text: 'Reviewing',
+          delta: true,
+          timestamp: t + 20
+        })
+        msgs.push({
+          type: 'tool',
+          id: `sub-${i}`,
+          name: 'Read',
+          input: { file_path: 'x.png' },
+          parent: `ag-${i}`
+        })
+        msgs.push({ type: 'tool-result', id: `sub-${i}`, text: 'png', error: false })
+        msgs.push({
+          type: 'text',
+          id: `sub-t-${i}`,
+          parent: `ag-${i}`,
+          text: 'Done',
+          replaceLive: true
+        })
+        msgs.push({ type: 'tool-result', id: `ag-${i}`, text: 'ok', error: false })
+      } else if (i % 4 === 2) {
+        msgs.push({
+          type: 'text',
+          id: `plan-${i}`,
+          parent: null,
+          text: 'Plan ',
+          delta: true,
+          timestamp: t + 30
+        })
+        msgs.push({ type: 'text', id: `plan-${i}`, parent: null, text: `Plan ${i}`, plan: true })
+      } else {
+        msgs.push({
+          type: 'text',
+          id: 'live:',
+          parent: null,
+          text: 'Unfinished stream',
+          delta: true
+        })
+      }
+      msgs.push({ type: 'turn-end', id: `end-${i}`, text: 'Turn complete', error: i % 10 === 9 })
+    }
+    expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
   })
 })
 

@@ -511,3 +511,54 @@ it('ignores unsupported modes in setMode and respects modelSelect/effort capabil
     ])
   ).toEqual({ model: 'gemini', effort: null, efforts: [] })
 })
+
+it('hydrates stored session history via indexed builder in both openSession and restoreHistory', async () => {
+  const { reduce } = await import('./transcript')
+  const historyMsgs: AgentMsg[] = [
+    { type: 'user', id: 'u1', text: 'Build tower', point: 'u1', timestamp: 1000 },
+    {
+      type: 'tool',
+      id: 't1',
+      name: 'Bash',
+      input: { command: 'python builds/tower/build.py full' },
+      parent: null
+    },
+    {
+      type: 'tool-result',
+      id: 't1',
+      text: '@hyb {"v":1,"event":"done","seconds":1.2}',
+      error: false
+    },
+    { type: 'tool', id: 'ag1', name: 'Agent', input: { description: 'critic' }, parent: null },
+    { type: 'text', id: 'sub1', parent: 'ag1', text: 'Tighten roof', timestamp: 1100 },
+    { type: 'tool-result', id: 'ag1', text: 'verdict ok', error: false },
+    { type: 'text', id: 'live:', parent: null, text: 'All set', delta: true, timestamp: 1200 },
+    { type: 'text', id: 'a1', parent: null, text: 'All set', replaceLive: true },
+    { type: 'turn-end', id: 'end1', text: 'done', error: false }
+  ]
+  const expected = historyMsgs.reduce(reduce, [])
+
+  const { a, d, active } = await boot()
+  const sessionId = crypto.randomUUID()
+  state.api.history.mockResolvedValueOnce(historyMsgs)
+  await a.openSession({ provider: 'claude', id: sessionId })
+  expect(active().items).toEqual(expected)
+
+  // Save a draft tied to the session, reboot, and restore via follow -> activate(restoreHistory)
+  d.changeDraft(active(), { text: 'follow-up edit' })
+  d.flushDrafts()
+  const pending = Promise.withResolvers<AgentMsg[]>()
+  state.api.history.mockReturnValueOnce(pending.promise)
+  const restored = await boot()
+  state.onMsg({
+    thread: restored.active().id,
+    data: { type: 'note', id: 'live-note', text: 'arrived during load' }
+  })
+  pending.resolve(historyMsgs)
+  await vi.waitFor(() => expect(restored.a.useAgent.getState().loading).toBe(false))
+  expect(restored.active().restoreHistory).toBe(false)
+  expect(restored.active().items).toEqual([
+    ...expected,
+    { kind: 'note', id: 'live-note', text: 'arrived during load', error: undefined }
+  ])
+})

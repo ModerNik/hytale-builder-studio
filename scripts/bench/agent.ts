@@ -2,7 +2,7 @@ import type { AgentMsg } from '../../src/shared/api'
 import { batchDeltas } from '../../src/main/agent/delta-batch'
 import { parseChatCommand } from '../../src/renderer/src/features/agent-chat/model/commands'
 import {
-  reduce,
+  buildTranscript,
   reduceLive,
   type Item
 } from '../../src/renderer/src/features/agent-chat/model/transcript'
@@ -88,8 +88,7 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
       run: () => {
         const before = process.memoryUsage().heapUsed
         const t0 = performance.now()
-        let items: Item[] = []
-        for (const m of msgs) items = reduce(items, m)
+        const items = buildTranscript(msgs)
         const elapsed = performance.now() - t0
         const after = process.memoryUsage().heapUsed
         itemCount = items.length

@@ -204,7 +204,9 @@ function MessageBubbleEditor({
           <p className="text-fg-muted">Checking build file changes…</p>
         ) : preview.unavailable ? (
           <p className="text-fg-muted">
-            Build file undo unavailable; only the conversation will rewind.
+            Build file undo unavailable —{' '}
+            {preview.unavailable.replace(/^File checkpoint is unavailable:\s*/i, '')} Only the
+            conversation will rewind.
           </p>
         ) : preview.files.length > 0 ? (
           <div className="space-y-1.5 rounded-md border border-border-subtle bg-surface-sunken p-2">

@@ -180,7 +180,7 @@ export interface AgentDeps {
   addRule(build: string, rule: string): void
   tools: McpDeps
   apiKey(): string | null // the user's Anthropic API key, decrypted on demand; Claude only
-  checkpoint?(session: string, turn: string): void
+  checkpoint?(session: string, turn: string): void | Promise<void>
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -412,7 +412,7 @@ export class AgentService {
         if (m.type === 'result') {
           this.reviewAbort.abort()
           if (this.checkpoint && this.state.sessionId)
-            this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
+            await this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
           this.checkpoint = undefined
           this.set({
             status: 'idle',

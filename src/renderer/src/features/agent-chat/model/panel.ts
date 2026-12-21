@@ -81,8 +81,8 @@ export function useRewind(
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string>()
   const points = useQuery({
-    queryKey: ['agent-rewind-points', refId],
-    queryFn: () => studio.agent.rewindPoints(refId),
+    queryKey: ['agent-rewind-points', refId, build],
+    queryFn: () => studio.agent.rewindPoints(refId, build),
     staleTime: 0
   })
   const resolvedPoint =

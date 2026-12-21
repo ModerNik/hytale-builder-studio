@@ -104,11 +104,16 @@ add arguments. Claude skills appear in the same menu. Use `$` for Codex and Olla
 | `/rename [name]` | Name the current conversation. With no name, opens the rename dialog.                                                                                            |
 | `/model`         | Open the model and effort menu. Choose the Ollama model in AI settings.                                                                                          |
 
-File rewind uses checkpoints from up to eight recent turns captured while Hytale Builder Studio is open.
-It covers regular source files inside the build folder, including changes made by shell tools during
-those turns. Generated output, attachments, references, review files, hidden paths and links are
-outside the checkpoint. Later edits to a file that would be restored block the file action. Chat
-rewind remains available for older saved conversations.
+File rewind uses durable checkpoints stored in Hytale Builder Studio’s local app data outside your
+workspace and Git history, deduplicated by content so repeated turns share unchanged file snapshots.
+Checkpoints survive app restarts and retain up to 50 turns per conversation (up to 500 turns, 30
+days, or 256 MiB of deduplicated snapshot data overall). They cover regular source files inside the
+build folder, including changes made by shell tools during those turns, while leaving generated
+output, attachments, references, review files, hidden paths and links outside the checkpoint. Turns
+without a capture (for example during concurrent turns, over-limit builds, or after retention
+pruning) are marked in the `/rewind` turn picker with their reason. Later edits to a file that would
+be restored block the file action, and interrupted restores roll back automatically on restart. Chat
+rewind remains available even when file checkpoints are unavailable.
 
 ### MCP servers
 

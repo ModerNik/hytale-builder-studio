@@ -11,6 +11,11 @@ import {
 } from '@/shared/ui/primitives/dialog'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/primitives/radio-group'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
+import { StatusBadge } from '@/shared/ui/status/StatusBadge'
+
+function formatUnavailablePreview(reason: string): string {
+  return /^file (?:checkpoint|rewind)/i.test(reason) ? reason : `File rewind unavailable. ${reason}`
+}
 
 export function RewindDialog({
   points,
@@ -76,11 +81,30 @@ export function RewindDialog({
             <label
               key={p.id}
               ref={p.id === point ? selectedRef : undefined}
-              className="flex min-h-(--density-row) cursor-pointer items-center gap-2 rounded-md px-2 py-1 hover:bg-surface-hover"
+              className="flex min-h-(--density-row) cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-surface-hover"
             >
-              <RadioGroupItem value={p.id} />
-              <span className="line-clamp-2 min-w-0 text-sm break-words">
-                {p.text || 'Message with attachments'}
+              <RadioGroupItem value={p.id} className="mt-0.5 shrink-0" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
+                    {p.text || 'Message with attachments'}
+                  </span>
+                  {p.checkpoint?.status === 'unavailable' ? (
+                    <StatusBadge tone="neutral">No file checkpoint</StatusBadge>
+                  ) : p.checkpoint?.status === 'available' &&
+                    p.checkpoint.changedFiles !== undefined ? (
+                    <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                      {p.checkpoint.changedFiles === 0
+                        ? 'No file edits'
+                        : p.checkpoint.changedFiles === 1
+                          ? '1 file'
+                          : `${p.checkpoint.changedFiles} files`}
+                    </span>
+                  ) : null}
+                </span>
+                {p.checkpoint?.status === 'unavailable' && p.checkpoint.reason && (
+                  <span className="truncate text-xs text-fg-muted">{p.checkpoint.reason}</span>
+                )}
               </span>
             </label>
           ))}
@@ -90,7 +114,7 @@ export function RewindDialog({
             {!preview ? (
               <p>Checking file checkpoints…</p>
             ) : preview.unavailable ? (
-              <p>File rewind unavailable. {preview.unavailable}</p>
+              <p>{formatUnavailablePreview(preview.unavailable)}</p>
             ) : preview.files.length > 0 ? (
               <>
                 <p>Build files to restore. This includes changes made while these turns ran.</p>

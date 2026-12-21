@@ -832,7 +832,7 @@ export class CodexAgent {
     if (m.method === 'turn/completed') {
       this.abort.abort()
       const turn = p.turn as { id: string; status: string; error?: { message: string } }
-      if (this.state.sessionId) this.d.checkpoint?.(this.state.sessionId, turn.id)
+      if (this.state.sessionId) void this.d.checkpoint?.(this.state.sessionId, turn.id)
       this.turn = null
       const error =
         turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)

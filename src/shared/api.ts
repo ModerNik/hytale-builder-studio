@@ -1092,9 +1092,17 @@ export interface AgentCommand {
   hint: string
   skill?: boolean
 }
+export interface AgentRewindPointCheckpoint {
+  status: 'available' | 'unavailable'
+  /** Number of build source files changed in this turn when status is 'available'. */
+  changedFiles?: number
+  /** Human-readable reason when status is 'unavailable'. */
+  reason?: string
+}
 export interface AgentRewindPoint {
   id: string
   text: string
+  checkpoint?: AgentRewindPointCheckpoint
 }
 export interface AgentRewindPreview {
   files: string[]
@@ -1523,7 +1531,7 @@ export interface StudioApi {
     copyToolOutput(id: string): Promise<void>
     exportToolOutput(req: ToolOutputExportRequest): Promise<string | null>
     fork(ref: SessionRef, build: string, point?: string): Promise<SessionRef>
-    rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]>
+    rewindPoints(ref: SessionRef, build?: string): Promise<AgentRewindPoint[]>
     rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview>
     rewind(
       ref: SessionRef,

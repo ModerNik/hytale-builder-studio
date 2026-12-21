@@ -6,6 +6,7 @@ import { SettingsSchema } from '@shared/api'
 import {
   detected,
   findAssetsZip,
+  findAntigravity,
   findClaude,
   findCodex,
   findHytaleHome,
@@ -200,4 +201,34 @@ it('detects the real local Hytale install when present on disk', () => {
   const installs = hytaleInstallations(realHome)
   expect(installs.some((i) => i.patchline === 'release')).toBe(true)
   expect(listHytaleWorlds(realHome, 'release').length).toBeGreaterThan(0)
+})
+
+it('detects native and WinGet CLIs without restarting or running command shims', () => {
+  file(join(root, 'path', 'agy.cmd'))
+  expect(findAntigravity()).toBeNull()
+  const links = join(root, 'local', 'Microsoft', 'WinGet', 'Links')
+  for (const [name, find] of [
+    ['agy', findAntigravity],
+    ['claude', findClaude],
+    ['codex', findCodex]
+  ] as const) {
+    const path = file(join(links, exe(name)))
+    expect(find()).toBe(path)
+  }
+  const native = file(join(root, 'path', exe('agy')))
+  expect(findAntigravity()).toBe(native)
+})
+
+it('resolves WinGet native packages when the link is a command shim', () => {
+  const dir = join(root, 'local', 'Microsoft', 'WinGet')
+  file(join(dir, 'Links', 'claude.cmd'))
+  const native = file(
+    join(
+      dir,
+      'Packages',
+      'Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe',
+      exe('claude')
+    )
+  )
+  expect(findClaude()).toBe(native)
 })

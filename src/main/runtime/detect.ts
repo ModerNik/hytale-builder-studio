@@ -41,8 +41,56 @@ export function shimPackage(shim: string, pkg: string): string | null {
 }
 
 /** PATH entries first (what a terminal runs), then the npm shim a PATH entry holds. */
+// WinGet can create a .cmd shim instead of a native link. Resolve only known package binaries.
+function wingetBinary(name: string): string | undefined {
+  const local = process.env.LOCALAPPDATA
+  if (!local) return
+  const id =
+    name === 'agy'
+      ? 'Google.AntigravityCLI'
+      : name === 'claude'
+        ? 'Anthropic.ClaudeCode'
+        : 'OpenAI.Codex'
+  const dir = join(
+    local,
+    'Microsoft',
+    'WinGet',
+    'Packages',
+    id + '_Microsoft.Winget.Source_8wekyb3d8bbwe'
+  )
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
+  const names = [exe(name)]
+  if (name === 'codex') names.push(exe('codex-' + arch + '-pc-windows-msvc'))
+  if (name === 'agy') names.push(exe('cli_windows_' + (process.arch === 'arm64' ? 'arm64' : 'x64')))
+  return names.map((file) => join(dir, file)).find(usable)
+}
+function cliDirs(name: string): string[] {
+  const local = process.env.LOCALAPPDATA
+  return [
+    ...pathDirs(),
+    ...(local
+      ? [
+          join(local, 'Microsoft', 'WinGet', 'Links'),
+          ...(name === 'codex' ? [join(local, 'Programs', 'OpenAI', 'Codex', 'bin')] : [])
+        ]
+      : [])
+  ]
+}
+
+export function findAntigravity(): string | null {
+  const local = process.env.LOCALAPPDATA
+  return (
+    [
+      ...cliDirs('agy').map((dir) => join(dir, exe('agy'))),
+      local && join(local, 'agy', 'bin', exe('agy')),
+      join(homedir(), '.local', 'bin', exe('agy')),
+      wingetBinary('agy')
+    ].find(usable) ?? null
+  )
+}
+
 function onPath(name: string, fromPackage: (pkg: string) => string | undefined): string | null {
-  for (const dir of pathDirs()) {
+  for (const dir of cliDirs(name)) {
     const file = join(dir, exe(name))
     if (usable(file)) return file
     const shim = join(dir, `${name}.cmd`)
@@ -50,7 +98,7 @@ function onPath(name: string, fromPackage: (pkg: string) => string | undefined):
     const found = pkg && fromPackage(pkg)
     if (found) return found
   }
-  return null
+  return wingetBinary(name) ?? null
 }
 const npmPackage = (name: string): string =>
   join(process.env.APPDATA ?? '', 'npm', 'node_modules', packages[name])

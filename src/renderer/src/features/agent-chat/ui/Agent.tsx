@@ -222,6 +222,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       case 'compact':
       case 'rewind':
       case 'fork':
+        if (state.provider === 'antigravity') {
+          toast.info('This command is unavailable for Antigravity.')
+          return
+        }
         if (!ref) {
           toast.info('Send a message to start a conversation first.')
           return
@@ -472,7 +476,7 @@ function ActiveTranscript({
       onImplementPlan={(editedPlan) => void implementPlan(editedPlan)}
       onRevisePlan={(feedback) => void revisePlan(feedback)}
       onEditMessage={
-        ref
+        ref && state.provider !== 'antigravity'
           ? (item) => {
               if (!item.point) return
               setEditError(undefined)
@@ -488,7 +492,7 @@ function ActiveTranscript({
       }
       onForkMessage={ref && state.capabilities.fork ? (item) => void handleFork(item) : undefined}
       onRewindMessage={
-        ref
+        ref && state.provider !== 'antigravity'
           ? (item) => {
               if (!item.point) return
               setEditTarget(null)

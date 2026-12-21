@@ -48,6 +48,7 @@ const baseSettings = (overrides: Partial<Settings> = {}): Settings => ({
   prefabs: '',
   claude: '',
   provider: 'claude',
+  claudeAuth: 'apiKey',
   codex: '',
   gitBash: '',
   ollamaEndpoint: 'http://127.0.0.1:11434',

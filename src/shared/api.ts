@@ -63,7 +63,10 @@ export interface AgentCapabilities {
   mcpToggle: boolean // MCP servers switch on and off in a live session
   modes: readonly AgentMode[] // the permission modes the composer offers
 }
+export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
+  install?: ProviderInstall
+  signIn?: boolean
   provider: Provider
   ok: boolean
   detail: string
@@ -197,6 +200,7 @@ export const SettingsSchema = z.object({
   exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
   prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
+  claudeAuth: z.enum(['cli', 'apiKey']).default('apiKey'),
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
@@ -1412,7 +1416,8 @@ export interface StudioApi {
   }
   agent: {
     diagnose(): Promise<ProviderDiagnostic[]>
-    login(): Promise<void> // Codex only: Sign in with ChatGPT
+    install(tool: ProviderInstall): Promise<void>
+    login(): Promise<void>
     cancelLogin(): Promise<void>
     hasApiKey(): Promise<boolean> // whether an Anthropic API key is saved; the key is never sent back
     setApiKey(key: string): Promise<void> // '' removes it
@@ -1609,6 +1614,7 @@ export const CHANNELS = [
   'bridge:log',
   'agent:send',
   'agent:diagnose',
+  'agent:install',
   'agent:login',
   'agent:cancelLogin',
   'agent:hasApiKey',

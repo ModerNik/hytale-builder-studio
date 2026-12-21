@@ -1,5 +1,6 @@
 // What first-run setup does: the step draft, saving and moving between steps, build tool preparation, file pickers.
 import { useEffect, useState } from 'react'
+import { useProviderBusy } from '@/pages/settings/model/ai'
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { queryClient, studio } from '@/shared/api/studio'
@@ -86,7 +87,8 @@ export function useSetup() {
       ? { ...draft, patchline: suggestedPatchline }
       : draft
   const form = { ...saved, ...changes }
-  const blocked = busy || runtime.busy || preparation.isPending
+  const providerBusy = useProviderBusy()
+  const blocked = busy || runtime.busy || preparation.isPending || providerBusy
   const needs =
     step === 'verify' ? SETUP_REQUIREMENTS : step === 'runtime' ? STEPS.runtime.needs : []
   const valid =

@@ -6,14 +6,14 @@ import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { type Provider } from '@shared/api'
 import { PROVIDERS } from '@shared/constants'
-import { PROVIDER_TEXT, signInNeeded } from '@/features/agent-chat/model/providers'
-import { ApiKey, ProviderBadge } from '@/pages/settings/ui/Ai'
+import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
+import { ProviderDetail, ProviderBadge } from '@/pages/settings/ui/Ai'
 import { StepHeader, type StepProps } from './parts'
-import { cancelLogin, useProviderChecks } from '../model/assistant'
+import { useProviderBusy, useProviderChecks } from '@/pages/settings/model/ai'
 
 export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
-  const { checks, login } = useProviderChecks(save)
-  const selected = checks.data?.find((c) => c.provider === form.provider)
+  const checks = useProviderChecks()
+  const active = useProviderBusy()
   return (
     <div className="flex flex-col gap-6">
       <StepHeader eyebrow="Step 5 of 6 · Optional" title="Pick an AI assistant">
@@ -22,6 +22,7 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
       <RadioGroup
         aria-label="AI assistant"
         value={form.provider}
+        disabled={active}
         onValueChange={(id) => patch({ provider: id as Provider })}
       >
         {PROVIDERS.map((id) => {
@@ -34,32 +35,14 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
               description={id === 'ollama' ? 'Runs on your PC' : PROVIDER_TEXT[id].meta}
               badge={<ProviderBadge provider={id} check={check} checking={checks.isFetching} />}
             >
-              {id === 'codex' && check && signInNeeded(check) && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    variant="primary"
-                    disabled={login.isPending}
-                    onClick={() => login.mutate()}
-                  >
-                    Sign in with ChatGPT
-                  </Button>
-                  {login.isPending ? (
-                    <Button variant="ghost" onClick={cancelLogin}>
-                      Cancel sign-in
-                    </Button>
-                  ) : (
-                    <span className="text-sm text-fg-muted">Opens your browser</span>
-                  )}
-                </div>
-              )}
-              {id === 'claude' && (
-                <ApiKey
-                  recheck={() =>
-                    act(async () => {
-                      await save()
-                      await checks.refetch()
-                    })
-                  }
+              {(id !== 'ollama' || check?.install) && (
+                <ProviderDetail
+                  settings={form}
+                  provider={id}
+                  check={check}
+                  checking={checks.isFetching}
+                  before={save}
+                  recheck={() => void checks.refetch()}
                 />
               )}
               {id === 'ollama' && (
@@ -111,23 +94,10 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
           )
         })}
       </RadioGroup>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary">
-        <p role="status" className="min-w-0 flex-1">
-          {checks.isFetching
-            ? 'Checking assistants…'
-            : selected && !selected.ok && form.provider !== 'ollama'
-              ? selected.detail
-              : ''}
-        </p>
-        <Button variant="ghost" disabled={checks.isFetching} onClick={() => void checks.refetch()}>
-          Check again
-        </Button>
-      </div>
-      {(checks.error || login.error) && (
-        <InlineNotice tone="danger">{String(checks.error ?? login.error)}</InlineNotice>
-      )}
+      {checks.error && <InlineNotice tone="danger">{String(checks.error)}</InlineNotice>}
       <p className="text-sm text-fg-secondary">
-        Claude and Codex send your prompts to their online services. Ollama stays on your PC.
+        Claude, Codex and Antigravity send your prompts to their online services. Ollama stays on
+        your PC.
       </p>
     </div>
   )

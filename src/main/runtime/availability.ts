@@ -13,6 +13,7 @@ const TTL = 60_000 // a failure: re-checked soon, so a repair outside the app sh
 const PASS_TTL = 15 * 60_000
 const AI_SETTINGS = [
   'provider',
+  'claudeAuth',
   'claude',
   'codex',
   'gitBash',

@@ -41,7 +41,7 @@ vi.mock('./agent', () => ({
 let root = ''
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('reports Claude available only with an API key, never a login', async () => {
+it('requires a key when Claude API billing is selected', async () => {
   root = mkdtempSync(join(tmpdir(), 'studio claude key '))
   const claude = join(root, 'claude.exe')
   const gitBash = join(root, 'bash.exe')

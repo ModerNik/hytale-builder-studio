@@ -629,6 +629,16 @@ describe('Codex app-server provider', () => {
     expect(t.agent.state).toMatchObject({ status: 'off', error: 'fixture crashed' })
   })
 
+  it('waits for the matching Codex browser callback before rechecking', async () => {
+    const t = setup()
+    const done = t.agent.loginAndWait()
+    await vi.waitFor(() => expect(t.deps.openAuth).toHaveBeenCalled())
+    t.notify('account/login/completed', { success: true, loginId: 'other' })
+    expect(t.agent.authenticating).toBe(true)
+    t.notify('account/login/completed', { success: true, loginId: 'login-1' })
+    await done
+    expect(t.agent.state.auth).toBe('chatgpt')
+  })
   it('handles browser login and cancellation without storing tokens in settings', async () => {
     const t = setup()
     await t.agent.login()

@@ -7,7 +7,7 @@ export const PROJECT_NAME_MAX_LENGTH = 100
 export const MCP_PORT = 7342
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
-export const PROVIDERS = ['claude', 'codex', 'ollama'] as const
+export const PROVIDERS = ['claude', 'codex', 'antigravity', 'ollama'] as const
 const CLAUDE = {
   variants: true,
   fork: true,
@@ -30,6 +30,15 @@ const CODEX = {
 export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
   claude: CLAUDE,
   codex: CODEX,
+  antigravity: {
+    ...CODEX,
+    variants: false,
+    fork: false,
+    compact: false,
+    effort: false,
+    mcpToggle: false,
+    modes: CLAUDE.modes
+  },
   ollama: { ...CODEX, effort: false }
 }
 export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'hytale', 'ai', 'verify'] as const

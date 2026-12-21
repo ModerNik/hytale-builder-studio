@@ -3,9 +3,7 @@
 > Connect an AI agent running outside Hytale Builder Studio, such as Claude Code in a terminal, Codex CLI or
 > Claude Desktop, so it can open builds in the app and ask you to review them.
 
-This is also how to use a Claude Pro or Max subscription with Hytale Builder Studio: the embedded assistant
-runs only on your own Anthropic API key, while Claude Code or Claude Desktop, signed in with your
-subscription, connects here as an external agent.
+To work in the built-in chat instead, choose a provider under [AI assistant](ai-assistant.md).
 
 ## The server
 

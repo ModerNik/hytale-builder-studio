@@ -1,11 +1,4 @@
-// AgentService: the embedded agent. One Agent SDK query at a time, in streaming-input mode (user turns go through
-// an inbox), with cwd = the workspace; app workflow resources are injected separately. It runs the user's own
-// unmodified `claude` binary on the user's own Anthropic API key (Settings → AI, main/api-key.ts), passed as
-// ANTHROPIC_API_KEY, which Claude Code prefers over any subscription login. A session whose account reports a
-// subscription source is ended before its first turn is sent, and again on init (SUBSCRIPTION below). Users who want their Claude
-// subscription connect their own Claude Code or Claude Desktop through the companion MCP server instead.
-// The child keeps the user's CLAUDE_CONFIG_DIR: an app-owned one would hide their settings, skills and existing
-// sessions, and the key's precedence plus the init guard already keep the subscription out.
+// The signed-in CLI and explicit API key are separate billing choices. Never fall back between them.
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { randomUUID } from 'crypto'
 import { homedir } from 'os'
@@ -88,11 +81,17 @@ const MODELS = [
   { value: 'haiku', name: 'Haiku' }
 ]
 
-/** init apiKeySource values that mean a Claude subscription or claude.ai login: never used here. */
+/** Sources reported by Claude Code for its locally managed account. */
 const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
-export const NO_KEY =
-  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Hytale Builder Studio over MCP to use your subscription.'
+export const NO_KEY = 'Choose Claude Code sign-in or add your Anthropic API key in Settings → AI.'
+function billingError(source: string | undefined, local: boolean): string | null {
+  if (local)
+    return SUBSCRIPTION.includes(source ?? 'none')
+      ? null
+      : 'Claude Code reported a different billing source. Check your CLI login and API key settings.'
+  return SUBSCRIPTION.includes(source ?? 'none') ? SUBSCRIBED + ' ' + NO_KEY : null
+}
 
 const OFF: AgentState = {
   provider: 'claude',
@@ -222,15 +221,27 @@ export class AgentService {
       this.state.build === a.build &&
       (a.resume === null || a.resume.id === this.state.sessionId)
     const content = this.content(a)
+    if (this.q && this.state.status === 'starting')
+      throw new Error('Wait for Claude Code to finish starting.')
     if (!live) {
       const q = this.start(a, lib)
-      // the account is known before any prompt is sent: a subscription login never gets a turn
-      const { apiKeySource } = await q.accountInfo()
+      // Confirm the selected billing source before submitting the first message.
+      const { apiKeySource, apiProvider, subscriptionType } = await q
+        .accountInfo()
+        .catch((error) => {
+          if (q === this.q) this.close()
+          throw error
+        })
       if (q !== this.q) throw new Error('Agent start canceled')
-      if (SUBSCRIPTION.includes(apiKeySource ?? 'none')) {
+      const local = this.d.settings().claudeAuth === 'cli'
+      const mismatch =
+        local && (!subscriptionType || apiProvider !== 'firstParty')
+          ? 'Sign in to Claude Code with an eligible Claude account.'
+          : billingError(apiKeySource, local)
+      if (mismatch) {
         this.close()
-        this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })
-        throw new Error(`${SUBSCRIBED} ${NO_KEY}`)
+        this.set({ error: mismatch })
+        throw new Error(mismatch)
       }
     } else {
       if (a.model !== this.state.model || a.effort !== this.state.effort)
@@ -275,8 +286,9 @@ export class AgentService {
     this.close()
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('set the workspace in Settings first')
-    const key = this.d.apiKey()
-    if (!key) throw new Error(NO_KEY)
+    const local = s.claudeAuth === 'cli'
+    const key = local ? undefined : (this.d.apiKey() ?? undefined)
+    if (!local && !key) throw new Error(NO_KEY)
     const bash = claudePrerequisites(s)
     const resources = agentResources(s)
     const env: Record<string, string | undefined> = {
@@ -286,10 +298,9 @@ export class AgentService {
       CLAUDE_AGENT_SDK_CLIENT_APP: 'hytale-builder-studio/0.1',
       ANTHROPIC_API_KEY: key
     }
-    // only the user's key authenticates: no token, base URL (a host's subscription proxy), Bedrock/Vertex switch or
-    // parent Claude Code session variable from the shell reaches the child
+    // Never inherit a parent token, account override or API endpoint.
     for (const k of Object.keys(env))
-      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/.test(k) && k !== 'ANTHROPIC_API_KEY')
+      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k) && (local || k !== 'ANTHROPIC_API_KEY'))
         delete env[k]
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
     const h = handlers(this.d.tools)
@@ -369,17 +380,19 @@ export class AgentService {
       model: a.model,
       effort: a.effort
     })
-    void this.pump(q, a.build, s.workspace)
+    void this.pump(q, a.build, s.workspace, local)
     return q
   }
 
-  private async pump(q: Query, build: string, repo: string): Promise<void> {
+  private async pump(q: Query, build: string, repo: string, local: boolean): Promise<void> {
     try {
       for await (const m of q) {
         if (q !== this.q) return
-        if (m.type === 'system' && m.subtype === 'init' && SUBSCRIPTION.includes(m.apiKeySource)) {
+        const mismatch =
+          m.type === 'system' && m.subtype === 'init' ? billingError(m.apiKeySource, local) : null
+        if (mismatch) {
           this.close()
-          this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })
+          this.set({ error: mismatch })
           return
         }
         for (const event of claudeEvents(m)) this.d.emit('agent:msg', event)

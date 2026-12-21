@@ -124,7 +124,7 @@ export class CodexAgent {
     }
   }
   get authenticating(): boolean {
-    return this.loginStarting || !!this.loginId
+    return this.loginStarting || !!this.loginId || !!this.finishLogin
   }
   private set(p: Partial<AgentState>): void {
     this.state = { ...this.state, ...p }
@@ -254,12 +254,29 @@ export class CodexAgent {
   async checkConnection(): Promise<void> {
     await this.ready()
   }
+  private finishLogin?: (error?: string) => void
+  async loginAndWait(): Promise<void> {
+    if (this.authenticating) throw new Error('A sign-in is already in progress.')
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => void this.cancelLogin().catch(() => this.close()), 300000)
+      this.finishLogin = (error) => {
+        clearTimeout(timer)
+        this.finishLogin = undefined
+        if (error) reject(new Error(error))
+        else resolve()
+      }
+      const finish = this.finishLogin
+      void this.login().catch((e) => {
+        if (this.finishLogin === finish) finish(String(e))
+      })
+    })
+  }
   async login(): Promise<void> {
     if (this.provider !== 'codex')
       throw new Error(
         'Ollama uses its configured endpoint and installed model; it has no app login.'
       )
-    if (this.authenticating)
+    if (this.loginStarting || this.loginId)
       throw new Error('A Codex login is already in progress. Finish or cancel it first.')
     if (this.state.status === 'running' || this.state.status === 'starting')
       throw new Error('Stop the agent before signing in.')
@@ -292,6 +309,7 @@ export class CodexAgent {
     }
   }
   async cancelLogin(): Promise<void> {
+    this.finishLogin?.('Codex sign-in canceled.')
     if (this.loginStarting && !this.loginId) {
       this.close()
       return
@@ -460,6 +478,7 @@ export class CodexAgent {
     this.set({ error: error instanceof Error ? error.message : String(error) })
   }
   close(): void {
+    this.finishLogin?.('Codex connection closed.')
     ++this.epoch
     this.abort.abort()
     for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
@@ -660,9 +679,15 @@ export class CodexAgent {
     const rpc = this.rpc
     if (!rpc) return
     if (m.method === 'account/login/completed') {
+      if (p.loginId && this.loginId && p.loginId !== this.loginId) return
       this.loginId = null
-      if (p.success) await this.account()
-      else this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
+      if (p.success) {
+        await this.account()
+        this.finishLogin?.()
+      } else {
+        this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
+        this.finishLogin?.('Codex sign-in did not finish. Try again.')
+      }
       return
     }
     if (m.id !== undefined) {

@@ -6,7 +6,14 @@ import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
 /** Settings that only take effect after the window reloads. */
-const RELOAD_KEYS = ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+const RELOAD_KEYS = [
+  'provider',
+  'claudeAuth',
+  'codex',
+  'gitBash',
+  'ollamaEndpoint',
+  'ollamaModel'
+] as const
 const HYTALE_ASSET_KEYS = ['hytaleHome', 'patchline', 'assetsZip', 'pack', 'extraPacks'] as const
 const EXPORT_WORLD_KEYS = [
   'saves',
@@ -119,6 +126,7 @@ export type PathKey = Exclude<
   | 'importSource'
   | 'setup'
   | 'provider'
+  | 'claudeAuth'
   | 'previousRuntime'
   | 'browser'
   | 'git'

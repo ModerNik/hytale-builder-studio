@@ -443,7 +443,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     JSON.stringify(old.extraPacks) !== JSON.stringify(next.extraPacks)
   if (changed && !checked) servicesIdle()
   const providerChanged = (
-    ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+    ['provider', 'claudeAuth', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
   ).some((key) => old[key] !== next[key])
   if (
     providerChanged &&
@@ -649,6 +649,7 @@ app.whenReady().then(() => {
     disposeBridges()
     disposeWorldPool()
     void projects.dispose()
+    void agent.cancelLogin().catch(() => {})
     mcp.close()
     agent.closeAll()
     variants.closeAll()

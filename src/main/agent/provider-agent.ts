@@ -17,17 +17,22 @@ import type {
 import { AgentService, NO_KEY, type AgentDeps } from './agent'
 import { CodexAgent } from './codex-agent'
 import { claudePrerequisites, ollamaModels, providerExecutable } from './provider-config'
+import { CliLogin, signedIn } from './provider-setup'
+import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
+import { AntigravityAgent } from './antigravity-agent'
+import { PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints } from './agent-checkpoints'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
 const MAX_LIVE = 4
-export type Service = AgentService | CodexAgent
+export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
 /** Dispatch at the process boundary, one service per Agent panel thread (like VariantService lanes).
  * The primary service never sends: it owns Codex sign-in, stored sessions and models. VariantService lanes are
  * made here too (lane()), so they run on whichever provider is selected. */
 export class ProviderAgent {
+  private cliLogin = new CliLogin()
   private primary: Service
   private provider: Provider
   // least recently sent first, so eviction takes the first idle one
@@ -49,6 +54,10 @@ export class ProviderAgent {
     lane: string | null,
     checkpoint?: AgentDeps['checkpoint']
   ): Service {
+    if (this.provider === 'antigravity') {
+      if (lane) throw new Error('Antigravity cannot isolate parallel variant edits.')
+      return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
+    }
     return this.provider === 'claude'
       ? new AgentService({ ...this.d, emit, checkpoint }, lane)
       : new CodexAgent(
@@ -92,7 +101,9 @@ export class ProviderAgent {
     }
   }
   get authenticating(): boolean {
-    return this.primary instanceof CodexAgent && this.primary.authenticating
+    return (
+      this.cliLogin.active || (this.primary instanceof CodexAgent && this.primary.authenticating)
+    )
   }
   busy(): boolean {
     return (
@@ -121,7 +132,7 @@ export class ProviderAgent {
     if (a.provider !== this.provider)
       throw new Error('Provider changed. Reopen the Agent panel before sending.')
     if (a.resume) this.check(a.resume)
-    if (this.authenticating) throw new Error('Finish or cancel Codex sign-in before sending.')
+    if (this.authenticating) throw new Error('Finish or cancel provider sign-in before sending.')
     if (this.rewinding.has(a.build)) throw new Error('Wait for the conversation rewind to finish.')
     const holder = a.resume && this.liveIn(a.resume.id)
     if (holder && holder !== thread)
@@ -135,7 +146,7 @@ export class ProviderAgent {
     s ??= this.create(thread)
     this.threads.delete(thread)
     this.threads.set(thread, s)
-    if (!/^\/compact(?:\s|$)/.test(a.text)) {
+    if (this.provider !== 'antigravity' && !/^\/compact(?:\s|$)/.test(a.text)) {
       const isolated = ![...this.threads].some(
         ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
       )
@@ -295,21 +306,77 @@ export class ProviderAgent {
     return this.primary.models()
   }
   login(): Promise<void> {
-    if (!(this.primary instanceof CodexAgent))
-      throw new Error('Claude has no sign-in here. Add your Anthropic API key in Settings → AI.')
-    return this.primary.login()
+    if (this.busy()) throw new Error('Finish active turns or sign-in first.')
+    const s = this.d.settings()
+    if (this.provider === 'claude') {
+      if (s.claudeAuth !== 'cli')
+        throw new Error('Select Claude Code instead of API key billing first.')
+      return this.cliLogin.start(s.claude, true, claudePrerequisites(s))
+    }
+    if (this.provider === 'antigravity') {
+      const file = findAntigravity()
+      if (!file) throw new Error('Install Antigravity CLI first.')
+      return this.cliLogin.start(file, false)
+    }
+    if (this.primary instanceof CodexAgent) return this.primary.loginAndWait()
+    throw new Error('This provider has no sign-in.')
   }
   cancelLogin(): Promise<void> {
+    this.cliLogin.cancel()
     return this.primary instanceof CodexAgent ? this.primary.cancelLogin() : Promise.resolve()
   }
   async diagnose(only?: Provider): Promise<ProviderDiagnostic[]> {
     const s = this.d.settings()
     return Promise.all(
-      (only ? [only] : (['claude', 'codex', 'ollama'] as const)).map(async (provider) => {
+      (only ? [only] : PROVIDERS).map(async (provider) => {
         let probe: CodexAgent | undefined
         try {
+          if (provider === 'antigravity') {
+            const file = findAntigravity()
+            if (!file)
+              return {
+                provider,
+                ok: false,
+                install: 'antigravity' as const,
+                detail: 'Install the Google Antigravity CLI with WinGet.'
+              }
+            const ok = await signedIn(file, false)
+            return {
+              provider,
+              ok,
+              signIn: !ok,
+              detail: ok
+                ? 'Signed in through Antigravity CLI. Google determines model access.'
+                : 'Sign in through Antigravity CLI with your Google account.'
+            }
+          }
           if (provider === 'claude') {
+            if (!s.claude)
+              return {
+                provider,
+                ok: false,
+                install: 'claude' as const,
+                detail: 'Install Claude Code with WinGet.'
+              }
+            if (process.platform === 'win32' && !s.gitBash && !findGitBash(s.git))
+              return {
+                provider,
+                ok: false,
+                install: 'gitBash' as const,
+                detail: 'Install Git for Windows with WinGet for Git Bash.'
+              }
             const bash = claudePrerequisites(s)
+            if (s.claudeAuth === 'cli') {
+              const ok = await signedIn(s.claude, true, bash)
+              return {
+                provider,
+                ok,
+                signIn: !ok,
+                detail: ok
+                  ? 'Signed in through Claude Code. Your Claude plan limits apply.'
+                  : 'Sign in to Claude Code on this PC.'
+              }
+            }
             if (!this.d.apiKey()) throw new Error(NO_KEY)
             return {
               provider,
@@ -317,6 +384,13 @@ export class ProviderAgent {
               detail: `Claude Code found and your Anthropic API key is set${bash ? `; Git Bash: ${bash}` : ''}. The key is verified by a real turn.`
             }
           }
+          if (!s.codex && !findCodex())
+            return {
+              provider,
+              ok: false,
+              install: 'codex' as const,
+              detail: 'Install Codex CLI with WinGet. Ollama also uses Codex.'
+            }
           providerExecutable(s)
           if (provider === 'ollama') {
             const models = await ollamaModels(s)
@@ -332,16 +406,19 @@ export class ProviderAgent {
           // A protocol handshake is checked for both providers; no inference or model download.
           await probe.checkConnection()
           if (provider === 'codex' && !(await probe.account()))
-            throw new Error(
-              'Codex executable works. Sign in with ChatGPT below; Hytale Builder Studio uses its own Codex credentials and sessions.'
-            )
+            return {
+              provider,
+              ok: false,
+              signIn: true,
+              detail: 'Sign in with ChatGPT for this app. Your terminal login stays separate.'
+            }
           return {
             provider,
             ok: true,
             detail:
               provider === 'ollama'
                 ? 'Endpoint and installed model found. A real turn must verify Responses/tool compatibility.'
-                : 'Codex app-server and app-owned login available. Model access is verified by a real turn.'
+                : 'Signed in through Codex. Your account determines model access.'
           }
         } catch (e) {
           return { provider, ok: false, detail: e instanceof Error ? e.message : String(e) }

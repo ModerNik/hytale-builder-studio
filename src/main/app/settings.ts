@@ -45,6 +45,7 @@ const EMPTY: Settings = {
   prefabs: '',
   claude: '',
   provider: 'claude',
+  claudeAuth: 'apiKey',
   codex: '',
   gitBash: '',
   ollamaEndpoint: 'http://127.0.0.1:11434',
@@ -78,7 +79,8 @@ export function getSettings(): Settings {
         backupCorruptSettings(settingsPath)
       }
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') raw.claudeAuth = 'cli'
+      else {
         if (e instanceof SyntaxError) backupCorruptSettings(settingsPath)
         else throw e
       }
@@ -112,6 +114,9 @@ export function setSettings(s: Settings): Settings {
 
 // shortcut: a PATH scan costs ~4 ms and resolved() runs on every IPC call, so the result lives 5 s; a new install shows up within that.
 let claude = { at: 0, path: '' }
+export function resetClaudeDetection(): void {
+  claude.at = 0
+}
 const detectedClaude = (): string => {
   if (Date.now() - claude.at > 5000) claude = { at: Date.now(), path: findClaude() ?? '' }
   return claude.path

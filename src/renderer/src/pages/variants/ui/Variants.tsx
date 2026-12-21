@@ -209,6 +209,13 @@ function Setup({
       mode
     })
 
+  if (provider === 'antigravity')
+    return (
+      <p className="p-6 text-fg-secondary">
+        Antigravity cannot isolate parallel edits. Choose another assistant in Settings to draft
+        variants.
+      </p>
+    )
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-190 flex-col gap-5 p-6">

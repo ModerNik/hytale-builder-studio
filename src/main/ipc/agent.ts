@@ -1,3 +1,5 @@
+import { installProvider } from '../agent/provider-setup'
+import { resetClaudeDetection } from '../app/settings'
 import { join } from 'path'
 import { z } from 'zod'
 import { EFFORTS, MODES, PermitSchema, SessionRefSchema, ThreadSendSchema } from '@shared/api'
@@ -16,6 +18,11 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   handle('agent:diagnose', none, async () => {
     availability.invalidateAi()
     return agent.diagnose()
+  })
+  handle('agent:install', z.enum(['claude', 'codex', 'antigravity', 'gitBash']), async (tool) => {
+    await installProvider(tool)
+    resetClaudeDetection()
+    availability.invalidateAi()
   })
   handle('agent:login', none, async () => {
     try {

@@ -6,16 +6,15 @@ import { Field } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
-import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
-import { PROVIDER_TEXT, signInNeeded } from '@/features/agent-chat/model/providers'
+import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { type Provider, type ProviderDiagnostic, type Settings } from '@shared/api'
 import { PROVIDERS } from '@shared/constants'
 import { ErrorNotice, SettingInput } from './bits'
 import { clampCap } from '@/entities/settings/model/cap'
 import { useSaveSettings } from '@/entities/settings/model/save'
-import { useApiKey, useCodexLogin, useProviderChecks } from '../model/ai'
+import { useApiKey, useProviderActions, useProviderBusy, useProviderChecks } from '../model/ai'
 
 /** A provider's check as a badge: Ready, API key needed, Sign-in needed, Not connected, Not reachable (Ollama), Checking…. */
 export function ProviderBadge({
@@ -37,10 +36,16 @@ export function ProviderBadge({
         Not checked
       </StatusBadge>
     )
+  if (check.install)
+    return (
+      <StatusBadge tone="neutral" icon={CircleDashed}>
+        {check.install === 'gitBash' ? 'Git Bash needed' : 'Not installed'}
+      </StatusBadge>
+    )
   if (check.ok)
     return (
       <StatusBadge tone="success" icon={CircleCheck}>
-        Ready
+        {provider === 'ollama' || check.detail.includes('API key') ? 'Ready' : 'Signed in'}
       </StatusBadge>
     )
   if (/API key/.test(check.detail))
@@ -49,7 +54,7 @@ export function ProviderBadge({
         API key needed
       </StatusBadge>
     )
-  if (signInNeeded(check))
+  if (check.signIn)
     return (
       <StatusBadge tone="warning" icon={TriangleAlert}>
         Sign-in needed
@@ -69,6 +74,7 @@ export function ProviderBadge({
 export function Ai({ settings }: { settings: Settings }): ReactElement {
   const save = useSaveSettings()
   const checks = useProviderChecks()
+  const active = useProviderBusy()
   const cap = clampCap(settings.variantCap)
   return (
     <div className="flex flex-col gap-6">
@@ -77,7 +83,7 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
           aria-label="AI assistant"
           data-issue="ai claude"
           value={settings.provider}
-          disabled={save.isPending}
+          disabled={save.isPending || active}
           onValueChange={(id) => save.mutate({ provider: id as Provider })}
         >
           {PROVIDERS.map((id) => {
@@ -91,8 +97,8 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
                 badge={<ProviderBadge provider={id} check={check} checking={checks.isFetching} />}
               >
                 {id === 'ollama' && <OllamaFields settings={settings} />}
-                {id === 'claude' && <ApiKey recheck={() => void checks.refetch()} />}
                 <ProviderDetail
+                  settings={settings}
                   provider={id}
                   check={check}
                   checking={checks.isFetching}
@@ -127,54 +133,102 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
 }
 
 /** The chosen card's check: what it found, Check again, and how to sign in when it is signed out. */
+const tools = {
+  claude: 'Claude Code',
+  codex: 'Codex CLI',
+  antigravity: 'Antigravity CLI',
+  gitBash: 'Git for Windows'
+}
 export function ProviderDetail({
+  settings,
   provider,
   check,
   checking,
-  recheck
+  recheck,
+  before
 }: {
+  settings: Settings
   provider: Provider
-  check: ProviderDiagnostic | undefined
+  check?: ProviderDiagnostic
   checking: boolean
   recheck: () => void
+  before?: () => Promise<void>
 }): ReactElement {
-  const { login, cancel } = useCodexLogin()
-  const codexSignIn = provider === 'codex' && !!check && signInNeeded(check)
+  const { action, cancel } = useProviderActions(before)
+  const save = useSaveSettings()
+  const busy = action.isPending || save.isPending
+  const login = action.isPending && action.variables === 'login'
+  const local = settings.claudeAuth === 'cli'
+  const install = check?.install
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {provider === 'claude' && !install && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">
+              {local ? 'Claude Code account' : 'Anthropic API billing'}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                save.mutate({
+                  ...(before ? { provider } : {}),
+                  claudeAuth: local ? 'apiKey' : 'cli'
+                })
+              }
+            >
+              {local ? 'Use API key' : 'Use Claude Code account'}
+            </Button>
+          </div>
+          {!local && <ApiKey recheck={recheck} />}
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
         <span
-          className={
-            codexSignIn
-              ? 'min-w-0 flex-[1_1_12rem] text-sm text-fg-secondary'
-              : 'min-w-0 flex-[1_1_12rem] font-mono text-sm break-words text-fg-secondary'
-          }
+          role="status"
+          className="min-w-0 flex-[1_1_12rem] text-sm break-words text-fg-secondary"
         >
-          {codexSignIn
-            ? 'Codex was found on this PC. Sign in once to connect it.'
+          {login
+            ? provider === 'codex'
+              ? 'Finish signing in in your browser.'
+              : 'Finish signing in in the provider window.'
             : (check?.detail ?? (checking ? 'Checking…' : ''))}
         </span>
-        {codexSignIn && !login.isSuccess && (
-          <Button variant="primary" disabled={login.isPending} onClick={() => login.mutate()}>
-            Sign in with ChatGPT
+        {install && (
+          <Button disabled={busy || checking} onClick={() => action.mutate(install)}>
+            {action.isPending && action.variables === install
+              ? 'Installing…'
+              : 'Install ' + tools[install]}
           </Button>
         )}
-        <Button variant="outline" disabled={checking} onClick={recheck}>
-          Check again
-        </Button>
-      </div>
-      {codexSignIn && !login.isSuccess && (
-        <p className="text-sm text-fg-muted">Opens your browser.</p>
-      )}
-      {login.isSuccess && (
-        <InlineNotice tone="info" className="flex-wrap items-center text-sm">
-          Finish signing in in your browser, then check again.
-          <Button variant="ghost" size="sm" onClick={() => cancel.mutate()}>
+        {login ? (
+          <Button variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel sign-in
           </Button>
-        </InlineNotice>
-      )}
-      <ErrorNotice error={login.error ?? cancel.error} />
+        ) : (
+          check?.signIn && (
+            <Button disabled={busy || checking} onClick={() => action.mutate('login')}>
+              {provider === 'codex'
+                ? 'Sign in with ChatGPT'
+                : provider === 'claude'
+                  ? 'Sign in to Claude Code'
+                  : 'Sign in with Google'}
+            </Button>
+          )
+        )}
+        {!login && (
+          <Button
+            variant="outline"
+            disabled={busy || checking}
+            onClick={() => action.mutate('check')}
+          >
+            Check again
+          </Button>
+        )}
+      </div>
+      <ErrorNotice error={action.error ?? cancel.error ?? save.error} />
     </>
   )
 }
@@ -192,7 +246,7 @@ export function ApiKey({ recheck }: { recheck: () => void }): ReactElement {
     >
       <Field
         label={saved.data ? 'Anthropic API key · saved' : 'Anthropic API key'}
-        hint="Create a key in the Anthropic Console; usage is billed to that account. It is stored encrypted on this PC. To use a Claude subscription instead, connect Claude Code or Claude Desktop under External agents."
+        hint="Usage is billed to your Anthropic Console account. Your key is stored encrypted on this PC."
       >
         <span className="flex flex-wrap gap-2">
           <Input

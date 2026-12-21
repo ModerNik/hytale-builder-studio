@@ -128,6 +128,7 @@ const studio: StudioApi = {
   },
   agent: {
     diagnose: () => invoke('agent:diagnose'),
+    install: (tool) => invoke('agent:install', tool),
     login: () => invoke('agent:login'),
     cancelLogin: () => invoke('agent:cancelLogin'),
     hasApiKey: () => invoke('agent:hasApiKey'),

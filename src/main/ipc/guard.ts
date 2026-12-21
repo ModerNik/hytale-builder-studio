@@ -50,6 +50,7 @@ const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
   'bridge:call',
   'agent:send',
   'agent:rewind',
+  'agent:install',
   'agent:login',
   'variants:start',
   'variants:send',

@@ -75,6 +75,50 @@ export interface HistoryPage {
   cursor: string | null
   hasMore: boolean
 }
+export interface ToolOutputRef {
+  /** Opaque handle registered in main's ToolOutputStore. */
+  id: string
+  /** Full UTF-8 byte length of the stored output. */
+  bytes: number
+  /** Full UTF-16 character length of the stored output. */
+  chars: number
+  /** Total line count of the stored output. */
+  lines: number
+  /** True when the wire message's `text` was omitted/truncated and full output is fetched on demand. */
+  truncated: true
+}
+export const ToolOutputReadRequestSchema = z.object({
+  id: z.string().min(1).max(256),
+  offset: z.number().int().min(0).optional(),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(512 * 1024)
+    .optional()
+})
+export type ToolOutputReadRequest = z.infer<typeof ToolOutputReadRequestSchema>
+export interface ToolOutputChunk {
+  text: string
+  offset: number
+  totalChars: number
+  totalBytes: number
+  totalLines: number
+  hasMore: boolean
+}
+export const ToolOutputExportRequestSchema = z
+  .object({
+    id: z.string().min(1).max(256).optional(),
+    text: z
+      .string()
+      .max(1024 * 1024)
+      .optional(),
+    defaultName: z.string().min(1).max(160).optional()
+  })
+  .refine((v) => v.id !== undefined || v.text !== undefined, {
+    message: 'Provide either a tool output id or inline text.'
+  })
+export type ToolOutputExportRequest = z.infer<typeof ToolOutputExportRequestSchema>
 export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
   install?: ProviderInstall
@@ -1176,7 +1220,14 @@ export type AgentMsg =
       input: Record<string, unknown>
       parent: string | null
     }
-  | { type: 'tool-result'; id: string; text: string; error: boolean }
+  | {
+      type: 'tool-result'
+      id: string
+      text: string
+      error: boolean
+      events?: McbEvent[]
+      output?: ToolOutputRef
+    }
   | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
   | { type: 'suggestion'; id: string; text: string | null }
 
@@ -1468,6 +1519,9 @@ export interface StudioApi {
       ref: SessionRef,
       opts?: { cursor?: string | null; limit?: number }
     ): Promise<HistoryPage>
+    toolOutput(id: string, opts?: { offset?: number; limit?: number }): Promise<ToolOutputChunk>
+    copyToolOutput(id: string): Promise<void>
+    exportToolOutput(req: ToolOutputExportRequest): Promise<string | null>
     fork(ref: SessionRef, build: string, point?: string): Promise<SessionRef>
     rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]>
     rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview>
@@ -1688,6 +1742,9 @@ export const CHANNELS = [
   'agent:sessions',
   'agent:history',
   'agent:historyPage',
+  'agent:toolOutput',
+  'agent:copyToolOutput',
+  'agent:exportToolOutput',
   'agent:fork',
   'agent:rewindPoints',
   'agent:rewindPreview',

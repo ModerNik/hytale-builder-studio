@@ -38,7 +38,10 @@ import { openSheetViewer } from '@/features/render-studio/model/store'
 import { useSettings } from '@/entities/settings/model/settings'
 import {
   busy,
+  copyToolOutput,
   effortLabel,
+  exportToolOutput,
+  readToolOutput,
   resolveAgentPrefs,
   useAgentPrefs,
   useThread
@@ -431,6 +434,9 @@ function LaneColumn({
         asks={data.asks}
         working={running}
         onPermit={(p) => permitLane(lane, p)}
+        onLoadToolOutput={readToolOutput}
+        onCopyToolOutput={copyToolOutput}
+        onExportToolOutput={exportToolOutput}
         onShowFile={(path, sheet) => {
           const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
           if (!build) return

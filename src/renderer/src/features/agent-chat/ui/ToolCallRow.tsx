@@ -1,8 +1,11 @@
-import { useId, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
   Bot,
+  Check,
   ChevronRight,
   CircleX,
+  Copy,
+  Download,
   FilePen,
   FileText,
   Globe,
@@ -10,16 +13,28 @@ import {
   LoaderCircle,
   MessageCircleQuestion,
   Plug,
+  RotateCcw,
   Search,
   Terminal,
   Wrench,
   type LucideIcon
 } from 'lucide-react'
+import type { ToolOutputChunk, ToolOutputExportRequest, ToolOutputRef } from '@shared/api'
+import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
 import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { formatElapsed } from '@/shared/ui/common/time'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 import { toolLook, type ToolKind } from '../model/logic'
+import {
+  applyToolOutputChunk,
+  createInitialToolOutputState,
+  formatOutputBytes,
+  formatOutputSummary,
+  TOOL_OUTPUT_CHUNK_CHARS,
+  type LazyToolOutputState
+} from '../model/tool-output'
 
 const ICON: Record<ToolKind, LucideIcon> = {
   edit: FilePen,
@@ -123,14 +138,42 @@ export function ToolCallRow({
   )
 }
 
-/** A tool's raw output, capped so a huge result never floods the panel. */
-export function ToolResult({
-  text,
-  error = false
-}: {
+export interface ToolResultProps {
   text: string
   error?: boolean
-}): ReactElement {
+  output?: ToolOutputRef
+  onLoadOutput?: (
+    id: string,
+    opts?: { offset?: number; limit?: number }
+  ) => Promise<ToolOutputChunk>
+  onCopyOutput?: (id: string) => Promise<void>
+  onExportOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
+  exportName?: string
+}
+
+/** A tool's raw output; large results fetch lazily on expansion and release memory on collapse. */
+export function ToolResult({
+  text,
+  error = false,
+  output,
+  onLoadOutput,
+  onCopyOutput,
+  onExportOutput,
+  exportName
+}: ToolResultProps): ReactElement {
+  if (output && onLoadOutput) {
+    return (
+      <LazyToolResult
+        key={output.id}
+        output={output}
+        error={error}
+        onLoadOutput={onLoadOutput}
+        onCopyOutput={onCopyOutput}
+        onExportOutput={onExportOutput}
+        exportName={exportName}
+      />
+    )
+  }
   const cut = text.length > 6000
   return (
     <pre
@@ -141,6 +184,201 @@ export function ToolResult({
     >
       {cut ? `${text.slice(0, 6000)}\n…` : text || '(no output)'}
     </pre>
+  )
+}
+
+function LazyToolResult({
+  output,
+  error,
+  onLoadOutput,
+  onCopyOutput,
+  onExportOutput,
+  exportName
+}: {
+  output: ToolOutputRef
+  error: boolean
+  onLoadOutput: (id: string, opts?: { offset?: number; limit?: number }) => Promise<ToolOutputChunk>
+  onCopyOutput?: (id: string) => Promise<void>
+  onExportOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
+  exportName?: string
+}): ReactElement {
+  const [state, setState] = useState<LazyToolOutputState>(() =>
+    createInitialToolOutputState(output)
+  )
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const [copied, setCopied] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const cancelledRef = useRef(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  useEffect(() => {
+    cancelledRef.current = false
+    void onLoadOutput(output.id, { offset: 0, limit: TOOL_OUTPUT_CHUNK_CHARS }).then(
+      (chunk) => {
+        if (cancelledRef.current) return
+        setState((prev) => applyToolOutputChunk(prev, chunk))
+      },
+      (e) => {
+        if (cancelledRef.current) return
+        setState({
+          status: 'error',
+          text: '',
+          hasMore: false,
+          error: errorMessage(e)
+        })
+      }
+    )
+    return () => {
+      cancelledRef.current = true
+      clearTimeout(copyTimerRef.current)
+    }
+  }, [output.id, onLoadOutput, reloadNonce])
+
+  const loadMore = (): void => {
+    if (!state.hasMore || state.status === 'loading' || state.status === 'loading-more') return
+    const nextOffset = state.text.length
+    setState((prev) => ({ ...prev, status: 'loading-more', error: null }))
+    void onLoadOutput(output.id, { offset: nextOffset, limit: TOOL_OUTPUT_CHUNK_CHARS }).then(
+      (chunk) => {
+        if (cancelledRef.current) return
+        setState((prev) => applyToolOutputChunk(prev, chunk))
+      },
+      (e) => {
+        if (cancelledRef.current) return
+        setState((prev) => ({ ...prev, status: 'error', error: errorMessage(e) }))
+      }
+    )
+  }
+
+  const handleCopy = (): void => {
+    const task = onCopyOutput ? onCopyOutput(output.id) : navigator.clipboard.writeText(state.text)
+    void task.then(
+      () => {
+        if (cancelledRef.current) return
+        setCopied(true)
+        clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => setCopied(false), 1500)
+      },
+      (e) => void toast.error(errorMessage(e))
+    )
+  }
+
+  const handleExport = (): void => {
+    if (!onExportOutput || exporting) return
+    setExporting(true)
+    void onExportOutput({ id: output.id, defaultName: exportName })
+      .then(
+        (saved) => {
+          if (saved && !cancelledRef.current) toast.success(`Saved ${saved.split(/[\\/]/).pop()}`)
+        },
+        (e) => void toast.error(errorMessage(e))
+      )
+      .finally(() => {
+        if (!cancelledRef.current) setExporting(false)
+      })
+  }
+
+  const remainingChars = Math.max(0, output.chars - state.text.length)
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+        <span className="font-mono tabular-nums">
+          {formatOutputSummary(output.bytes, output.lines)}
+        </span>
+        {state.status === 'loaded' && state.hasMore && (
+          <span className="font-mono tabular-nums">
+            · showing {formatOutputBytes(state.text.length)}
+          </span>
+        )}
+        <span className="flex-1" />
+        {(onCopyOutput || state.text.length > 0) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={handleCopy}
+            className="h-6 gap-1 px-1.5 text-xs text-fg-secondary"
+          >
+            {copied ? (
+              <Check aria-hidden className="size-3 text-success-text" />
+            ) : (
+              <Copy aria-hidden className="size-3" />
+            )}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        )}
+        {onExportOutput && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={exporting}
+            onClick={handleExport}
+            className="h-6 gap-1 px-1.5 text-xs text-fg-secondary"
+          >
+            <Download aria-hidden className="size-3" />
+            {exporting ? 'Exporting…' : 'Export'}
+          </Button>
+        )}
+      </div>
+      {state.status === 'loading' ? (
+        <div className="flex items-center gap-1.5 rounded-md bg-surface-sunken px-2 py-2 text-xs text-fg-muted">
+          <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
+          Loading full output…
+        </div>
+      ) : state.status === 'error' && !state.text ? (
+        <div className="flex items-center justify-between gap-2 rounded-md bg-surface-sunken px-2 py-2 text-xs text-danger-text">
+          <span className="min-w-0 wrap-anywhere">
+            {state.error ?? 'Could not load tool output.'}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              setState(createInitialToolOutputState(output))
+              setReloadNonce((n) => n + 1)
+            }}
+            className="h-6 shrink-0 gap-1 px-1.5 text-xs"
+          >
+            <RotateCcw aria-hidden className="size-3" />
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <>
+          <pre
+            className={cn(
+              'max-h-60 overflow-auto rounded-md bg-surface-sunken p-2 font-mono text-sm break-words whitespace-pre-wrap text-fg-secondary select-text',
+              error && 'text-danger-text'
+            )}
+          >
+            {state.text || '(no output)'}
+          </pre>
+          {state.error && <p className="text-xs text-danger-text">{state.error}</p>}
+          {state.hasMore && (
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={state.status === 'loading-more'}
+                onClick={loadMore}
+                className="h-(--density-control-sm) gap-1.5 text-xs"
+              >
+                {state.status === 'loading-more' && (
+                  <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" />
+                )}
+                {state.status === 'loading-more'
+                  ? 'Loading more…'
+                  : `Load more (${formatOutputBytes(remainingChars)} remaining)`}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

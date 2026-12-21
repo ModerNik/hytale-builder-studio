@@ -658,7 +658,7 @@ app.whenReady().then(() => {
     void projects.dispose()
     void agent.cancelLogin().catch(() => {})
     mcp.close()
-    agent.closeAll()
+    agent.dispose()
     variants.closeAll()
   })
   app.on('activate', () => {

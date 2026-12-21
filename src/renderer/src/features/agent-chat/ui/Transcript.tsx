@@ -19,8 +19,9 @@ import {
 import type { Owner } from '../model/drafts'
 import type { PlanResult } from './PlanCard'
 import { ArrowDown, ArrowUp, LoaderCircle } from 'lucide-react'
-import type { PermissionAsk, Permit } from '@shared/api'
+import type { PermissionAsk, Permit, ToolOutputChunk, ToolOutputExportRequest } from '@shared/api'
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
+import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
 import {
   captureAnchor,
@@ -92,6 +93,13 @@ export interface TranscriptProps {
   onImplementPlan?: (editedPlan?: string) => PlanResult
   /** Codex plan text: send revision comments or notes while staying in Plan mode. */
   onRevisePlan?: (feedback: string) => PlanResult
+  /** On-demand lazy tool output reading, clipboard copy, and file export. */
+  onLoadToolOutput?: (
+    id: string,
+    opts?: { offset?: number; limit?: number }
+  ) => Promise<ToolOutputChunk>
+  onCopyToolOutput?: (id: string) => Promise<void>
+  onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
   /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
@@ -735,7 +743,19 @@ function RowItem({ item: i, ctx }: { item: Item; ctx: RenderContext }): ReactEle
         type={String(i.input.subagent_type ?? 'Subagent')}
         description={String(i.input.description ?? '')}
         status={status(i)}
-        result={i.result !== undefined && <ToolResult text={i.result} error={i.error} />}
+        result={
+          i.result !== undefined && (
+            <ToolResult
+              text={i.result}
+              error={i.error}
+              output={i.output}
+              onLoadOutput={ctx.onLoadToolOutput}
+              onCopyOutput={ctx.onCopyToolOutput}
+              onExportOutput={ctx.onExportToolOutput}
+              exportName={toolExportName(i.name, i.input)}
+            />
+          )
+        }
       >
         <NestedItems parentId={i.id} ctx={ctx} />
       </SubagentCard>
@@ -765,9 +785,22 @@ function change(tool: string, input: Record<string, unknown>): ReactElement | nu
 function ToolItem({
   t,
   onShowFile,
+  onLoadToolOutput,
+  onCopyToolOutput,
+  onExportToolOutput,
   lintProblems = sum
 }: TranscriptProps & { t: Tool }): ReactElement {
-  const result = t.result !== undefined && <ToolResult text={t.result} error={t.error} />
+  const result = t.result !== undefined && (
+    <ToolResult
+      text={t.result}
+      error={t.error}
+      output={t.output}
+      onLoadOutput={onLoadToolOutput}
+      onCopyOutput={onCopyToolOutput}
+      onExportOutput={onExportToolOutput}
+      exportName={toolExportName(t.name, t.input)}
+    />
+  )
   if (isBuildRun(t.input)) {
     const s = jobSummary(t.events ?? [])
     return (

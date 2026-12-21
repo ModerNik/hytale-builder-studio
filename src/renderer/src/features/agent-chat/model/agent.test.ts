@@ -562,3 +562,60 @@ it('hydrates stored session history via indexed builder in both openSession and 
     { kind: 'note', id: 'live-note', text: 'arrived during load', error: undefined }
   ])
 })
+
+it('pages older history via historyPage, prepends without duplicates, and clears reading position on close', async () => {
+  const { a, active } = await boot()
+  const v = await import('./virtual')
+  const { studio } = await import('@/shared/api/studio')
+  const historyPage = vi.fn()
+  studio.agent.historyPage = historyPage
+
+  const sessionId = crypto.randomUUID()
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 },
+      { type: 'text', id: 'a-2', parent: null, text: 'Reply 2', timestamp: 2100 }
+    ],
+    cursor: 'cursor-1',
+    hasMore: true
+  })
+
+  await a.openSession({ provider: 'claude', id: sessionId })
+  expect(historyPage).toHaveBeenCalledWith({ provider: 'claude', id: sessionId }, undefined)
+  expect(active().hasOlderHistory).toBe(true)
+  expect(active().historyCursor).toBe('cursor-1')
+  expect(active().items.map((x) => x.id)).toEqual(['u-2', 'a-2'])
+
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-1', text: 'First turn', timestamp: 1000 },
+      { type: 'text', id: 'a-1', parent: null, text: 'Reply 1', timestamp: 1100 },
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }
+    ],
+    cursor: null,
+    hasMore: false
+  })
+
+  const threadId = active().id
+  v.saveReadingPosition(threadId, {
+    stick: false,
+    scrollTop: 80,
+    anchorKey: 'u-2',
+    anchorOffset: 0,
+    heights: new Map()
+  })
+
+  await a.loadOlderHistory(threadId)
+  expect(historyPage).toHaveBeenLastCalledWith(
+    { provider: 'claude', id: sessionId },
+    { cursor: 'cursor-1' }
+  )
+  expect(active().hasOlderHistory).toBe(false)
+  expect(active().historyCursor).toBeNull()
+  expect(active().loadingOlderHistory).toBe(false)
+  expect(active().items.map((x) => x.id)).toEqual(['u-1', 'a-1', 'u-2', 'a-2'])
+
+  await a.closeThread(threadId)
+  expect(v.getReadingPosition(threadId)).toBeUndefined()
+  delete (studio.agent as { historyPage?: unknown }).historyPage
+})

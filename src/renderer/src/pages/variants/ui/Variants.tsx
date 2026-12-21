@@ -146,14 +146,20 @@ function VariantsScreen({ name }: { name: string }): ReactElement {
       {phone ? (
         <div className="flex min-h-0 flex-1 px-4 pb-4">
           {current && (
-            <LaneColumn lane={current} data={lanes[current]} tries={round?.tries[current]} />
+            <LaneColumn
+              key={current}
+              build={name}
+              lane={current}
+              data={lanes[current]}
+              tries={round?.tries[current]}
+            />
           )}
         </div>
       ) : (
         <div className="min-h-0 flex-1 px-4 pb-4 [&>div]:h-full">
           <LaneColumns aria-label="Variant lanes" className="h-full">
             {mine.map((l) => (
-              <LaneColumn key={l} lane={l} data={lanes[l]} tries={round?.tries[l]} />
+              <LaneColumn key={l} build={name} lane={l} data={lanes[l]} tries={round?.tries[l]} />
             ))}
           </LaneColumns>
         </div>
@@ -370,10 +376,12 @@ function Setup({
 }
 
 function LaneColumn({
+  build,
   lane,
   data,
   tries
 }: {
+  build: string
   lane: string
   data: Lane
   tries?: string
@@ -417,6 +425,7 @@ function LaneColumn({
         </p>
       )}
       <Transcript
+        scrollKey={`variant:${build}:${lane}`}
         className="min-h-0 flex-1"
         items={data.items}
         asks={data.asks}

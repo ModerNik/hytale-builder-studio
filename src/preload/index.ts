@@ -143,6 +143,7 @@ const studio: StudioApi = {
     permit: (thread, permit) => invoke('agent:permit', { thread, permit }),
     sessions: (build) => invoke('agent:sessions', build),
     history: (id) => invoke('agent:history', id),
+    historyPage: (ref, opts) => invoke('agent:historyPage', { ref, ...opts }),
     fork: (ref, build, point) => invoke('agent:fork', { ref, build, point }),
     rewindPoints: (ref) => invoke('agent:rewindPoints', ref),
     rewindPreview: (ref, build, point) => invoke('agent:rewindPreview', { ref, build, point }),

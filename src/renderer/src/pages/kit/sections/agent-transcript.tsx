@@ -118,6 +118,31 @@ export default function AgentTranscript(): ReactElement {
   const [msgEditing, setMsgEditing] = useState(false)
   const [msgAction, setMsgAction] = useState<string | null>(null)
   const [started] = useState(() => Date.now() - 47_000)
+  const [pagedStart, setPagedStart] = useState(20)
+  const longItems: Item[] = []
+  for (let i = pagedStart; i < 60; i++) {
+    longItems.push({ kind: 'user', id: `demo-u-${i}`, text: `Turn ${i + 1}: refine wall trim.` })
+    if (i % 4 === 0) {
+      longItems.push({
+        kind: 'tool',
+        id: `demo-e-${i}`,
+        name: 'Edit',
+        input: {
+          file_path: 'builds/stone_watchtower/build.py',
+          old_string: `height = ${16 + i}\n`,
+          new_string: `height = ${18 + i}\n`
+        },
+        parent: null,
+        result: 'ok'
+      })
+    }
+    longItems.push({
+      kind: 'text',
+      id: `demo-a-${i}`,
+      parent: null,
+      text: `Updated watchtower section ${i + 1} with darker eaves and stone quoins.`
+    })
+  }
   return (
     <div>
       <Sub
@@ -415,20 +440,35 @@ export default function AgentTranscript(): ReactElement {
       </Sub>
       <Sub
         title="Transcript"
-        note="The items composed: notes, messages, tool rows, then the open ask right above the composer and the working line. Sticks to the bottom; the column stops at 68ch."
+        note="The items composed: notes, messages, tool rows, then the open ask right above the composer and the working line. Sticks to the bottom; long conversations virtualize top-level rows, anchor on diff expansion or prepended history, and remember reading position per thread."
       >
-        <Cell label="Awaiting approval, 372px dock">
-          <Narrow width={23.25}>
-            <Transcript
-              items={ITEMS}
-              asks={ASKS}
-              working
-              onPermit={() => undefined}
-              onSwitchToAuto={() => undefined}
-              className="h-[30rem]"
-            />
-          </Narrow>
-        </Cell>
+        <Grid min="22rem">
+          <Cell label="Awaiting approval, 372px dock">
+            <Narrow width={23.25}>
+              <Transcript
+                items={ITEMS}
+                asks={ASKS}
+                working
+                onPermit={() => undefined}
+                onSwitchToAuto={() => undefined}
+                className="h-[30rem]"
+              />
+            </Narrow>
+          </Cell>
+          <Cell label={`Virtualized & paged (${longItems.length} rows, ${pagedStart} older turns)`}>
+            <Narrow width={23.25}>
+              <Transcript
+                scrollKey="kit-virtual-demo"
+                items={longItems}
+                asks={[]}
+                hasOlderHistory={pagedStart > 0}
+                onLoadOlderHistory={() => setPagedStart((n) => Math.max(0, n - 10))}
+                onPermit={() => undefined}
+                className="h-[30rem]"
+              />
+            </Narrow>
+          </Cell>
+        </Grid>
       </Sub>
     </div>
   )

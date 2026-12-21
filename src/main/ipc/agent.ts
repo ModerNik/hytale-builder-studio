@@ -2,7 +2,14 @@ import { installProvider } from '../agent/provider-setup'
 import { resetClaudeDetection } from '../app/settings'
 import { join } from 'path'
 import { z } from 'zod'
-import { EFFORTS, MODES, PermitSchema, SessionRefSchema, ThreadSendSchema } from '@shared/api'
+import {
+  EFFORTS,
+  HistoryPageRequestSchema,
+  MODES,
+  PermitSchema,
+  SessionRefSchema,
+  ThreadSendSchema
+} from '@shared/api'
 import { buildDir } from '../workspace/projects'
 import { resolved } from '../app/settings'
 import { addAttachment } from '../workspace/refs'
@@ -55,6 +62,9 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   )
   handle('agent:sessions', z.string(), (build) => agent.sessions(build))
   handle('agent:history', SessionRefSchema, (ref) => agent.history(ref))
+  handle('agent:historyPage', HistoryPageRequestSchema, (a) =>
+    agent.historyPage(a.ref, { cursor: a.cursor, limit: a.limit })
+  )
   handle(
     'agent:fork',
     z.object({

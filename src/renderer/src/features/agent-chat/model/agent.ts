@@ -7,9 +7,9 @@ import { persist } from 'zustand/middleware'
 import {
   type AgentModel,
   type AgentMode,
-  type AgentMsg,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type PermissionAsk,
   type Provider,
   type SessionRef
@@ -25,6 +25,7 @@ import {
   matchingDrafts
 } from './drafts'
 import { buildTranscript, reduceLive, type Item } from './transcript'
+import { clearReadingPosition } from './virtual'
 
 export type Thread = {
   id: string
@@ -32,6 +33,9 @@ export type Thread = {
   session: string | null
   title: string | null // the next new session's title
   restoreHistory?: boolean
+  historyCursor?: string | null
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
   sending?: boolean
   items: Item[]
   asks: PermissionAsk[]
@@ -208,6 +212,17 @@ const fail = (id: string) => (e: unknown) =>
     ]
   }))
 
+async function fetchHistoryPage(
+  ref: SessionRef,
+  opts?: { cursor?: string | null; limit?: number }
+): Promise<HistoryPage> {
+  if (typeof studio.agent.historyPage === 'function') {
+    return studio.agent.historyPage(ref, opts)
+  }
+  const messages = await studio.agent.history(ref)
+  return { messages, cursor: null, hasMore: false }
+}
+
 /** Makes `id` active (adding `extra` threads first) and drops the active thread if nothing happened in it. */
 export function activate(id: string, extra: Thread[] = []): void {
   openSessionSeq++
@@ -223,14 +238,16 @@ export function activate(id: string, extra: Thread[] = []): void {
   if (t?.restoreHistory && t.session) {
     const seq = openSessionSeq
     useAgent.setState({ loading: true })
-    void studio.agent
-      .history({ provider: t.state.provider, id: t.session })
+    void fetchHistoryPage({ provider: t.state.provider, id: t.session })
       .then(
-        (msgs) => {
+        (page) => {
           if (seq !== openSessionSeq || !useAgent.getState().threads[id]) return
-          const history = buildTranscript(msgs)
+          const history = buildTranscript(page.messages)
           patch(id, (cur) => ({
             restoreHistory: false,
+            historyCursor: page.cursor,
+            hasOlderHistory: page.hasMore,
+            loadingOlderHistory: false,
             items: cur.items.length ? [...history, ...cur.items] : history
           }))
         },
@@ -387,9 +404,9 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
   if (live) return activate(live.id)
   const seq = ++openSessionSeq
   useAgent.setState({ loading: true })
-  let msgs: AgentMsg[]
+  let page: HistoryPage
   try {
-    msgs = await studio.agent.history(ref)
+    page = await fetchHistoryPage(ref)
   } finally {
     if (seq === openSessionSeq) useAgent.setState({ loading: false })
   }
@@ -402,9 +419,53 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
     {
       ...blank(id, build, useAgent.getState().primary),
       session: ref.id,
-      items: buildTranscript(msgs)
+      historyCursor: page.cursor,
+      hasOlderHistory: page.hasMore,
+      loadingOlderHistory: false,
+      items: buildTranscript(page.messages)
     }
   ])
+}
+
+/** Loads and prepends the next older page of stored history for `id`, if available. */
+export async function loadOlderHistory(id: string): Promise<void> {
+  const t = useAgent.getState().threads[id]
+  if (!t?.session || !t.hasOlderHistory || !t.historyCursor || t.loadingOlderHistory) return
+  const ref: SessionRef = { provider: t.state.provider, id: t.session }
+  const cursor = t.historyCursor
+  patch(id, () => ({ loadingOlderHistory: true }))
+  try {
+    const page = await fetchHistoryPage(ref, { cursor })
+    const cur = useAgent.getState().threads[id]
+    if (
+      !cur ||
+      cur.session !== ref.id ||
+      cur.state.provider !== ref.provider ||
+      cur.historyCursor !== cursor
+    )
+      return
+    const older = buildTranscript(page.messages)
+    patch(id, (latest) => {
+      if (!older.length) {
+        return {
+          historyCursor: page.cursor,
+          hasOlderHistory: page.hasMore,
+          loadingOlderHistory: false
+        }
+      }
+      const existingIds = new Set(latest.items.map((x) => x.id))
+      const fresh = older.filter((x) => !existingIds.has(x.id))
+      return {
+        items: fresh.length ? [...fresh, ...latest.items] : latest.items,
+        historyCursor: page.cursor,
+        hasOlderHistory: page.hasMore,
+        loadingOlderHistory: false
+      }
+    })
+  } catch (e) {
+    patch(id, () => ({ loadingOlderHistory: false }))
+    fail(id)(e)
+  }
 }
 
 export function setThreadTitle(id: string, title: string): void {
@@ -524,6 +585,7 @@ export async function closeThread(id: string, keepDraft = false): Promise<void> 
   if (!t) return
   await studio.agent.close(id)
   if (!keepDraft) discardDraft(id)
+  clearReadingPosition(id)
   useAgent.setState((s) => {
     const threads = { ...s.threads }
     delete threads[id]

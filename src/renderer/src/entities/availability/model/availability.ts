@@ -9,7 +9,7 @@ studio.availability.onChanged(
       .cancelQueries({ queryKey: ['availability'] })
       .then(() => queryClient.invalidateQueries({ queryKey: ['availability'] }))
 )
-export const cancelRuntime = (): void => void studio.runtime.cancel()
+export { cancelRuntime } from './runtime'
 
 export const useAvailability = (): UseQueryResult<Availability> =>
   useQuery({

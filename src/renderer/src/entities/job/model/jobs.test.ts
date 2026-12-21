@@ -12,7 +12,7 @@ vi.mock('@/shared/api/studio', () => ({
   }
 }))
 
-import { mergeJobsSnapshot } from './jobs'
+import { mergeJobsSnapshot, useJobs } from './jobs'
 
 function makeJob(id: number, overrides: Partial<Job> = {}): Job {
   return {
@@ -42,5 +42,16 @@ describe('mergeJobsSnapshot', () => {
     expect(merged.find((j) => j.id === 2)?.state).toBe('done')
     expect(merged.find((j) => j.id === 2)?.log).toEqual(['line 1', 'line 2'])
     expect(merged.find((j) => j.id === 3)?.log).toEqual(['brand new'])
+  })
+
+  it('ignores stale log and duplicate end updates after a job finishes', () => {
+    const { apply } = useJobs.getState()
+    apply({ id: 500, kind: 'start', job: makeJob(500, { log: ['start'] }) })
+    apply({ id: 500, kind: 'end', state: 'canceled', code: null })
+    apply({ id: 500, kind: 'log', lines: ['stale late output'] })
+    apply({ id: 500, kind: 'end', state: 'failed', code: 1 })
+    const after = useJobs.getState().jobs.find((j) => j.id === 500)!
+    expect(after.state).toBe('canceled')
+    expect(after.log).toEqual(['start'])
   })
 })

@@ -392,7 +392,9 @@ export function RenderStudioHost(): ReactElement | null {
       onReset={reset}
       initialView={target.launch.initialView}
       initialClipY={target.launch.initialClipY}
-      onCopyCanvas={copyCanvasToClipboard}
+      onCopyCanvas={(canvas) =>
+        copyCanvasToClipboard(canvas, target.launch!.build, target.version?.path ?? null)
+      }
       onSaveCanvas={async (canvas, suffix) => {
         await saveCanvasToFile(
           canvas,

@@ -18,8 +18,11 @@ export const useJobs = create<JobStore>((set) => ({
     set(({ jobs, logs }) => {
       if (u.kind === 'start')
         return { jobs: [u.job, ...jobs.filter((j) => j.id !== u.id)].slice(0, MAX_JOBS) }
+      const existing = jobs.find((j) => j.id === u.id)
+      // Ignore stale log, stage, or duplicate end events for a job that already finished.
+      if (existing && existing.state !== 'running') return { jobs, logs }
       if (u.kind === 'log') {
-        const log = logs[u.id] ?? jobs.find((j) => j.id === u.id)?.log ?? []
+        const log = logs[u.id] ?? existing?.log ?? []
         return { logs: { ...logs, [u.id]: [...log, ...u.lines].slice(-MAX_JOB_LOG) } }
       }
       const { [u.id]: log, ...rest } = logs

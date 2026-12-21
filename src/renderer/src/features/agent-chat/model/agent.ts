@@ -26,7 +26,13 @@ import {
   loadDrafts,
   matchingDrafts
 } from './drafts'
-import { buildTranscript, reduceLive, type Item } from './transcript'
+import { buildTranscript, isBuildRun, jobSummary, reduceLive, type Item } from './transcript'
+import {
+  beginTurnArtifacts,
+  clearTurnArtifacts,
+  recordBuildToolResult,
+  threadArtifactScope
+} from './turn-artifacts'
 import { clearReadingPosition } from './virtual'
 
 export type Thread = {
@@ -317,13 +323,29 @@ studio.agent.onMsg(({ thread, data }) => {
       patch(thread, (t) => ({
         suggestion: !busy(t.state) && !t.asks.length ? data.text : null
       }))
-    else
-      patch(thread, (t) => ({
-        items: reduceLive(t.items, data),
-        ...(data.type === 'user' || data.type === 'text' || data.type === 'tool'
-          ? { suggestion: null }
-          : {})
-      }))
+    else {
+      let wroteCapture: { build: string; toolId: string; path: string } | null = null
+      patch(thread, (t) => {
+        const items = reduceLive(t.items, data)
+        if (data.type === 'tool-result') {
+          const tool = items.find((x) => x.kind === 'tool' && x.id === data.id)
+          if (tool?.kind === 'tool' && (isBuildRun(tool.input) || tool.events?.length)) {
+            const wrote = jobSummary(tool.events ?? []).wrote
+            if (wrote) wroteCapture = { build: t.build, toolId: tool.id, path: wrote.path }
+          }
+        }
+        return {
+          items,
+          ...(data.type === 'user' || data.type === 'text' || data.type === 'tool'
+            ? { suggestion: null }
+            : {})
+        }
+      })
+      if (wroteCapture) {
+        const cap = wroteCapture as { build: string; toolId: string; path: string }
+        recordBuildToolResult(threadArtifactScope(thread), cap.build, cap.toolId, cap.path)
+      }
+    }
   }
   if (data.type === 'turn-end') void queryClient.invalidateQueries({ queryKey: ['agent-sessions'] })
 })
@@ -484,7 +506,8 @@ export async function send(
   patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
   const itemId = `me:${crypto.randomUUID()}`
-  if (!opts.command)
+  if (!opts.command) {
+    beginTurnArtifacts(threadArtifactScope(active), t.build)
     patch(active, (t) => ({
       title: t.session ? t.title : null,
       suggestion: null,
@@ -499,7 +522,7 @@ export async function send(
         }
       ]
     }))
-  else patch(active, () => ({ suggestion: null }))
+  } else patch(active, () => ({ suggestion: null }))
   return requestAgentPrefs(primary.provider)
     .then(({ model, effort }) => {
       if (
@@ -603,6 +626,7 @@ export async function closeThread(id: string, keepDraft = false): Promise<void> 
   await studio.agent.close(id)
   if (!keepDraft) discardDraft(id)
   clearReadingPosition(id)
+  clearTurnArtifacts(threadArtifactScope(id))
   useAgent.setState((s) => {
     const threads = { ...s.threads }
     delete threads[id]

@@ -146,6 +146,7 @@ export default function AgentTranscript(): ReactElement {
   const [msgEditing, setMsgEditing] = useState(false)
   const [msgAction, setMsgAction] = useState<string | null>(null)
   const [started] = useState(() => Date.now() - 47_000)
+  const [kitDiffComputed, setKitDiffComputed] = useState(false)
   const [pagedStart, setPagedStart] = useState(20)
   const longItems: Item[] = []
   for (let i = pagedStart; i < 60; i++) {
@@ -335,23 +336,85 @@ export default function AgentTranscript(): ReactElement {
       </Sub>
       <Sub
         title="JobCard and SubagentCard"
-        note="A build.py run as a job card with lint and Show / Sheet; a subagent's own steps nest on a rail."
+        note="A build.py run as a job card with version links, block diff counts, 3D / Compare / Review / Sheet / Rewind actions, and overwritten or missing states; a subagent's own steps nest on a rail."
       >
         <Grid min="22rem">
-          <Cell label="Finished draft">
+          <Cell label="Finished draft with visual diff and actions">
             <JobCard
-              command="python builds/stone_watchtower/build.py proto"
+              command="python builds/stone_watchtower/build.py proto --name v4"
               status="done"
               seconds={14}
               lintProblems={3}
-              wrote="builds/stone_watchtower/out/stone_watchtower_v4.prefab.json"
+              artifact={{
+                beforeName: 'stone_watchtower_v3',
+                beforeStatus: 'current',
+                afterName: 'stone_watchtower_v4',
+                afterStatus: 'current',
+                onOpenBefore: () => undefined,
+                onOpenAfter: () => undefined
+              }}
+              diff={{ status: 'ready', added: 142, removed: 38, changed: 24 }}
               onShow={() => undefined}
+              onCompare={() => undefined}
+              onReview={() => undefined}
               onSheet={() => undefined}
+              onRewind={() => undefined}
             >
               <ToolResult text={'@hyb stage generate\n@hyb stage lint\n@hyb done 14.2 s'} />
             </JobCard>
           </Cell>
-          <Cell label="Running, and stopped">
+          <Cell label="On-demand diff (large prefab), overwritten, and missing">
+            <div className="flex flex-col gap-2">
+              <JobCard
+                command="python builds/stone_watchtower/build.py full --name final_v2"
+                status="done"
+                seconds={28}
+                lintProblems={0}
+                artifact={{
+                  beforeName: 'final_v1',
+                  beforeStatus: 'current',
+                  afterName: 'final_v2',
+                  afterStatus: 'current',
+                  onOpenBefore: () => undefined,
+                  onOpenAfter: () => undefined
+                }}
+                diff={
+                  kitDiffComputed
+                    ? { status: 'ready', added: 812, removed: 120, changed: 94 }
+                    : { status: 'idle', onCompute: () => setKitDiffComputed(true) }
+                }
+                onShow={() => undefined}
+                onCompare={() => undefined}
+                onReview={() => undefined}
+              />
+              <JobCard
+                command="python builds/stone_watchtower/build.py proto"
+                status="done"
+                seconds={9}
+                lintProblems={0}
+                artifact={{
+                  afterName: 'proto',
+                  afterStatus: 'overwritten',
+                  onOpenAfter: () => undefined
+                }}
+                diff={{ status: 'unavailable', reason: 'Replaced by a newer run' }}
+                onShow={() => undefined}
+                onRewind={() => undefined}
+              />
+              <JobCard
+                command="python builds/stone_watchtower/build.py proto --name v1"
+                status="done"
+                seconds={11}
+                artifact={{
+                  afterName: 'stone_watchtower_v1',
+                  afterStatus: 'missing'
+                }}
+                diff={{ status: 'unavailable', reason: 'File removed from out/' }}
+                onRewind={() => undefined}
+              />
+            </div>
+          </Cell>
+          <Cell label="Running, and stopped without output">
             <div className="flex flex-col gap-2">
               <JobCard command="python builds/stone_watchtower/build.py check" status="running" />
               <JobCard
@@ -359,6 +422,7 @@ export default function AgentTranscript(): ReactElement {
                 status="error"
                 stoppedAt="Checking blocks"
                 lintProblems={0}
+                onRewind={() => undefined}
               />
             </div>
           </Cell>

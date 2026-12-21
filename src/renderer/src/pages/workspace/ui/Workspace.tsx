@@ -165,7 +165,12 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   if (previousShow !== shown) {
     setPreviousShow(shown)
     const match = matchShow(shown, name)
-    if (match && 'path' in match) {
+    if (match && 'compare' in match) {
+      setPicked(match.compare.target)
+      setBaseline(match.compare.base)
+      setTab('compare')
+      setMode(match.compare.mode)
+    } else if (match && 'path' in match) {
       setPicked(match.path)
       setTab('3d')
     }

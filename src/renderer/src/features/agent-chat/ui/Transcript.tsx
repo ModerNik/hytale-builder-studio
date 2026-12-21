@@ -19,10 +19,19 @@ import {
 import type { Owner } from '../model/drafts'
 import type { PlanResult } from './PlanCard'
 import { ArrowDown, ArrowUp, LoaderCircle } from 'lucide-react'
-import type { PermissionAsk, Permit, ToolOutputChunk, ToolOutputExportRequest } from '@shared/api'
+import type {
+  HytalePatchline,
+  PermissionAsk,
+  Permit,
+  ToolOutputChunk,
+  ToolOutputExportRequest
+} from '@shared/api'
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
 import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
+import { isJobTool, type TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
+import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
+import type { BuildVersion } from '@/entities/build/model/workspace'
 import {
   captureAnchor,
   collectSelectedRowKeys,
@@ -102,6 +111,18 @@ export interface TranscriptProps {
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
+  onCompareFile?: (base: string, target: string) => void
+  onReviewFile?: (path: string) => void
+  /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
+  versions?: readonly BuildVersion[]
+  /** Target Hytale patchline for voxel diff bridge calls. */
+  targetPatchline?: HytalePatchline
+  /** Whether the local build engine is available for voxel diff computation. */
+  engine?: boolean
+  /** Live artifact capture scope (`thread:<id>` or `variant:<build>:<lane>`). */
+  artifactScope?: string
+  lane?: string
+  otherLanes?: readonly string[]
   /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
   /** A thumbnail URL for an attached image. */
@@ -202,6 +223,14 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   const plans = useMemo(() => planRevisions(items, activePlanAsk), [items, activePlanAsk])
   const openAskIds = useMemo(() => new Set(asks.map((a) => a.id)), [asks])
   const projected = useMemo(() => projectTranscript(items, openAskIds), [items, openAskIds])
+  const artifacts = useTurnJobArtifacts({
+    scope: props.artifactScope,
+    items,
+    versions: props.versions,
+    lane: props.lane,
+    otherLanes: props.otherLanes,
+    canRewind: !!props.onRewindMessage
+  })
   const metrics = useMemo(
     () => computeVirtualMetrics(projected.rows, heights),
     [projected.rows, heights]
@@ -555,7 +584,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     childrenByParent: projected.childrenByParent,
     planById: plans.byId,
     activeCodexPlanId: plans.activeCodexPlanId,
-    openAskIds
+    openAskIds,
+    artifacts
   }
 
   const hasPendingAsks = asks.length > 0
@@ -672,6 +702,7 @@ type RenderContext = TranscriptProps & {
   planById: Map<string, PlanRevisionInfo>
   activeCodexPlanId: string | null
   openAskIds: Set<string>
+  artifacts: Map<string, TurnJobArtifact> | null
 }
 
 function NestedItems({ parentId, ctx }: { parentId: string; ctx: RenderContext }): ReactNode {
@@ -782,14 +813,91 @@ function change(tool: string, input: Record<string, unknown>): ReactElement | nu
   return null
 }
 
-function ToolItem({
+function JobToolItem({
   t,
+  artifact,
+  targetPatchline,
+  engine = false,
   onShowFile,
-  onLoadToolOutput,
-  onCopyToolOutput,
-  onExportToolOutput,
-  lintProblems = sum
-}: TranscriptProps & { t: Tool }): ReactElement {
+  onCompareFile,
+  onReviewFile,
+  onRewindMessage,
+  messageActionsDisabled,
+  working,
+  lintProblems = sum,
+  result
+}: TranscriptProps & {
+  t: Tool
+  artifact?: TurnJobArtifact
+  result: ReactNode
+}): ReactElement {
+  const s = jobSummary(t.events ?? [])
+  const diff = useTurnArtifactDiff(artifact, targetPatchline, engine)
+  const rewindAction =
+    artifact?.rewindPoint && artifact.userItem && onRewindMessage
+      ? () => onRewindMessage(artifact.userItem!)
+      : undefined
+  const rewindDisabled = messageActionsDisabled ?? working
+
+  if (artifact && artifact.afterPath && artifact.afterName && artifact.afterStatus !== 'none') {
+    const afterPath = artifact.afterPath
+    const beforePath = artifact.beforePath
+    return (
+      <JobCard
+        command={String(t.input.command ?? '')}
+        status={status(t)}
+        seconds={s.done?.seconds}
+        stoppedAt={s.stage?.name}
+        lintProblems={s.lint && lintProblems(s.lint.counts)}
+        artifact={{
+          afterName: artifact.afterName,
+          afterStatus: artifact.afterStatus,
+          beforeName: artifact.beforeName ?? undefined,
+          beforeStatus: artifact.beforeStatus === 'none' ? undefined : artifact.beforeStatus,
+          onOpenAfter:
+            artifact.canView3d && onShowFile ? () => onShowFile(afterPath, false) : undefined,
+          onOpenBefore:
+            artifact.beforeVersion && beforePath && onShowFile
+              ? () => onShowFile(beforePath, false)
+              : undefined
+        }}
+        diff={diff}
+        onShow={artifact.canView3d && onShowFile ? () => onShowFile(afterPath, false) : undefined}
+        onCompare={
+          artifact.comparePair && onCompareFile
+            ? () => onCompareFile(artifact.comparePair!.base, artifact.comparePair!.target)
+            : undefined
+        }
+        onReview={artifact.canReview && onReviewFile ? () => onReviewFile(afterPath) : undefined}
+        onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
+        onRewind={rewindAction}
+        rewindDisabled={rewindDisabled}
+      >
+        {result}
+      </JobCard>
+    )
+  }
+
+  return (
+    <JobCard
+      command={String(t.input.command ?? '')}
+      status={status(t)}
+      seconds={s.done?.seconds}
+      stoppedAt={s.stage?.name}
+      lintProblems={s.lint && lintProblems(s.lint.counts)}
+      wrote={s.wrote?.path}
+      onShow={s.wrote && onShowFile ? () => onShowFile(s.wrote!.path, false) : undefined}
+      onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
+      onRewind={rewindAction}
+      rewindDisabled={rewindDisabled}
+    >
+      {result}
+    </JobCard>
+  )
+}
+
+function ToolItem(props: RenderContext & { t: Tool }): ReactElement {
+  const { t, onLoadToolOutput, onCopyToolOutput, onExportToolOutput, artifacts } = props
   const result = t.result !== undefined && (
     <ToolResult
       text={t.result}
@@ -801,22 +909,8 @@ function ToolItem({
       exportName={toolExportName(t.name, t.input)}
     />
   )
-  if (isBuildRun(t.input)) {
-    const s = jobSummary(t.events ?? [])
-    return (
-      <JobCard
-        command={String(t.input.command ?? '')}
-        status={status(t)}
-        seconds={s.done?.seconds}
-        stoppedAt={s.stage?.name}
-        lintProblems={s.lint && lintProblems(s.lint.counts)}
-        wrote={s.wrote?.path}
-        onShow={s.wrote && onShowFile ? () => onShowFile(s.wrote!.path, false) : undefined}
-        onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
-      >
-        {result}
-      </JobCard>
-    )
+  if (isJobTool(t) || isBuildRun(t.input)) {
+    return <JobToolItem {...props} artifact={artifacts?.get(t.id)} result={result} />
   }
   if (t.name === 'ExitPlanMode' && typeof t.input.plan === 'string' && t.input.plan) {
     return (

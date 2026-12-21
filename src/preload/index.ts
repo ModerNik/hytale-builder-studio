@@ -1,6 +1,9 @@
 // Sandboxed preload: the renderer gets window.studio and never ipcRenderer itself.
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Channel, StudioApi } from '@shared/api'
+import type { Channel, PreloadPerfTiming, StudioApi } from '@shared/api'
+
+const preloadStartMs = Math.round(performance.now() * 100) / 100
+performance.mark?.('bs:preload-start')
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- main's handlers are typed by StudioApi below
 const invoke = (channel: Channel, arg?: unknown): Promise<any> => ipcRenderer.invoke(channel, arg)
@@ -223,5 +226,14 @@ const studio: StudioApi = {
     reset: () => invoke('perf:reset')
   }
 }
+
+const preloadEndMs = Math.round(performance.now() * 100) / 100
+performance.mark?.('bs:preload-end')
+const preloadTiming: PreloadPerfTiming = {
+  startMs: preloadStartMs,
+  endMs: preloadEndMs,
+  durationMs: Math.round(Math.max(0, preloadEndMs - preloadStartMs) * 100) / 100
+}
+studio.perf.preload = preloadTiming
 
 contextBridge.exposeInMainWorld('studio', studio)

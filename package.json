@@ -41,6 +41,7 @@
     "bench:viewer": "node scripts/bench/run.mts viewer",
     "bench:agent": "node scripts/bench/run.mts agent",
     "bench:compare": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench/compare.mts",
+    "bundles:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-bundles.mts",
     "licenses": "node scripts/licenses.mts",
     "legal:check": "node scripts/check-legal.mts",
     "build:renderer-lib": "vite build -c vite.renderer-lib.config.mts",

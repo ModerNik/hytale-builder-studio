@@ -10,7 +10,7 @@ import {
   type BenchReport,
   type BenchScenarioResult
 } from '../../src/shared/perf-bench.ts'
-import type { PerfSample } from '../../src/shared/api.ts'
+import type { PerfSample, PreloadPerfTiming } from '../../src/shared/api.ts'
 import {
   collectHardwareMetadata,
   createSyntheticWorkspace,
@@ -19,11 +19,25 @@ import {
   writeBenchReport
 } from './common.mts'
 
+interface FirstUseResult {
+  commandPaletteMs: number
+  importDialogMs: number
+  shortcutsDialogMs: number
+  settingsRouteMs: number
+  workspaceRouteMs: number
+}
+
 interface StartupProbeResult {
   wallMs: number
+  wallFirstFrameMs: number
   marks: Record<string, number>
+  preloadDurationMs: number
+  rendererEntryMs: number
+  setupGateReadyMs: number
   shellMountedMs: number
+  initialRouteMs: number
   galleryReadyMs: number
+  firstUsableFrameMs: number
   domContentLoadedMs: number
   pageLoadMs: number
   buildsListMs: number
@@ -35,6 +49,7 @@ interface StartupProbeResult {
   idleJsHeapMB: number
   idleCpuPct: number
   idleWorkingSetMB: number
+  firstUse: FirstUseResult
   electronVersion?: string
 }
 
@@ -179,42 +194,72 @@ async function runElectronOnce(
     cdp = await CdpClient.connect(wsUrl)
 
     const readyDeadline = Date.now() + timeoutMs
+    let galleryWallMs = 0
     let ready: {
       sample: PerfSample
+      preload?: PreloadPerfTiming
+      rendererEntryMs: number
+      setupGateReadyMs: number
       shellMountedMs: number
+      initialRouteMs: number
       galleryReadyMs: number
+      firstUsableFrameMs: number
       domContentLoadedMs: number
       pageLoadMs: number
     } | null = null
     while (Date.now() < readyDeadline && !ready) {
       try {
-        ready = await cdp.evaluate<{
-          sample: PerfSample
-          shellMountedMs: number
-          galleryReadyMs: number
-          domContentLoadedMs: number
-          pageLoadMs: number
+        const probe = await cdp.evaluate<{
+          galleryReady: boolean
+          firstUsableFrame: boolean
+          data?: {
+            sample: PerfSample
+            preload?: PreloadPerfTiming
+            rendererEntryMs: number
+            setupGateReadyMs: number
+            shellMountedMs: number
+            initialRouteMs: number
+            galleryReadyMs: number
+            firstUsableFrameMs: number
+            domContentLoadedMs: number
+            pageLoadMs: number
+          }
         } | null>(`(async () => {
-          const shell = performance.getEntriesByName('bs:shell-mounted')[0];
-          const gallery = performance.getEntriesByName('bs:gallery-ready')[0];
+          const mark = (name) => performance.getEntriesByName(name)[0]?.startTime;
+          const shell = mark('bs:shell-mounted');
+          const gallery = mark('bs:gallery-ready');
+          const usable = mark('bs:first-usable-frame');
           if (!shell || !gallery || !window.studio?.perf?.sample) return null;
+          if (!usable) return { galleryReady: true, firstUsableFrame: false };
           const sample = await window.studio.perf.sample();
           const nav = performance.getEntriesByType('navigation')[0];
           return {
-            sample,
-            shellMountedMs: shell.startTime,
-            galleryReadyMs: gallery.startTime,
-            domContentLoadedMs: nav ? nav.domContentLoadedEventEnd : 0,
-            pageLoadMs: nav ? nav.loadEventEnd : 0
+            galleryReady: true,
+            firstUsableFrame: true,
+            data: {
+              sample,
+              preload: window.studio.perf.preload,
+              rendererEntryMs: mark('bs:renderer-entry') ?? 0,
+              setupGateReadyMs: mark('bs:setup-gate-ready') ?? 0,
+              shellMountedMs: shell,
+              initialRouteMs: mark('bs:initial-route') ?? 0,
+              galleryReadyMs: gallery,
+              firstUsableFrameMs: usable,
+              domContentLoadedMs: nav ? nav.domContentLoadedEventEnd : 0,
+              pageLoadMs: nav ? nav.loadEventEnd : 0
+            }
           };
         })()`)
+        if (probe?.galleryReady && !galleryWallMs) galleryWallMs = performance.now() - launchedAt
+        if (probe?.firstUsableFrame && probe.data) ready = probe.data
       } catch {
         // Retry across initial page navigation transitions
       }
-      if (!ready) await new Promise((r) => setTimeout(r, 50))
+      if (!ready) await new Promise((r) => setTimeout(r, 25))
     }
-    if (!ready) throw new Error('Timed out waiting for bs:gallery-ready')
-    const wallMs = performance.now() - launchedAt
+    if (!ready) throw new Error('Timed out waiting for bs:first-usable-frame')
+    const wallFirstFrameMs = performance.now() - launchedAt
+    const wallMs = galleryWallMs || wallFirstFrameMs
 
     // Idle settle sample (1s of rAF deltas + process CPU/RAM)
     const idle = await cdp.evaluate<{
@@ -247,6 +292,84 @@ async function runElectronOnce(
       };
     })()`)
 
+    // Measure first-use latency of deferred features and lazy routes
+    const firstUse = await cdp.evaluate<FirstUseResult>(`(async () => {
+      const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const waitFor = async (label, pred, timeout = 8000) => {
+        const deadline = performance.now() + timeout;
+        while (performance.now() < deadline) {
+          if (pred()) return;
+          await new Promise((r) => setTimeout(r, 8));
+        }
+        throw new Error('Timed out waiting for deferred UI: ' + label);
+      };
+      const pressKey = (key, opts = {}) => {
+        const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts }));
+      };
+
+      // 1. Command palette (lazy cmdk chunk)
+      const tPalette = performance.now();
+      pressKey('k', { ctrlKey: true });
+      await waitFor('command palette open', () => !!document.querySelector('[cmdk-input]'));
+      await nextFrame();
+      const commandPaletteMs = performance.now() - tPalette;
+      pressKey('Escape');
+      await waitFor('command palette close', () => !document.querySelector('[cmdk-input]'));
+
+      // 2. Import builds dialog (lazy ImportProjects chunk)
+      const importBtn = [...document.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Import builds')
+      );
+      if (!importBtn) throw new Error('Import builds button not found');
+      const tImport = performance.now();
+      importBtn.click();
+      await waitFor('import dialog open', () => !!document.querySelector('[role="dialog"]')?.textContent?.includes('Import builds'));
+      await nextFrame();
+      const importDialogMs = performance.now() - tImport;
+      pressKey('Escape');
+      await waitFor('import dialog close', () => !document.querySelector('[role="dialog"]'));
+
+      // 3. Keyboard shortcuts dialog (lazy ShortcutsDialog chunk)
+      document.body.focus();
+      const tShortcuts = performance.now();
+      pressKey('?');
+      await waitFor('shortcuts dialog open', () => !!document.querySelector('[role="dialog"]')?.textContent?.includes('Keyboard shortcuts'));
+      await nextFrame();
+      const shortcutsDialogMs = performance.now() - tShortcuts;
+      pressKey('Escape');
+      await waitFor('shortcuts dialog close', () => !document.querySelector('[role="dialog"]'));
+
+      // 4. Settings route (lazy Settings chunk)
+      const tSettings = performance.now();
+      location.hash = '#/settings';
+      await waitFor('settings route', () => !!document.body.textContent?.includes('Run setup again'));
+      await nextFrame();
+      const settingsRouteMs = performance.now() - tSettings;
+
+      // Return to gallery briefly, then open first build workspace (lazy Workspace + WorkbenchDockLayout chunks)
+      location.hash = '#/';
+      await waitFor('return to gallery', () => !!document.querySelector('h1')?.textContent?.includes('Builds'));
+      const firstCardBtn = document.querySelector('#workbench-screen button[aria-label^="Open "]')
+        || [...document.querySelectorAll('#workbench-screen button')].find((b) =>
+          b.textContent?.includes('build-')
+        );
+      const tWorkspace = performance.now();
+      if (firstCardBtn) firstCardBtn.click();
+      else location.hash = '#/build/build-001';
+      await waitFor('workspace route + docks', () => !!document.querySelector('nav[aria-label="Panels"]'));
+      await nextFrame();
+      const workspaceRouteMs = performance.now() - tWorkspace;
+
+      return {
+        commandPaletteMs,
+        importDialogMs,
+        shortcutsDialogMs,
+        settingsRouteMs,
+        workspaceRouteMs
+      };
+    })()`)
+
     const sortedDeltas = [...idle.deltas].sort((a, b) => a - b)
     const p95Idx = Math.min(sortedDeltas.length - 1, Math.floor(sortedDeltas.length * 0.95))
     const buildsIpc = ready.sample.ipc?.['builds:list']
@@ -255,9 +378,15 @@ async function runElectronOnce(
 
     return {
       wallMs,
+      wallFirstFrameMs,
       marks: ready.sample.marks,
+      preloadDurationMs: ready.preload?.durationMs ?? 0,
+      rendererEntryMs: ready.rendererEntryMs,
+      setupGateReadyMs: ready.setupGateReadyMs,
       shellMountedMs: ready.shellMountedMs,
+      initialRouteMs: ready.initialRouteMs,
       galleryReadyMs: ready.galleryReadyMs,
+      firstUsableFrameMs: ready.firstUsableFrameMs,
       domContentLoadedMs: ready.domContentLoadedMs,
       pageLoadMs: ready.pageLoadMs,
       buildsListMs: buildsIpc?.totalMs ?? 0,
@@ -269,6 +398,7 @@ async function runElectronOnce(
       idleJsHeapMB: idle.jsHeapMB,
       idleCpuPct: totalCpu,
       idleWorkingSetMB: totalWorkingSetMB,
+      firstUse,
       electronVersion: ready.sample.hardware?.electronVersion
     }
   } finally {
@@ -346,7 +476,7 @@ async function main(): Promise<void> {
       warm.push(await runElectronOnce(repoRoot, wsDir, warmProfile))
     }
 
-    const scenario: BenchScenarioResult = {
+    const startupScenario: BenchScenarioResult = {
       id: `startup-gallery-${buildCount}`,
       title: `Electron startup, gallery ready & idle (${buildCount} builds)`,
       params: {
@@ -356,14 +486,34 @@ async function main(): Promise<void> {
       metrics: [
         metricFromProbes('wall time to gallery ready', 'ms', cold, warm, (r) => r.wallMs),
         metricFromProbes(
+          'wall time to first usable frame',
+          'ms',
+          cold,
+          warm,
+          (r) => r.wallFirstFrameMs
+        ),
+        metricFromProbes('main app-ready', 'ms', cold, warm, (r) => r.marks['app-ready'] ?? 0),
+        metricFromProbes('main ipc-ready', 'ms', cold, warm, (r) => r.marks['ipc-ready'] ?? 0),
+        metricFromProbes(
           'main ready-to-show',
           'ms',
           cold,
           warm,
           (r) => r.marks['ready-to-show'] ?? 0
         ),
+        metricFromProbes('preload duration', 'ms', cold, warm, (r) => r.preloadDurationMs),
+        metricFromProbes('renderer entry', 'ms', cold, warm, (r) => r.rendererEntryMs),
+        metricFromProbes('renderer setup gate ready', 'ms', cold, warm, (r) => r.setupGateReadyMs),
         metricFromProbes('renderer shell mounted', 'ms', cold, warm, (r) => r.shellMountedMs),
+        metricFromProbes('renderer initial route', 'ms', cold, warm, (r) => r.initialRouteMs),
         metricFromProbes('renderer gallery ready', 'ms', cold, warm, (r) => r.galleryReadyMs),
+        metricFromProbes(
+          'renderer first usable frame',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUsableFrameMs
+        ),
         metricFromProbes('builds:list IPC duration', 'ms', cold, warm, (r) => r.buildsListMs),
         metricFromProbes(
           'builds:list IPC payload',
@@ -387,6 +537,48 @@ async function main(): Promise<void> {
       ]
     }
 
+    const firstUseScenario: BenchScenarioResult = {
+      id: 'first-use-deferred',
+      title: 'First-use latency of deferred features & lazy routes',
+      metrics: [
+        metricFromProbes(
+          'first-use: command palette (Ctrl+K)',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUse.commandPaletteMs
+        ),
+        metricFromProbes(
+          'first-use: import builds dialog',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUse.importDialogMs
+        ),
+        metricFromProbes(
+          'first-use: shortcuts dialog (?)',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUse.shortcutsDialogMs
+        ),
+        metricFromProbes(
+          'first-use: settings route',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUse.settingsRouteMs
+        ),
+        metricFromProbes(
+          'first-use: workspace route + lazy docks',
+          'ms',
+          cold,
+          warm,
+          (r) => r.firstUse.workspaceRouteMs
+        )
+      ]
+    }
+
     const report: BenchReport = {
       schemaVersion: 1,
       product: 'hytale',
@@ -394,12 +586,19 @@ async function main(): Promise<void> {
       timestamp: new Date().toISOString(),
       hardware: collectHardwareMetadata(repoRoot, cold.electronVersion),
       config: { warmup, samples },
-      scenarios: [scenario]
+      scenarios: [startupScenario, firstUseScenario]
     }
 
     writeBenchReport(repoRoot, report, opts.out, opts.json)
   } finally {
-    if (!opts.keepFixtures) removeDirSafe(fixtureRoot)
+    if (!opts.keepFixtures) {
+      await new Promise((r) => setTimeout(r, 250))
+      try {
+        removeDirSafe(fixtureRoot)
+      } catch {
+        // Windows may briefly hold Chromium cache handles after taskkill; do not mask benchmark errors
+      }
+    }
   }
 }
 

@@ -53,6 +53,8 @@ import { registerEditor } from './ipc/editor'
 import { registerRender } from './ipc/render'
 import { perfMark } from './app/perf'
 
+perfMark('main-entry')
+
 registerSchemes()
 
 // Load local .env* files in development only (never in packaged builds or unit tests).
@@ -630,6 +632,7 @@ function createWindow(): void {
       e.preventDefault()
     }
   })
+  perfMark('window-load')
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     void state.win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else void state.win.loadFile(rendererIndexHtml)
@@ -641,6 +644,7 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
   registerIpc()
+  perfMark('ipc-ready')
   applyTheme()
   nativeTheme.on('updated', paintChrome) // 'system' follows the OS while the app runs
   createWindow()

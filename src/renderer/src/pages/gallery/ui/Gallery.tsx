@@ -1,5 +1,5 @@
 // Builds: every build in the workspace as a card (or a row), with what needs you on each one.
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, FolderOpen, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -14,7 +14,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -64,13 +63,19 @@ import {
 } from '@/entities/build/model/gallery'
 import { type BuildSummary } from '@shared/api'
 import { PROJECT_NAME_MAX_LENGTH } from '@shared/constants'
-import { plain } from '@/shared/lib/format'
-import { ImportDialog } from '@/features/import-projects/ui/ImportProjects'
-import { SchematicFileField } from '@/features/import-schematic/ui/ImportSchematic'
+import { plain } from '@/shared/lib/text'
+import { STARTUP_MARKS, markStartupOnce, scheduleFirstUsableFrame } from '@/shared/lib/startup'
 import { useFixIssue } from '@/entities/availability/model/setupFix'
-import { HytalePatchlineSelect } from '@/entities/settings/ui/HytalePatchlineSelect'
-import { openSetup, useDeleteBuild, useNewBuild, useRenameBuild } from '../model/buildActions'
+import { openSetup, useDeleteBuild, useRenameBuild } from '../model/buildActions'
 import { openRenderStudio } from '@/features/render-studio/model/store'
+
+// Loaded on first dialog open so project/prefab import features stay out of initial boot.
+const NewBuildDialog = lazy(() =>
+  import('./NewBuildDialog').then((m) => ({ default: m.NewBuildDialog }))
+)
+const ImportDialog = lazy(() =>
+  import('@/features/import-projects/ui/ImportProjects').then((m) => ({ default: m.ImportDialog }))
+)
 
 const TONE: Record<BuildState, 'accent' | 'warning' | 'neutral' | 'success'> = {
   running: 'accent',
@@ -93,15 +98,20 @@ const readLayout = (workspace: string): Layout => {
 export function Gallery(): ReactElement {
   const settings = useSettings().data
   const builds = useBuilds()
+  useEffect(() => void markStartupOnce(STARTUP_MARKS.initialRoute), [])
   useEffect(() => {
-    if (builds.isSuccess && performance.getEntriesByName('bs:gallery-ready').length === 0) {
-      performance.mark('bs:gallery-ready')
-    }
+    if (!builds.isSuccess) return
+    markStartupOnce(STARTUP_MARKS.galleryReady)
+    return scheduleFirstUsableFrame()
   }, [builds.isSuccess])
   const navigate = useNavigate()
   const jobs = useJobs((s) => s.jobs)
   const drafts = useReview((s) => s.drafts)
   const dialog = useGalleryDialog((s) => s.open)
+  const [openedNew, setOpenedNew] = useState(false)
+  const [openedImport, setOpenedImport] = useState(false)
+  if (dialog === 'new' && !openedNew) setOpenedNew(true)
+  if (dialog === 'import' && !openedImport) setOpenedImport(true)
   const setDialog = (open: 'new' | 'import' | null): void => useGalleryDialog.setState({ open })
   const [query, setQuery] = useState('')
   const [state, setState] = useState<BuildState | 'all'>('all')
@@ -340,16 +350,24 @@ export function Gallery(): ReactElement {
           <NewBuildButton className="w-full" onClick={() => setDialog('new')} />
         </div>
       )}
-      <NewBuildDialog
-        open={dialog === 'new'}
-        onOpenChange={(o) => setDialog(o ? 'new' : null)}
-        takenDisplayNames={takenDisplayNames}
-        takenFolders={takenFolders}
-      />
-      <ImportDialog
-        open={dialog === 'import'}
-        onOpenChange={(o) => setDialog(o ? 'import' : null)}
-      />
+      {openedNew && (
+        <Suspense fallback={null}>
+          <NewBuildDialog
+            open={dialog === 'new'}
+            onOpenChange={(o) => setDialog(o ? 'new' : null)}
+            takenDisplayNames={takenDisplayNames}
+            takenFolders={takenFolders}
+          />
+        </Suspense>
+      )}
+      {openedImport && (
+        <Suspense fallback={null}>
+          <ImportDialog
+            open={dialog === 'import'}
+            onOpenChange={(o) => setDialog(o ? 'import' : null)}
+          />
+        </Suspense>
+      )}
       {renamingBuild && (
         <RenameDialog
           build={renamingBuild}
@@ -507,101 +525,6 @@ function Card({
         {items(ContextMenuItem, ContextMenuLabel)}
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-function NewBuildDialog({
-  open,
-  onOpenChange,
-  takenDisplayNames,
-  takenFolders
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  takenDisplayNames: string[]
-  takenFolders: string[]
-}): ReactElement {
-  const {
-    name,
-    setName,
-    busy,
-    failure,
-    patchline,
-    setSelectedPatchline,
-    file,
-    folder,
-    rule,
-    create,
-    close
-  } = useNewBuild(takenDisplayNames, takenFolders, onOpenChange)
-  const locked = busy || file.choosing
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && !locked && close()}>
-      <DialogContent showCloseButton={!locked} phone="sheet">
-        <DialogHeader>
-          <DialogTitle>New build</DialogTitle>
-          <DialogDescription>
-            A starter generator, design log and README in your workspace.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="new-build"
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const form = e.currentTarget
-            void create().then((ok) => ok || form.querySelector('input')?.focus())
-          }}
-        >
-          <Field
-            label="Project name"
-            hint={
-              <>
-                Up to {PROJECT_NAME_MAX_LENGTH} characters. Spaces, numbers and symbols are allowed.
-                {folder && (
-                  <>
-                    {' '}
-                    Creates <span className="font-mono">builds\{folder}\</span> with build.py,
-                    DESIGN.md and a README.
-                  </>
-                )}
-              </>
-            }
-            error={rule || failure || undefined}
-          >
-            <Input
-              autoFocus
-              value={name}
-              disabled={busy}
-              placeholder="Harbor Lighthouse #2"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <Field
-            label="Hytale patchline"
-            hint="New versions from this build use this Hytale patchline."
-          >
-            <HytalePatchlineSelect
-              value={patchline}
-              disabled={busy || file.choosing}
-              onChange={(next) => {
-                file.clear()
-                setSelectedPatchline(next)
-              }}
-            />
-          </Field>
-          <SchematicFileField file={file} optional disabled={busy} />
-        </form>
-        <DialogFooter>
-          <Button variant="ghost" disabled={locked} onClick={close}>
-            Cancel
-          </Button>
-          <Button type="submit" form="new-build" variant="primary" loading={locked}>
-            {busy ? 'Creating…' : 'Create build'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 

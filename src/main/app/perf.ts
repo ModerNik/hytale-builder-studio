@@ -37,8 +37,10 @@ export function perfHardware(): PerfHardware {
 
 /** Records a boot milestone once, in ms since the main process started. */
 export function perfMark(name: string): void {
-  if (perfEnabled && !(name in marks)) marks[name] = Math.round(performance.now())
+  if (perfEnabled && !(name in marks)) marks[name] = Math.round(performance.now() * 10) / 10
 }
+
+perfMark('main-module')
 
 /** Estimates UTF-8 byte length of an IPC response payload without throwing on non-JSON values. */
 export function perfByteLength(value: unknown): number {

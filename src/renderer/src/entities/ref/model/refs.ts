@@ -1,42 +1,7 @@
 // Reference board helpers: queries, live chat-attachment sync, drag/paste parsing, and search/formatting.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { create } from 'zustand'
 import type { Ref, RefAdd } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
-
-export const EMPTY_REF_IDS: readonly string[] = []
-
-/** References queued to go along with the next assistant message, synced between Refs board and Chat. */
-export const useChatRefs = create<{
-  byBuild: Record<string, string[]>
-  toggle: (build: string, id: string) => void
-  set: (build: string, ids: string[]) => void
-  remove: (build: string, id: string) => void
-  clear: (build: string) => void
-}>((set) => ({
-  byBuild: {},
-  toggle: (build, id) =>
-    set((s) => {
-      if (!build) return s
-      const cur = s.byBuild[build] ?? []
-      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
-      return { byBuild: { ...s.byBuild, [build]: next } }
-    }),
-  set: (build, ids) => set((s) => (build ? { byBuild: { ...s.byBuild, [build]: ids } } : s)),
-  remove: (build, id) =>
-    set((s) => {
-      const cur = s.byBuild[build]
-      if (!cur || !cur.includes(id)) return s
-      return { byBuild: { ...s.byBuild, [build]: cur.filter((x) => x !== id) } }
-    }),
-  clear: (build) =>
-    set((s) => {
-      if (!build || !(build in s.byBuild)) return s
-      const next = { ...s.byBuild }
-      delete next[build]
-      return { byBuild: next }
-    })
-}))
 
 export const refPath = (build: string, r: Ref): string => `builds/${build}/refs/${r.file}`
 

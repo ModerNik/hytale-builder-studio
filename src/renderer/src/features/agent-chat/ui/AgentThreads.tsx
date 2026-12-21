@@ -1,5 +1,6 @@
 // The Agent panel's thread switcher: the live threads of every build (each its own agent, several at once) and the
 // stored sessions of the active thread's build, with search, rename, fork and delete (archive for Codex).
+import { getDraft, useDrafts } from '../model/drafts'
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, GitFork, Pencil, Plus, Search, Trash2 } from 'lucide-react'
@@ -49,6 +50,8 @@ export function AgentThreads({
   open: boolean
   setOpen(open: boolean): void
 }): ReactElement {
+  const [closing, setClosing] = useState<string | null>(null)
+  const drafts = useDrafts((s) => (open ? s.byId : null))
   const active = useThread((t) => t)
   const threads = Object.values(useAgent((s) => s.threads))
   const provider = useAgent((s) => s.primary.provider)
@@ -67,7 +70,9 @@ export function AgentThreads({
   const running = threads.filter((t) => busy(t.state)).length
   const q = query.trim().toLowerCase()
   const hit = (...s: string[]): boolean => !q || s.some((x) => x.toLowerCase().includes(q))
-  const shownThreads = threads.filter((t) => hit(label(t, list.data), labelOf(t.build), t.build))
+  const shownThreads = threads.filter((t) =>
+    hit(label(t, list.data), drafts?.[t.id]?.text ?? '', labelOf(t.build), t.build)
+  )
   const shownSessions = (list.data ?? []).filter((s) => hit(s.title, s.id))
   const verb = provider === 'claude' ? 'Delete' : 'Archive'
 
@@ -77,7 +82,7 @@ export function AgentThreads({
     if (t.build !== build) void navigate({ to: '/build/$name', params: { name: t.build } })
   }
   const remove = async (s: AgentSession): Promise<void> => {
-    await removeSession(s, threads)
+    await removeSession(s, threads, build)
     refresh()
   }
 
@@ -142,13 +147,19 @@ export function AgentThreads({
             {shownThreads.map((t) => (
               <ThreadListItem
                 key={t.id}
-                title={label(t, list.data)}
+                title={
+                  drafts?.[t.id]
+                    ? 'Draft · ' + (drafts[t.id].text.trim().slice(0, 60) || label(t, list.data))
+                    : label(t, list.data)
+                }
                 build={labelOf(t.build)}
                 state={busy(t.state) ? 'busy' : t.state.status === 'off' ? 'off' : 'live'}
                 awaiting={t.asks.length > 0}
                 active={t.id === active.id}
                 onSelect={() => show(t)}
-                onClose={() => void closeThread(t.id)}
+                onClose={() =>
+                  getDraft(t.id) ? setClosing(t.id) : void closeThread(t.id).catch(err)
+                }
               />
             ))}
             {build && (
@@ -195,8 +206,9 @@ export function AgentThreads({
                         type="button"
                         aria-current={s.id === active.session ? 'true' : undefined}
                         onClick={() =>
-                          void openSession({ provider: s.provider, id: s.id }).then(() =>
-                            setOpen(false)
+                          void openSession({ provider: s.provider, id: s.id }).then(
+                            () => setOpen(false),
+                            err
                           )
                         }
                         className="flex min-h-(--density-row) min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left focus-visible:outline-2 focus-visible:outline-focus"
@@ -262,6 +274,19 @@ export function AgentThreads({
         </PopoverContent>
       </Popover>
       <ConfirmDestructive
+        open={!!closing}
+        onOpenChange={(o) => !o && setClosing(null)}
+        title="Close thread and discard draft?"
+        action="Discard and close"
+        onConfirm={() => {
+          if (closing) void closeThread(closing).catch(err)
+        }}
+      >
+        <p>
+          Unsent text, attached context and plan feedback will be lost. Uploaded files stay on disk.
+        </p>
+      </ConfirmDestructive>
+      <ConfirmDestructive
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={`${verb} ${removing?.title || 'this session'}?`}
@@ -272,7 +297,7 @@ export function AgentThreads({
           {provider === 'claude'
             ? 'Its transcript is deleted for good.'
             : 'The thread is archived and leaves this list.'}{' '}
-          The build&apos;s files stay as they are.
+          Its draft is discarded. The build&apos;s files stay as they are.
         </p>
       </ConfirmDestructive>
     </>

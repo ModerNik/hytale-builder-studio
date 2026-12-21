@@ -2,7 +2,8 @@
 // Brief and New thread, then the active thread's transcript with its asks above the composer.
 // On phones Brief and New thread fold into a More menu in the header.
 // Main runs each thread's query; this renders lib/agent's store with the kit's chat parts.
-import { useEffect, useState, type ReactElement } from 'react'
+import { changeDraft, type Owner } from '../model/drafts'
+import { useRef, useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bot, FileText, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -174,7 +175,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     null
   )
   const [rewindPoint, setRewindPoint] = useState<string | undefined>(undefined)
-  const [draftRequest, setDraftRequest] = useState<{ id: number; text: string } | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
   const [renaming, setRenaming] = useState(false)
   const id = useThread((t) => t.id)
@@ -286,13 +287,19 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         key={id}
         build={build}
         onBrief={() => void brief.openBrief()}
-        onStarter={(text) => setDraftRequest((prev) => ({ id: (prev?.id ?? 0) + 1, text }))}
+        onStarter={(text) => {
+          changeDraft(
+            { id, build, state, session },
+            { text, selection: [text.length, text.length, 'none'] }
+          )
+          inputRef.current?.focus()
+        }}
         onRewind={(point) => {
           setRewindPoint(point)
           setPanel('rewind')
         }}
       />
-      <AgentComposer onCommand={command} draftRequest={draftRequest} />
+      <AgentComposer key={id} onCommand={command} inputRef={inputRef} />
       {panel === 'context' && (
         <ContextDialog
           context={state.context}
@@ -467,14 +474,15 @@ function ActiveTranscript({
   const last = items.findLast((i) => i.kind === 'user')
   return (
     <Transcript
+      owner={{ id, build, state, session }}
       items={items}
       asks={asks}
       working={working}
       onSwitchToAuto={
         state.provider === 'claude' && mode !== 'auto' ? () => void setMode('auto') : undefined
       }
-      onImplementPlan={(editedPlan) => void implementPlan(editedPlan)}
-      onRevisePlan={(feedback) => void revisePlan(feedback)}
+      onImplementPlan={implementPlan}
+      onRevisePlan={revisePlan}
       onEditMessage={
         ref && state.provider !== 'antigravity'
           ? (item) => {
@@ -585,6 +593,7 @@ const reveal = (path: string, sheet: boolean): void =>
  * `onPermit` is given (Variants passes a lane's), Show opens the file in its build's workspace.
  */
 export function Transcript({
+  owner,
   items,
   asks,
   working = false,
@@ -600,13 +609,14 @@ export function Transcript({
   empty,
   children
 }: {
+  owner?: Owner
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
-  onPermit?: (p: Permit) => void
+  onPermit?: (p: Permit) => void | Promise<boolean>
   onSwitchToAuto?: () => void
-  onImplementPlan?: (editedPlan?: string) => void
-  onRevisePlan?: (feedback: string) => void
+  onImplementPlan?: (editedPlan?: string) => void | Promise<boolean>
+  onRevisePlan?: (feedback: string) => void | Promise<boolean>
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -623,6 +633,7 @@ export function Transcript({
       : undefined
   return (
     <KitTranscript
+      owner={owner}
       items={items}
       asks={asks}
       working={working}

@@ -8,8 +8,7 @@ import {
   matchesRefQuery,
   parseUriList,
   refImages,
-  refsText,
-  useChatRefs
+  refsText
 } from './refs'
 vi.mock('@/shared/api/studio', () => ({ studio: {}, queryClient: {} }))
 
@@ -68,7 +67,7 @@ test('classifies drag payloads without mislabeling non-image files as links', ()
   expect(classifyDrag({ items: [], types: [] })).toBeNull()
 })
 
-test('formats links, dates, queries, and syncs chat ref selections per build', () => {
+test('formats links and dates and matches search queries', () => {
   expect(formatLinkDisplay('https://www.curseforge.com/hytale/prefabs/castle-keep/')).toEqual({
     host: 'curseforge.com',
     path: '/hytale/prefabs/castle-keep'
@@ -81,13 +80,4 @@ test('formats links, dates, queries, and syncs chat ref selections per build', (
       'COPPER'
     )
   ).toBe(true)
-
-  useChatRefs.getState().clear('castle')
-  useChatRefs.getState().toggle('castle', 'a')
-  useChatRefs.getState().toggle('castle', 'b')
-  expect(useChatRefs.getState().byBuild.castle).toEqual(['a', 'b'])
-  useChatRefs.getState().remove('castle', 'a')
-  expect(useChatRefs.getState().byBuild.castle).toEqual(['b'])
-  useChatRefs.getState().clear('castle')
-  expect(useChatRefs.getState().byBuild.castle).toBeUndefined()
 })

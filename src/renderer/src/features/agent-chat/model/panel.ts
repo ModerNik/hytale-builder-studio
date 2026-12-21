@@ -39,15 +39,25 @@ export async function editMessageTurn(
   files: string[] | null,
   attachments?: string[]
 ): Promise<void> {
+  const origin = useAgent.getState().active
   const fork = await studio.agent.rewind(ref, build, point, files)
+  if (useAgent.getState().active !== origin) return
   if (fork) await openSession(fork, build)
   else newThread(build)
   void queryClient.invalidateQueries({ queryKey: ['agent-sessions', ref.provider, build] })
-  await send(text, { attachments })
+  const { active, threads } = useAgent.getState()
+  if (fork && threads[active]?.session !== fork.id) return
+  await send(text, { attachments, thread: active })
 }
 
-export const permitActive = (p: Permit): void =>
-  void studio.agent.permit(useAgent.getState().active, p)
+export const permitActive = (p: Permit): Promise<boolean> =>
+  studio.agent.permit(useAgent.getState().active, p).then(
+    () => true,
+    (e) => {
+      toast.error(errorMessage(e))
+      return false
+    }
+  )
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- callers read the query state
 export function useRewindPreview(refId: SessionRef | null, build: string, point: string | null) {

@@ -1,7 +1,20 @@
 // The Agent panel's composer: the kit Composer bound to the active thread. Files come by paste, drop or the clip
 // (saved under the build's attachments/); board refs and the Parts tab's selected parts go along as context; the
 // permission mode, model and effort, and the skill picker after / ($ for Codex).
-import { useEffect, useState, type ReactElement } from 'react'
+import { useBuild } from '@/entities/build/model/builds'
+import {
+  beginUploads,
+  changeDraft,
+  discardDraft,
+  finishUpload,
+  flushDrafts,
+  getDraft,
+  submitDraft,
+  toggleRef,
+  useDraft,
+  useDrafts
+} from '../model/drafts'
+import { useEffect, type ReactElement } from 'react'
 import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
@@ -24,10 +37,11 @@ import {
   useAgentPrefs,
   useThread
 } from '@/features/agent-chat/model/agent'
-import { partsContext, useAskParts } from '@/entities/parts/model/parts'
-import { EMPTY_REF_IDS, refPath, refsText, useChatRefs, useRefs } from '@/entities/ref/model/refs'
+import { partsContext } from '@/entities/parts/model/parts'
+import { refPath, refsText, useRefs } from '@/entities/ref/model/refs'
 import {
   attachFile,
+  useDraftFiles,
   configureModel,
   useAgentCommands,
   useAgentModels
@@ -69,25 +83,30 @@ const fileName = (f: File): string =>
 
 export function AgentComposer({
   onCommand,
-  draftRequest
+  inputRef
 }: {
   onCommand(name: ChatCommand, args: string): ChatCommandResult
-  draftRequest?: { id: number; text: string } | null
+  inputRef: React.RefObject<HTMLTextAreaElement | null>
 }): ReactElement {
   const availability = useAvailability().data
-  const [files, setFiles] = useState<string[]>([])
-  const [uploading, setUploading] = useState<string[]>([])
   const id = useThread((t) => t.id)
   const build = useThread((t) => t.build)
-  const refIds = useChatRefs((s) => (build ? (s.byBuild[build] ?? EMPTY_REF_IDS) : EMPTY_REF_IDS))
-  const asked = useAskParts((s) => s.ask)
-  const ask = asked && asked.build === build ? asked : null
+  const session = useThread((t) => t.session)
+  const sending = useThread((t) => t.sending)
+  const provider = useThread((t) => t.state.provider)
+  const thread = { id, build, session, state: { provider } }
+  const draft = useDraft(id)
+  const warning = useDrafts((s) => s.warning)
+  const { files = [], uploads = [], refIds = [], ask } = draft ?? {}
+  useEffect(() => flushDrafts, [])
+  const buildQuery = useBuild(build)
+  const version = buildQuery.data?.versions.find((v) => v.path === ask?.version)
+  const checks = useDraftFiles(id, files)
   const mode = useThread((t) => t.mode)
   const running = useThread((t) => busy(t.state))
   const live = useThread((t) => t.state.status !== 'off')
   const suggestion = useThread((t) => (t.asks.length ? null : t.suggestion))
   const capabilities = useThread((t) => t.state.capabilities)
-  const provider = useThread((t) => t.state.provider)
   const prefs = useAgentPrefs()
   const models = useAgentModels(provider)
   const resolved = resolveAgentPrefs(provider, prefs, models.data)
@@ -97,32 +116,29 @@ export function AgentComposer({
   const commands = useAgentCommands(provider, id, live)
 
   const attach = async (list: File[]): Promise<void> => {
-    if (!build) return
-    const room = MAX_FILES - files.length - uploading.length
-    if (list.length > room) toast.error(`Up to ${MAX_FILES} files per message.`)
-    for (const f of list.slice(0, Math.max(0, room))) {
-      const name = fileName(f)
-      setUploading((u) => [...u, name])
-      // a promise chain, not try/finally: React Compiler skips components with a finally block
-      await attachFile(build, name, f)
-        .then(
-          (path) => setFiles((fs) => [...fs, path]),
-          (e) => void toast.error('Couldn’t attach ' + name + '. ' + errorMessage(e))
-        )
-        .finally(() => setUploading((u) => u.filter((n) => n !== name)))
+    const tokens = beginUploads(thread, list.map(fileName))
+    if (tokens.length < list.length) toast.error(`Up to ${MAX_FILES} files per message.`)
+    for (const [index, token] of tokens.entries()) {
+      if (!getDraft(id)?.uploads.includes(token)) continue
+      await attachFile(build, token.name, list[index]).then(
+        (path) => finishUpload(thread, token, path),
+        (e) => {
+          finishUpload(thread, token)
+          toast.error('Couldn’t attach ' + token.name + '. ' + errorMessage(e))
+        }
+      )
     }
   }
   const go = (text: string): void => {
+    if (getDraft(id)?.revision !== draft?.revision) return
+    if (!draft?.text) changeDraft(thread, { text, selection: [text.length, text.length, 'none'] })
     const context = [
       refs.length && build ? refsText(build, refs) : '',
       ask ? partsContext(ask.version, ask.parts) : ''
     ]
-    void send([text, ...context].filter(Boolean).join('\n\n'), {
-      attachments: files.length ? files : undefined
-    })
-    if (build) useChatRefs.getState().clear(build)
-    setFiles([])
-    if (ask) useAskParts.setState({ ask: null })
+    void submitDraft(thread, () =>
+      send([text, ...context].filter(Boolean).join('\n\n'), { attachments: files, thread: id })
+    )
   }
   const pick = (p: { model?: string | null; effort?: Effort | null }): void => {
     useAgentPrefs.setState(p)
@@ -137,8 +153,24 @@ export function AgentComposer({
   ]
   const attachments: Attachment[] = [
     ...files.map((path) => ({ path, url: buildUrl(path) })),
-    ...uploading.map((path) => ({ path, uploading: true }))
+    ...uploads.map(({ name }) => ({ path: name, uploading: true }))
   ]
+  const missingRefs = refIds.length > refs.length || refs.some((r) => r.missing)
+  const draftReason = sending
+    ? 'Sending…'
+    : files.length && checks.isFetching
+      ? 'Checking attachments…'
+      : files.length && checks.data?.length
+        ? 'Remove missing attachments: ' + checks.data.join(', ')
+        : refIds.length && board.isPending
+          ? 'Checking references…'
+          : missingRefs
+            ? 'Remove unavailable references or select them again.'
+            : ask && buildQuery.isPending
+              ? 'Checking selected parts…'
+              : ask && version?.mtime !== ask.mtime
+                ? 'The selected version changed or is missing. Remove the parts and select them again.'
+                : undefined
   const disabledReason =
     availability && !availability.features.ai.ok
       ? 'Open Settings → AI assistant to set up your provider.'
@@ -155,7 +187,16 @@ export function AgentComposer({
       onSend={go}
       onStop={() => void interrupt()}
       running={running}
-      disabledReason={disabledReason}
+      disabledReason={draftReason ?? disabledReason}
+      draftWarning={warning}
+      onDiscard={draft ? () => discardDraft(id) : undefined}
+      draft={{
+        inputRef,
+        text: draft?.text ?? '',
+        selection: draft?.selection ?? [0, 0, 'none'],
+        change: (text, start, end, direction) =>
+          changeDraft(thread, { text, selection: [start, end, direction] })
+      }}
       sigils={provider === 'claude' || provider === 'antigravity' ? ['/'] : ['$', '/']}
       commands={commands.data ?? []}
       onCommand={(name, args) => {
@@ -182,7 +223,7 @@ export function AgentComposer({
       }}
       attachments={attachments}
       onAttach={(fs) => void attach(fs)}
-      onRemoveAttachment={(p) => setFiles((fs) => fs.filter((f) => f !== p))}
+      onRemoveAttachment={(p) => changeDraft(thread, { files: files.filter((f) => f !== p) })}
       maxFiles={MAX_FILES}
       picks={
         board.data && {
@@ -193,18 +234,18 @@ export function AgentComposer({
             image: r.kind === 'image' ? buildUrl(refPath(build, r)) : undefined,
             checked: refIds.includes(r.id)
           })),
-          onToggle: (rid) => build && useChatRefs.getState().toggle(build, rid)
+          onToggle: (rid) => toggleRef(thread, rid)
         }
       }
       context={
-        (ask || refs.length > 0) && (
+        (ask || refIds.length > 0) && (
           <>
             {ask && (
               <ContextChip
                 icon={Boxes}
                 title={partsContext(ask.version, ask.parts)}
                 removeLabel="Remove the selected parts"
-                onRemove={() => useAskParts.setState({ ask: null })}
+                onRemove={() => changeDraft(thread, { ask: null })}
               >
                 {ask.parts.length === 1
                   ? ask.parts[0].name === '-'
@@ -214,14 +255,18 @@ export function AgentComposer({
                 of {ask.version.split('/').pop()}
               </ContextChip>
             )}
-            {refs.length > 0 && (
+            {refIds.length > 0 && (
               <ContextChip
                 icon={Images}
                 title={refs.map((r) => r.note || r.url || r.title).join('\n')}
                 removeLabel="Remove the references"
-                onRemove={() => build && useChatRefs.getState().clear(build)}
+                onRemove={() => changeDraft(thread, { refIds: [] })}
               >
-                {refs.length === 1 ? '1 reference' : `${refs.length} references`}
+                {missingRefs
+                  ? 'Unavailable references'
+                  : refs.length === 1
+                    ? '1 reference'
+                    : `${refs.length} references`}
               </ContextChip>
             )}
           </>
@@ -238,7 +283,6 @@ export function AgentComposer({
       onEffortChange={(effort) => pick({ effort: effort as Effort })}
       suggestion={suggestion}
       onDismissSuggestion={dismissSuggestion}
-      draftRequest={draftRequest}
       placeholder={`Ask the agent (/ for commands${provider === 'claude' || provider === 'antigravity' ? '' : ', $ for skills'})`}
     />
   )

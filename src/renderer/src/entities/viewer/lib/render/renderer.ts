@@ -8,7 +8,14 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js'
 import { selectionPass } from './selection'
 import { N8AOPass } from 'n8ao'
-import { BUCKETS, HytaleMesher, type BlockColorMap } from './mesher'
+import {
+  BUCKETS,
+  HytaleMesher,
+  disposeChunkGeometry,
+  type BlockColorMap,
+  type MesherBuildOptions
+} from './mesher'
+import { extractCameraHint, getDefaultChunkMesher, type ChunkMesher } from './mesher-worker'
 import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type HytaleResources } from './resources'
 import {
   blockAt,
@@ -39,6 +46,9 @@ export class PrefabObject {
   private caps: THREE.Mesh[] = []
   private onlyMask = false
   private extent: { min: Vec3; max: Vec3 } // the file's cells and every block set since
+  private applyController: AbortController | null = null
+  private mesherPool: ChunkMesher | null = null
+  private disposed = false
 
   get maskOnly(): boolean {
     return this.onlyMask
@@ -60,8 +70,10 @@ export class PrefabObject {
   constructor(
     readonly id: string,
     public volume: HytaleVolume,
-    res: HytaleResources | null
+    res: HytaleResources | null,
+    mesherPool?: ChunkMesher | null
   ) {
+    this.mesherPool = mesherPool ?? null
     const { min, size } = volume
     this.extent = { min: [...min], max: min.map((m, i) => m + size[i] - 1) as Vec3 }
     const map = res?.texture ?? null
@@ -96,7 +108,7 @@ export class PrefabObject {
       ({ name: string; level: number } | null)?
     ][]
   ): Promise<void> {
-    if (!this.mesher || !cells.length) return
+    if (!this.mesher || !cells.length || this.disposed) return
     const outside = cells.filter(([x, y, z]) => blockAt(this.volume, x, y, z) === null)
     if (outside.length) {
       this.volume = grow(
@@ -118,16 +130,44 @@ export class PrefabObject {
         max[i] = Math.max(max[i], v)
       })
     }
+    this.applyController?.abort()
+    const ac = new AbortController()
+    this.applyController = ac
     const at = this.volume.min
-    if (outside.length) await this.mesher.build(this.group, this.materials)
-    else
-      this.mesher.rebuild(
-        this.group,
-        this.materials,
-        cells.map(([x, y, z]) => [x - at[0], y - at[1], z - at[2]])
-      )
-    this.maskOnly = this.onlyMask // new meshes cast shadows
-    this.clippingPlanes = this.materials[0].clippingPlanes ?? [] // the clip cap follows the cells
+    const buildOpts: MesherBuildOptions = {
+      signal: ac.signal,
+      tier: 0,
+      ...(this.mesherPool ? { pool: this.mesherPool } : {}),
+      onChunkMounted: (meshes) => {
+        if (this.onlyMask) {
+          for (const m of meshes) m.castShadow = false
+        }
+      }
+    }
+    try {
+      if (outside.length) {
+        const ok = await this.mesher.build(
+          this.group,
+          this.materials,
+          undefined,
+          () => this.disposed || ac.signal.aborted,
+          buildOpts
+        )
+        if (!ok || this.disposed) return
+      } else {
+        const ok = await this.mesher.rebuildAsync(
+          this.group,
+          this.materials,
+          cells.map(([x, y, z]) => [x - at[0], y - at[1], z - at[2]]),
+          buildOpts
+        )
+        if (!ok || this.disposed) return
+      }
+      this.maskOnly = this.onlyMask // new meshes cast shadows
+      this.clippingPlanes = this.materials[0].clippingPlanes ?? [] // the clip cap follows the cells
+    } finally {
+      if (this.applyController === ac) this.applyController = null
+    }
   }
   blockAt(x: number, y: number, z: number): string | null {
     return blockAt(this.volume, x, y, z)
@@ -158,7 +198,7 @@ export class PrefabObject {
     // faces culled against the layer above the cut would leave holes: cap the top visible layer
     for (const c of this.caps) {
       c.removeFromParent()
-      c.geometry.dispose()
+      disposeChunkGeometry(c.geometry)
     }
     const top = planes.find((p) => p.normal.y === -1) // keeps y <= constant: the top layer is constant - 0.5
     const ly =
@@ -174,7 +214,12 @@ export class PrefabObject {
     this.setClipping(planes)
   }
   dispose(): void {
-    this.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose())
+    this.disposed = true
+    this.applyController?.abort()
+    this.applyController = null
+    this.group.traverse(
+      (o) => (o as THREE.Mesh).isMesh && disposeChunkGeometry((o as THREE.Mesh).geometry)
+    )
     this.group.removeFromParent()
     this.materials.forEach((m) => m.dispose())
   }
@@ -369,7 +414,23 @@ export interface RendererOptions {
   colors?: BlockColorMap | null
   pixelRatio?: number
   parser?: PrefabParser
+  mesherPool?: ChunkMesher
 }
+
+interface PendingMount {
+  id: string
+  priority: number
+  seq: number
+  mount: () => void
+  isStale: () => boolean
+  resolve: () => void
+}
+
+const MOUNT_BUDGET_IDLE_MS = 4
+const MOUNT_BUDGET_INTERACTING_MS = 1.5
+const MOUNT_MAX_IDLE_CHUNKS = 8
+const MOUNT_MAX_INTERACTING_CHUNKS = 2
+const INTERACT_HOLD_MS = 220
 
 export class Renderer {
   readonly gl: THREE.WebGLRenderer
@@ -381,7 +442,14 @@ export class Renderer {
   fps = 0
   private objects = new Map<string, PrefabObject>()
   private activeLoads = new Map<string, AbortController>()
+  private activeMeshers = new Map<string, HytaleMesher>()
+  private pendingMounts: PendingMount[] = []
+  private mountsDirty = false
+  private nextMountSeq = 1
+  private mountTimer: ReturnType<typeof setTimeout> | null = null
+  private interactingUntil = 0
   private parser: PrefabParser
+  private mesherPool: ChunkMesher
   private disposed = false
   private dirty = true
   private raf = 0
@@ -400,6 +468,7 @@ export class Renderer {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
     this.parser = opts.parser ?? getDefaultPrefabParser()
+    this.mesherPool = opts.mesherPool ?? getDefaultChunkMesher()
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -409,20 +478,142 @@ export class Renderer {
     this.gl.localClippingEnabled = true
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace // the game look: no sRGB encode
     this.cameras = new CameraManager(canvas)
-    this.cameras.addEventListener('change', () => this.invalidate())
+    this.cameras.addEventListener('change', () => {
+      this.interactingUntil = performance.now() + INTERACT_HOLD_MS
+      this.reprioritizeActiveLoads()
+      this.invalidate()
+    })
     this.scene.add(this.lights)
     this.lights.add(new THREE.AmbientLight(0xffffff, Math.PI))
     this.resize()
     this.schedule()
   }
 
-  // a frame is requested only when something changed, so an idle viewer costs no wakeups
+  // a frame is requested only when something changed or budgeted chunk uploads remain
   private schedule(): void {
-    if (this.raf || this.paused || !this.dirty) return
+    if (this.raf || this.paused) return
+    if (!this.dirty && this.pendingMounts.length === 0) return
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
-      if (!this.paused && this.dirty) this.render()
+      if (this.paused || this.disposed) return
+      if (this.pendingMounts.length > 0) {
+        const interacting = performance.now() < this.interactingUntil
+        const budgetMs = interacting ? MOUNT_BUDGET_INTERACTING_MS : MOUNT_BUDGET_IDLE_MS
+        const maxChunks = interacting ? MOUNT_MAX_INTERACTING_CHUNKS : MOUNT_MAX_IDLE_CHUNKS
+        if (this.flushChunkMounts(budgetMs, maxChunks) > 0) {
+          this.dirty = true
+        }
+      }
+      if (this.dirty) this.render()
+      if (this.pendingMounts.length > 0) this.schedule()
     })
+  }
+
+  private clearMountTimer(): void {
+    if (this.mountTimer !== null) {
+      clearTimeout(this.mountTimer)
+      this.mountTimer = null
+    }
+  }
+
+  private scheduleMountFlush(): void {
+    if (this.disposed) return
+    if (this.paused) {
+      if (this.mountTimer !== null) return
+      this.mountTimer = setTimeout(() => {
+        this.mountTimer = null
+        if (this.disposed) return
+        if (this.flushChunkMounts(MOUNT_BUDGET_IDLE_MS, MOUNT_MAX_IDLE_CHUNKS) > 0) {
+          this.dirty = true
+        }
+        if (this.pendingMounts.length > 0) this.scheduleMountFlush()
+      }, 16)
+      return
+    }
+    this.schedule()
+  }
+
+  /** Flush queued chunk mounts within `budgetMs` and `maxChunks` to keep frame times bounded. */
+  flushChunkMounts(budgetMs = MOUNT_BUDGET_IDLE_MS, maxChunks = MOUNT_MAX_IDLE_CHUNKS): number {
+    if (!this.pendingMounts || this.pendingMounts.length === 0) return 0
+    if (this.mountsDirty && this.pendingMounts.length > 1) {
+      this.pendingMounts.sort((a, b) => a.priority - b.priority || a.seq - b.seq)
+      this.mountsDirty = false
+    }
+    const start = performance.now()
+    let mounted = 0
+    while (this.pendingMounts.length > 0) {
+      const task = this.pendingMounts.shift()!
+      if (this.disposed || task.isStale()) {
+        task.resolve()
+        continue
+      }
+      task.mount()
+      task.resolve()
+      mounted++
+      if (
+        Number.isFinite(budgetMs) &&
+        (mounted >= maxChunks || performance.now() - start >= budgetMs)
+      ) {
+        break
+      }
+    }
+    return mounted
+  }
+
+  private enqueueChunkMount(
+    id: string,
+    priority: number,
+    mount: () => void,
+    isStale: () => boolean
+  ): Promise<void> {
+    if (this.disposed || isStale()) return Promise.resolve()
+    if (!this.gl || typeof requestAnimationFrame !== 'function') {
+      mount()
+      return Promise.resolve()
+    }
+    if (!this.pendingMounts) this.pendingMounts = []
+    return new Promise<void>((resolve) => {
+      this.pendingMounts.push({
+        id,
+        priority,
+        seq: this.nextMountSeq++,
+        mount,
+        isStale,
+        resolve
+      })
+      this.mountsDirty = true
+      this.scheduleMountFlush()
+    })
+  }
+
+  private purgePendingMounts(id?: string): void {
+    if (!this.pendingMounts || this.pendingMounts.length === 0) return
+    if (id === undefined) {
+      const all = this.pendingMounts.splice(0, this.pendingMounts.length)
+      for (const t of all) t.resolve()
+      return
+    }
+    const kept: PendingMount[] = []
+    for (const t of this.pendingMounts) {
+      if (t.id === id) t.resolve()
+      else kept.push(t)
+    }
+    this.pendingMounts = kept
+  }
+
+  private reprioritizeActiveLoads(): void {
+    if (!this.activeMeshers || this.activeMeshers.size === 0) return
+    const hint = extractCameraHint(this.cameras?.active, this.paused ? 2 : 1)
+    if (!hint) return
+    const pool = this.mesherPool ?? getDefaultChunkMesher()
+    for (const mesher of this.activeMeshers.values()) {
+      mesher.reprioritize(hint, pool)
+    }
+  }
+
+  get pendingMountCount(): number {
+    return this.pendingMounts?.length ?? 0
   }
 
   get suspended(): boolean {
@@ -434,10 +625,13 @@ export class Renderer {
   }
   suspend(): void {
     this.paused = true
+    this.reprioritizeActiveLoads()
   }
   resume(): void {
     if (!this.paused) return
     this.paused = false
+    this.clearMountTimer()
+    this.reprioritizeActiveLoads()
     this.invalidate()
   }
 
@@ -527,14 +721,19 @@ export class Renderer {
 
   private cancelLoad(id: string): void {
     const prev = this.activeLoads.get(id)
-    if (!prev) return
-    this.activeLoads.delete(id)
-    prev.abort()
+    if (prev) {
+      this.activeLoads.delete(id)
+      prev.abort()
+    }
+    this.activeMeshers?.delete(id)
+    this.purgePendingMounts(id)
   }
 
   private cancelAllLoads(): void {
     for (const ac of this.activeLoads.values()) ac.abort()
     this.activeLoads.clear()
+    this.activeMeshers?.clear()
+    this.purgePendingMounts()
   }
 
   /** Read a prefab file and mesh it into the scene under `id` (replacing any object of that id). */
@@ -560,6 +759,7 @@ export class Renderer {
       this.activeLoads.get(id) !== ac ||
       Boolean(opts.stale?.())
 
+    let stagedObj: PrefabObject | null = null
     try {
       let volume: HytaleVolume
       try {
@@ -574,22 +774,45 @@ export class Renderer {
       }
       if (isStale()) return null
 
-      const obj = new PrefabObject(id, volume, this.resources)
-      obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
-      const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale)
+      const pool = this.mesherPool ?? getDefaultChunkMesher()
+      const obj = new PrefabObject(id, volume, this.resources, pool)
+      stagedObj = obj
+      const mesher = new HytaleMesher(volume, this.resources, this.colors)
+      obj.mesher = mesher
+      if (!this.activeMeshers) this.activeMeshers = new Map()
+      this.activeMeshers.set(id, mesher)
+
+      const stagedInScene = !this.objects.has(id)
+      if (stagedInScene) this.scene.add(obj.group)
+
+      const done = await mesher.build(obj.group, obj.materials, opts.onProgress, isStale, {
+        signal: ac.signal,
+        camera: this.cameras?.active ?? null,
+        tier: this.paused ? 2 : 1,
+        pool,
+        enqueueMount: (priority, mount, mountStale) =>
+          this.enqueueChunkMount(id, priority, mount, mountStale)
+      })
       if (!done || isStale()) {
         obj.dispose()
         return null
       }
+      stagedObj = null
       this.objects.get(id)?.dispose()
       this.objects.set(id, obj)
-      this.scene.add(obj.group)
+      if (!obj.group.parent) this.scene.add(obj.group)
       this.syncCameraBounds()
       this.invalidate()
       return obj
+    } catch (err) {
+      stagedObj?.dispose()
+      throw err
     } finally {
       opts.signal?.removeEventListener('abort', onExternalAbort)
-      if (this.activeLoads.get(id) === ac) this.activeLoads.delete(id)
+      if (this.activeLoads.get(id) === ac) {
+        this.activeLoads.delete(id)
+        this.activeMeshers?.delete(id)
+      }
     }
   }
   private syncCameraBounds(): void {
@@ -617,6 +840,7 @@ export class Renderer {
 
   /** Render one frame at width x height and encode it (the on-screen size is restored after). */
   async screenshot(width: number, height: number, type = 'image/png'): Promise<Blob> {
+    this.flushChunkMounts(Infinity, Infinity)
     const size = this.gl.getSize(new THREE.Vector2())
     const ratio = this.gl.getPixelRatio()
     this.gl.setPixelRatio(1)
@@ -640,6 +864,7 @@ export class Renderer {
 
   dispose(): void {
     this.disposed = true
+    this.clearMountTimer()
     this.cancelAllLoads()
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this

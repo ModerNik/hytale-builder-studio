@@ -254,7 +254,11 @@ export class CinematicRenderer {
       if (isStale()) return false
       const obj = new PrefabObject('studio-build', volume, this.resources)
       obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
-      const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale)
+      const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale, {
+        signal: ac.signal,
+        camera: this.cameras.active,
+        tier: 1
+      })
       if (!ok || isStale()) {
         obj.dispose()
         return false
@@ -265,7 +269,14 @@ export class CinematicRenderer {
         return false
       }
 
-      const emissive = await buildEmissiveLayer(obj.volume, this.resources, this.colors, 6, isStale)
+      const emissive = await buildEmissiveLayer(
+        obj.volume,
+        this.resources,
+        this.colors,
+        6,
+        isStale,
+        ac.signal
+      )
       if (isStale()) {
         obj.dispose()
         emissive.dispose()

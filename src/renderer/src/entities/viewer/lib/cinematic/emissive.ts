@@ -1,7 +1,7 @@
 // Classifies Hytale light-emitting blocks and fluids directly from catalog ColorLight (RGB 0..15 + radius)
 // for selective HDR emissive bloom and colored localized bounce point lights.
 import * as THREE from 'three'
-import { HytaleMesher, type BlockColorMap } from '../render/mesher'
+import { HytaleMesher, disposeChunkGeometry, type BlockColorMap } from '../render/mesher'
 import type { HytaleCatalog, HytaleColorLight, HytaleResources } from '../render/resources'
 import { isAir, type HytaleVolume } from '../render/prefab'
 
@@ -133,7 +133,8 @@ export async function buildEmissiveLayer(
   resources: HytaleResources | null,
   colors: BlockColorMap | null,
   maxClusters = 6,
-  stale?: () => boolean
+  stale?: () => boolean,
+  signal?: AbortSignal
 ): Promise<EmissiveLayer> {
   const blockSpecs = volume.palette.map((id) => emissiveInfo(id, resources))
   const fluidSpecs = (volume.fluidPalette ?? []).map((id) => emissiveFluidInfo(id, resources))
@@ -266,10 +267,13 @@ export async function buildEmissiveLayer(
     const mesher = new HytaleMesher(subVolume, resources, colors, volume.blocks, (id, isFluid) =>
       isFluid ? (fluidScaleMap.get(id) ?? null) : (blockScaleMap.get(id) ?? null)
     )
-    const built = await mesher.build(group, materials, undefined, stale)
-    if (!built || stale?.()) {
+    const built = await mesher.build(group, materials, undefined, stale, {
+      signal,
+      tier: 2
+    })
+    if (!built || stale?.() || signal?.aborted) {
       group.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose()
+        if (o instanceof THREE.Mesh) disposeChunkGeometry(o.geometry)
       })
       group.clear()
       return {
@@ -310,7 +314,7 @@ export async function buildEmissiveLayer(
     blockCount,
     dispose: () => {
       group.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose()
+        if (o instanceof THREE.Mesh) disposeChunkGeometry(o.geometry)
       })
       group.removeFromParent()
       materials.forEach((m) => m.dispose())

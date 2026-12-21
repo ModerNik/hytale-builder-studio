@@ -66,4 +66,23 @@ export {
   type PrefabParserStats
 } from './prefab-worker'
 export { applyLook, DEFAULT_LOOK, type Look, type LookOptions, type Scene } from './look'
-export { HytaleMesher, BUCKETS, chunksAround, type BlockColorMap } from './mesher'
+export {
+  HytaleMesher,
+  BUCKETS,
+  chunksAround,
+  disposeChunkGeometry,
+  type BlockColorMap,
+  type MesherBuildOptions
+} from './mesher'
+export {
+  ChunkMesherPool,
+  getDefaultChunkMesher,
+  disposeChunkMesher,
+  computeChunkPriority,
+  extractCameraHint,
+  type ChunkMesher,
+  type ChunkPriorityHint,
+  type ChunkMesherPoolOptions,
+  type ChunkMesherStats,
+  type MesherWorkerLike
+} from './mesher-worker'

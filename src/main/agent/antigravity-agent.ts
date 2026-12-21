@@ -14,6 +14,7 @@ import {
   type AgentSession,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type McpStatus,
   type PermissionAsk,
   type Permit,
@@ -28,6 +29,7 @@ import { agentResources } from './agent-resources'
 import { AskQueue, offState, targetInstruction } from './ask-queue'
 import { StdioRpc, type RpcMessage } from './codex-rpc'
 import { accountEnv } from './provider-setup'
+import { sliceHistoryMessages } from './history-page'
 
 const Index = z.record(
   z.uuid(),
@@ -117,6 +119,12 @@ export class AntigravityAgent {
   async history(id: string): Promise<AgentMsg[]> {
     this.owned(id)
     return JSON.parse(readFileSync(join(this.home, id + '.json'), 'utf8'))
+  }
+  async historyPage(
+    id: string,
+    opts?: { cursor?: string | null; limit?: number }
+  ): Promise<HistoryPage> {
+    return sliceHistoryMessages(await this.history(id), opts)
   }
   async rename(id: string, title: string): Promise<void> {
     this.owned(id)

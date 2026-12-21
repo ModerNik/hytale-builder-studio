@@ -44,6 +44,7 @@ import {
   busy,
   follow,
   implementPlan,
+  loadOlderHistory,
   newThread,
   revisePlan,
   send,
@@ -423,6 +424,8 @@ function ActiveTranscript({
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
   const asks = useThread((t) => t.asks)
+  const hasOlderHistory = useThread((t) => !!t.hasOlderHistory)
+  const loadingOlderHistory = useThread((t) => !!t.loadingOlderHistory)
   const state = useThread((t) => t.state)
   const mode = useThread((t) => t.mode)
   const sibling = useSiblingBusy()
@@ -482,6 +485,9 @@ function ActiveTranscript({
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={hasOlderHistory ? () => void loadOlderHistory(id) : undefined}
       onSwitchToAuto={
         state.capabilities.liveModeSwitch &&
         state.capabilities.modes.includes('auto') &&
@@ -605,6 +611,9 @@ export function Transcript({
   items,
   asks,
   working = false,
+  hasOlderHistory = false,
+  loadingOlderHistory = false,
+  onLoadOlderHistory,
   onPermit,
   onSwitchToAuto,
   onImplementPlan,
@@ -621,6 +630,9 @@ export function Transcript({
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
+  onLoadOlderHistory?: () => void
   onPermit?: (p: Permit) => void | Promise<boolean>
   onSwitchToAuto?: () => void
   onImplementPlan?: (editedPlan?: string) => void | Promise<boolean>
@@ -645,6 +657,9 @@ export function Transcript({
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={onLoadOlderHistory}
       onPermit={(p) => (onPermit ? onPermit(p) : permitActive(p))}
       onSwitchToAuto={onSwitchToAuto}
       planMode={workMode()}

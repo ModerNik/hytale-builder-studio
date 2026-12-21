@@ -904,4 +904,71 @@ describe('Codex app-server provider', () => {
       text: 'Run build.py proto next'
     })
   })
+
+  it('pages history backward via native descending thread/turns/list cursors', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    t.complete()
+    vi.mocked(t.conn.request)
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'turn-4',
+            status: 'completed',
+            items: [{ type: 'agentMessage', id: 'a4', text: 'fourth' }]
+          },
+          {
+            id: 'turn-3',
+            status: 'completed',
+            items: [{ type: 'agentMessage', id: 'a3', text: 'third' }]
+          }
+        ],
+        nextCursor: 'cursor-older'
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'turn-2',
+            status: 'completed',
+            items: [{ type: 'agentMessage', id: 'a2', text: 'second' }]
+          },
+          {
+            id: 'turn-1',
+            status: 'completed',
+            items: [{ type: 'agentMessage', id: 'a1', text: 'first' }]
+          }
+        ],
+        nextCursor: null
+      })
+
+    const newest = await t.agent.historyPage(ID, { limit: 2 })
+    expect(newest.hasMore).toBe(true)
+    expect(newest.cursor).toBe('cursor-older')
+    expect(newest.messages.filter((m) => m.type === 'text').map((m) => m.text)).toEqual([
+      'third',
+      'fourth'
+    ])
+    expect(t.conn.request).toHaveBeenCalledWith('thread/turns/list', {
+      threadId: ID,
+      sortDirection: 'desc',
+      itemsView: 'full',
+      limit: 2,
+      cursor: null
+    })
+
+    const older = await t.agent.historyPage(ID, { cursor: newest.cursor, limit: 2 })
+    expect(older.hasMore).toBe(false)
+    expect(older.cursor).toBeNull()
+    expect(older.messages.filter((m) => m.type === 'text').map((m) => m.text)).toEqual([
+      'first',
+      'second'
+    ])
+    expect(t.conn.request).toHaveBeenCalledWith('thread/turns/list', {
+      threadId: ID,
+      sortDirection: 'desc',
+      itemsView: 'full',
+      limit: 2,
+      cursor: 'cursor-older'
+    })
+  })
 })

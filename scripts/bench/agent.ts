@@ -7,6 +7,11 @@ import {
   type Item
 } from '../../src/renderer/src/features/agent-chat/model/transcript'
 import {
+  computeVirtualMetrics,
+  computeVirtualWindow,
+  projectTranscript
+} from '../../src/renderer/src/features/agent-chat/model/virtual'
+import {
   measureMetric,
   summarizeSamples,
   type BenchReport,
@@ -225,6 +230,53 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
         warm: summarizeSamples([Math.round((emittedBytes / 1024) * 100) / 100])
       },
       parseMetric
+    ]
+  })
+
+  // 4. Virtualized transcript windowing across an 800-turn conversation (50 scroll steps)
+  const longItems = buildTranscript(makeHistoryMessages(800))
+  const emptyAsks = new Set<string>()
+  let maxMountedRows = 0
+  const virtualMetric = await measureMetric({
+    name: 'virtual transcript project + 50 scroll frames (800 turns)',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: () => {
+      const t0 = performance.now()
+      const projected = projectTranscript(longItems, emptyAsks)
+      const metrics = computeVirtualMetrics(projected.rows, new Map())
+      let peak = 0
+      const maxScroll = Math.max(0, metrics.totalHeight - 640)
+      for (let step = 0; step < 50; step++) {
+        const y = (maxScroll * step) / 49
+        const win = computeVirtualWindow({
+          rows: projected.rows,
+          metrics,
+          scrollTop: y,
+          viewportHeight: 640,
+          indexByKey: projected.indexByKey
+        })
+        if (win.segments.length > peak) peak = win.segments.length
+      }
+      maxMountedRows = peak
+      return performance.now() - t0
+    }
+  })
+
+  scenarios.push({
+    id: 'agent-virtual-transcript',
+    title: 'Virtualized transcript projection and 50-frame scroll sweep (800 turns)',
+    params: { turns: 800, totalItems: longItems.length, maxMountedRows },
+    metrics: [
+      virtualMetric,
+      {
+        name: 'max mounted rows',
+        unit: 'count',
+        direction: 'lower-is-better',
+        warm: summarizeSamples([maxMountedRows])
+      }
     ]
   })
 

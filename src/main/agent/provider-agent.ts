@@ -244,6 +244,13 @@ export class ProviderAgent {
     this.check(ref)
     return this.primary.history(ref.id)
   }
+  historyPage(
+    ref: SessionRef,
+    opts?: { cursor?: string | null; limit?: number }
+  ): ReturnType<AgentService['historyPage']> {
+    this.check(ref)
+    return this.primary.historyPage(ref.id, opts)
+  }
   /** tag: the build, or `<build>#<lane>` for a variant lane, so lanes stay out of the panel's list. */
   async fork(ref: SessionRef, tag: string, point?: string): Promise<SessionRef> {
     this.check(ref)

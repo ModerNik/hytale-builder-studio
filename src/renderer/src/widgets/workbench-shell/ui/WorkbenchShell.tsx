@@ -28,7 +28,7 @@ import {
   type DockAction,
   type DockState
 } from '@/shared/lib/layout'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, panelCommandId, screenCommandId, useCommands } from '@/shared/lib/commands'
 import { WorkbenchContext } from '../model/context'
 import { useWindowChrome } from '../model/windowControls'
 import type { WorkbenchPanel } from './Dock'
@@ -144,41 +144,83 @@ export function WorkbenchShell({
     const at = screens.findIndex((s) => s.id === screen)
     onScreenChange(screens[(at + step + screens.length) % screens.length].id)
   }
-  useShortcuts(
+  useCommands(
     shortcuts
       ? [
           ...panels
             .filter((p) => p.keys)
             .map((p) => ({
+              id: panelCommandId(p.id),
               keys: p.keys!,
               label: p.title,
-              group: 'Panels',
+              category: 'Panels' as const,
+              scope: 'build' as const,
+              keywords: ['panel', 'dock', 'toggle', p.id, p.title.toLowerCase()],
+              icon: p.icon,
               run: () => dock({ type: 'toggle', id: p.id })
             })),
-          { keys: 'Ctrl+Tab', label: 'Next screen', group: 'Screens', run: () => go(1) },
-          { keys: 'Ctrl+Shift+Tab', label: 'Previous screen', group: 'Screens', run: () => go(-1) },
+          {
+            id: COMMAND_IDS.screenNext,
+            keys: 'Ctrl+Tab',
+            label: 'Next screen',
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            when: () => screens.length > 1,
+            palette: false,
+            run: () => go(1)
+          },
+          {
+            id: COMMAND_IDS.screenPrev,
+            keys: 'Ctrl+Shift+Tab',
+            label: 'Previous screen',
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            when: () => screens.length > 1,
+            palette: false,
+            run: () => go(-1)
+          },
           ...screens.slice(0, 7).map((s, i) => ({
+            id: screenCommandId(s.id),
             keys: `Ctrl+${SCREEN_KEYS[i]}`,
             label: s.label,
-            group: 'Screens',
-            hidden: true,
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            keywords: ['screen', 'tab', 'go to', s.id, s.label.toLowerCase()],
+            icon: s.icon,
+            inHelp: false,
+            palette: true,
+            order: i,
             run: () => onScreenChange(s.id)
           })),
           {
+            id: COMMAND_IDS.focusNextRegion,
             keys: 'F6',
             label: 'Next region',
-            group: 'Focus',
+            category: 'Focus' as const,
+            scope: 'global' as const,
             inFields: true,
+            palette: false,
             run: () => cycleRegion(false)
           },
           {
+            id: COMMAND_IDS.focusPrevRegion,
             keys: 'Shift+F6',
             label: 'Previous region',
-            group: 'Focus',
+            category: 'Focus' as const,
+            scope: 'global' as const,
             inFields: true,
+            palette: false,
             run: () => cycleRegion(true)
           },
-          { keys: '?', label: 'Keyboard shortcuts', group: 'Help', run: () => setHelp(true) }
+          {
+            id: COMMAND_IDS.helpShortcuts,
+            keys: '?',
+            label: 'Keyboard shortcuts',
+            category: 'Help' as const,
+            scope: 'global' as const,
+            keywords: ['help', 'hotkeys', 'keys', 'bindings', 'shortcuts'],
+            run: () => setHelp(true)
+          }
         ]
       : []
   )

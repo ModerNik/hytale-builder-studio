@@ -6,7 +6,7 @@ import type { FluidInfo, HitboxBox } from '@shared/api'
 import { cellDisplayLabel, isAirCell, parseCellState, type EditFluid } from '@shared/hytale-edits'
 import { verifyRotation } from '@shared/hytale-math'
 import { studio } from '@/shared/api/studio'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, editorToolCommandId, useCommands } from '@/shared/lib/commands'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { keyCell } from '@/entities/viewer/model/edits'
 import { distanceOf, spanOf, type Measure } from '@/entities/viewer/model/ruler'
@@ -640,100 +640,129 @@ export function useBlockEditor({
   )
 
   const keysOn = editable && active
-  useShortcuts([
+  useCommands([
     keysOn && {
+      id: COMMAND_IDS.editorUndo,
       keys: 'Ctrl+Z',
       label: 'Undo hand edit',
-      group: 'Editor',
-      run: undo,
+      category: 'Editor' as const,
+      scope: 'editor' as const,
+      keywords: ['undo', 'revert', 'edit', 'blocks'],
+      enabled: () => history.cursor > 0,
+      run: () => undo(),
       inFields: false
     },
     keysOn && {
+      id: COMMAND_IDS.editorRedo,
       keys: 'Ctrl+Y',
+      altKeys: ['Ctrl+Shift+Z'],
       label: 'Redo hand edit',
-      group: 'Editor',
-      run: redo,
+      category: 'Editor' as const,
+      scope: 'editor' as const,
+      keywords: ['redo', 'edit', 'blocks'],
+      enabled: () => history.cursor < history.edits.length,
+      run: () => redo(),
       inFields: false
-    },
-    keysOn && {
-      keys: 'Ctrl+Shift+Z',
-      label: 'Redo hand edit',
-      group: 'Editor',
-      run: redo,
-      inFields: false,
-      hidden: true
     },
     ...TOOLS.map(
       (t) =>
         keysOn &&
         !!t.keys && {
+          id: editorToolCommandId(t.id),
           keys: t.keys,
           label: `${t.label} tool`,
-          group: 'Editor',
+          category: 'Editor' as const,
+          scope: 'editor' as const,
+          keywords: ['tool', 'editor', t.id, t.label.toLowerCase()],
+          icon: t.icon,
           run: () => setTool(t.id)
         }
     ),
     keysOn &&
       tool === 'select' &&
       !!selection && {
+        id: COMMAND_IDS.editorEraseSelection,
         keys: 'Delete',
         label: 'Erase the selection',
-        group: 'Editor',
-        run: eraseSelection
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        keywords: ['delete', 'erase', 'clear', 'selection'],
+        run: () => eraseSelection()
       },
     keysOn &&
       sized(tool) && {
+        id: COMMAND_IDS.editorBrushSmaller,
         keys: '-',
         label: 'Smaller brush',
-        group: 'Editor',
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
         run: () => setAllOptions((o) => resize(o, tool, -1))
       },
     keysOn &&
       sized(tool) && {
+        id: COMMAND_IDS.editorBrushBigger,
         keys: '=',
         label: 'Bigger brush',
-        group: 'Editor',
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
         run: () => setAllOptions((o) => resize(o, tool, 1))
       },
     keysOn &&
       !!tbox && {
+        id: COMMAND_IDS.editorTurnCcw,
         keys: 'Q',
         label: 'Turn the selection anticlockwise',
-        group: 'Editor',
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
         run: () => transform.onTurn(-1)
       },
     keysOn &&
       !!tbox && {
+        id: COMMAND_IDS.editorTurnCw,
         keys: 'R',
         label: 'Turn the selection clockwise',
-        group: 'Editor',
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
         run: () => transform.onTurn(1)
       },
     keysOn &&
       !!tchanges && {
+        id: COMMAND_IDS.editorApplyTransform,
         keys: 'Enter',
         label: 'Apply the transform',
-        group: 'Editor',
-        run: (e) => {
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
+        run: ({ event }) => {
           // Enter on a focused button presses that button
-          const b = e.target instanceof HTMLElement ? e.target.closest('button, a') : null
+          const b = event?.target instanceof HTMLElement ? event.target.closest('button, a') : null
           if (b instanceof HTMLElement) return b.click()
           applyTransform()
         }
       },
     keysOn &&
       !!tchanges && {
+        id: COMMAND_IDS.editorCancelTransform,
         keys: 'Escape',
         label: 'Cancel the transform',
-        group: 'Editor',
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
         run: () => setMoves(STILL)
       },
     keysOn &&
       stroking && {
+        id: COMMAND_IDS.editorCancelStroke,
         keys: 'Escape',
         label: 'Cancel the stroke',
-        group: 'Editor',
-        run: cancelStroke
+        category: 'Editor' as const,
+        scope: 'editor' as const,
+        palette: false,
+        run: () => cancelStroke()
       }
   ])
 

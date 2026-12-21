@@ -16,9 +16,12 @@ export function ShortcutsDialog({
   onOpenChange: (open: boolean) => void
   container?: HTMLElement | null
   /** Rows that are not single registrations, e.g. `Ctrl+1` "Screen by position (Ctrl 1 to 7)". */
-  extra?: { keys: string; label: string; group: string }[]
+  extra?: { id?: string; keys: string; label: string; group: string; enabled?: boolean }[]
 }): ReactElement {
-  const list = [...useShortcutList(), ...extra]
+  const list: { id?: string; keys: string; label: string; group: string; enabled?: boolean }[] = [
+    ...useShortcutList(),
+    ...extra
+  ]
   const groups = [...new Set(list.map((s) => s.group))]
   const returnFocus = useReturnFocus()
   return (
@@ -52,10 +55,12 @@ export function ShortcutsDialog({
                     .filter((s) => s.group === g)
                     .map((s) => (
                       <div
-                        key={s.keys}
+                        key={s.id ?? s.keys}
                         className="flex min-h-(--density-row) items-center justify-between gap-4"
                       >
-                        <dt>{s.label}</dt>
+                        <dt className={s.enabled === false ? 'text-fg-muted' : undefined}>
+                          {s.label}
+                        </dt>
                         <dd>
                           <Kbd keys={s.keys} className="pointer-coarse:inline-flex" />
                         </dd>

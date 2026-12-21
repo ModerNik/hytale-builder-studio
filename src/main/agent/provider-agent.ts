@@ -25,7 +25,7 @@ import { CliLogin, signedIn } from './provider-setup'
 import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
 import { AntigravityAgent } from './antigravity-agent'
 import { CAPABILITIES, PROVIDERS } from '@shared/constants'
-import { AgentCheckpoints } from './agent-checkpoints'
+import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
@@ -42,7 +42,7 @@ export class ProviderAgent {
   private provider: Provider
   // least recently sent first, so eviction takes the first idle one
   private threads = new Map<string, Service>()
-  private checkpoints = new AgentCheckpoints()
+  private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
   private toolOutputs: ToolOutputStore
 
@@ -52,6 +52,8 @@ export class ProviderAgent {
     private openAuth: (url: string) => Promise<void>
   ) {
     this.provider = d.settings().provider
+    this.checkpoints = new AgentCheckpoints({ storeDir: join(home, 'checkpoints') })
+    void this.checkpoints.recoverInterruptedRestores().catch(() => undefined)
     this.toolOutputs = new ToolOutputStore({
       spillDir: join(home, 'tool-outputs'),
       reloadFromSession: async (ref, toolId) => {
@@ -196,7 +198,13 @@ export class ProviderAgent {
       throw new Error('This session is already open in another thread. Switch to that thread.')
     let s = this.threads.get(thread)
     if (s && working(s.state)) {
-      if (s instanceof AgentService) this.checkpoints.cancel(thread)
+      if (s instanceof AgentService) {
+        this.checkpoints.invalidate(
+          thread,
+          'concurrent',
+          'A follow-up message ran before the previous turn finished.'
+        )
+      }
       return s.send(a)
     }
     if (!s || s.state.status === 'off') this.makeRoom()
@@ -207,7 +215,7 @@ export class ProviderAgent {
       const isolated = ![...this.threads].some(
         ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
       )
-      this.checkpoints.start(thread, this.d.settings().workspace, a.build, isolated)
+      await this.checkpoints.start(thread, this.d.settings().workspace, a.build, isolated)
     }
     try {
       return await s.send(a)
@@ -318,15 +326,45 @@ export class ProviderAgent {
     if (!this.capabilities.fork)
       throw new Error('Forking conversations is unavailable for this provider.')
     if (point) this.assertIdleSession(ref, 'forking')
-    return { provider: this.provider, id: await this.primary.fork(ref.id, tag, point) }
+    const sourcePoints =
+      this.capabilities.checkpoints && !tag.includes('#') && !point
+        ? await this.primary.rewindPoints(ref.id).catch(() => null)
+        : null
+    const id = await this.primary.fork(ref.id, tag, point)
+    if (sourcePoints?.length) {
+      const forkedPoints = await this.primary.rewindPoints(id).catch(() => null)
+      if (forkedPoints && forkedPoints.length === sourcePoints.length) {
+        await this.checkpoints
+          .aliasSessionTurns(
+            this.d.settings().workspace,
+            tag,
+            ref.id,
+            id,
+            sourcePoints.map((p, idx) => [p.id, forkedPoints[idx].id] as const)
+          )
+          .catch(() => undefined)
+      }
+    }
+    return { provider: this.provider, id }
   }
 
-  async rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]> {
+  async rewindPoints(ref: SessionRef, build?: string): Promise<AgentRewindPoint[]> {
     this.check(ref)
     if (!this.capabilities.rewind)
       throw new Error('Rewinding conversations is unavailable for this provider.')
     this.assertIdleSession(ref)
-    return this.primary.rewindPoints(ref.id)
+    const points = await this.primary.rewindPoints(ref.id)
+    if (!build || !this.capabilities.checkpoints || !points.length) return points
+    const statusByTurn = await this.checkpoints.describeTurns(
+      this.d.settings().workspace,
+      build,
+      ref.id,
+      points.map((p) => p.id)
+    )
+    return points.map((p) => ({
+      ...p,
+      checkpoint: statusByTurn[p.id]
+    }))
   }
 
   private assertIdleSession(ref: SessionRef, action = 'rewinding'): void {
@@ -335,11 +373,17 @@ export class ProviderAgent {
       throw new Error(`Wait for the current turn to finish before ${action}.`)
   }
 
-  private async rewindTurns(ref: SessionRef, point: string): Promise<string[]> {
+  private async rewindTurns(
+    ref: SessionRef,
+    point: string
+  ): Promise<{ turns: string[]; keptTurns: string[] }> {
     const points = await this.rewindPoints(ref)
     const at = points.findIndex((p) => p.id === point)
     if (at < 0) throw new Error('That turn is no longer in the conversation.')
-    return points.slice(at).map((p) => p.id)
+    return {
+      turns: points.slice(at).map((p) => p.id),
+      keptTurns: points.slice(0, at).map((p) => p.id)
+    }
   }
 
   async rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview> {
@@ -348,8 +392,13 @@ export class ProviderAgent {
     if (!this.capabilities.checkpoints)
       return { files: [], unavailable: 'File checkpoints are unavailable for this provider.' }
     try {
-      const turns = await this.rewindTurns(ref, point)
-      const { files } = this.checkpoints.plan(this.d.settings().workspace, build, ref.id, turns)
+      const { turns } = await this.rewindTurns(ref, point)
+      const { files } = await this.checkpoints.plan(
+        this.d.settings().workspace,
+        build,
+        ref.id,
+        turns
+      )
       return { files, unavailable: null }
     } catch (e) {
       return { files: [], unavailable: e instanceof Error ? e.message : String(e) }
@@ -378,26 +427,42 @@ export class ProviderAgent {
     const service = this.primary
     try {
       const workspace = this.d.settings().workspace
-      const turns = files ? await this.rewindTurns(ref, point) : []
-      const plan = (): ReturnType<AgentCheckpoints['plan']> => {
+      const { turns, keptTurns } = files
+        ? await this.rewindTurns(ref, point)
+        : { turns: [] as string[], keptTurns: [] as string[] }
+      const plan = async (): Promise<CheckpointPlan> => {
         assertIdle()
         if ([...this.threads.values()].some((t) => t.state.build === build && working(t.state)))
           throw new Error('Wait for active turns on this build to finish.')
         return this.checkpoints.plan(workspace, build, ref.id, turns)
       }
-      const verify = (): ReturnType<AgentCheckpoints['plan']> => {
-        const current = plan()
+      const verify = async (): Promise<CheckpointPlan> => {
+        const current = await plan()
         if (JSON.stringify(current.files) !== JSON.stringify(files))
           throw new Error('The file checkpoint changed. Preview it again.')
         return current
       }
-      if (files) verify()
+      if (files) await verify()
       const id = await service.rewind(ref.id, build, point)
       try {
-        if (files) verify().apply()
+        if (files) await (await verify()).apply()
       } catch (e) {
         if (id) await service.remove(id).catch(() => undefined)
         throw e
+      }
+      if (id && files && keptTurns.length > 0) {
+        const forkedPoints = await service.rewindPoints(id).catch(() => null)
+        if (forkedPoints && forkedPoints.length === keptTurns.length) {
+          await this.checkpoints
+            .aliasSessionTurns(
+              workspace,
+              build,
+              ref.id,
+              id,
+              keptTurns.map((srcTurn, idx) => [srcTurn, forkedPoints[idx].id] as const)
+            )
+            .catch(() => undefined)
+        }
       }
       return id ? { provider: ref.provider, id } : null
     } finally {
@@ -413,6 +478,7 @@ export class ProviderAgent {
     if (this.liveIn(ref.id)) throw new Error('Close the thread using this session first.')
     await this.primary.remove(ref.id)
     this.toolOutputs.clearScope(`session:${ref.provider}:${ref.id}`)
+    await this.checkpoints.removeSession(ref.id).catch(() => undefined)
   }
   models(): ReturnType<AgentService['models']> {
     return this.primary.models()

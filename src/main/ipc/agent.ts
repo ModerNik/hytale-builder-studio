@@ -1,5 +1,6 @@
 import { clipboard, dialog } from 'electron'
 import { writeFile } from 'fs/promises'
+import { DEFAULT_MAX_ENTRIES } from '../agent/agent-checkpoints'
 import { installProvider } from '../agent/provider-setup'
 import { resetClaudeDetection } from '../app/settings'
 import { join } from 'path'
@@ -105,11 +106,18 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     build: z.string().min(1),
     point: z.string().min(1)
   })
-  handle('agent:rewindPoints', SessionRefSchema, (ref) => agent.rewindPoints(ref))
+  handle(
+    'agent:rewindPoints',
+    z.union([
+      SessionRefSchema.transform((ref) => ({ ref, build: undefined as string | undefined })),
+      z.object({ ref: SessionRefSchema, build: z.string().min(1).optional() })
+    ]),
+    (a) => agent.rewindPoints(a.ref, a.build)
+  )
   handle('agent:rewindPreview', rewindPoint, (a) => agent.rewindPreview(a.ref, a.build, a.point))
   handle(
     'agent:rewind',
-    rewindPoint.extend({ files: z.array(z.string()).max(2000).nullable() }),
+    rewindPoint.extend({ files: z.array(z.string()).max(DEFAULT_MAX_ENTRIES).nullable() }),
     (a) =>
       agent.rewind(a.ref, a.build, a.point, a.files, () => {
         idle(a.build)

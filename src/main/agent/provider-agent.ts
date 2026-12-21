@@ -27,11 +27,24 @@ import { AntigravityAgent } from './antigravity-agent'
 import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
+import {
+  ReplayServiceProxy,
+  resolveReplayEnv,
+  type ReplayConfig,
+  type ReplayStoreHandle
+} from './replay-proxy'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
 const MAX_LIVE = 4
-export type Service = AgentService | CodexAgent | AntigravityAgent
+export type Service = AgentService | CodexAgent | AntigravityAgent | ReplayServiceProxy
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
+
+export interface ProviderAgentOptions {
+  /** Must be false in packaged builds so `BS_PROVIDER_REPLAY` can never activate in production. */
+  allowReplay?: boolean
+  /** Explicit development/test replay configuration overriding `BS_PROVIDER_REPLAY`. */
+  replay?: ReplayConfig | null
+}
 
 /** Dispatch at the process boundary, one service per Agent panel thread (like VariantService lanes).
  * The primary service never sends: it owns Codex sign-in, stored sessions and models. VariantService lanes are
@@ -45,13 +58,20 @@ export class ProviderAgent {
   private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
   private toolOutputs: ToolOutputStore
+  private replayConfig: ReplayConfig | null
+  private replayStore: ReplayStoreHandle = {}
 
   constructor(
     private d: AgentDeps,
     private home: string,
-    private openAuth: (url: string) => Promise<void>
+    private openAuth: (url: string) => Promise<void>,
+    options?: ProviderAgentOptions
   ) {
     this.provider = d.settings().provider
+    const allowReplay = options?.allowReplay ?? false
+    this.replayConfig = allowReplay
+      ? (options?.replay ?? resolveReplayEnv(process.env, true))
+      : null
     this.checkpoints = new AgentCheckpoints({ storeDir: join(home, 'checkpoints') })
     void this.checkpoints.recoverInterruptedRestores().catch(() => undefined)
     this.toolOutputs = new ToolOutputStore({
@@ -76,6 +96,16 @@ export class ProviderAgent {
   ): Service {
     if (lane && !CAPABILITIES[this.provider].variants)
       throw new Error('The selected provider cannot isolate parallel variant edits.')
+    if (this.replayConfig) {
+      return new ReplayServiceProxy(
+        { ...this.d, emit, checkpoint },
+        this.provider,
+        join(this.home, 'replay'),
+        lane,
+        this.replayConfig,
+        this.replayStore
+      )
+    }
     if (this.provider === 'antigravity')
       return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
     return this.provider === 'claude'
@@ -135,6 +165,9 @@ export class ProviderAgent {
   }
   get selected(): Provider {
     return this.provider
+  }
+  get isReplay(): boolean {
+    return this.replayConfig !== null
   }
   get capabilities(): AgentCapabilities {
     return this.primary.capabilities ?? CAPABILITIES[this.provider]
@@ -484,6 +517,7 @@ export class ProviderAgent {
     return this.primary.models()
   }
   login(): Promise<void> {
+    if (this.replayConfig) return Promise.resolve()
     if (this.busy()) throw new Error('Finish active turns or sign-in first.')
     const s = this.d.settings()
     if (this.provider === 'claude') {
@@ -500,10 +534,18 @@ export class ProviderAgent {
     throw new Error('This provider has no sign-in.')
   }
   cancelLogin(): Promise<void> {
+    if (this.replayConfig) return Promise.resolve()
     this.cliLogin.cancel()
     return this.primary instanceof CodexAgent ? this.primary.cancelLogin() : Promise.resolve()
   }
   async diagnose(only?: Provider): Promise<ProviderDiagnostic[]> {
+    if (this.replayConfig) {
+      return (only ? [only] : PROVIDERS).map((provider) => ({
+        provider,
+        ok: true,
+        detail: 'Replay fixture active (development only; no live agent account).'
+      }))
+    }
     const s = this.d.settings()
     return Promise.all(
       (only ? [only] : PROVIDERS).map(async (provider) => {

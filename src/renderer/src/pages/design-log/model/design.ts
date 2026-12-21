@@ -24,7 +24,6 @@ export const writeDesign = (name: string, base: string, md: string): Promise<voi
 export function designSaved(name: string): void {
   void queryClient.invalidateQueries({ queryKey: ['design', name] })
   void queryClient.invalidateQueries({ queryKey: ['rounds', name] })
-  void queryClient.invalidateQueries({ queryKey: ['builds'] })
 }
 
 export async function revealDesign(name: string): Promise<void> {

@@ -157,7 +157,23 @@ describe('render IPC handlers', () => {
     })
     expect(relThumb).toBe('builds/castle/out/v2_3d/preview.png')
     expect(existsSync(join(root, 'builds', 'castle', 'out', 'v2_3d', 'preview.png'))).toBe(true)
-    expect(broadcast).toHaveBeenCalledWith('builds:changed')
+    expect(broadcast).toHaveBeenCalledWith(
+      'builds:changed',
+      expect.objectContaining({
+        kind: 'delta',
+        changes: [
+          expect.objectContaining({
+            build: 'castle',
+            areas: ['summary', 'out'],
+            events: ['ipc'],
+            summary: expect.objectContaining({
+              name: 'castle',
+              preview: 'builds/castle/out/v2_3d/preview.png'
+            })
+          })
+        ]
+      })
+    )
 
     const relSheet = await savePreview({
       build: 'castle',

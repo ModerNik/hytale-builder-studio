@@ -466,7 +466,6 @@ export function useExport(name: string) {
       try {
         await studio.ship.results(name, designTitle, designRows)
         void queryClient.invalidateQueries({ queryKey: ['design', name] })
-        void queryClient.invalidateQueries({ queryKey: ['builds'] })
         if (gitOk) {
           const gitResult = await studio.ship.commit(name, commitMessage)
           gitOutput = gitResult.output

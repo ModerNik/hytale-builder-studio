@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import { type Job, type JobUpdate, type McbEvent } from '@shared/api'
 import { MAX_JOB_LOG, MAX_JOBS } from '@shared/constants'
-import { queryClient, studio } from '@/shared/api/studio'
+import { studio } from '@/shared/api/studio'
 
 interface JobStore {
   jobs: Job[] // newest first
@@ -63,7 +63,6 @@ void studio.jobs
   .then((snapshot) => useJobs.setState((s) => ({ jobs: mergeJobsSnapshot(s.jobs, snapshot) })))
 studio.jobs.onUpdate((u) => {
   useJobs.getState().apply(u)
-  if (u.kind === 'end') void queryClient.invalidateQueries({ queryKey: ['builds'] })
 })
 
 /** The newest job of a build, and what its events say. */

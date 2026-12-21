@@ -2,10 +2,14 @@
 import { watch, type FSWatcher } from 'chokidar'
 import { existsSync, readFileSync } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
-import { dirname, join, posix } from 'path'
+import { dirname, isAbsolute, join, posix, relative } from 'path'
 import {
   ProjectMetaSchema,
   ProjectNameSchema,
+  type BuildChange,
+  type BuildChangeArea,
+  type BuildChangeEventKind,
+  type BuildsChangedEvent,
   type BuildSummary,
   type HytalePatchline,
   type Round
@@ -243,8 +247,16 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   }
 }
 
-/** builds/<name> with a build.py or DESIGN.md; folders starting with _ hold more builds one level down. */
-export async function listBuilds(repo: string): Promise<BuildSummary[]> {
+export function compareBuildSummaries(a: BuildSummary, b: BuildSummary): number {
+  return b.mtime - a.mtime || a.name.localeCompare(b.name)
+}
+
+function isBuildRoot(repo: string, name: string): boolean {
+  const dir = join(repo, 'builds', name)
+  return ['build.py', 'DESIGN.md'].some((f) => existsSync(join(dir, f)))
+}
+
+async function listBuildNames(repo: string): Promise<string[]> {
   if (!repo) return []
   const root = join(repo, 'builds')
   const names: string[] = []
@@ -253,14 +265,38 @@ export async function listBuilds(repo: string): Promise<BuildSummary[]> {
     if (d.startsWith('_')) names.push(...(await dirs(join(root, d))).map((s) => `${d}/${s}`))
     else names.push(d)
   }
-  const real = names.filter((n) =>
-    ['build.py', 'DESIGN.md'].some((f) => existsSync(join(root, n, f)))
-  )
-  return (await Promise.all(real.map((n) => summary(repo, n)))).sort((a, b) => b.mtime - a.mtime)
+  return names.filter((n) => isValidBuildName(n) && isBuildRoot(repo, n))
+}
+
+export async function readBuildSummary(
+  repo: string,
+  name: string,
+  onSummaryRead?: (build: string) => void
+): Promise<BuildSummary | null> {
+  if (!repo || !isValidBuildName(name)) return null
+  const dir = under(repo, posix.join('builds', name))
+  if (!dir || !existsSync(dir) || !isBuildRoot(repo, name)) return null
+  onSummaryRead?.(name)
+  return summary(repo, name)
+}
+
+/** builds/<name> with a build.py or DESIGN.md; folders starting with _ hold more builds one level down. */
+export async function listBuilds(repo: string): Promise<BuildSummary[]> {
+  const real = await listBuildNames(repo)
+  return (await Promise.all(real.map((n) => summary(repo, n)))).sort(compareBuildSummaries)
 }
 
 const ARCHIVE = '_archive'
 const BUILD_SEG_RE = /^[\w.-]+$/
+const IGNORED_SEGMENTS = new Set(['__pycache__', '.cache', '.diff', '.parts', 'node_modules'])
+export const ALL_BUILD_AREAS: readonly BuildChangeArea[] = [
+  'summary',
+  'design',
+  'review',
+  'refs',
+  'out',
+  'site'
+]
 const VERSION_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.(?:prefab\.json|lpf)$/
 const SHEET_PATH_RE = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/((?:[\w.-]+\/)*[\w.-]+)\.png$/
 
@@ -328,9 +364,13 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
 export async function renameBuild(repo: string, name: string, to: string): Promise<string> {
   const clean = ProjectNameSchema.parse(to)
   buildDir(repo, name)
-  const existing = await listBuilds(repo)
+  const existing = await listBuildNames(repo)
   const target = normalizeProjectName(clean)
-  if (existing.some((b) => b.name !== name && normalizeProjectName(b.displayName) === target))
+  if (
+    existing.some(
+      (b) => b !== name && normalizeProjectName(readProjectDisplayName(repo, b)) === target
+    )
+  )
     throw new Error(`${clean} already exists`)
   writeProjectDisplayName(repo, name, clean)
   return name
@@ -367,21 +407,193 @@ export async function outSize(repo: string, name: string): Promise<number> {
   return walk(join(buildDir(repo, name), 'out'))
 }
 
+export interface RawWatchEvent {
+  event: BuildChangeEventKind
+  path: string
+}
+
+export type ClassifiedWorkspaceChange =
+  | { kind: 'ignore' }
+  | { kind: 'ambiguous' }
+  | { kind: 'build'; build: string; areas: BuildChangeArea[]; event: BuildChangeEventKind }
+
+const DEFAULT_MAX_DELTA_BUILDS = 32
+const DEFAULT_DEBOUNCE_MS = 300
+const DEFAULT_STABILITY_MS = 400
+const DEFAULT_RECOVERY_DELAY_MS = 1000
+
+/** Classifies a chokidar path under `builds/` into an ignored event, a specific build & area, or an ambiguous full refresh. */
+export function classifyWorkspacePath(
+  buildsRoot: string,
+  event: BuildChangeEventKind,
+  filePath: string
+): ClassifiedWorkspaceChange {
+  const rel = relative(buildsRoot, filePath).replace(/\\/g, '/')
+  if (rel === '' || rel === '.') return { kind: 'ambiguous' }
+  if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return { kind: 'ignore' }
+  const parts = rel.split('/').filter(Boolean)
+  if (parts.length === 0) return { kind: 'ambiguous' }
+  if (parts.some((seg) => IGNORED_SEGMENTS.has(seg))) return { kind: 'ignore' }
+  if (parts[0] === ARCHIVE || parts[0].startsWith('.')) return { kind: 'ignore' }
+
+  const isDirEvent = event === 'addDir' || event === 'unlinkDir'
+  let build: string
+  let sub: string[]
+  if (parts[0].startsWith('_')) {
+    if (parts.length === 1) return isDirEvent ? { kind: 'ambiguous' } : { kind: 'ignore' }
+    if (parts[1].startsWith('.')) return { kind: 'ignore' }
+    build = `${parts[0]}/${parts[1]}`
+    if (!isValidBuildName(build)) return { kind: 'ignore' }
+    if (parts.length === 2) {
+      return isDirEvent
+        ? { kind: 'build', build, areas: [...ALL_BUILD_AREAS], event }
+        : { kind: 'ignore' }
+    }
+    sub = parts.slice(2)
+  } else {
+    build = parts[0]
+    if (!isValidBuildName(build)) return { kind: 'ignore' }
+    if (parts.length === 1) {
+      return isDirEvent
+        ? { kind: 'build', build, areas: [...ALL_BUILD_AREAS], event }
+        : { kind: 'ignore' }
+    }
+    sub = parts.slice(1)
+  }
+
+  const top = sub[0]
+  if (top === 'DESIGN.md') return { kind: 'build', build, areas: ['summary', 'design'], event }
+  if (top === 'build.py' || top === PROJECT_META_FILE || top === 'hytale.json')
+    return { kind: 'build', build, areas: ['summary'], event }
+  if (top === 'out') return { kind: 'build', build, areas: ['summary', 'out'], event }
+  if (top === 'review') return { kind: 'build', build, areas: ['review'], event }
+  if (top === 'refs') return { kind: 'build', build, areas: ['refs'], event }
+  if (top === 'data' && (sub.length === 1 || sub[1] === 'site.json'))
+    return { kind: 'build', build, areas: ['site'], event }
+  return { kind: 'ignore' }
+}
+
+export type CoalescedWorkspaceBatch =
+  | { kind: 'empty' }
+  | { kind: 'full'; reason: 'ambiguous' }
+  | {
+      kind: 'delta'
+      entries: Map<string, { areas: Set<BuildChangeArea>; events: Set<BuildChangeEventKind> }>
+    }
+
+/** Coalesces a burst of raw filesystem events by build id, falling back to full refresh on ambiguity or burst overflow. */
+export function coalesceWorkspaceEvents(
+  buildsRoot: string,
+  rawEvents: readonly RawWatchEvent[],
+  maxDeltaBuilds = DEFAULT_MAX_DELTA_BUILDS
+): CoalescedWorkspaceBatch {
+  const entries = new Map<
+    string,
+    { areas: Set<BuildChangeArea>; events: Set<BuildChangeEventKind> }
+  >()
+  for (const raw of rawEvents) {
+    const classified = classifyWorkspacePath(buildsRoot, raw.event, raw.path)
+    if (classified.kind === 'ignore') continue
+    if (classified.kind === 'ambiguous') return { kind: 'full', reason: 'ambiguous' }
+    let entry = entries.get(classified.build)
+    if (!entry) {
+      entry = { areas: new Set(), events: new Set() }
+      entries.set(classified.build, entry)
+      if (entries.size > maxDeltaBuilds) return { kind: 'full', reason: 'ambiguous' }
+    }
+    for (const area of classified.areas) entry.areas.add(area)
+    entry.events.add(classified.event)
+  }
+  return entries.size === 0 ? { kind: 'empty' } : { kind: 'delta', entries }
+}
+
+/** Resolves a burst of raw filesystem events into a typed `BuildsChangedEvent`, reading summaries only for affected builds. */
+export async function resolveWorkspaceChanges(
+  repo: string,
+  rawEvents: readonly RawWatchEvent[],
+  options: { maxDeltaBuilds?: number; onSummaryRead?: (build: string) => void } = {}
+): Promise<BuildsChangedEvent | null> {
+  if (!repo || rawEvents.length === 0) return null
+  const batch = coalesceWorkspaceEvents(
+    join(repo, 'builds'),
+    rawEvents,
+    options.maxDeltaBuilds ?? DEFAULT_MAX_DELTA_BUILDS
+  )
+  if (batch.kind === 'empty') return null
+  if (batch.kind === 'full') return batch
+  const changes: BuildChange[] = await Promise.all(
+    [...batch.entries.entries()].map(async ([build, entry]) => {
+      const areas = [...entry.areas]
+      const events = [...entry.events]
+      if (entry.areas.has('summary') || entry.areas.has('out')) {
+        const s = await readBuildSummary(repo, build, options.onSummaryRead)
+        return { build, summary: s, areas, events }
+      }
+      return { build, areas, events }
+    })
+  )
+  return { kind: 'delta', changes }
+}
+
+/** Builds an immediate typed delta event for a single IPC-mutated build (reading at most one summary). */
+export async function createBuildDeltaEvent(
+  repo: string,
+  build: string,
+  areas: readonly BuildChangeArea[],
+  event: BuildChangeEventKind = 'ipc',
+  onSummaryRead?: (build: string) => void
+): Promise<BuildsChangedEvent> {
+  const uniqueAreas = [...new Set(areas)]
+  const needsSummary = uniqueAreas.includes('summary') || uniqueAreas.includes('out')
+  const s = needsSummary ? await readBuildSummary(repo, build, onSummaryRead) : undefined
+  return {
+    kind: 'delta',
+    changes: [
+      {
+        build,
+        ...(needsSummary ? { summary: s } : {}),
+        areas: uniqueAreas,
+        events: [event]
+      }
+    ]
+  }
+}
+
+export interface ProjectServiceOptions {
+  debounceMs?: number
+  maxDeltaBuilds?: number
+  stabilityThresholdMs?: number
+  recoveryDelayMs?: number
+  onSummaryRead?: (build: string) => void
+}
+
 export class ProjectService {
   private watcher: FSWatcher | null = null
   private timer: NodeJS.Timeout | undefined
+  private recoveryTimer: NodeJS.Timeout | undefined
   private epoch = 0
+  private repo = ''
+  private pending: RawWatchEvent[] = []
+  private flushChain: Promise<void> = Promise.resolve()
 
-  constructor(private changed: () => void) {}
+  constructor(
+    private changed: (event: BuildsChangedEvent) => void,
+    private options: ProjectServiceOptions = {}
+  ) {}
 
   async watch(repo: string): Promise<void> {
     const epoch = ++this.epoch
+    this.repo = repo
+    this.clearPending()
     await this.closeWatcher()
     if (epoch !== this.epoch || !repo || !existsSync(join(repo, 'builds'))) return
     const watcher = watch(join(repo, 'builds'), {
       ignoreInitial: true,
-      depth: 3, // builds/<name>/out/<stem>_3d/sheet.png
-      awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
+      depth: 4, // builds/<group>/<name>/out/<stem>_3d/sheet.png
+      awaitWriteFinish: {
+        stabilityThreshold: this.options.stabilityThresholdMs ?? DEFAULT_STABILITY_MS,
+        pollInterval: 100
+      },
       ignored: (p) => /[\\/](__pycache__|\.cache|\.diff|\.parts|node_modules)([\\/]|$)/.test(p)
     })
     if (epoch !== this.epoch) {
@@ -389,16 +601,96 @@ export class ProjectService {
       return
     }
     this.watcher = watcher
-    watcher.on('all', () => {
+    watcher.on('all', (event, filePath) => {
       if (epoch !== this.epoch) return
-      clearTimeout(this.timer)
-      this.timer = setTimeout(this.changed, 300)
+      if (
+        event === 'add' ||
+        event === 'change' ||
+        event === 'unlink' ||
+        event === 'addDir' ||
+        event === 'unlinkDir'
+      ) {
+        this.record(event, filePath)
+      }
+    })
+    watcher.on('error', () => {
+      if (epoch !== this.epoch) return
+      this.handleWatcherError(epoch, repo)
     })
   }
 
-  private async closeWatcher(): Promise<void> {
+  /** Records a raw watcher event into the current debounce window (exposed for deterministic tests). */
+  record(event: BuildChangeEventKind, filePath: string): void {
+    if (!this.repo) return
+    const classified = classifyWorkspacePath(join(this.repo, 'builds'), event, filePath)
+    if (classified.kind === 'ignore') return
+    this.pending.push({ event, path: filePath })
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      void this.flush()
+    }, this.options.debounceMs ?? DEFAULT_DEBOUNCE_MS)
+  }
+
+  /** Resolves and emits any queued changes in serialized order. */
+  flush(): Promise<void> {
+    const run = this.flushChain.then(() => this.flushNow())
+    this.flushChain = run.catch(() => {})
+    return run
+  }
+
+  private async flushNow(): Promise<void> {
     clearTimeout(this.timer)
     this.timer = undefined
+    const epoch = this.epoch
+    const repo = this.repo
+    if (!repo || this.pending.length === 0) return
+    const batch = this.pending
+    this.pending = []
+    const resolvedEvent = await resolveWorkspaceChanges(repo, batch, {
+      maxDeltaBuilds: this.options.maxDeltaBuilds,
+      onSummaryRead: this.options.onSummaryRead
+    })
+    if (epoch !== this.epoch || !resolvedEvent) return
+    this.changed(resolvedEvent)
+  }
+
+  /** Emits an immediate delta for an IPC-mutated build without waiting for the filesystem debounce. */
+  async notifyBuild(repo: string, build: string, areas: readonly BuildChangeArea[]): Promise<void> {
+    if (!repo) return
+    const epoch = this.epoch
+    const event = await createBuildDeltaEvent(repo, build, areas, 'ipc', this.options.onSummaryRead)
+    if (this.repo && repo !== this.repo) return
+    if (epoch !== this.epoch) return
+    this.changed(event)
+  }
+
+  /** Recovers from a watcher error by emitting full reconciliation and re-establishing the watcher. */
+  handleWatcherError(epoch = this.epoch, repo = this.repo): void {
+    if (epoch !== this.epoch || !repo || this.recoveryTimer) return
+    this.clearPending()
+    void this.closeWatcher()
+    this.changed({ kind: 'full', reason: 'watcher-recovery' })
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = undefined
+      if (epoch !== this.epoch || this.repo !== repo) return
+      void this.watch(repo).then(() => {
+        if (this.repo === repo && this.watcher) {
+          this.changed({ kind: 'full', reason: 'watcher-recovery' })
+        }
+      })
+    }, this.options.recoveryDelayMs ?? DEFAULT_RECOVERY_DELAY_MS)
+  }
+
+  private clearPending(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    clearTimeout(this.recoveryTimer)
+    this.recoveryTimer = undefined
+    this.pending = []
+  }
+
+  private async closeWatcher(): Promise<void> {
     const watcher = this.watcher
     this.watcher = null
     await watcher?.close()
@@ -406,6 +698,7 @@ export class ProjectService {
 
   async dispose(): Promise<void> {
     this.epoch++
+    this.clearPending()
     await this.closeWatcher()
   }
 }

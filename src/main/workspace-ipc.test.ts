@@ -131,6 +131,7 @@ vi.mock('./workspace/projects', async (original) => ({
   ProjectService: class {
     watch = state.watch
     dispose = state.dispose
+    notifyBuild = vi.fn(async () => {})
   }
 }))
 vi.mock('./engine/jobs', () => ({

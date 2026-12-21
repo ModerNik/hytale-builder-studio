@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
 import { EMPTY_BLOCK, parseCellState } from '@shared/hytale-edits'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
-import { queryClient, studio } from '@/shared/api/studio'
+import { studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useBuild } from '@/entities/build/model/builds'
 import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
@@ -254,7 +254,6 @@ export async function saveCanvasAsBuildPreview(
 ): Promise<void> {
   const bytes = await encodeCanvas(canvas, 'png', 1)
   await studio.render.saveBuildPreview(build, versionPath, kind, bytes)
-  await queryClient.invalidateQueries({ queryKey: ['builds'] })
   toast.success(
     kind === 'sheet' ? 'Saved as version render sheet' : 'Updated build thumbnail in Gallery'
   )

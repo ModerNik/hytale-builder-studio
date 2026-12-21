@@ -87,7 +87,9 @@ export function estimateRowHeight(
     const nested = childrenByParent?.get(item.id)?.length ?? 0
     return 84 + Math.min(420, nested * 40)
   }
-  if (isBuildRun(item.input)) return 88
+  if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
+    return item.events?.some((e) => e.event === 'wrote') ? 132 : 88
+  }
   return 36
 }
 

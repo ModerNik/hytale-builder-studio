@@ -2,7 +2,13 @@
 import { create } from 'zustand'
 import type { AgentState, PermissionAsk } from '@shared/api'
 import { studio } from '@/shared/api/studio'
-import { reduce, type Item } from './transcript'
+import { isBuildRun, jobSummary, reduce, type Item } from './transcript'
+import {
+  beginTurnArtifacts,
+  beginVariantRoundArtifacts,
+  recordBuildToolResult,
+  variantArtifactScope
+} from './turn-artifacts'
 
 export interface Lane {
   items: Item[]
@@ -34,7 +40,45 @@ const patch = (lane: string, f: (l: Lane) => Partial<Lane>): void =>
     return { lanes: { ...s.lanes, [lane]: { ...l, ...f(l) } } }
   })
 
-studio.variants.onMsg(({ lane, data }) => patch(lane, (l) => ({ items: reduce(l.items, data) })))
+studio.variants.onMsg(({ lane, data }) => {
+  let wroteCapture: {
+    build: string
+    toolId: string
+    path: string
+    otherLanes: string[]
+  } | null = null
+  useVariants.setState((s) => {
+    const l = s.lanes[lane] ?? empty()
+    const items = reduce(l.items, data)
+    if (data.type === 'tool-result' && s.build) {
+      const tool = items.find((x) => x.kind === 'tool' && x.id === data.id)
+      if (tool?.kind === 'tool' && (isBuildRun(tool.input) || tool.events?.length)) {
+        const wrote = jobSummary(tool.events ?? []).wrote
+        if (wrote) {
+          wroteCapture = {
+            build: s.build,
+            toolId: tool.id,
+            path: wrote.path,
+            otherLanes: Object.keys(s.lanes).filter((x) => x !== lane)
+          }
+        }
+      }
+    }
+    return { lanes: { ...s.lanes, [lane]: { ...l, items } } }
+  })
+  if (wroteCapture) {
+    const cap = wroteCapture as {
+      build: string
+      toolId: string
+      path: string
+      otherLanes: string[]
+    }
+    recordBuildToolResult(variantArtifactScope(cap.build, lane), cap.build, cap.toolId, cap.path, {
+      lane,
+      otherLanes: cap.otherLanes
+    })
+  }
+})
 studio.variants.onState(({ lane, data }) => patch(lane, () => ({ state: data })))
 studio.variants.onAsk(({ lane, data: a }) =>
   patch(lane, (l) => ({
@@ -58,6 +102,7 @@ void studio.variants.state().then(async (st) => {
 
 /** Starts fresh transcripts for these lanes; main forks or starts their sessions. */
 export function begin(build: string, prompts: Record<string, string>, round?: Round): void {
+  beginVariantRoundArtifacts(build, Object.keys(prompts))
   useVariants.setState({
     build,
     round,
@@ -71,6 +116,13 @@ export function begin(build: string, prompts: Record<string, string>, round?: Ro
 }
 
 export function addUser(lane: string, text: string): void {
+  const { build, lanes } = useVariants.getState()
+  if (build) {
+    beginTurnArtifacts(variantArtifactScope(build, lane), build, {
+      lane,
+      otherLanes: Object.keys(lanes).filter((x) => x !== lane)
+    })
+  }
   patch(lane, (l) => ({ items: [...l.items, { kind: 'user', id: `me:${Date.now()}`, text }] }))
 }
 

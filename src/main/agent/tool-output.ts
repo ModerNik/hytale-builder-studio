@@ -11,8 +11,13 @@ export const MAX_TOOL_OUTPUT_MEMORY_BYTES = 24 * 1024 * 1024
 export const MAX_TOOL_OUTPUT_ENTRIES = 512
 export const MAX_TOOL_OUTPUT_SPILL_BYTES = 128 * 1024 * 1024
 
-export const isBuildCommand = (input: Record<string, unknown>): boolean =>
-  /\bbuild\.py\b/.test(String(input.command ?? ''))
+export const isBuildCommand = (input: Record<string, unknown>): boolean => {
+  const cmd = String(input.command ?? '')
+  return (
+    /\bbuild(?:_[A-F])?\.py\b/.test(cmd) ||
+    /(?:^|[\s"'/\\])[\w-]+\.py["']?\s+(?:proto|check|full|dump)\b/.test(cmd)
+  )
+}
 
 export function countOutputLines(text: string): number {
   if (!text) return 0

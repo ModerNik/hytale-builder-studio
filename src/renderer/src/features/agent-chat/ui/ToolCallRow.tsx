@@ -1,10 +1,15 @@
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
+  ArrowRight,
   Bot,
+  Box,
   Check,
   ChevronRight,
   CircleX,
+  ClipboardCheck,
+  Columns2,
   Copy,
+  Diff,
   Download,
   FilePen,
   FileText,
@@ -26,7 +31,9 @@ import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { formatElapsed } from '@/shared/ui/common/time'
 import { errorMessage } from '@/shared/ui/feedback/errors'
+import { Tip } from '@/shared/ui/common/Tip'
 import { toolLook, type ToolKind } from '../model/logic'
+import type { JobCardDiffState } from '../model/turn-diff'
 import {
   applyToolOutputChunk,
   createInitialToolOutputState,
@@ -382,9 +389,129 @@ function LazyToolResult({
   )
 }
 
+export interface JobCardArtifact {
+  afterName: string
+  afterStatus: 'current' | 'overwritten' | 'missing'
+  beforeName?: string
+  beforeStatus?: 'current' | 'overwritten' | 'missing' | 'in-place'
+  onOpenAfter?: () => void
+  onOpenBefore?: () => void
+}
+
+function VersionLink({
+  name,
+  muted,
+  strike,
+  onClick
+}: {
+  name: string
+  muted?: boolean
+  strike?: boolean
+  onClick?: () => void
+}): ReactElement {
+  if (!onClick) {
+    return (
+      <span
+        className={cn(
+          'max-w-36 truncate font-mono text-xs',
+          muted ? 'text-fg-muted' : 'text-fg-secondary',
+          strike && 'line-through'
+        )}
+      >
+        {name}
+      </span>
+    )
+  }
+  return (
+    <Tip label={`Open ${name} in 3D view`}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          'focus-ring max-w-36 cursor-pointer truncate rounded-sm font-mono text-xs underline-offset-2 can-hover:underline',
+          muted ? 'text-fg-muted can-hover:text-fg-secondary' : 'text-primary-text'
+        )}
+      >
+        {name}
+      </button>
+    </Tip>
+  )
+}
+
+function JobDiffSummary({ diff }: { diff: JobCardDiffState }): ReactElement {
+  if (diff.status === 'ready') {
+    const total = diff.added + diff.removed + diff.changed
+    if (total === 0) {
+      return <span className="font-mono text-xs text-fg-muted tabular-nums">0 block changes</span>
+    }
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums">
+        {diff.added > 0 && (
+          <span className="text-diff-added">
+            +{diff.added.toLocaleString()}
+            <span className="sr-only"> blocks added</span>
+          </span>
+        )}
+        {diff.removed > 0 && (
+          <span className="text-diff-removed">
+            −{diff.removed.toLocaleString()}
+            <span className="sr-only"> blocks removed</span>
+          </span>
+        )}
+        {diff.changed > 0 && (
+          <span className="text-diff-changed">
+            ~{diff.changed.toLocaleString()}
+            <span className="sr-only"> blocks changed</span>
+          </span>
+        )}
+      </span>
+    )
+  }
+  if (diff.status === 'loading') {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
+        <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" />
+        Diffing…
+      </span>
+    )
+  }
+  if (diff.status === 'idle') {
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        onClick={diff.onCompute}
+        className="h-6 gap-1 px-1.5 text-xs text-fg-secondary"
+      >
+        <Diff aria-hidden className="size-3" />
+        Block diff
+      </Button>
+    )
+  }
+  if (diff.status === 'error') {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-danger-text">
+        <span>Diff failed</span>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          onClick={diff.onRetry}
+          className="h-6 gap-1 px-1.5 text-xs"
+        >
+          <RotateCcw aria-hidden className="size-3" />
+          Retry
+        </Button>
+      </span>
+    )
+  }
+  return <span className="text-xs text-fg-muted">{diff.reason}</span>
+}
+
 /**
- * A `build.py` run the assistant made: its tool row, then the result line (seconds, or where it stopped),
- * lint, and Show / Sheet to open what it wrote.
+ * A `build.py` run the assistant made: its tool row, result line (seconds or stopped stage),
+ * lint, optional version transition with block diff counts, and 3D / Compare / Review / Sheet / Rewind actions.
  */
 export function JobCard({
   command,
@@ -393,8 +520,14 @@ export function JobCard({
   stoppedAt,
   lintProblems,
   wrote,
+  artifact,
+  diff,
   onShow,
+  onCompare,
+  onReview,
   onSheet,
+  onRewind,
+  rewindDisabled = false,
   children
 }: {
   command: string
@@ -405,10 +538,23 @@ export function JobCard({
   lintProblems?: number
   /** The prefab file it wrote. */
   wrote?: string
+  artifact?: JobCardArtifact
+  diff?: JobCardDiffState
   onShow?: () => void
+  onCompare?: () => void
+  onReview?: () => void
   onSheet?: () => void
+  onRewind?: () => void
+  rewindDisabled?: boolean
   children?: ReactNode
 }): ReactElement {
+  const hasRichArtifact = !!artifact
+  const hasActions = !!(onShow || onCompare || onReview || onSheet || onRewind)
+  const showBeforeArrow =
+    !!artifact?.beforeName &&
+    artifact.beforeStatus !== 'in-place' &&
+    artifact.beforeName !== artifact.afterName
+
   return (
     <div
       aria-busy={status === 'running' || undefined}
@@ -435,28 +581,139 @@ export function JobCard({
           ) : (
             <StatusBadge tone="success">lint 0</StatusBadge>
           ))}
-        <span className="flex-1" />
-        {wrote && onShow && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="h-(--density-control-sm) max-w-full min-w-0"
-            onClick={onShow}
-          >
-            <span className="truncate">Show {wrote.split('/').pop()}</span>
-          </Button>
-        )}
-        {onSheet && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="h-(--density-control-sm)"
-            onClick={onSheet}
-          >
-            Sheet
-          </Button>
+        {!hasRichArtifact && (
+          <>
+            <span className="flex-1" />
+            {wrote && onShow && (
+              <Button
+                size="xs"
+                variant="outline"
+                className="h-(--density-control-sm) max-w-full min-w-0"
+                onClick={onShow}
+              >
+                <span className="truncate">Show {wrote.split('/').pop()}</span>
+              </Button>
+            )}
+            {onSheet && (
+              <Button
+                size="xs"
+                variant="outline"
+                className="h-(--density-control-sm)"
+                onClick={onSheet}
+              >
+                Sheet
+              </Button>
+            )}
+            {onRewind && (
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={rewindDisabled}
+                className="h-(--density-control-sm) gap-1"
+                onClick={onRewind}
+              >
+                <RotateCcw aria-hidden className="size-3" />
+                Rewind
+              </Button>
+            )}
+          </>
         )}
       </div>
+      {hasRichArtifact && (
+        <div className="mt-1 flex flex-col gap-1.5 border-t border-border-subtle/60 px-1.5 pt-1.5 pb-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex min-w-0 items-center gap-1">
+              {showBeforeArrow && (
+                <>
+                  <VersionLink
+                    name={artifact.beforeName!}
+                    muted={artifact.beforeStatus !== 'current'}
+                    strike={artifact.beforeStatus === 'missing'}
+                    onClick={artifact.onOpenBefore}
+                  />
+                  <ArrowRight aria-hidden className="size-3 shrink-0 text-fg-muted" />
+                </>
+              )}
+              <VersionLink
+                name={artifact.afterName}
+                muted={artifact.afterStatus !== 'current'}
+                strike={artifact.afterStatus === 'missing'}
+                onClick={artifact.onOpenAfter}
+              />
+              {artifact.afterStatus === 'overwritten' && (
+                <StatusBadge tone="neutral">overwritten</StatusBadge>
+              )}
+              {artifact.afterStatus === 'missing' && (
+                <StatusBadge tone="warning">missing</StatusBadge>
+              )}
+            </div>
+            <span className="flex-1" />
+            {diff && <JobDiffSummary diff={diff} />}
+          </div>
+          {hasActions && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onShow && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-(--density-control-sm) gap-1"
+                  onClick={onShow}
+                >
+                  <Box aria-hidden className="size-3" />
+                  3D view
+                </Button>
+              )}
+              {onCompare && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-(--density-control-sm) gap-1"
+                  onClick={onCompare}
+                >
+                  <Columns2 aria-hidden className="size-3" />
+                  Compare
+                </Button>
+              )}
+              {onReview && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-(--density-control-sm) gap-1"
+                  onClick={onReview}
+                >
+                  <ClipboardCheck aria-hidden className="size-3" />
+                  Review
+                </Button>
+              )}
+              {onSheet && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-(--density-control-sm)"
+                  onClick={onSheet}
+                >
+                  Sheet
+                </Button>
+              )}
+              {onRewind && (
+                <>
+                  <span className="flex-1" />
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={rewindDisabled}
+                    className="h-(--density-control-sm) gap-1 text-fg-secondary"
+                    onClick={onRewind}
+                  >
+                    <RotateCcw aria-hidden className="size-3" />
+                    Rewind
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

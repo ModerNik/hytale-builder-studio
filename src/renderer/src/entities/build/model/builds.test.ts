@@ -17,7 +17,7 @@ vi.mock('@/shared/api/studio', () => ({
   queryClient: new QueryClient()
 }))
 
-import { applyBuildsChanged, applyBuildsDelta } from './builds'
+import { applyBuildsChanged, applyBuildsDelta, matchShow } from './builds'
 
 function buildSummary(name: string, mtime: number, displayName = name): BuildSummary {
   return {
@@ -178,5 +178,42 @@ describe('incremental build list refresh', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['design', 'castle'] })
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['builds'] })
     expect(listeners).toHaveLength(1)
+  })
+
+  it('matches show requests for single versions, sheets, and compare pairs scoped by build', () => {
+    expect(
+      matchShow(
+        {
+          path: null,
+          sheet: null,
+          compare: {
+            base: 'builds/castle/out/v1.prefab.json',
+            target: 'builds/castle/out/v2.lpf'
+          },
+          t: 1
+        },
+        'castle'
+      )
+    ).toEqual({
+      compare: {
+        base: 'builds/castle/out/v1.prefab.json',
+        target: 'builds/castle/out/v2.lpf',
+        mode: 'changes'
+      }
+    })
+    expect(
+      matchShow(
+        {
+          path: null,
+          sheet: null,
+          compare: {
+            base: 'builds/other/out/v1.prefab.json',
+            target: 'builds/castle/out/v2.lpf'
+          },
+          t: 1
+        },
+        'castle'
+      )
+    ).toBeNull()
   })
 })

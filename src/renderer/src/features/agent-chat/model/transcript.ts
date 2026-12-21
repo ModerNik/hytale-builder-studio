@@ -34,14 +34,21 @@ export type Item =
     }
   | { kind: 'note'; id: string; text: string; error?: boolean }
 
-export const isBuildRun = (input: Record<string, unknown>): boolean =>
-  /\bbuild\.py\b/.test(String(input.command ?? ''))
+export const isBuildRun = (input: Record<string, unknown>): boolean => {
+  const cmd = String(input.command ?? '')
+  return (
+    /\bbuild(?:_[A-F])?\.py\b/.test(cmd) ||
+    /(?:^|[\s"'/\\])[\w-]+\.py["']?\s+(?:proto|check|full|dump)\b/.test(cmd)
+  )
+}
 
 function applyToolResult(
   t: Extract<Item, { kind: 'tool' }>,
   m: Extract<AgentMsg, { type: 'tool-result' }>
 ): Extract<Item, { kind: 'tool' }> {
-  const events = isBuildRun(t.input) ? (m.events ?? extractBuildEvents(m.text)) : undefined
+  const extracted = m.events ?? (isBuildRun(t.input) ? extractBuildEvents(m.text) : undefined)
+  const events =
+    extracted && extracted.length > 0 ? extracted : isBuildRun(t.input) ? [] : undefined
   return {
     kind: 'tool',
     id: t.id,

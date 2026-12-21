@@ -556,6 +556,7 @@ export function BuildViewer({
     latest.current.onReader?.(null)
     if (!rendererRev || !renderer) return
     let stale = false
+    const ac = new AbortController()
     t0.current = performance.now()
     setStatus('')
     renderer.removeAll()
@@ -568,11 +569,14 @@ export function BuildViewer({
     )
     ;(async () => {
       if (!src) return
-      const buf = await (await fetch(src)).arrayBuffer()
+      const res = await fetch(src, { signal: ac.signal })
+      if (!res.ok) throw new Error(`prefab fetch failed (${res.status})`)
+      const buf = await res.arrayBuffer()
       if (stale) return
       const obj = await renderer.loadPrefab(id, buf, {
         onProgress: (frac) => !stale && setProgress({ label: 'Preparing preview…', frac }),
-        stale: () => stale
+        stale: () => stale,
+        signal: ac.signal
       })
       if (!obj || stale) return
       loadedSource.current = src
@@ -592,6 +596,7 @@ export function BuildViewer({
     })
     return () => {
       stale = true
+      ac.abort()
     }
   }, [rendererRev, src])
 
@@ -600,16 +605,20 @@ export function BuildViewer({
     const canvas = canvasEl.current
     if (!rendererRev || !renderer || !canvas || !placementSrc) return
     let stale = false
+    const ac = new AbortController()
     let dispose = (): void => {}
     const id = 'placement-' + mainId.current
     setPlacementLoading(true)
     setPlacementError('')
     void (async () => {
-      const res = await fetch(placementSrc)
+      const res = await fetch(placementSrc, { signal: ac.signal })
       if (!res.ok) throw new Error(`incoming schematic: ${res.status}`)
       const data = await res.arrayBuffer()
       if (stale) return
-      const obj = await renderer.loadPrefab(id, data, { stale: () => stale })
+      const obj = await renderer.loadPrefab(id, data, {
+        stale: () => stale,
+        signal: ac.signal
+      })
       if (!obj || stale || !latestPlacement.current) return
 
       const target = new THREE.Group()
@@ -672,6 +681,7 @@ export function BuildViewer({
     })
     return () => {
       stale = true
+      ac.abort()
       dispose()
       renderer.removePrefab(id)
     }
@@ -945,6 +955,7 @@ export function BuildViewer({
     const renderer = r.current
     if (!renderer || !main() || !loaded) return
     let stale = false
+    const ac = new AbortController()
     const run = loadSequence.current + '-' + Math.random().toString(36).slice(2)
     const next = new Map<string, string>()
     const created: string[] = []
@@ -959,7 +970,7 @@ export function BuildViewer({
           next.set(url, existing)
           continue
         }
-        const response = await fetch(url)
+        const response = await fetch(url, { signal: ac.signal })
         if (!response.ok) throw new Error(`parts: ${response.status}`)
         const buf = await response.arrayBuffer()
         if (stale) return
@@ -967,6 +978,7 @@ export function BuildViewer({
         created.push(id)
         const o = await renderer.loadPrefab(id, buf, {
           stale: () => stale,
+          signal: ac.signal,
           onProgress: (fraction) => {
             if (!stale) notify({ stage: 'meshing', fraction })
           }
@@ -993,6 +1005,7 @@ export function BuildViewer({
     })
     return () => {
       stale = true
+      ac.abort()
       notify(null)
       for (const id of created)
         if (![...overlayFiles.current.values()].includes(id)) renderer.removePrefab(id)

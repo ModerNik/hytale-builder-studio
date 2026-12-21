@@ -1,3 +1,6 @@
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { Worker as NodeWorker } from 'node:worker_threads'
 import * as THREE from 'three'
 import { HytaleMesher } from '../../src/renderer/src/entities/viewer/lib/render/mesher'
 import {
@@ -7,6 +10,14 @@ import {
   type HytaleVolume,
   type Vec3
 } from '../../src/renderer/src/entities/viewer/lib/render/prefab'
+import {
+  PrefabParserPool,
+  type ParserWorkerLike
+} from '../../src/renderer/src/entities/viewer/lib/render/prefab-worker'
+import type {
+  PrefabWorkerRequest,
+  PrefabWorkerResponse
+} from '../../src/renderer/src/entities/viewer/lib/render/prefab-parser.worker'
 import {
   meshHires,
   meshLowres
@@ -325,6 +336,84 @@ function makeWorldFixtures(): { lowres: ArrayBuffer; hires: ArrayBuffer[] } {
   return { lowres, hires }
 }
 
+function makeNodeParserWorker(prefabUrl: string): ParserWorkerLike {
+  const code = `
+    import { parentPort } from 'node:worker_threads';
+    import { readPrefab } from ${JSON.stringify(prefabUrl)};
+    parentPort.on('message', async (msg) => {
+      if (msg.type !== 'parse') return;
+      try {
+        const v = await readPrefab(msg.buffer);
+        const transfer = [v.blocks.buffer, v.rotations.buffer, v.fillers.buffer];
+        if (v.fluidIds) transfer.push(v.fluidIds.buffer);
+        if (v.fluidLevels) transfer.push(v.fluidLevels.buffer);
+        parentPort.postMessage(
+          {
+            type: 'ok',
+            id: msg.id,
+            min: v.min,
+            size: v.size,
+            anchor: v.anchor,
+            palette: v.palette,
+            blocks: v.blocks,
+            rotations: v.rotations,
+            fillers: v.fillers,
+            ...(v.fluidPalette ? { fluidPalette: v.fluidPalette } : {}),
+            ...(v.fluidIds ? { fluidIds: v.fluidIds } : {}),
+            ...(v.fluidLevels ? { fluidLevels: v.fluidLevels } : {})
+          },
+          transfer
+        );
+      } catch (err) {
+        parentPort.postMessage({ type: 'error', id: msg.id, message: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  `
+  const nw = new NodeWorker(code, { eval: true })
+  const adapter: ParserWorkerLike = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: PrefabWorkerRequest, transfer?: Transferable[]) {
+      nw.postMessage(msg, transfer as unknown as import('node:worker_threads').Transferable[])
+    },
+    terminate() {
+      void nw.terminate()
+    }
+  }
+  nw.on('message', (data: PrefabWorkerResponse) => {
+    adapter.onmessage?.({ data } as MessageEvent<PrefabWorkerResponse>)
+  })
+  nw.on('error', (err: Error) => {
+    adapter.onerror?.({ message: err.message } as ErrorEvent)
+  })
+  return adapter
+}
+
+async function measureMainThreadMaxStall(fn: () => Promise<void>): Promise<{
+  elapsedMs: number
+  maxStallMs: number
+}> {
+  let maxStallMs = 0
+  let last = performance.now()
+  const timer = setInterval(() => {
+    const now = performance.now()
+    const stall = Math.max(0, now - last - 2)
+    if (stall > maxStallMs) maxStallMs = stall
+    last = now
+  }, 2)
+  const t0 = performance.now()
+  try {
+    await fn()
+  } finally {
+    const end = performance.now()
+    const tail = Math.max(0, end - last - 2)
+    if (tail > maxStallMs) maxStallMs = tail
+    clearInterval(timer)
+  }
+  return { elapsedMs: performance.now() - t0, maxStallMs }
+}
+
 export async function run(repoRoot: string, argv: string[]): Promise<void> {
   const opts = parseCliArgs(argv)
   const warmup = opts.warmup ?? 2
@@ -393,6 +482,80 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
       parseJson
     ]
   })
+
+  // 1b. Off-thread worker pool parsing & main-thread interaction latency (4× 64×48×64 .lpf concurrent)
+  const prefabModuleUrl = pathToFileURL(
+    resolve(repoRoot, 'src/renderer/src/entities/viewer/lib/render/prefab.ts')
+  ).href
+  const fourLargeLpf = [1, 2, 3, 4].map((v) =>
+    encodeLpfV22(makeSyntheticBlocks([64, 48, 64], 200 + v))
+  )
+  const workerPool = new PrefabParserPool({
+    maxWorkers: 2,
+    idleTimeoutMs: 0,
+    createWorker: () => makeNodeParserWorker(prefabModuleUrl)
+  })
+  try {
+    const mainThreadStalls: number[] = []
+    const mainThreadBatch = await measureMetric({
+      name: '4× large .lpf parse (main thread)',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 1,
+      samples,
+      run: async (phase) => {
+        const res = await measureMainThreadMaxStall(async () => {
+          await Promise.all(fourLargeLpf.map((b) => readPrefab(b)))
+        })
+        if (phase === 'warm') mainThreadStalls.push(res.maxStallMs)
+        return res.elapsedMs
+      }
+    })
+
+    const workerStalls: number[] = []
+    const workerBatch = await measureMetric({
+      name: '4× large .lpf parse (worker pool, transferable)',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 1,
+      samples,
+      run: async (phase) => {
+        const res = await measureMainThreadMaxStall(async () => {
+          await Promise.all(fourLargeLpf.map((b) => workerPool.parse(b)))
+        })
+        if (phase === 'warm') workerStalls.push(res.maxStallMs)
+        return res.elapsedMs
+      }
+    })
+
+    scenarios.push({
+      id: 'prefab-worker-parse',
+      title: 'Off-thread worker pool parsing & main-thread stall (4× 64×48×64 .lpf v22)',
+      params: {
+        versions: 4,
+        blocksPerVersion: largeEntries.length,
+        workers: 2
+      },
+      metrics: [
+        mainThreadBatch,
+        workerBatch,
+        {
+          name: 'main-thread max stall (inline)',
+          unit: 'ms',
+          direction: 'lower-is-better',
+          warm: summarizeSamples(mainThreadStalls)
+        },
+        {
+          name: 'main-thread max stall (worker pool)',
+          unit: 'ms',
+          direction: 'lower-is-better',
+          warm: summarizeSamples(workerStalls)
+        }
+      ]
+    })
+  } finally {
+    workerPool.dispose()
+  }
 
   // 2. Chunked meshing & incremental brush edits
   const mats = [0, 1, 2, 3].map(() => new THREE.MeshBasicMaterial())

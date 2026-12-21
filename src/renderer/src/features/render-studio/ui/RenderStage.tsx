@@ -220,12 +220,13 @@ export const RenderStage = forwardRef<
     const renderer = rendererRef.current
     if (!ready || !renderer || !sourceUrl) return
     let stale = false
+    const ac = new AbortController()
     setLoaded(0)
     setSheetPreviewUrl(null)
     setLoadError('')
     setLoadingLabel('Preparing cinematic scene…')
     void (async () => {
-      const res = await fetch(sourceUrl)
+      const res = await fetch(sourceUrl, { signal: ac.signal })
       if (!res.ok) throw new Error(`Could not load prefab (${res.status})`)
       const buf = await res.arrayBuffer()
       if (stale) return
@@ -233,7 +234,8 @@ export const RenderStage = forwardRef<
         edits: activeEdits,
         onProgress: (frac) =>
           !stale && setLoadingLabel(`Meshing build… ${Math.round(frac * 100)}%`),
-        stale: () => stale
+        stale: () => stale,
+        signal: ac.signal
       })
       if (!ok || stale) return
       const cur = latest.current
@@ -258,6 +260,7 @@ export const RenderStage = forwardRef<
     })
     return () => {
       stale = true
+      ac.abort()
     }
   }, [ready, sourceUrl, activeEdits])
 

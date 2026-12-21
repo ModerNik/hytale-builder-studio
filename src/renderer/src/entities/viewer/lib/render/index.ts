@@ -53,5 +53,17 @@ export {
   type HytaleVolume,
   type Vec3
 } from './prefab'
+export {
+  parsePrefab,
+  PrefabParserPool,
+  getDefaultPrefabParser,
+  disposePrefabParser,
+  isAbortError,
+  type PrefabParser,
+  type ParsePrefabOptions,
+  type ParserWorkerLike,
+  type PrefabParserPoolOptions,
+  type PrefabParserStats
+} from './prefab-worker'
 export { applyLook, DEFAULT_LOOK, type Look, type LookOptions, type Scene } from './look'
 export { HytaleMesher, BUCKETS, chunksAround, type BlockColorMap } from './mesher'

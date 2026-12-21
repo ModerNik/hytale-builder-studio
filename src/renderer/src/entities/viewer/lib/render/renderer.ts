@@ -15,7 +15,6 @@ import {
   cellAt,
   grow,
   isAir,
-  readPrefab,
   resolveOrigin,
   setBlock,
   setFluid,
@@ -23,6 +22,7 @@ import {
   type Vec3,
   type VolumeCell
 } from './prefab'
+import { getDefaultPrefabParser, isAbortError, type PrefabParser } from './prefab-worker'
 
 export type Projection = 'perspective' | 'isometric'
 export interface SSAOPreset {
@@ -368,6 +368,7 @@ export interface RendererOptions {
   resources: HytaleResources | null // null: color-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
+  parser?: PrefabParser
 }
 
 export class Renderer {
@@ -379,6 +380,9 @@ export class Renderer {
   colors: BlockColorMap | null
   fps = 0
   private objects = new Map<string, PrefabObject>()
+  private activeLoads = new Map<string, AbortController>()
+  private parser: PrefabParser
+  private disposed = false
   private dirty = true
   private raf = 0
   private frames: number[] = []
@@ -395,6 +399,7 @@ export class Renderer {
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
+    this.parser = opts.parser ?? getDefaultPrefabParser()
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -520,27 +525,72 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
+  private cancelLoad(id: string): void {
+    const prev = this.activeLoads.get(id)
+    if (!prev) return
+    this.activeLoads.delete(id)
+    prev.abort()
+  }
+
+  private cancelAllLoads(): void {
+    for (const ac of this.activeLoads.values()) ac.abort()
+    this.activeLoads.clear()
+  }
+
   /** Read a prefab file and mesh it into the scene under `id` (replacing any object of that id). */
   async loadPrefab(
     id: string,
     buf: ArrayBuffer | Uint8Array,
-    opts: { onProgress?: (frac: number) => void; stale?: () => boolean } = {}
+    opts: {
+      onProgress?: (frac: number) => void
+      stale?: () => boolean
+      signal?: AbortSignal
+      transfer?: boolean
+    } = {}
   ): Promise<PrefabObject | null> {
-    const volume = await readPrefab(buf)
-    if (opts.stale?.()) return null
-    const obj = new PrefabObject(id, volume, this.resources)
-    obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
-    const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
-    if (!done || opts.stale?.()) {
-      obj.dispose()
-      return null
+    if (this.disposed || opts.stale?.() || opts.signal?.aborted) return null
+    this.cancelLoad(id)
+    const ac = new AbortController()
+    this.activeLoads.set(id, ac)
+    const onExternalAbort = (): void => ac.abort()
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    const isStale = (): boolean =>
+      this.disposed ||
+      ac.signal.aborted ||
+      this.activeLoads.get(id) !== ac ||
+      Boolean(opts.stale?.())
+
+    try {
+      let volume: HytaleVolume
+      try {
+        volume = await this.parser.parse(buf, {
+          signal: ac.signal,
+          stale: isStale,
+          transfer: opts.transfer ?? buf instanceof ArrayBuffer
+        })
+      } catch (err) {
+        if (isStale() && isAbortError(err)) return null
+        throw err
+      }
+      if (isStale()) return null
+
+      const obj = new PrefabObject(id, volume, this.resources)
+      obj.mesher = new HytaleMesher(volume, this.resources, this.colors)
+      const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale)
+      if (!done || isStale()) {
+        obj.dispose()
+        return null
+      }
+      this.objects.get(id)?.dispose()
+      this.objects.set(id, obj)
+      this.scene.add(obj.group)
+      this.syncCameraBounds()
+      this.invalidate()
+      return obj
+    } finally {
+      opts.signal?.removeEventListener('abort', onExternalAbort)
+      if (this.activeLoads.get(id) === ac) this.activeLoads.delete(id)
     }
-    this.removePrefab(id)
-    this.objects.set(id, obj)
-    this.scene.add(obj.group)
-    this.syncCameraBounds()
-    this.invalidate()
-    return obj
   }
   private syncCameraBounds(): void {
     const box = new THREE.Box3()
@@ -554,12 +604,14 @@ export class Renderer {
     return [...this.objects.values()]
   }
   removePrefab(id: string): void {
+    this.cancelLoad(id)
     this.objects.get(id)?.dispose()
     this.objects.delete(id)
     this.syncCameraBounds()
     this.invalidate()
   }
   removeAll(): void {
+    this.cancelAllLoads()
     for (const id of [...this.objects.keys()]) this.removePrefab(id)
   }
 
@@ -587,6 +639,8 @@ export class Renderer {
   }
 
   dispose(): void {
+    this.disposed = true
+    this.cancelAllLoads()
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this
     this.removeAll()

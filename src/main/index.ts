@@ -223,7 +223,8 @@ const agent = new ProviderAgent(
     }
   },
   join(app.getPath('userData'), 'providers'),
-  (url) => shell.openExternal(url)
+  (url) => shell.openExternal(url),
+  { allowReplay: !app.isPackaged }
 )
 const variants = new VariantService(
   (lane, emit) => agent.lane(lane, emit),

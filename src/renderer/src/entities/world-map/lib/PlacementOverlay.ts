@@ -81,6 +81,7 @@ export class PlacementOverlay {
   private resources: HytaleResources | null = null
   private colors: BlockColorMap | null = null
   private remeshGen = 0
+  private remeshController: AbortController | null = null
   private draggingHandle = false
 
   private onOriginDrag?: (origin: Vec3) => void
@@ -169,6 +170,8 @@ export class PlacementOverlay {
     this.loadController = null
     this.loadedSrc = src
     this.remeshGen++
+    this.remeshController?.abort()
+    this.remeshController = null
     this.disposeBuildMesh()
     this.loadedVolume = null
     this.onBuildLoaded?.(null)
@@ -204,6 +207,9 @@ export class PlacementOverlay {
 
   private async remeshBuild(volume: HytaleVolume): Promise<void> {
     const gen = ++this.remeshGen
+    this.remeshController?.abort()
+    const ac = new AbortController()
+    this.remeshController = ac
     this.disposeBuildMesh()
     const obj = new PrefabObject('placed-build', volume, this.resources)
     const mesher = new HytaleMesher(volume, this.resources, this.colors)
@@ -212,8 +218,14 @@ export class PlacementOverlay {
       obj.group,
       obj.materials,
       undefined,
-      () => gen !== this.remeshGen || this.loadedVolume !== volume
+      () => gen !== this.remeshGen || this.loadedVolume !== volume || ac.signal.aborted,
+      {
+        signal: ac.signal,
+        camera: this.worldScene.activeCamera,
+        tier: 1
+      }
     )
+    if (this.remeshController === ac) this.remeshController = null
     if (!ok || gen !== this.remeshGen || this.loadedVolume !== volume) {
       obj.dispose()
       return
@@ -425,6 +437,8 @@ export class PlacementOverlay {
   dispose(): void {
     this.loadController?.abort()
     this.loadController = null
+    this.remeshController?.abort()
+    this.remeshController = null
     this.remeshGen++
     this.loadedSrc = null
     this.loadedVolume = null

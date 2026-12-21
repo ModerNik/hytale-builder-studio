@@ -2,7 +2,18 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { Worker as NodeWorker } from 'node:worker_threads'
 import * as THREE from 'three'
-import { HytaleMesher } from '../../src/renderer/src/entities/viewer/lib/render/mesher'
+import {
+  HytaleMesher,
+  disposeChunkGeometry
+} from '../../src/renderer/src/entities/viewer/lib/render/mesher'
+import {
+  ChunkMesherPool,
+  type MesherWorkerLike
+} from '../../src/renderer/src/entities/viewer/lib/render/mesher-worker'
+import type {
+  ChunkMesherWorkerRequest,
+  ChunkMesherWorkerResponse
+} from '../../src/renderer/src/entities/viewer/lib/render/chunk-mesher.worker'
 import {
   createVolume,
   readPrefab,
@@ -233,7 +244,7 @@ function disposeGroup(group: THREE.Group): { meshes: number; quads: number } {
       meshes++
       const pos = child.geometry.getAttribute('position')
       if (pos) quads += pos.count / 4
-      child.geometry.dispose()
+      disposeChunkGeometry(child.geometry)
     }
     group.remove(child)
   }
@@ -390,26 +401,87 @@ function makeNodeParserWorker(prefabUrl: string): ParserWorkerLike {
   return adapter
 }
 
+function makeNodeMesherWorker(mesherCoreUrl: string): MesherWorkerLike {
+  const code = `
+    import { registerHooks } from 'node:module';
+    import { existsSync } from 'node:fs';
+    import { fileURLToPath } from 'node:url';
+    import { parentPort } from 'node:worker_threads';
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/\\.[a-z0-9]+$/i.test(specifier) && context.parentURL) {
+          const candidate = new URL(specifier + '.ts', context.parentURL);
+          if (existsSync(fileURLToPath(candidate))) {
+            return nextResolve(candidate.href, context);
+          }
+        }
+        return nextResolve(specifier, context);
+      }
+    });
+    const { HytaleChunkMesherEngine } = await import(${JSON.stringify(mesherCoreUrl)});
+    const engine = new HytaleChunkMesherEngine();
+    parentPort.on('message', (msg) => {
+      if (msg.type === 'initPack') {
+        engine.registerPack(msg.resources);
+        return;
+      }
+      if (msg.type !== 'mesh') return;
+      try {
+        const result = engine.meshSlice(msg.slice, msg.packId, msg.colors);
+        const transfer = result.buckets.map((b) => b.vertices.buffer);
+        parentPort.postMessage({ type: 'ok', id: msg.id, result }, transfer);
+      } catch (err) {
+        parentPort.postMessage({ type: 'error', id: msg.id, message: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  `
+  const nw = new NodeWorker(code, { eval: true })
+  const adapter: MesherWorkerLike = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: ChunkMesherWorkerRequest, transfer?: Transferable[]) {
+      nw.postMessage(msg, transfer as unknown as import('node:worker_threads').Transferable[])
+    },
+    terminate() {
+      void nw.terminate()
+    }
+  }
+  nw.on('message', (data: ChunkMesherWorkerResponse) => {
+    adapter.onmessage?.({ data } as MessageEvent<ChunkMesherWorkerResponse>)
+  })
+  nw.on('error', (err: Error) => {
+    adapter.onerror?.({ message: err.message } as ErrorEvent)
+  })
+  return adapter
+}
+
 async function measureMainThreadMaxStall(fn: () => Promise<void>): Promise<{
   elapsedMs: number
   maxStallMs: number
 }> {
+  // Use setImmediate ticks instead of setInterval to avoid Windows' 15.6 ms system timer granularity
   let maxStallMs = 0
+  let running = true
   let last = performance.now()
-  const timer = setInterval(() => {
+  let handle: NodeJS.Immediate
+  const tick = (): void => {
     const now = performance.now()
-    const stall = Math.max(0, now - last - 2)
-    if (stall > maxStallMs) maxStallMs = stall
+    const gap = now - last
+    if (gap > maxStallMs) maxStallMs = gap
     last = now
-  }, 2)
+    if (running) handle = setImmediate(tick)
+  }
+  handle = setImmediate(tick)
   const t0 = performance.now()
   try {
     await fn()
   } finally {
+    running = false
+    clearImmediate(handle)
     const end = performance.now()
-    const tail = Math.max(0, end - last - 2)
+    const tail = end - last
     if (tail > maxStallMs) maxStallMs = tail
-    clearInterval(timer)
   }
   return { elapsedMs: performance.now() - t0, maxStallMs }
 }
@@ -646,46 +718,170 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
       ]
     })
 
-    // 3. Four-version concurrent comparison load
+    // 3. Four-version concurrent comparison load (inline vs bounded background worker pool)
     let peakCompareHeapMB = 0
+    const compareInlineStalls: number[] = []
     const compareLoad = await measureMetric({
-      name: '4-version parse + mesh',
+      name: '4-version parse + mesh (inline)',
       unit: 'ms',
       direction: 'lower-is-better',
       warmup: 1,
       samples,
-      run: async () => {
+      run: async (phase) => {
         const before = process.memoryUsage().heapUsed
-        const t0 = performance.now()
         const groups: THREE.Group[] = []
-        for (const buf of fourVersions) {
-          const parsed = await readPrefab(buf)
-          const group = new THREE.Group()
-          await new HytaleMesher(parsed, null, null).build(group, mats)
-          groups.push(group)
-        }
-        const elapsed = performance.now() - t0
+        const res = await measureMainThreadMaxStall(async () => {
+          for (const buf of fourVersions) {
+            const parsed = await readPrefab(buf)
+            const group = new THREE.Group()
+            await new HytaleMesher(parsed, null, null).build(group, mats)
+            groups.push(group)
+          }
+        })
         const after = process.memoryUsage().heapUsed
         peakCompareHeapMB = Math.max(peakCompareHeapMB, Math.max(0, (after - before) / 1048576))
+        if (phase === 'warm') compareInlineStalls.push(res.maxStallMs)
         for (const g of groups) disposeGroup(g)
-        return elapsed
+        return res.elapsedMs
       }
     })
 
-    scenarios.push({
-      id: 'version-compare-4x',
-      title: 'Four-version comparison load (4× 48×32×48)',
-      params: { versions: 4, chunksPerVersion: 18 },
-      metrics: [
-        compareLoad,
-        {
-          name: 'peak heap delta',
-          unit: 'MB',
-          direction: 'lower-is-better',
-          warm: summarizeSamples([peakCompareHeapMB])
-        }
-      ]
+    const mesherCoreUrl = pathToFileURL(
+      resolve(repoRoot, 'src/renderer/src/entities/viewer/lib/render/mesher-core.ts')
+    ).href
+    const meshPool = new ChunkMesherPool({
+      maxWorkers: 4,
+      idleTimeoutMs: 0,
+      createWorker: () => makeNodeMesherWorker(mesherCoreUrl)
     })
+    const parsePool = new PrefabParserPool({
+      maxWorkers: 2,
+      idleTimeoutMs: 0,
+      createWorker: () => makeNodeParserWorker(prefabModuleUrl)
+    })
+
+    let peakCompareWorkerHeapMB = 0
+    const compareWorkerStalls: number[] = []
+    const singleWorkerStalls: number[] = []
+    const mountFrameTimes: number[] = []
+    try {
+      const singleWorkerBuild = await measureMetric({
+        name: 'full chunked mesh build (worker pool, 4w)',
+        unit: 'ms',
+        direction: 'lower-is-better',
+        warmup: 1,
+        samples,
+        run: async (phase) => {
+          const group = new THREE.Group()
+          const mesher = new HytaleMesher(largeVolume, null, null)
+          const res = await measureMainThreadMaxStall(async () => {
+            await mesher.build(group, mats, undefined, undefined, { pool: meshPool })
+          })
+          if (phase === 'warm') singleWorkerStalls.push(res.maxStallMs)
+          disposeGroup(group)
+          return res.elapsedMs
+        }
+      })
+
+      const compareWorkerLoad = await measureMetric({
+        name: '4-version parse + mesh (bounded worker pool)',
+        unit: 'ms',
+        direction: 'lower-is-better',
+        warmup: 1,
+        samples,
+        run: async (phase) => {
+          const before = process.memoryUsage().heapUsed
+          const groups = fourVersions.map(() => new THREE.Group())
+          const res = await measureMainThreadMaxStall(async () => {
+            await Promise.all(
+              fourVersions.map(async (buf, i) => {
+                const parsed = await parsePool.parse(buf)
+                await new HytaleMesher(parsed, null, null).build(
+                  groups[i],
+                  mats,
+                  undefined,
+                  undefined,
+                  {
+                    pool: meshPool,
+                    batchId: `cmp-${i}`,
+                    enqueueMount: (_priority, mount) => {
+                      const m0 = performance.now()
+                      mount()
+                      if (phase === 'warm') mountFrameTimes.push(performance.now() - m0)
+                      return Promise.resolve()
+                    }
+                  }
+                )
+              })
+            )
+          })
+          const after = process.memoryUsage().heapUsed
+          peakCompareWorkerHeapMB = Math.max(
+            peakCompareWorkerHeapMB,
+            Math.max(0, (after - before) / 1048576)
+          )
+          if (phase === 'warm') compareWorkerStalls.push(res.maxStallMs)
+          for (const g of groups) disposeGroup(g)
+          return res.elapsedMs
+        }
+      })
+
+      if (meshPool.stats().inlineFallbacks > 0) {
+        throw new Error(
+          `Expected ChunkMesherPool workers to run off-thread, got ${meshPool.stats().inlineFallbacks} inline fallbacks`
+        )
+      }
+
+      scenarios.push({
+        id: 'version-compare-4x',
+        title: 'Four-version comparison load & background chunk meshing (4× 48×32×48 + 64×48×64)',
+        params: { versions: 4, chunksPerVersion: 18, mesherWorkers: 4 },
+        metrics: [
+          singleWorkerBuild,
+          {
+            name: 'single build main-thread max stall (worker pool)',
+            unit: 'ms',
+            direction: 'lower-is-better',
+            warm: summarizeSamples(singleWorkerStalls)
+          },
+          compareLoad,
+          compareWorkerLoad,
+          {
+            name: '4-version main-thread max stall (inline)',
+            unit: 'ms',
+            direction: 'lower-is-better',
+            warm: summarizeSamples(compareInlineStalls)
+          },
+          {
+            name: '4-version main-thread max stall (worker pool)',
+            unit: 'ms',
+            direction: 'lower-is-better',
+            warm: summarizeSamples(compareWorkerStalls)
+          },
+          {
+            name: 'chunk mount time per chunk',
+            unit: 'ms',
+            direction: 'lower-is-better',
+            warm: summarizeSamples(mountFrameTimes)
+          },
+          {
+            name: 'peak heap delta (inline)',
+            unit: 'MB',
+            direction: 'lower-is-better',
+            warm: summarizeSamples([peakCompareHeapMB])
+          },
+          {
+            name: 'peak heap delta (worker pool)',
+            unit: 'MB',
+            direction: 'lower-is-better',
+            warm: summarizeSamples([peakCompareWorkerHeapMB])
+          }
+        ]
+      })
+    } finally {
+      meshPool.dispose()
+      parsePool.dispose()
+    }
   } finally {
     mats.forEach((m) => m.dispose())
   }

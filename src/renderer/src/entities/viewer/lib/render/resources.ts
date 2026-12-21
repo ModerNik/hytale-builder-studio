@@ -160,8 +160,8 @@ export interface HytaleCatalog {
   connectedTemplates?: Record<string, unknown>
 }
 
-export interface HytaleResources {
-  texture: THREE.Texture
+/** Pure Three.js-free resource interface needed by Hytale chunk meshers (main thread or Web Worker). */
+export interface HytaleMeshResources {
   catalog: HytaleCatalog
   getBlockDef(id: string): HytaleBlockDef | null
   getFluidDef(id: string): HytaleFluidDef | null
@@ -175,7 +175,81 @@ export interface HytaleResources {
   getBlockyModel(modelPath: string): BlockyModel | null
   /** The sprite under an atlas uv: its rect and render bucket. */
   spriteAt(u: number, v: number): Sprite
+}
+
+/** Structured-cloneable Hytale pack snapshot transferred once per pack to mesher workers. */
+export interface SerializedHytaleResources {
+  packId: string
+  catalog: HytaleCatalog
+  sprites: [string, AtlasSprite][]
+  sideMaskKeys: [string, string][]
+  missing: Sprite
+  cols: number
+  rows: number
+  cell: Int32Array
+  rects: Sprite[]
+  rawModels: Record<string, Uint8Array>
+  parsedModels: Record<string, BlockyModel | null>
+}
+
+export interface HytaleResources extends HytaleMeshResources {
+  texture: THREE.Texture
+  readonly packId?: string
+  toWorkerResources?(): SerializedHytaleResources
   dispose(): void
+}
+
+let nextPackSeq = 1
+
+/** Rebuild a lightweight Three.js-free `HytaleMeshResources` inside a Web Worker. */
+export function createWorkerResources(data: SerializedHytaleResources): HytaleMeshResources {
+  const { catalog, missing, cols, rows, cell, rects, rawModels, parsedModels } = data
+  const spriteMap = new Map<string, AtlasSprite>(data.sprites)
+  const sideMaskKeys = new Map<string, string>(data.sideMaskKeys)
+  const modelCache = new Map<string, BlockyModel | null>(Object.entries(parsedModels))
+  const textDecoder = new TextDecoder()
+
+  return {
+    catalog,
+    getBlockDef(id: string): HytaleBlockDef | null {
+      return catalog.blocks[id] ?? null
+    },
+    getFluidDef(id: string): HytaleFluidDef | null {
+      return catalog.fluids[id] ?? null
+    },
+    getTextureUV(texturePath: string): UV {
+      return spriteMap.get(normPath(texturePath))?.uv ?? missing.uv
+    },
+    getSprite(texturePath: string): AtlasSprite | null {
+      return spriteMap.get(normPath(texturePath)) ?? null
+    },
+    getSideMaskSpriteKey(blockId: string, variantIdx: number): string | null {
+      return sideMaskKeys.get(`${blockId}:${variantIdx}`) ?? null
+    },
+    getBlockyModel(modelPath: string): BlockyModel | null {
+      const key = normPath(modelPath)
+      if (!modelCache.has(key)) {
+        const raw = rawModels[key]
+        if (!raw) {
+          modelCache.set(key, null)
+        } else {
+          try {
+            modelCache.set(key, JSON.parse(textDecoder.decode(raw)) as BlockyModel)
+          } catch {
+            modelCache.set(key, null)
+          }
+          delete rawModels[key]
+        }
+      }
+      return modelCache.get(key) ?? null
+    },
+    spriteAt(u: number, v: number): Sprite {
+      const cx = Math.max(0, Math.min(cols - 1, Math.floor(u * cols)))
+      const cy = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)))
+      const idx = cell[cy * cols + cx]
+      return idx >= 0 ? rects[idx] : missing
+    }
+  }
 }
 
 // Temperate grass/foliage default matching tools/block_colors.py (#67b62d)
@@ -663,11 +737,38 @@ export async function loadResources(zip: ArrayBuffer | Uint8Array): Promise<Hyta
   texture.colorSpace = THREE.NoColorSpace
   texture.needsUpdate = true
 
+  const packId = `hy-pack-${nextPackSeq++}`
+  let workerSnapshot: SerializedHytaleResources | null = null
   const modelCache = new Map<string, BlockyModel | null>()
 
   return {
+    packId,
     texture,
     catalog,
+    toWorkerResources(): SerializedHytaleResources {
+      if (!workerSnapshot) {
+        const rawModels: Record<string, Uint8Array> = {}
+        for (const [k, bytes] of Object.entries(files)) {
+          if (k.toLowerCase().endsWith('.blockymodel')) rawModels[k] = bytes
+        }
+        const parsedModels: Record<string, BlockyModel | null> = {}
+        for (const [k, v] of modelCache) parsedModels[k] = v
+        workerSnapshot = {
+          packId,
+          catalog,
+          sprites: [...spriteMap.entries()],
+          sideMaskKeys: [...sideMaskKeys.entries()],
+          missing,
+          cols,
+          rows,
+          cell,
+          rects,
+          rawModels,
+          parsedModels
+        }
+      }
+      return workerSnapshot
+    },
     getBlockDef(id: string): HytaleBlockDef | null {
       return catalog.blocks[id] ?? null
     },
@@ -708,6 +809,7 @@ export async function loadResources(zip: ArrayBuffer | Uint8Array): Promise<Hyta
     },
     dispose(): void {
       texture.dispose()
+      workerSnapshot = null
       modelCache.clear()
       spriteMap.clear()
       sideMaskKeys.clear()

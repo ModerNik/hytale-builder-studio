@@ -1,7 +1,8 @@
 // Loaded lazily on first open so ActivityCenterContent and Sheet stay out of the eager entry chunk.
 import { useEffect, useState, type ReactElement } from 'react'
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/primitives/sheet'
-import { useActivityActions, useActivitySummary } from '../model/store'
+import { useActivityActions } from '../model/actions'
+import { useActivitySummary } from '../model/store'
 import { ActivityCenterContent } from './ActivityCenter'
 
 export default function ActivityCenterPanel({

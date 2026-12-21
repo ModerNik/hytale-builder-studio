@@ -1,6 +1,7 @@
 // Saving settings as they change, and what the app detects for empty fields.
 import { useMutation, useQuery, type UseMutationResult } from '@tanstack/react-query'
 import { queryClient, studio } from '@/shared/api/studio'
+import { setShortcutOverrides } from '@/shared/lib/commands'
 import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
@@ -99,6 +100,7 @@ export function useSaveSettings(): UseMutationResult<
           queryClient.getQueryData<Settings>(['settings']) ?? (await studio.settings.get())
         const next = await studio.settings.set({ ...prev, ...patch })
         queryClient.setQueryData(['settings'], next)
+        setShortcutOverrides(next.shortcuts)
         return { prev, next }
       })
       queue = run.catch(() => undefined)
@@ -122,6 +124,7 @@ export type PathKey = Exclude<
   | 'variantCap'
   | 'appearance'
   | 'linter'
+  | 'shortcuts'
   | 'version'
   | 'importSource'
   | 'setup'

@@ -6,7 +6,13 @@ import type { FluidInfo, HitboxBox } from '@shared/api'
 import { cellDisplayLabel, isAirCell, parseCellState, type EditFluid } from '@shared/hytale-edits'
 import { verifyRotation } from '@shared/hytale-math'
 import { studio } from '@/shared/api/studio'
-import { COMMAND_IDS, editorToolCommandId, useCommands } from '@/shared/lib/commands'
+import {
+  COMMAND_IDS,
+  editorToolCommandId,
+  useCommandKeys,
+  useCommands
+} from '@/shared/lib/commands'
+import { formatKeysText } from '@/shared/lib/keys'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { keyCell } from '@/entities/viewer/model/edits'
 import { distanceOf, spanOf, type Measure } from '@/entities/viewer/model/ruler'
@@ -777,6 +783,15 @@ export function useBlockEditor({
         : tool === 'transform'
           ? transformSummary(options.transform.mode, transform.size, moves)
           : summary(tool, options)
+  const eraseSelectionKey = useCommandKeys(COMMAND_IDS.editorEraseSelection, 'Delete')
+  const brushSmallerKey = useCommandKeys(COMMAND_IDS.editorBrushSmaller, '-')
+  const brushBiggerKey = useCommandKeys(COMMAND_IDS.editorBrushBigger, '=')
+  const turnCcwKey = useCommandKeys(COMMAND_IDS.editorTurnCcw, 'Q')
+  const turnCwKey = useCommandKeys(COMMAND_IDS.editorTurnCw, 'R')
+  const applyTransformKey = useCommandKeys(COMMAND_IDS.editorApplyTransform, 'Enter')
+  const cancelTransformKey = useCommandKeys(COMMAND_IDS.editorCancelTransform, 'Escape')
+  const cancelStrokeKey = useCommandKeys(COMMAND_IDS.editorCancelStroke, 'Escape')
+
   const hud: BlockEditor['hud'] = !said
     ? null
     : !editable
@@ -785,19 +800,45 @@ export function useBlockEditor({
           label: toolOf(tool).label,
           summary: said,
           keys: [
-            ...(tool === 'select' && selection ? [{ keys: ['Del'], label: 'erase' }] : []),
-            ...(sized(tool) ? [{ keys: ['-', '='], label: 'size' }] : []),
+            ...(tool === 'select' && selection && eraseSelectionKey
+              ? [{ keys: [formatKeysText(eraseSelectionKey)], label: 'erase' }]
+              : []),
+            ...(sized(tool) && (brushSmallerKey || brushBiggerKey)
+              ? [
+                  {
+                    keys: [brushSmallerKey, brushBiggerKey]
+                      .filter((k): k is string => !!k)
+                      .map(formatKeysText),
+                    label: 'size'
+                  }
+                ]
+              : []),
             ...(tool === 'terrain' && ['raise', 'lower'].includes(options.terrain.mode)
               ? [{ keys: ['Shift'], label: 'invert' }]
               : []),
-            ...(tbox ? [{ keys: ['Q', 'R'], label: 'turn' }] : []),
-            ...(tchanges
+            ...(tbox && (turnCcwKey || turnCwKey)
               ? [
-                  { keys: ['Enter'], label: 'apply' },
-                  { keys: ['Esc'], label: 'cancel' }
+                  {
+                    keys: [turnCcwKey, turnCwKey]
+                      .filter((k): k is string => !!k)
+                      .map(formatKeysText),
+                    label: 'turn'
+                  }
                 ]
               : []),
-            ...(stroking ? [{ keys: ['Esc'], label: 'cancel' }] : [])
+            ...(tchanges
+              ? [
+                  ...(applyTransformKey
+                    ? [{ keys: [formatKeysText(applyTransformKey)], label: 'apply' }]
+                    : []),
+                  ...(cancelTransformKey
+                    ? [{ keys: [formatKeysText(cancelTransformKey)], label: 'cancel' }]
+                    : [])
+                ]
+              : []),
+            ...(stroking && cancelStrokeKey
+              ? [{ keys: [formatKeysText(cancelStrokeKey)], label: 'cancel' }]
+              : [])
           ]
         }
 

@@ -470,6 +470,9 @@ export function Shell(): ReactElement {
     <>
       <WorkbenchShell
         layoutId={page ? 'page' : 'build'}
+        onCustomizeShortcuts={() =>
+          void navigate({ to: '/settings', search: { section: 'shortcuts' } })
+        }
         titleBar={
           <TitleBar
             crumbs={crumbs}

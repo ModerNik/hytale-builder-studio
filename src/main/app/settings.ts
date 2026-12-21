@@ -53,7 +53,8 @@ const EMPTY: Settings = {
   agentAllow: {},
   variantCap: 3,
   appearance: { theme: 'dark', scale: 1 },
-  linter: DEFAULT_LINTER_SETTINGS
+  linter: DEFAULT_LINTER_SETTINGS,
+  shortcuts: {}
 }
 let current: Settings | undefined
 

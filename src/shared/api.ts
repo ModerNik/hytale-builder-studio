@@ -271,7 +271,8 @@ export const SettingsSchema = z.object({
       scale: z.number().min(UI_SCALES[0]).max(UI_SCALES.at(-1)!).default(1) // whole-UI zoom, Ctrl - / + / 0
     })
     .default({ theme: 'dark', scale: 1 }),
-  linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS)
+  linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS),
+  shortcuts: z.record(z.string().min(1).max(128), z.string().min(1).max(64).nullable()).default({})
 })
 export type Settings = z.infer<typeof SettingsSchema>
 

@@ -9,9 +9,12 @@ import {
 } from './commands'
 export {
   ariaKeyShortcuts,
+  eventToKeys,
   formatKeys,
   formatKeysText,
+  keyCanonicalId,
   matches,
+  normalizeKeys,
   parseKeys,
   type KeyLike
 } from './keys'
@@ -79,6 +82,8 @@ export function useShortcuts(list: (Shortcut | false | null | undefined)[]): voi
 export interface ShortcutEntry {
   id: string
   keys: string
+  defaultKeys?: string
+  customized?: boolean
   label: string
   group: string
   enabled?: boolean
@@ -91,6 +96,8 @@ export function useShortcutList(): ShortcutEntry[] {
       help.map((c) => ({
         id: c.id,
         keys: c.keys!,
+        defaultKeys: c.defaultKeys,
+        customized: c.customized,
         label: c.label,
         group: c.category,
         enabled: c.enabled

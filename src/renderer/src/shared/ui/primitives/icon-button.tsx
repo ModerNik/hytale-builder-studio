@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { executeCommand, useCommand } from '@/shared/lib/commands'
+import { executeCommand, useCommand, useCommandKeys } from '@/shared/lib/commands'
 import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
 import { Button, type ButtonProps } from '@/shared/ui/primitives/button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
@@ -26,7 +26,7 @@ function IconButton({
   ...props
 }: IconButtonProps): React.ReactElement {
   const cmd = useCommand(commandId)
-  const resolvedShortcut = shortcut ?? cmd?.keys
+  const resolvedShortcut = useCommandKeys(commandId, shortcut)
   const resolvedDisabled = disabled ?? (cmd ? !cmd.enabled : undefined)
   const handleClick =
     onClick ?? (commandId ? () => void executeCommand(commandId, 'button') : undefined)

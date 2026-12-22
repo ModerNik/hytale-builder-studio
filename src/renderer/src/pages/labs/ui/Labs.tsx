@@ -545,7 +545,7 @@ function Prefabs(): ReactElement {
           aria-label="Filter by file or block"
           value={text}
           onChange={(e) => reset(setText)(e.target.value)}
-          placeholder="file or block, e.g. oak or spruce_log"
+          placeholder="file or block, e.g. oak or Wood_Hardwood_Planks"
           className="w-72"
         />
         <span className="text-sm text-fg-secondary tabular-nums">

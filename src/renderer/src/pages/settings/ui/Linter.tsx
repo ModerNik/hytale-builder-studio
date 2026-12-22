@@ -25,7 +25,7 @@ export function Linter({ settings }: { settings: Settings }): ReactElement {
       <SettingsPanel>
         <SettingsRow
           title="Enable linter"
-          detail="Run build checks in the workspace and require zero issues before export. Turn off to skip checks."
+          detail="Run build checks in the workspace and as suggestions during export. Results never block an export."
           htmlFor="setting-linter-enabled"
         >
           <Switch

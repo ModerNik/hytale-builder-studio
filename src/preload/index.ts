@@ -1,12 +1,23 @@
 // Sandboxed preload: the renderer gets window.studio and never ipcRenderer itself.
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Channel, PreloadPerfTiming, StudioApi } from '@shared/api'
+import type {
+  Channel,
+  ContractChannel,
+  ContractRequest,
+  ContractResponse,
+  PreloadPerfTiming,
+  StudioApi
+} from '@shared/api'
 
 const preloadStartMs = Math.round(performance.now() * 100) / 100
 performance.mark?.('bs:preload-start')
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- main's handlers are typed by StudioApi below
 const invoke = (channel: Channel, arg?: unknown): Promise<any> => ipcRenderer.invoke(channel, arg)
+const invokeContract = <C extends ContractChannel>(
+  channel: C,
+  arg: ContractRequest<C>
+): Promise<ContractResponse<C>> => ipcRenderer.invoke(channel, arg)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function on(channel: string, cb: (payload: any) => void): () => void {
   const listener = (_: unknown, payload: unknown): void => cb(payload)
@@ -90,7 +101,7 @@ const studio: StudioApi = {
   },
   review: {
     list: (build) => invoke('review:list', build),
-    save: (round, requestId) => invoke('review:save', { round, requestId }),
+    save: (round, requestId) => invokeContract('review:save', { round, requestId }),
     cancel: (id) => invoke('review:cancel', id),
     pending: () => invoke('review:pending'),
     onRequest: (cb) => on('review:request', cb),

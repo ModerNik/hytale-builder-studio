@@ -23,8 +23,8 @@ import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Agent', title: 'Transcript items' }
 
-const PLAN_V1 = `1. Raise the keep's walls from 18 to 22 blocks and add a cobblestone wall ring
-2. Replace the spruce roof with dark oak and stairs on the eaves
+const PLAN_V1 = `1. Raise the keep's walls from 18 to 22 blocks and add a cobble wall ring
+2. Replace the softwood roof with darkwood and stairs on the eaves
 3. Run \`build.py proto\` and send the sheet for review`
 
 const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with basalt quoins
@@ -69,7 +69,7 @@ const NOW = Date.now()
 const LAZY_LOG = Array.from(
   { length: 420 },
   (_, i) =>
-    `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 24)} · Wood_Oak_Roof=${42 + (i % 8)}`
+    `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 24)} · Wood_Hardwood_Roof=${42 + (i % 8)}`
 ).join('\n')
 const LAZY_REF: ToolOutputRef = {
   id: 'kit-demo-output',
@@ -116,8 +116,8 @@ const ITEMS: Item[] = [
     name: 'Edit',
     input: {
       file_path: 'builds/stone_watchtower/build.py',
-      old_string: 'c.cone((7, 19, 7), radius=9, height=6, block=b.spruce_planks)',
-      new_string: 'c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks)'
+      old_string: 'c.cone((7, 19, 7), radius=9, height=6, block=b.Wood_Softwood_Planks)',
+      new_string: 'c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Darkwood_Planks)'
     },
     result: 'The file was updated.'
   }
@@ -223,7 +223,7 @@ export default function AgentTranscript(): ReactElement {
             </MessageBubble>
             <AssistantMessage timestamp={NOW - 4 * 60_000}>
               {
-                'I raised the keep to **22 blocks** and swapped the roof to `dark_oak_planks` with stairs on the eaves. Lint reports 2 blocks that will fall; want me to fix those next?'
+                'I raised the keep to **22 blocks** and swapped the roof to `Wood_Darkwood_Planks` with stairs on the eaves. Lint reports 2 blocks without support; want me to fix those next?'
               }
             </AssistantMessage>
             <SystemNote tone="error">The session ended: claude exited with code 1</SystemNote>
@@ -240,7 +240,7 @@ export default function AgentTranscript(): ReactElement {
                 onCancel: () => undefined
               }}
             >
-              Swap the roof from spruce to dark oak and raise the keep by 4 blocks.
+              Swap the roof from softwood to darkwood and raise the keep by 4 blocks.
             </MessageBubble>
             <MessageBubble
               actionsDisabled
@@ -286,18 +286,18 @@ export default function AgentTranscript(): ReactElement {
               name="Edit"
               input={{
                 file_path: 'builds/stone_watchtower/build.py',
-                old_string: 'c.box((0, 0, 0), (15, 18, 15), b.stone_bricks, hollow=True)',
+                old_string: 'c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick, hollow=True)',
                 new_string:
-                  'c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)\nc.ring(y=22, radius=8, block=b.cobblestone_wall)'
+                  'c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)\nc.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)'
               }}
               status="done"
               defaultOpen
             >
               <DiffView
                 label="build.py"
-                before={'c.box((0, 0, 0), (15, 18, 15), b.stone_bricks, hollow=True)\n'}
+                before={'c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick, hollow=True)\n'}
                 after={
-                  'c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)\nc.ring(y=22, radius=8, block=b.cobblestone_wall)\n'
+                  'c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)\nc.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)\n'
                 }
                 collapse={false}
               />
@@ -519,8 +519,8 @@ export default function AgentTranscript(): ReactElement {
             <PermissionCard tool="Edit" subagent onDecide={() => undefined}>
               <DiffView
                 label="build.py"
-                before={'c.cone((7, 19, 7), radius=9, height=6, block=b.spruce_planks)\n'}
-                after={'c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks)\n'}
+                before={'c.cone((7, 19, 7), radius=9, height=6, block=b.Wood_Softwood_Planks)\n'}
+                after={'c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Darkwood_Planks)\n'}
               />
             </PermissionCard>
           </Cell>

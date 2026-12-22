@@ -216,7 +216,7 @@ function CommandDialogsDemo(): ReactElement {
 
 const REFS = [
   { id: 'r1', label: 'Gatehouse with a portcullis', image: hero },
-  { id: 'r2', label: 'Dark oak roof, steep eaves', image: hero },
+  { id: 'r2', label: 'Darkwood roof, steep eaves', image: hero },
   { id: 'r3', label: 'https://example.com/keep-reference' }
 ]
 

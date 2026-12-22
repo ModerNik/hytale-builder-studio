@@ -138,7 +138,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
           />
           <ToolHud
             label="Select"
-            summary="12 4 7 · oak_stairs[facing=north,half=bottom]"
+            summary="12 4 7 · Wood_Hardwood_Stairs"
             keys={[{ keys: ['Del'], label: 'erase' }]}
           />
         </ViewerStage>
@@ -187,7 +187,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               x="50%"
               y="55%"
               state="selected"
-              where="v4 · 8 4 0 · spruce_fence"
+              where="v4 · 8 4 0 · Wood_Softwood_Fence"
               note="Railings should be a block taller."
             />
             <PinMarker
@@ -195,7 +195,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               x="70%"
               y="45%"
               state="resolved"
-              where="v4_oak · 7 4 1 · oak_planks"
+              where="v4_hardwood · 7 4 1 · Wood_Hardwood_Planks"
               note="Too bright against the bricks."
             />
           </ViewerStage>

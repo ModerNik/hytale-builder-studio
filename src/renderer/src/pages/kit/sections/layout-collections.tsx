@@ -153,7 +153,7 @@ export default function CollectionsDemo(): ReactElement {
         className="w-[56.25rem]"
       >
         <LaneColumns min="16rem">
-          {['Spruce railings', 'Oak railings', 'Stone walls'].map((v) => (
+          {['Softwood railings', 'Hardwood railings', 'Stone walls'].map((v) => (
             <section
               key={v}
               aria-label={v}

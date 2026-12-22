@@ -60,8 +60,8 @@ export default function ChipSection(): ReactElement {
           </div>
         </Specimen>
         <Specimen label="disabled">
-          <RemovableChip onRemove={() => {}} removeLabel="Remove oak_planks" disabled>
-            oak_planks
+          <RemovableChip onRemove={() => {}} removeLabel="Remove Wood_Hardwood_Planks" disabled>
+            Wood_Hardwood_Planks
           </RemovableChip>
         </Specimen>
       </Specimens>

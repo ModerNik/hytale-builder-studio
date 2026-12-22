@@ -57,7 +57,7 @@ const TOUCH = {
   '--density-gap': '0.75rem'
 } as CSSProperties
 
-const BUILDS = ['stone_bridge', 'harbor_tower', 'spruce_mill']
+const BUILDS = ['stone_bridge', 'harbor_tower', 'softwood_mill']
 
 /** A frame that renders its child at `w`×`h` and scales it down to the column width. */
 export function DeviceFrame({
@@ -125,7 +125,7 @@ function Editor(): ReactElement {
         3 dark areas
       </TabsContent>
       <TabsContent value="materials" className="p-3">
-        Stone bricks, oak planks, spruce fence, lanterns
+        Stone bricks, hardwood planks, softwood fence, lanterns
       </TabsContent>
       <TabsContent value="parts">
         <Placeholder title="Parts · 5 parts · 176 blocks">
@@ -148,11 +148,11 @@ function Assistant(): ReactElement {
     <div className="flex h-full flex-col">
       <Placeholder title="stone_bridge · review 3">
         <p className="rounded-lg bg-surface-raised p-2.5">
-          Put a lantern on every fourth post instead of every fifth, and keep the railings spruce
+          Put a lantern on every fourth post instead of every fifth, and keep the railings softwood
           fence.
         </p>
         <p className="text-fg-secondary">
-          Changing the spacing in the lanterns part from 5 to 4. The railings stay spruce fence.
+          Changing the spacing in the lanterns part from 5 to 4. The railings stay softwood fence.
           Starting a draft to check it.
         </p>
         <div className="rounded-lg border border-warning-subtle-border bg-warning-subtle p-2.5">
@@ -195,14 +195,16 @@ function ActivityPane(): ReactElement {
 function Feedback(): ReactElement {
   return (
     <Placeholder title="Review 3 · Pins (2)">
-      <p>Every fourth post is right. The oak deck is too bright next to the stone.</p>
+      <p>Every fourth post is right. The hardwood deck is too bright next to the stone.</p>
       <ol className="space-y-2">
         <li>
           <span className="font-mono text-xs text-fg-muted">1 · v4 · 4 6 0 · lantern</span>
           <p>Keep this one on the corner post.</p>
         </li>
         <li>
-          <span className="font-mono text-xs text-fg-muted">2 · v4_oak · 7 4 1 · oak_planks</span>
+          <span className="font-mono text-xs text-fg-muted">
+            2 · v4_hardwood · 7 4 1 · Wood_Hardwood_Planks
+          </span>
           <p>Too bright against the bricks.</p>
         </li>
       </ol>

@@ -13,7 +13,7 @@ def build(c: Canvas) -> None:
         c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)
         c.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)
     with c.op("keep/roof"):
-        c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Oak_Planks, stairs=b.Wood_Oak_Stairs)
+        c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Hardwood_Planks, stairs=b.Wood_Hardwood_Stairs)
     with c.op("gatehouse"):
         c.arch((16, 0, 4), width=5, height=7, block=b.Rock_Stone_Brick)  # long line: wraps when Wrap is on, scrolls sideways when off
 `

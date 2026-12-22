@@ -9,8 +9,8 @@ import { Specimen as Resizable } from './shell-demo/Specimen'
 export const meta = { group: 'Agent', title: 'Lane switcher and compact composer' }
 
 const LANES: Lane[] = [
-  { id: 'a', letter: 'A', name: 'Spruce railings', state: 'running' },
-  { id: 'b', letter: 'B', name: 'Oak railings', state: 'awaiting-approval' },
+  { id: 'a', letter: 'A', name: 'Softwood railings', state: 'running' },
+  { id: 'b', letter: 'B', name: 'Hardwood railings', state: 'awaiting-approval' },
   { id: 'c', letter: 'C', name: 'Stone walls', state: 'done' },
   { id: 'd', letter: 'D', name: 'Copper trim', state: 'failed' },
   { id: 'e', letter: 'E', name: 'Glass gallery', state: 'idle' }

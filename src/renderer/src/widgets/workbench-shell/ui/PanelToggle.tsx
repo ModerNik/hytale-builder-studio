@@ -43,7 +43,7 @@ export function PanelToggle({
           onClick={() => dock({ type: 'toggle', id: panel.id })}
           className={cn(
             chromeButton,
-            'h-[max(2rem,var(--density-control-sm))] border px-2.5 text-xs font-medium [&_svg]:size-3.5',
+            'h-(--density-control-sm) border px-2.5 text-xs font-medium [&_svg]:size-3.5',
             open
               ? 'border-border-default bg-surface-hover text-fg aria-pressed:text-fg'
               : 'border-transparent text-fg-secondary'

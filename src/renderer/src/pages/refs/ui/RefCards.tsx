@@ -85,15 +85,10 @@ export function LinkCard({
           />
         </Field>
         <div className="flex justify-end gap-2">
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving || !url.trim()}
-            onClick={() => void save()}
-          >
+          <Button type="button" disabled={saving || !url.trim()} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -223,7 +218,6 @@ export function NoteCard({
         <div className="flex justify-end gap-2">
           <Button
             type="button"
-            size="sm"
             variant="ghost"
             onClick={() => {
               setDraft(refItem.note)
@@ -232,12 +226,7 @@ export function NoteCard({
           >
             Cancel
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving || !draft.trim()}
-            onClick={() => void save()}
-          >
+          <Button type="button" disabled={saving || !draft.trim()} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>

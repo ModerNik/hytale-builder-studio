@@ -87,7 +87,7 @@
 }
 [data-tier='tablet'] .workbench-title-search-trigger,
 [data-tier='phone'] .workbench-title-search-trigger {
-  width: max(2rem, var(--density-control-sm));
+  width: var(--density-control-sm);
   justify-content: center;
   padding-inline: 0;
   border-color: transparent;
@@ -105,7 +105,7 @@
 }
 @container (width < 50rem) {
   .workbench-title-search-trigger {
-    width: max(2rem, var(--density-control-sm));
+    width: var(--density-control-sm);
     justify-content: center;
     padding-inline: 0;
     border-color: transparent;

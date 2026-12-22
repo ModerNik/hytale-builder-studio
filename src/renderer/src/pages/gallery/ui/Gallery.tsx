@@ -247,7 +247,7 @@ export function Gallery(): ReactElement {
           />
           <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
             {STATES.map((s) => (
-              <Chip key={s} selected={state === s} onClick={() => setState(s)}>
+              <Chip key={s} size="default" selected={state === s} onClick={() => setState(s)}>
                 {s === 'all' ? 'All' : STATE_LABEL[s]} {count(s)}
               </Chip>
             ))}

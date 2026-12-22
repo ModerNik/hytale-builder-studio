@@ -183,6 +183,7 @@ function Location({ name }: { name: string }): ReactElement {
                     {(['x1', 'z1', 'x2', 'z2'] as const).map((key, i) => (
                       <NumberField
                         key={key}
+                        size="sm"
                         aria-label={`Area ${key}`}
                         className="font-mono"
                         unit={key}
@@ -195,6 +196,7 @@ function Location({ name }: { name: string }): ReactElement {
                 )}
                 <Field label="Margin">
                   <NumberField
+                    size="sm"
                     aria-label="Terrain margin in blocks"
                     className="font-mono"
                     unit="blk"
@@ -244,6 +246,7 @@ function Location({ name }: { name: string }): ReactElement {
                         {axis}
                       </span>
                       <NumberField
+                        size="sm"
                         aria-label={`Build ${axis}`}
                         className="min-w-0 flex-1 font-mono"
                         value={loc.origin[i]}
@@ -290,6 +293,7 @@ function Location({ name }: { name: string }): ReactElement {
 
                 <Field label="Margin">
                   <NumberField
+                    size="sm"
                     aria-label="Terrain margin in blocks"
                     className="font-mono"
                     unit="blk"
@@ -358,7 +362,7 @@ function Location({ name }: { name: string }): ReactElement {
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               <Select value="" onValueChange={loc.setWorld}>
-                <SelectTrigger size="sm" aria-label="Choose world" className="w-56">
+                <SelectTrigger aria-label="Choose world" className="w-56">
                   <SelectValue placeholder="Choose world…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -382,7 +386,7 @@ function Location({ name }: { name: string }): ReactElement {
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               {listed.length > 0 && (
                 <Select value="" onValueChange={loc.setWorld}>
-                  <SelectTrigger size="sm" aria-label="Switch world" className="w-48">
+                  <SelectTrigger aria-label="Switch world" className="w-48">
                     <SelectValue placeholder="Switch to another save…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -542,6 +546,7 @@ function Location({ name }: { name: string }): ReactElement {
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <NumberField
+                      size="sm"
                       aria-label="Jump X"
                       unit="X"
                       hideStepper
@@ -550,6 +555,7 @@ function Location({ name }: { name: string }): ReactElement {
                       onValueChange={(v) => setJumpX(Math.round(v ?? 0))}
                     />
                     <NumberField
+                      size="sm"
                       aria-label="Jump Z"
                       unit="Z"
                       hideStepper

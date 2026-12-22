@@ -143,8 +143,8 @@
   --dock-max: 35rem;
   /* Density (rem, shown at a 16px root): fine pointers 36px controls and rows, 16px text; coarse pointers 44px+ */
   --density-control: 2.25rem;
-  --density-control-sm: 1.875rem;
-  --density-control-xs: 1.625rem;
+  --density-control-sm: 2rem;
+  --density-control-xs: 1.5rem;
   --density-row: 2.25rem;
   --density-icon-button: 2.25rem;
   --density-gap: 0.5rem;

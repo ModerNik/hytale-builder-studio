@@ -547,7 +547,6 @@ function Export({ name }: { name: string }): ReactElement {
             </p>
           </div>
           <Button
-            size="sm"
             variant="outline"
             disabled={!build.versions.length}
             onClick={() => openRenderStudio({ build: name })}

@@ -44,7 +44,6 @@ export function Linter({ settings }: { settings: Settings }): ReactElement {
           disabled={!linter.enabled}
         >
           <Button
-            size="sm"
             variant="outline"
             disabled={!linter.enabled || save.isPending || allOn}
             onClick={() =>
@@ -54,7 +53,6 @@ export function Linter({ settings }: { settings: Settings }): ReactElement {
             Enable all
           </Button>
           <Button
-            size="sm"
             variant="outline"
             disabled={!linter.enabled || save.isPending || allOff}
             onClick={() =>
@@ -64,7 +62,6 @@ export function Linter({ settings }: { settings: Settings }): ReactElement {
             Disable all
           </Button>
           <Button
-            size="sm"
             variant="ghost"
             disabled={!linter.enabled || save.isPending || isDefault}
             onClick={() => setRules({ ...DEFAULT_LINT_RULES })}

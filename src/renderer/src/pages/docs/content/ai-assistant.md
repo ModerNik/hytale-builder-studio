@@ -36,9 +36,10 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 
 - **Enter** sends, **Shift Enter** adds a line.
 - Type `/` (Claude) or `$` (Codex, Ollama) to pick a skill.
-- Paste or attach images and files. **Attach refs** adds items from the build's References board.
+- Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
+  the build's References board.
 - Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
-- Pickers under the input: **permission mode**, **model** and **effort**. Changing them also changes
+- Pickers in the message box: **permission mode**, **model** and **effort**. Changing them also changes
   the live session. Ollama has no effort setting and uses the model chosen in Settings.
 
 ### Permission modes
@@ -69,7 +70,8 @@ the workspace clears all Always rules.
 ### Transcript
 
 Streamed text, a card per tool call (Edit and Write show a diff), a **job card** for every `build.py`
-run the assistant makes (stage, lint, seconds, **Show** and **Sheet** buttons), and subagent calls as
+run the assistant makes (version, seconds, lint, block changes, **3D view**, **Compare**, **Review** and
+**Sheet** buttons), and subagent calls as
 cards with their own steps nested inside.
 
 ### Threads and sessions

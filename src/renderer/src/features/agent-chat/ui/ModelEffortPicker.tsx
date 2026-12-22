@@ -55,13 +55,13 @@ export function ModelEffortPicker({
             disabled={disabled}
             aria-label={selectionLabel || 'Model and effort'}
             className={cn(
-              'h-(--density-control-sm) max-w-48 min-w-0 shrink justify-start gap-1.5 px-2 font-normal text-fg [&[data-state=open]_[data-slot=picker-chevron]]:rotate-180',
+              'max-w-56 min-w-0 shrink justify-start gap-1.5 px-2 text-sm font-normal text-fg [&[data-state=open]_[data-slot=picker-chevron]]:rotate-180',
               className
             )}
           >
             <span className="min-w-0 truncate font-medium">{modelLabel}</span>
             {effortLabel && (
-              <span className="shrink-0 text-sm text-fg-secondary">{effortLabel}</span>
+              <span className="shrink-0 text-fg-secondary @max-[23rem]:hidden">{effortLabel}</span>
             )}
             <ChevronDown
               data-slot="picker-chevron"

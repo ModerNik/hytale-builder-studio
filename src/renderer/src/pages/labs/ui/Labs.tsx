@@ -58,9 +58,9 @@ export function Labs(): ReactElement {
   const engine = useAvailability().data?.features.engine.ok
   return (
     <Tabs value={tab} onValueChange={pick} className="flex h-full min-w-0 flex-col gap-0">
-      <div className="flex shrink-0 items-end gap-4 border-b border-border-subtle px-4 pt-3 sm:px-6">
+      <div className="flex shrink-0 items-center gap-4 border-b border-border-subtle px-4 py-2 sm:px-6">
         <h1 className="sr-only">Labs</h1>
-        <TabsList variant="line" aria-label="Labs" className="h-11 border-b-0">
+        <TabsList variant="pill" aria-label="Labs">
           <TabsTrigger value="palette">Palette</TabsTrigger>
           <TabsTrigger value="catalog">Kit catalog</TabsTrigger>
           <TabsTrigger value="prefabs">Prefabs</TabsTrigger>

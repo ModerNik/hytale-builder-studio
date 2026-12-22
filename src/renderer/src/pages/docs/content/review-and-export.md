@@ -70,6 +70,9 @@ Before exporting, you can choose:
   (`<Mods>/<Pack>/Server/Prefabs/<Build>/`, auto-creating `manifest.json` if absent), or a
   **Custom folder**.
 
+In a world or Asset Pack, an export replaces the same build's older file in the other format, because
+Hytale loads the `.lpf` first when both exist. A custom folder keeps both.
+
 Clicking **Export build** runs six automatic stages in order; click any stage to inspect its logs or
 details:
 

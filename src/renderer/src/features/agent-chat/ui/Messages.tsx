@@ -402,7 +402,9 @@ export function AssistantMessage({
       aria-busy={streaming || undefined}
       className={cn('group/assistant flex min-w-0 flex-col', className)}
     >
-      <Prose variant="chat">{children}</Prose>
+      <Prose variant="chat" streaming={streaming}>
+        {children}
+      </Prose>
       {showFooter && (
         <div className="mt-1 flex items-center gap-1">
           {copyable && (

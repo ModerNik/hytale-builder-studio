@@ -3,7 +3,7 @@
 > Place a build in a real world, collect references, draft several directions at once, and look up
 > blocks and prefabs.
 
-Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5`, `Ctrl 6`, `Ctrl 3`). Open **Labs** from the flask icon in the title bar.
+Open **Variants**, **Location** and **Refs** from a build's screen tabs (`Ctrl 3`, `Ctrl 4`, `Ctrl 5`). Open **Labs** from the command palette: press **Ctrl K** and type `labs`.
 
 ## Build location (3D world map)
 
@@ -39,7 +39,7 @@ is writing at that moment may show as missing until you reopen the world.
 ## Variants
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
-Works with any AI assistant (Claude, Codex or Ollama).
+Works with Claude, Codex and Ollama, not with Antigravity.
 
 - Each lane (A, B, C…) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.
@@ -56,7 +56,7 @@ uncommitted work, and its outputs would fall outside `builds/<name>/out/`.
 
 ## Labs
 
-The flask icon: read-only lookups that help you and the assistant pick materials.
+Read-only lookups that help you and the assistant pick materials.
 
 | Tab             | Shows                                                                                                                          |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |

@@ -7,7 +7,7 @@ import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
 import { Button } from '@/shared/ui/primitives/button'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub, Touch } from '../composites-demo'
 
 export const meta = { group: 'Agent', title: 'Composer and threads' }

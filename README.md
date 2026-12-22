@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/hero.svg" alt="Hytale Builder Studio: design Hytale builds with code and AI" width="100%">
+  <img src=".github/assets/hero.png" alt="Hytale Builder Studio: design Hytale builds with code and AI" width="100%">
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 ## How it works
 
 <p align="center">
-  <img src=".github/assets/workflow.svg" alt="Brief, Draft, Edit, Review, Export, then the next iteration goes back to Draft" width="100%">
+  <img src=".github/assets/workflow.png" alt="Brief, Draft, Edit, Review, Export, then the next iteration goes back to Draft" width="100%">
 </p>
 
 Every build is a small Python script executed by a dedicated build engine. Because the geometry lives in code, builds stay exact, editable, and repeatable: change a roof pitch, wall height, or material palette and regenerate in seconds.
@@ -65,11 +65,11 @@ Browse builds by named parts, color-code or isolate parts in 3D, send selected p
 
 ### 🎨 Reference board and Labs
 
-Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** to explore block palettes, color gradients with shade checks, kit catalogs, and prefab libraries.
+Keep a per-build reference board (paste screenshots, drop images, save links and notes, filter by type, zoom images in a lightbox, and attach them to chat prompts) and read each build's **Design Log** as a scannable journal of its status, brief, decisions, reviews and exports. Use **Labs** (`Ctrl+K`, then "Labs") to explore block palettes, color gradients with shade checks, kit catalogs, and prefab libraries.
 
 ### 🚀 One-click automatic export
 
-**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, the last build tab) does everything from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
@@ -87,32 +87,32 @@ There is no proprietary database and no vendor lock-in: builds are plain files i
 3. Follow the first-run setup guide to choose your workspace, prepare the managed build tools, detect your Hytale installation, and optionally connect an AI assistant.
 4. Click **New build** and press `Ctrl+Enter` to generate your first draft.
 
-Installed copies check for new releases automatically and update in the background.
+Installed copies check for new releases automatically and update in the background. Until 1.0.0, every release is published as a GitHub pre-release, and 0.x installs update from those.
 
 ### Requirements
 
-| Requirement       | Details                                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **OS**            | Windows 10 or 11 (x64)                                                                                                                              |
-| **Hytale**        | Local Hytale installation (`Assets.zip`) for block assets and textures, plus Hytale Creative Paste Tool (`E`) to paste exported prefabs             |
+| Requirement       | Details                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **OS**            | Windows 10 or 11 (x64)                                                                                                                                                               |
+| **Hytale**        | Local Hytale installation (`Assets.zip`) for block assets and textures, plus Hytale Creative Paste Tool (`E`) to paste exported prefabs                                              |
 | **AI (optional)** | A Claude Code account or Anthropic API key, a ChatGPT account, an eligible Google account, a local Ollama server, or an external MCP client (Claude Code, Codex CLI, Claude Desktop) |
 
 ---
 
 ## Documentation
 
-Full documentation lives in [`src/renderer/src/pages/docs/content/`](src/renderer/src/pages/docs/content/README.md) and is also built into the app under **Settings → Advanced → Documentation**.
+Full documentation lives in [`src/renderer/src/pages/docs/content/`](src/renderer/src/pages/docs/content/README.md) and is also built into the app: the book icon in the title bar.
 
-| Guide                                                                                     | Covers                                                                           |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [Getting started](src/renderer/src/pages/docs/content/getting-started.md)                 | Installation, first-run setup, build tools, updates                              |
-| [Workspace and files](src/renderer/src/pages/docs/content/workspace.md)                   | Workspace layout, build files, `DESIGN.md`, Git history, importing builds        |
-| [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts |
-| [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                |
-| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs          |
-| [AI assistant](src/renderer/src/pages/docs/content/ai-assistant.md)                       | Claude, Codex, Antigravity, Ollama, permissions, sessions, slash commands, studio tools       |
-| [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop         |
-| [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, override, and `settings.json` key with its default       |
+| Guide                                                                                     | Covers                                                                                  |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [Getting started](src/renderer/src/pages/docs/content/getting-started.md)                 | Installation, first-run setup, build tools, updates                                     |
+| [Workspace and files](src/renderer/src/pages/docs/content/workspace.md)                   | Workspace layout, build files, `DESIGN.md`, Git history, importing builds               |
+| [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts        |
+| [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                       |
+| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs                 |
+| [AI assistant](src/renderer/src/pages/docs/content/ai-assistant.md)                       | Claude, Codex, Antigravity, Ollama, permissions, sessions, slash commands, studio tools |
+| [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop                |
+| [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, custom shortcuts, and `settings.json` key with its default      |
 
 ---
 
@@ -168,7 +168,7 @@ In **Settings → Advanced**, set **Python runtime** to `out/runtime/engine/runt
 
 Releases ship from `main`: merge the release pull request from `development` (a merge commit titled `release <version>`), then push an annotated `v<version>` tag on that commit. `.github/workflows/release.yml` builds the installer, runs the tests and the runtime acceptance check, and uploads everything to a draft GitHub release. The workflow needs the `BS_ENGINE_TOKEN` secret, a token that can read the private engine releases.
 
-Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pre-release, and 0.x installs also update from pre-releases. Publish each draft by hand: as a pre-release while the version is 0.x, and from 1.0.0 as a full release marked latest. For the first release, tag the version already in `package.json` (`0.1.0`). After that, bump it with `npm version <patch|minor|major>` in the release pull request.
+Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pre-release, and 0.x installs also update from pre-releases. Publish each draft by hand: as a pre-release while the version is 0.x, and from 1.0.0 as a full release marked latest. Bump the version with `npm version <patch|minor|major>` in the release pull request.
 
 ---
 
@@ -187,8 +187,8 @@ Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pr
     └── renderer/src/              # React 19 + Tailwind CSS v4 UI (Feature-Sliced Design)
         ├── app/                   # Shell, router, global styles & theme tokens (main.css)
         ├── pages/                 # Route screens (gallery, workspace, review, ship, settings, docs, dev /kit)
-        ├── widgets/               # Composite blocks (workbench-shell, block-editor, version-compare)
-        ├── features/              # Cross-page actions (agent-chat, block-tools, schematic/project import)
+        ├── widgets/               # Composite blocks (workbench-shell, activity-center, block-editor, version-compare)
+        ├── features/              # Cross-page actions (agent-chat, block-tools, render-studio, shortcuts, prefab/project import)
         ├── entities/              # Domain models & Three.js viewer
         └── shared/                # UI kit primitives, IPC client, domain-free utilities
 ```
@@ -204,16 +204,17 @@ Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pr
 
 ## Related
 
-- **BS Engine:** Separately licensed proprietary build engine (source is private), distributed only in compiled form through official Builder Studio releases.
+- **[Builder Studio](https://github.com/ModerNik/builder-studio):** the original app this one is based on, for Minecraft builds.
+- **BS Engine:** Separately licensed proprietary build engine (source is private), distributed only in compiled form through official Hytale Builder Studio releases.
 
 ---
 
 ## License
 
-Builder Studio application and renderer source code is licensed under **AGPL-3.0-only**, with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the attribution and naming terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE), [NOTICE](NOTICE), and the [component license map](legal/licensing.md) for full details.
+Hytale Builder Studio's application and renderer source code is licensed under **AGPL-3.0-only**, with the integration permission in [legal/ADDITIONAL_PERMISSIONS.md](legal/ADDITIONAL_PERMISSIONS.md) and the attribution and naming terms in [legal/ADDITIONAL_TERMS.md](legal/ADDITIONAL_TERMS.md). See [LICENSE](LICENSE), [NOTICE](NOTICE), and the [component license map](legal/licensing.md) for full details.
 
 - **Copyleft:** Anyone who distributes a modified version must publish its complete Corresponding Source under AGPL-3.0-only, use a different name and icon, clearly note that it was changed, and credit `"Based on Builder Studio by ModerNik"`.
-- **BS Engine:** Separately proprietary and licensed only as part of official Builder Studio releases; this repository grants no engine redistribution or integration rights. Forks may implement the documented engine contract or obtain separate permission.
+- **BS Engine:** Separately proprietary and licensed only as part of official Hytale Builder Studio releases; this repository grants no engine redistribution or integration rights. Forks may implement the documented engine contract or obtain separate permission.
 - **3D Renderer & Assets:** The 3D viewer is Hytale Builder Studio's own Three.js renderer built on permissively licensed dependencies. Hytale assets and textures are never bundled — they are extracted locally from your own Hytale installation.
 
 > **NOT AN OFFICIAL HYTALE PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH HYPIXEL STUDIOS.**

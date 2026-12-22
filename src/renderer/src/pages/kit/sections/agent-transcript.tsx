@@ -18,7 +18,7 @@ import { Transcript } from '@/features/agent-chat/ui/Transcript'
 import { DiffView } from '@/shared/ui/code/DiffView'
 import type { AgentQuestion, PermissionAsk, ToolOutputChunk, ToolOutputRef } from '@shared/api'
 import type { Item } from '@/features/agent-chat/model/transcript'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Agent', title: 'Transcript items' }

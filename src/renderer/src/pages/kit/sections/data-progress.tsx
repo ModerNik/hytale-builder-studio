@@ -4,7 +4,7 @@ import { Field } from '@/shared/ui/primitives/field'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { SplitView } from '@/shared/ui/layout/SplitView'
 import { Checklist, ChecklistRow, Stepper, Timeline, type Step } from '@/shared/ui/data/progress'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Timeline, stepper and checklist' }

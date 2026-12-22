@@ -8,6 +8,8 @@ import {
   computeResizeScrollDelta,
   computeVirtualMetrics,
   computeVirtualWindow,
+  createTranscriptProjector,
+  createVirtualMetricsCalculator,
   findRowIndexAtOffset,
   getReadingPosition,
   projectTranscript,
@@ -81,6 +83,198 @@ describe('projectTranscript', () => {
     expect(projected.childrenByParent.get('ag1')?.map((c) => c.id)).toEqual(['sub1', 'sub2'])
     expect(projected.indexByKey.get('ag1')).toBe(1)
     expect(projected.indexByKey.get('dup#1')).toBe(3)
+  })
+
+  it('reuses unchanged ProjectedRow, childrenByParent, and indexByKey references across live updates and prepends', () => {
+    const base = makeConversation(10)
+    const emptyAsks = new Set<string>()
+    const project = createTranscriptProjector()
+
+    const p0 = project(base, emptyAsks)
+    expect(project(base, new Set())).toBe(p0)
+
+    const withLive: Item[] = [
+      ...base,
+      { kind: 'text', id: 'live:', parent: null, text: 'Draft ', live: true }
+    ]
+    const p1 = project(withLive, emptyAsks)
+    expect(p1).toEqual(projectTranscript(withLive, emptyAsks))
+    for (let i = 0; i < p0.rows.length; i++) expect(p1.rows[i]).toBe(p0.rows[i])
+    expect(p1.childrenByParent).toBe(p0.childrenByParent)
+
+    const afterDelta = withLive.with(withLive.length - 1, {
+      kind: 'text',
+      id: 'live:',
+      parent: null,
+      text: 'Draft updated with more text',
+      live: true
+    })
+    const p2 = project(afterDelta, emptyAsks)
+    expect(p2).toEqual(projectTranscript(afterDelta, emptyAsks))
+    for (let i = 0; i < p1.rows.length - 1; i++) expect(p2.rows[i]).toBe(p1.rows[i])
+    expect(p2.rows.at(-1)).not.toBe(p1.rows.at(-1))
+    expect(p2.childrenByParent).toBe(p1.childrenByParent)
+    expect(p2.indexByKey).toBe(p1.indexByKey)
+
+    const toolIdx = afterDelta.findIndex((x) => x.kind === 'tool' && x.id === 'ed-3')
+    const afterToolResult = afterDelta.with(toolIdx, {
+      ...(afterDelta[toolIdx] as Extract<Item, { kind: 'tool' }>),
+      result: 'updated result'
+    })
+    const p3 = project(afterToolResult, emptyAsks)
+    expect(p3).toEqual(projectTranscript(afterToolResult, emptyAsks))
+    expect(p3.indexByKey).toBe(p2.indexByKey)
+    expect(p3.childrenByParent).toBe(p2.childrenByParent)
+    const toolRowIdx = p3.indexByKey.get('ed-3')!
+    for (let i = 0; i < p3.rows.length; i++) {
+      if (i === toolRowIdx) expect(p3.rows[i]).not.toBe(p2.rows[i])
+      else expect(p3.rows[i]).toBe(p2.rows[i])
+    }
+
+    const afterReplaceLive = afterToolResult.with(afterToolResult.length - 1, {
+      kind: 'text',
+      id: 'a-10',
+      parent: null,
+      text: 'Finalized text'
+    })
+    const p4 = project(afterReplaceLive, emptyAsks)
+    expect(p4).toEqual(projectTranscript(afterReplaceLive, emptyAsks))
+    for (let i = 0; i < p3.rows.length - 1; i++) expect(p4.rows[i]).toBe(p3.rows[i])
+    expect(p4.childrenByParent).toBe(p3.childrenByParent)
+    expect(p4.indexByKey.has('live:')).toBe(false)
+    expect(p4.indexByKey.get('a-10')).toBe(p4.rows.length - 1)
+
+    const liveBeforeEnd: Item[] = [
+      ...afterReplaceLive,
+      { kind: 'text', id: 'live:', parent: null, text: 'Trailing', live: true }
+    ]
+    const p5a = project(liveBeforeEnd, emptyAsks)
+    const afterTurnEnd: Item[] = [
+      ...liveBeforeEnd.slice(0, -1),
+      { kind: 'text', id: 'live:', parent: null, text: 'Trailing', live: false },
+      { kind: 'note', id: 'end-10', text: 'Done' }
+    ]
+    const p5b = project(afterTurnEnd, emptyAsks)
+    expect(p5b).toEqual(projectTranscript(afterTurnEnd, emptyAsks))
+    for (let i = 0; i < p5a.rows.length - 1; i++) expect(p5b.rows[i]).toBe(p5a.rows[i])
+    expect(p5b.childrenByParent).toBe(p5a.childrenByParent)
+
+    const withNestedAppend: Item[] = [
+      ...afterTurnEnd,
+      { kind: 'text', id: 'sub-extra-0', parent: 'ag-0', text: 'Extra critic note' }
+    ]
+    const p6 = project(withNestedAppend, emptyAsks)
+    expect(p6).toEqual(projectTranscript(withNestedAppend, emptyAsks))
+    expect(p6.childrenByParent.get('ag-0')).not.toBe(p5b.childrenByParent.get('ag-0'))
+    expect(p6.childrenByParent.get('ag-5')).toBe(p5b.childrenByParent.get('ag-5'))
+    const ag0Row = p6.indexByKey.get('ag-0')!
+    expect(p6.rows[ag0Row].estimate).toBeGreaterThan(p5b.rows[ag0Row].estimate)
+    for (let i = 0; i < p6.rows.length; i++) {
+      if (i !== ag0Row) expect(p6.rows[i]).toBe(p5b.rows[i])
+    }
+
+    const prepended = [...makeConversation(3, 100), ...withNestedAppend]
+    const p7 = project(prepended, emptyAsks)
+    expect(p7).toEqual(projectTranscript(prepended, emptyAsks))
+    expect(p7.childrenByParent.get('ag-0')).toBe(p6.childrenByParent.get('ag-0'))
+    expect(p7.childrenByParent.get('ag-5')).toBe(p6.childrenByParent.get('ag-5'))
+    const shift = p7.rows.length - p6.rows.length
+    for (let i = 0; i < p6.rows.length; i++) {
+      expect(p7.rows[shift + i]).toBe(p6.rows[i])
+    }
+
+    const mutableAsks = new Set<string>(['ask-1'])
+    const itemsWithAsk: Item[] = [
+      ...base.slice(0, 4),
+      { kind: 'tool', id: 'ask-1', name: 'ExitPlanMode', input: {}, parent: null }
+    ]
+    const pAsk1 = projectTranscript(itemsWithAsk, mutableAsks)
+    expect(pAsk1.indexByKey.has('ask-1')).toBe(false)
+    mutableAsks.delete('ask-1')
+    const pAsk2 = projectTranscript(itemsWithAsk, mutableAsks, pAsk1)
+    expect(pAsk2.indexByKey.has('ask-1')).toBe(true)
+    for (let i = 0; i < pAsk1.rows.length; i++) expect(pAsk2.rows[i]).toBe(pAsk1.rows[i])
+  })
+
+  it('matches fresh computeVirtualMetrics incrementally across deltas, appends, shrinks, and height changes', () => {
+    const calc = createVirtualMetricsCalculator()
+    const base = makeConversation(10)
+    const p0 = projectTranscript(base, new Set())
+    const heights = new Map<string, number>([[p0.rows.at(-1)!.key, 80]])
+
+    const m0 = calc(p0.rows, heights)
+    expect(m0).toEqual(computeVirtualMetrics(p0.rows, heights))
+
+    const updatedLast = base.with(base.length - 1, {
+      kind: 'note',
+      id: base.at(-1)!.id,
+      text: 'Updated note'
+    })
+    const p1 = projectTranscript(updatedLast, new Set(), p0)
+    const m1 = calc(p1.rows, heights)
+    expect(m1).toBe(m0)
+
+    const appended: Item[] = [
+      ...updatedLast,
+      { kind: 'text', id: 'tail-new', parent: null, text: 'Hi' }
+    ]
+    const p2 = projectTranscript(appended, new Set(), p1)
+    const m2 = calc(p2.rows, heights)
+    expect(m2).toEqual(computeVirtualMetrics(p2.rows, heights))
+
+    const p3 = projectTranscript(base, new Set(), p2)
+    const m3 = calc(p3.rows, heights)
+    expect(m3).toEqual(computeVirtualMetrics(p3.rows, heights))
+  })
+
+  it('handles in-place nested child updates, non-tail subagent replaceLive, and colliding key renames with exact parity', () => {
+    const project = createTranscriptProjector()
+    const emptyAsks = new Set<string>()
+    const items0: Item[] = [
+      { kind: 'tool', id: 'ag-1', name: 'Agent', input: { subagent_type: 'critic' }, parent: null },
+      { kind: 'text', id: 'live:ag-1', parent: 'ag-1', text: 'Draft ', live: true },
+      { kind: 'tool', id: 'sub-1', name: 'Read', input: { file_path: 'a.py' }, parent: 'ag-1' },
+      { kind: 'tool', id: 'ag-2', name: 'Agent', input: { subagent_type: 'scout' }, parent: null },
+      { kind: 'text', id: 'other', parent: 'ag-2', text: 'Unchanged' }
+    ]
+    const p0 = project(items0, emptyAsks)
+
+    const items1 = items0.with(1, {
+      kind: 'text',
+      id: 'live:ag-1',
+      parent: 'ag-1',
+      text: 'Draft updated',
+      live: true
+    })
+    const p1 = project(items1, emptyAsks)
+    expect(p1).toEqual(projectTranscript(items1, emptyAsks))
+    expect(p1.rows).toBe(p0.rows)
+    expect(p1.indexByKey).toBe(p0.indexByKey)
+    expect(p1.childrenByParent.get('ag-1')).not.toBe(p0.childrenByParent.get('ag-1'))
+    expect(p1.childrenByParent.get('ag-2')).toBe(p0.childrenByParent.get('ag-2'))
+
+    const items2: Item[] = [
+      items1[0],
+      items1[2],
+      { kind: 'text', id: 'sub-final', parent: 'ag-1', text: 'Draft updated' },
+      items1[3],
+      items1[4]
+    ]
+    const p2 = project(items2, emptyAsks)
+    expect(p2).toEqual(projectTranscript(items2, emptyAsks))
+    expect(p2.childrenByParent.get('ag-2')).toBe(p1.childrenByParent.get('ag-2'))
+
+    const colliding0: Item[] = [
+      { kind: 'note', id: 'x', text: 'first' },
+      { kind: 'note', id: 'x', text: 'second' },
+      { kind: 'note', id: 'x#1', text: 'third' }
+    ]
+    const colliding1 = colliding0.with(2, { kind: 'note', id: 'z', text: 'third renamed' })
+    const pc0 = projectTranscript(colliding0, emptyAsks)
+    const pc1 = projectTranscript(colliding1, emptyAsks, pc0)
+    expect(pc1).toEqual(projectTranscript(colliding1, emptyAsks))
+    expect(pc1.indexByKey.get('x#1')).toBe(1)
+    expect(pc1.indexByKey.get('z')).toBe(2)
   })
 })
 

@@ -4,8 +4,12 @@ import { codexEvents, type CodexItem } from '../../../../../main/agent/codex-eve
 import type { AgentMsg } from '@shared/api'
 import {
   activity,
+  appendTranscriptItem,
   buildTranscript,
+  findToolById,
   jobSummary,
+  patchUserPoint,
+  prependOlderItems,
   reduce,
   reduceLive,
   TranscriptBuilder,
@@ -491,6 +495,204 @@ describe('buildTranscript & TranscriptBuilder', () => {
       })
     }
     expect(activity(built, 0)).toBe('Thinking')
+  })
+
+  it('preserves exact parity with unindexed reference semantics across non-tail replaceLive, snapshot branching, and helpers', () => {
+    const refReduce = (items: Item[], m: AgentMsg): Item[] => {
+      if (m.type === 'suggestion') return items
+      if (m.type === 'tool-result') {
+        const at = items.findIndex((x) => x.kind === 'tool' && x.id === m.id)
+        if (at < 0) return items
+        const t = items[at] as Extract<Item, { kind: 'tool' }>
+        return items.with(at, {
+          ...t,
+          result: m.text,
+          error: m.error,
+          events: m.events ?? undefined,
+          ...(m.output ? { output: m.output } : {})
+        })
+      }
+      if (m.type === 'text') {
+        const liveId = `live:${m.parent ?? ''}`
+        const liveItem = m.replaceLive
+          ? (items.find((x) => x.kind === 'text' && x.id === liveId) as
+              Extract<Item, { kind: 'text' }> | undefined)
+          : undefined
+        const kept = m.replaceLive ? items.filter((x) => x.id !== liveId) : items
+        const at = kept.findIndex((x) => x.id === m.id)
+        const prev = kept[at]
+        const timestamp =
+          m.timestamp ?? (prev?.kind === 'text' ? prev.timestamp : undefined) ?? liveItem?.timestamp
+        const item: Item = {
+          kind: 'text',
+          id: m.id,
+          parent: m.parent,
+          text: m.delta && prev?.kind === 'text' ? prev.text + m.text : m.text,
+          ...(m.delta ? { live: true } : {}),
+          ...(m.plan ? { plan: true } : {}),
+          ...(timestamp !== undefined ? { timestamp } : {})
+        }
+        return at < 0 ? [...kept, item] : kept.with(at, item)
+      }
+      if (m.type === 'turn-end') {
+        return [
+          ...items.map((x) => (x.kind === 'text' && x.live ? { ...x, live: false } : x)),
+          { kind: 'note', id: m.id, text: m.text, error: m.error }
+        ]
+      }
+      const at = items.findIndex((x) => x.id === m.id)
+      const prev = items[at]
+      const item: Item =
+        m.type === 'tool'
+          ? { kind: 'tool', id: m.id, name: m.name, input: m.input, parent: m.parent }
+          : m.type === 'user'
+            ? {
+                kind: 'user',
+                id: m.id,
+                text: m.text,
+                ...(m.point ? { point: m.point } : {}),
+                ...(m.timestamp !== undefined
+                  ? { timestamp: m.timestamp }
+                  : prev?.kind === 'user' && prev.timestamp !== undefined
+                    ? { timestamp: prev.timestamp }
+                    : {})
+              }
+            : { kind: 'note', id: m.id, text: m.text, error: m.error }
+      return at < 0 ? [...items, item] : items.with(at, item)
+    }
+
+    const events: [AgentMsg, number][] = [
+      [{ type: 'user', id: 'u1', text: 'Start' }, 100],
+      [{ type: 'text', id: 'dup', parent: null, text: 'First dup' }, 110],
+      [{ type: 'text', id: 'live:', parent: null, text: 'Root draft ', delta: true }, 120],
+      [{ type: 'tool', id: 'ag1', name: 'Agent', input: {}, parent: null }, 130],
+      [{ type: 'text', id: 'live:ag1', parent: 'ag1', text: 'Sub draft', delta: true }, 140],
+      [{ type: 'turn-end', id: 'dup', text: 'colliding note', error: false }, 150],
+      [
+        { type: 'tool', id: 'after', name: 'Read', input: { file_path: 'a.py' }, parent: null },
+        160
+      ],
+      [{ type: 'text', id: 'live:', parent: null, text: 'more', delta: true }, 170],
+      [{ type: 'text', id: 'root-final', parent: null, text: 'Root done', replaceLive: true }, 180],
+      [{ type: 'tool-result', id: 'after', text: 'read ok', error: false }, 190],
+      [{ type: 'tool-result', id: 'nonexistent', text: 'noop', error: true }, 195],
+      [{ type: 'text', id: 'sub-final', parent: 'ag1', text: 'Sub done', replaceLive: true }, 200],
+      [{ type: 'tool-result', id: 'ag1', text: 'ag ok', error: false }, 210],
+      [{ type: 'text', id: 'live:', parent: null, text: 'Trailing live', delta: true }, 220],
+      [{ type: 'turn-end', id: 'end-2', text: 'finished', error: false }, 230]
+    ]
+
+    let indexed: Item[] = []
+    let expected: Item[] = []
+    let branchPoint: Item[] = []
+    let expectedBranchPoint: Item[] = []
+    for (let i = 0; i < events.length; i++) {
+      const [msg, now] = events[i]
+      const before = indexed
+      indexed = reduceLive(indexed, msg, now)
+      if (msg.type === 'tool-result' && msg.id === 'nonexistent') {
+        expect(indexed).toBe(before)
+      }
+      const stamped =
+        msg.type === 'user' && msg.timestamp === undefined
+          ? { ...msg, timestamp: now }
+          : msg.type === 'text' && msg.timestamp === undefined
+            ? {
+                ...msg,
+                timestamp:
+                  (
+                    expected.find(
+                      (x) =>
+                        x.kind === 'text' &&
+                        x.id === (msg.replaceLive ? `live:${msg.parent ?? ''}` : msg.id)
+                    ) as Extract<Item, { kind: 'text' }> | undefined
+                  )?.timestamp ?? now
+              }
+            : msg
+      expected = refReduce(expected, stamped)
+      expect(indexed).toEqual(expected)
+      if (i === 7) {
+        branchPoint = indexed
+        expectedBranchPoint = expected
+      }
+    }
+
+    const altMsg: AgentMsg = { type: 'tool-result', id: 'after', text: 'alt branch', error: false }
+    expect(reduce(branchPoint, altMsg)).toEqual(refReduce(expectedBranchPoint, altMsg))
+    expect(findToolById(indexed, 'after')).toMatchObject({ id: 'after', result: 'read ok' })
+    expect(findToolById(indexed, 'missing')).toBeUndefined()
+
+    const unindexed: Item[] = [{ kind: 'tool', id: 'raw', name: 'Read', input: {}, parent: null }]
+    expect(findToolById(unindexed, 'raw')).toBe(unindexed[0])
+  })
+
+  it('preserves warm index across appendTranscriptItem, patchUserPoint, and deduplicates prependOlderItems', () => {
+    let items = buildTranscript([
+      { type: 'user', id: 'u-2', text: 'Turn 2', timestamp: 200 },
+      { type: 'tool', id: 't-2', name: 'Read', input: { file_path: 'b.py' }, parent: null }
+    ])
+    items = appendTranscriptItem(items, { kind: 'user', id: 'u-3', text: 'Turn 3', timestamp: 300 })
+    items = patchUserPoint(items, 'u-3', 'cp-3')
+    expect(items.at(-1)).toMatchObject({ kind: 'user', id: 'u-3', point: 'cp-3' })
+    items = reduceLive(items, { type: 'tool-result', id: 't-2', text: 'ok', error: false }, 310)
+    expect(findToolById(items, 't-2')).toMatchObject({ id: 't-2', result: 'ok' })
+
+    const older: Item[] = [
+      { kind: 'user', id: 'u-1', text: 'Turn 1', timestamp: 100 },
+      { kind: 'user', id: 'u-2', text: 'Turn 2 duplicate', timestamp: 200 }
+    ]
+    const mergedIndexed = prependOlderItems(older, items)
+    expect(mergedIndexed.map((x) => x.id)).toEqual(['u-1', 'u-2', 't-2', 'u-3'])
+
+    const coldCurrent = items.slice()
+    const mergedCold = prependOlderItems(older, coldCurrent)
+    expect(mergedCold.map((x) => x.id)).toEqual(['u-1', 'u-2', 't-2', 'u-3'])
+
+    const allDup = [{ kind: 'user' as const, id: 'u-2', text: 'Turn 2' }]
+    expect(prependOlderItems(allDup, items)).toBe(items)
+    expect(prependOlderItems(allDup, coldCurrent)).toBe(coldCurrent)
+    expect(prependOlderItems([], items)).toBe(items)
+  })
+
+  it('isolates TranscriptBuilder after finish(), handles tail replaceLive into an existing id, and patches duplicate user points', () => {
+    const b = new TranscriptBuilder()
+    b.push({ type: 'tool', id: 't1', name: 'Read', input: {}, parent: null })
+    b.push({ type: 'text', id: 'live:', parent: null, text: 'draft', delta: true, timestamp: 10 })
+    const built = b.finish()
+    expect(b.toItems()).toEqual([])
+    const afterLive = reduceLive(
+      built,
+      { type: 'text', id: 't1', parent: null, text: 'replaces earlier id', replaceLive: true },
+      20
+    )
+    expect(afterLive).toEqual([
+      { kind: 'text', id: 't1', parent: null, text: 'replaces earlier id', timestamp: 10 }
+    ])
+    expect(findToolById(afterLive, 't1')).toBeUndefined()
+
+    b.push({ type: 'note', id: 'n1', text: 'fresh after finish' })
+    expect(b.toItems()).toEqual([{ kind: 'note', id: 'n1', text: 'fresh after finish' }])
+    expect(findToolById(built, 't1')).toMatchObject({ kind: 'tool', id: 't1' })
+
+    const base = buildTranscript([
+      { type: 'note', id: 'dup-u', text: 'colliding note' },
+      { type: 'tool', id: 'only-tool', name: 'Read', input: {}, parent: null }
+    ])
+    expect(patchUserPoint(base, 'missing', 'cp-0')).toBe(base)
+    expect(patchUserPoint(base, 'only-tool', 'cp-0')).toBe(base)
+    const withDupUser = appendTranscriptItem(base, {
+      kind: 'user',
+      id: 'dup-u',
+      text: 'second item with dup id'
+    })
+    const patched = patchUserPoint(withDupUser, 'dup-u', 'cp-dup')
+    expect(patched[0]).toEqual({ kind: 'note', id: 'dup-u', text: 'colliding note' })
+    expect(patched[2]).toEqual({
+      kind: 'user',
+      id: 'dup-u',
+      text: 'second item with dup id',
+      point: 'cp-dup'
+    })
   })
 })
 

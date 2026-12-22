@@ -2,7 +2,14 @@
 import { create } from 'zustand'
 import type { AgentState, PermissionAsk } from '@shared/api'
 import { studio } from '@/shared/api/studio'
-import { isBuildRun, jobSummary, reduce, type Item } from './transcript'
+import {
+  appendTranscriptItem,
+  findToolById,
+  isBuildRun,
+  jobSummary,
+  reduce,
+  type Item
+} from './transcript'
 import {
   beginTurnArtifacts,
   beginVariantRoundArtifacts,
@@ -82,8 +89,8 @@ studio.variants.onMsg(({ lane, data }) => {
     const l = s.lanes[lane] ?? empty()
     const items = reduce(l.items, data)
     if (data.type === 'tool-result' && s.build) {
-      const tool = items.find((x) => x.kind === 'tool' && x.id === data.id)
-      if (tool?.kind === 'tool' && (isBuildRun(tool.input) || tool.events?.length)) {
+      const tool = findToolById(items, data.id)
+      if (tool && (isBuildRun(tool.input) || tool.events?.length)) {
         const wrote = jobSummary(tool.events ?? []).wrote
         if (wrote) {
           wroteCapture = {
@@ -160,7 +167,7 @@ export function addUser(lane: string, text: string): void {
     startedAt: Date.now(),
     endedAt: undefined,
     lastOutcome: undefined,
-    items: [...l.items, { kind: 'user', id: `me:${Date.now()}`, text }]
+    items: appendTranscriptItem(l.items, { kind: 'user', id: `me:${Date.now()}`, text })
   }))
 }
 
@@ -169,7 +176,12 @@ export function addError(lane: string, e: unknown): void {
   patch(lane, (l) => ({
     endedAt: Date.now(),
     lastOutcome: 'failed',
-    items: [...l.items, { kind: 'note', id: `err:${Date.now()}`, text, error: true }]
+    items: appendTranscriptItem(l.items, {
+      kind: 'note',
+      id: `err:${Date.now()}`,
+      text,
+      error: true
+    })
   }))
 }
 

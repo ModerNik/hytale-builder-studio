@@ -26,14 +26,24 @@ import {
   loadDrafts,
   matchingDrafts
 } from './drafts'
-import { buildTranscript, isBuildRun, jobSummary, reduceLive, type Item } from './transcript'
+import {
+  appendTranscriptItem,
+  buildTranscript,
+  findToolById,
+  isBuildRun,
+  jobSummary,
+  patchUserPoint,
+  prependOlderItems,
+  reduceLive,
+  type Item
+} from './transcript'
 import {
   beginTurnArtifacts,
   clearTurnArtifacts,
   recordBuildToolResult,
   threadArtifactScope
 } from './turn-artifacts'
-import { clearReadingPosition } from './virtual'
+import { clearReadingPosition } from './reading-position'
 
 export type Thread = {
   id: string
@@ -217,10 +227,12 @@ function patch(id: string, f: (t: Thread) => Partial<Thread>): void {
 }
 const fail = (id: string) => (e: unknown) =>
   patch(id, (t) => ({
-    items: [
-      ...t.items,
-      { kind: 'note', id: `err:${Date.now()}`, text: errorMessage(e), error: true }
-    ]
+    items: appendTranscriptItem(t.items, {
+      kind: 'note',
+      id: `err:${Date.now()}`,
+      text: errorMessage(e),
+      error: true
+    })
   }))
 
 async function fetchHistoryPage(
@@ -362,8 +374,8 @@ studio.agent.onMsg(({ thread, data }) => {
       patch(thread, (t) => {
         const items = reduceLive(t.items, data)
         if (data.type === 'tool-result') {
-          const tool = items.find((x) => x.kind === 'tool' && x.id === data.id)
-          if (tool?.kind === 'tool' && (isBuildRun(tool.input) || tool.events?.length)) {
+          const tool = findToolById(items, data.id)
+          if (tool && (isBuildRun(tool.input) || tool.events?.length)) {
             const wrote = jobSummary(tool.events ?? []).wrote
             if (wrote) wroteCapture = { build: t.build, toolId: tool.id, path: wrote.path }
           }
@@ -511,10 +523,8 @@ export async function loadOlderHistory(id: string): Promise<void> {
           loadingOlderHistory: false
         }
       }
-      const existingIds = new Set(latest.items.map((x) => x.id))
-      const fresh = older.filter((x) => !existingIds.has(x.id))
       return {
-        items: fresh.length ? [...fresh, ...latest.items] : latest.items,
+        items: prependOlderItems(older, latest.items),
         historyCursor: page.cursor,
         hasOlderHistory: page.hasMore,
         loadingOlderHistory: false
@@ -545,16 +555,13 @@ export async function send(
     patch(active, (t) => ({
       title: t.session ? t.title : null,
       suggestion: null,
-      items: [
-        ...t.items,
-        {
-          kind: 'user',
-          id: itemId,
-          text,
-          timestamp: Date.now(),
-          ...(attachments ? { attachments } : {})
-        }
-      ]
+      items: appendTranscriptItem(t.items, {
+        kind: 'user',
+        id: itemId,
+        text,
+        timestamp: Date.now(),
+        ...(attachments ? { attachments } : {})
+      })
     }))
   } else patch(active, () => ({ suggestion: null }))
   return requestAgentPrefs(primary.provider)
@@ -579,7 +586,7 @@ export async function send(
     .then((point) => {
       if (point && !opts.command)
         patch(active, (cur) => ({
-          items: cur.items.map((x) => (x.kind === 'user' && x.id === itemId ? { ...x, point } : x))
+          items: patchUserPoint(cur.items, itemId, point)
         }))
       return true
     })

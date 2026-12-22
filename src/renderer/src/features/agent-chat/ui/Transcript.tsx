@@ -37,13 +37,13 @@ import {
   collectSelectedRowKeys,
   computePrependScrollTop,
   computeResizeScrollDelta,
-  computeVirtualMetrics,
   computeVirtualWindow,
+  createTranscriptProjector,
+  createVirtualMetricsCalculator,
   DEFAULT_VIEWPORT_HEIGHT,
   getReadingPosition,
   LOAD_OLDER_THRESHOLD_PX,
   NEAR_BOTTOM_PX,
-  projectTranscript,
   saveReadingPosition,
   type ReadingPosition,
   type ScrollAnchor
@@ -219,10 +219,12 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   const rowObserverRef = useRef<ResizeObserver | null>(null)
   const rowElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
 
+  const [project] = useState(createTranscriptProjector)
+  const [computeMetrics] = useState(createVirtualMetricsCalculator)
   const activePlanAsk = asks.find((a) => a.tool === 'ExitPlanMode')
   const plans = useMemo(() => planRevisions(items, activePlanAsk), [items, activePlanAsk])
   const openAskIds = useMemo(() => new Set(asks.map((a) => a.id)), [asks])
-  const projected = useMemo(() => projectTranscript(items, openAskIds), [items, openAskIds])
+  const projected = useMemo(() => project(items, openAskIds), [project, items, openAskIds])
   const artifacts = useTurnJobArtifacts({
     scope: props.artifactScope,
     items,
@@ -232,8 +234,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     canRewind: !!props.onRewindMessage
   })
   const metrics = useMemo(
-    () => computeVirtualMetrics(projected.rows, heights),
-    [projected.rows, heights]
+    () => computeMetrics(projected.rows, heights),
+    [computeMetrics, projected.rows, heights]
   )
 
   const editingId = editingMessage?.id

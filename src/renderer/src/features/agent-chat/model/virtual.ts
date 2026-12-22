@@ -9,8 +9,6 @@ export const NEAR_BOTTOM_PX = 80
 export const LOAD_OLDER_THRESHOLD_PX = 120
 
 const SUBAGENT = new Set(['Agent', 'Task'])
-const MAX_READING_POSITIONS = 64
-const MAX_SAVED_HEIGHTS_PER_THREAD = 1200
 const MAX_PINNED_SELECTION_ROWS = 80
 
 export interface ProjectedRow {
@@ -53,13 +51,13 @@ export interface ScrollAnchor {
   offset: number
 }
 
-export interface ReadingPosition {
-  stick: boolean
-  scrollTop: number
-  anchorKey: string | null
-  anchorOffset: number
-  heights: Map<string, number>
-}
+export {
+  clearAllReadingPositions,
+  clearReadingPosition,
+  getReadingPosition,
+  saveReadingPosition,
+  type ReadingPosition
+} from './reading-position'
 
 function countNewlines(text: string): number {
   let count = 0
@@ -93,23 +91,252 @@ export function estimateRowHeight(
   return 36
 }
 
+interface ProjectionMeta {
+  items: readonly Item[]
+  openAskIds: ReadonlySet<string>
+  /** Maps each item index to its row index (>= 0), or -1 if nested or filtered. */
+  itemToRow: Int32Array
+  /** Per-id occurrence counts among top-level rows. */
+  seenCounts: Map<string, number>
+}
+
+interface MetricsMeta {
+  rows: readonly ProjectedRow[]
+  heights: ReadonlyMap<string, number>
+  gap: number
+}
+
+const projectionMeta = new WeakMap<ProjectedTranscript, ProjectionMeta>()
+const metricsMeta = new WeakMap<VirtualMetrics, MetricsMeta>()
+const MAX_INCREMENTAL_PATCHES = 16
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+
+function snapshotStringSet(s: ReadonlySet<string>): ReadonlySet<string> {
+  return s.size === 0 ? EMPTY_STRING_SET : new Set(s)
+}
+
+function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const v of a) if (!b.has(v)) return false
+  return true
+}
+
+function isFilteredOpenAsk(item: Item, openAskIds: ReadonlySet<string>): boolean {
+  return (
+    item.kind === 'tool' &&
+    (item.name === 'ExitPlanMode' || item.name === 'AskUserQuestion') &&
+    openAskIds.has(item.id)
+  )
+}
+
+function itemParent(item: Item): string | null {
+  return item.kind === 'user' || item.kind === 'note' ? null : item.parent
+}
+
+function tryIncrementalProject(
+  items: readonly Item[],
+  openAskIds: ReadonlySet<string>,
+  prev: ProjectedTranscript,
+  prevMeta: ProjectionMeta
+): ProjectedTranscript | null {
+  const prevItems = prevMeta.items
+  const prevLen = prevItems.length
+  const len = items.length
+  if (len < prevLen) return null
+
+  const changed: number[] = []
+  for (let i = 0; i < prevLen; i++) {
+    if (items[i] !== prevItems[i]) {
+      changed.push(i)
+      if (changed.length > MAX_INCREMENTAL_PATCHES) return null
+    }
+  }
+
+  // Validate that every changed index keeps the same structural role (top-level / same parent / filtered).
+  let keyChanges = len > prevLen
+  let renamedTargets: Set<string> | null = null
+  for (const i of changed) {
+    const oldItem = prevItems[i]
+    const newItem = items[i]
+    const oldParent = itemParent(oldItem)
+    const newParent = itemParent(newItem)
+    if (oldParent !== newParent) return null
+    if (oldParent === null) {
+      const oldFiltered = isFilteredOpenAsk(oldItem, openAskIds)
+      const newFiltered = isFilteredOpenAsk(newItem, openAskIds)
+      if (oldFiltered !== newFiltered) return null
+      if (!oldFiltered && oldItem.id !== newItem.id) {
+        if (
+          prev.indexByKey.size !== prev.rows.length ||
+          (prevMeta.seenCounts.get(oldItem.id) ?? 0) !== 1 ||
+          prevMeta.seenCounts.has(newItem.id) ||
+          prev.indexByKey.has(newItem.id) ||
+          renamedTargets?.has(newItem.id)
+        ) {
+          return null
+        }
+        if (!renamedTargets) renamedTargets = new Set()
+        renamedTargets.add(newItem.id)
+        keyChanges = true
+      }
+    }
+  }
+
+  let rows: ProjectedRow[] = prev.rows
+  let rowsCopied = false
+  const ensureRows = (): ProjectedRow[] => {
+    if (!rowsCopied) {
+      rows = prev.rows.slice()
+      rowsCopied = true
+    }
+    return rows
+  }
+
+  let childrenByParent = prev.childrenByParent
+  let childrenCopied = false
+  const ensureChildren = (): Map<string, Item[]> => {
+    if (!childrenCopied) {
+      childrenByParent = new Map(prev.childrenByParent)
+      childrenCopied = true
+    }
+    return childrenByParent
+  }
+
+  let indexByKey = prev.indexByKey
+  let seenCounts = prevMeta.seenCounts
+  let itemToRow = prevMeta.itemToRow
+  if (keyChanges) {
+    indexByKey = new Map(prev.indexByKey)
+    seenCounts = new Map(prevMeta.seenCounts)
+    itemToRow = new Int32Array(len)
+    itemToRow.set(prevMeta.itemToRow)
+  }
+
+  const touchedParents = new Set<string>()
+  const grownParents = new Set<string>()
+
+  // Apply in-place updates
+  for (const i of changed) {
+    const oldItem = prevItems[i]
+    const newItem = items[i]
+    const parent = itemParent(newItem)
+    if (parent !== null) {
+      const map = ensureChildren()
+      const curList = map.get(parent)
+      if (!curList) return null
+      const pos = curList.indexOf(oldItem)
+      if (pos < 0 || curList.indexOf(oldItem, pos + 1) >= 0) return null
+      map.set(parent, curList.with(pos, newItem))
+      touchedParents.add(parent)
+      continue
+    }
+    const r = itemToRow[i]
+    if (r < 0) continue
+    const prevRow = rows[r]
+    let key = prevRow.key
+    if (oldItem.id !== newItem.id) {
+      indexByKey.delete(prevRow.key)
+      seenCounts.delete(oldItem.id)
+      key = newItem.id
+      seenCounts.set(newItem.id, 1)
+      indexByKey.set(key, r)
+    }
+    ensureRows()[r] = {
+      key,
+      item: newItem,
+      estimate: estimateRowHeight(newItem, childrenByParent)
+    }
+  }
+
+  // Apply tail appends
+  for (let i = prevLen; i < len; i++) {
+    const item = items[i]
+    const parent = itemParent(item)
+    if (parent !== null) {
+      itemToRow[i] = -1
+      const map = ensureChildren()
+      const prevList = map.get(parent)
+      map.set(parent, prevList ? [...prevList, item] : [item])
+      grownParents.add(parent)
+      continue
+    }
+    if (isFilteredOpenAsk(item, openAskIds)) {
+      itemToRow[i] = -1
+      continue
+    }
+    const r = ensureRows().length
+    itemToRow[i] = r
+    const seen = seenCounts.get(item.id) ?? 0
+    seenCounts.set(item.id, seen + 1)
+    const key = seen === 0 ? item.id : `${item.id}#${seen}`
+    rows.push({
+      key,
+      item,
+      estimate: estimateRowHeight(item, childrenByParent)
+    })
+    indexByKey.set(key, r)
+  }
+
+  // Refresh subagent parent estimates if new nested children were appended
+  for (const parentId of grownParents) {
+    if ((seenCounts.get(parentId) ?? 0) > 1) return null
+    const parentRowIdx = indexByKey.get(parentId)
+    if (parentRowIdx === undefined) continue
+    const parentRow = rows[parentRowIdx]
+    if (parentRow.item.kind === 'tool' && SUBAGENT.has(parentRow.item.name)) {
+      const nextEst = estimateRowHeight(parentRow.item, childrenByParent)
+      if (nextEst !== parentRow.estimate) {
+        ensureRows()[parentRowIdx] = { ...parentRow, estimate: nextEst }
+      }
+    }
+  }
+
+  if (!rowsCopied && !childrenCopied && !keyChanges && touchedParents.size === 0) {
+    return prev
+  }
+
+  const result: ProjectedTranscript = { rows, childrenByParent, indexByKey }
+  projectionMeta.set(result, {
+    items,
+    openAskIds: prevMeta.openAskIds,
+    itemToRow,
+    seenCounts
+  })
+  return result
+}
+
 /**
  * Projects a flat transcript into top-level virtualizable rows and an O(1) parent-to-children map
  * for nested subagents, preserving stable IDs and filtering out open ask placeholders.
+ * When `prev` is provided, unchanged `ProjectedRow` objects and `childrenByParent` arrays keep
+ * referential identity across streaming deltas, tool results, turn-ends, and history prepends.
  */
 export function projectTranscript(
   items: readonly Item[],
-  openAskIds: ReadonlySet<string>
+  openAskIds: ReadonlySet<string>,
+  prev?: ProjectedTranscript
 ): ProjectedTranscript {
+  const prevMeta = prev ? projectionMeta.get(prev) : undefined
+  if (prev && prevMeta && sameStringSet(prevMeta.openAskIds, openAskIds)) {
+    if (prevMeta.items === items) return prev
+    const incremental = tryIncrementalProject(items, openAskIds, prev, prevMeta)
+    if (incremental) return incremental
+  }
+
   const topItems: Item[] = []
   const childrenByParent = new Map<string, Item[]>()
+  const itemToRow = new Int32Array(items.length)
 
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     if (item.kind === 'user' || item.kind === 'note') {
+      itemToRow[i] = topItems.length
       topItems.push(item)
       continue
     }
     if (item.parent !== null) {
+      itemToRow[i] = -1
       let list = childrenByParent.get(item.parent)
       if (!list) {
         list = []
@@ -118,14 +345,28 @@ export function projectTranscript(
       list.push(item)
       continue
     }
-    if (
-      item.kind === 'tool' &&
-      (item.name === 'ExitPlanMode' || item.name === 'AskUserQuestion') &&
-      openAskIds.has(item.id)
-    ) {
+    if (isFilteredOpenAsk(item, openAskIds)) {
+      itemToRow[i] = -1
       continue
     }
+    itemToRow[i] = topItems.length
     topItems.push(item)
+  }
+
+  if (prev && prev.childrenByParent.size > 0 && childrenByParent.size > 0) {
+    for (const [parentId, nextList] of childrenByParent) {
+      const prevList = prev.childrenByParent.get(parentId)
+      if (prevList && prevList.length === nextList.length) {
+        let same = true
+        for (let j = 0; j < nextList.length; j++) {
+          if (prevList[j] !== nextList[j]) {
+            same = false
+            break
+          }
+        }
+        if (same) childrenByParent.set(parentId, prevList)
+      }
+    }
   }
 
   const rows: ProjectedRow[] = new Array(topItems.length)
@@ -137,23 +378,84 @@ export function projectTranscript(
     const seen = seenCounts.get(item.id) ?? 0
     seenCounts.set(item.id, seen + 1)
     const key = seen === 0 ? item.id : `${item.id}#${seen}`
-    rows[i] = {
-      key,
-      item,
-      estimate: estimateRowHeight(item, childrenByParent)
+    const prevIdx = prev?.indexByKey.get(key)
+    const prevRow = prevIdx !== undefined ? prev!.rows[prevIdx] : undefined
+    if (
+      prevRow &&
+      prevRow.item === item &&
+      (item.kind !== 'tool' ||
+        !SUBAGENT.has(item.name) ||
+        childrenByParent.get(item.id) === prev!.childrenByParent.get(item.id))
+    ) {
+      rows[i] = prevRow
+    } else {
+      rows[i] = {
+        key,
+        item,
+        estimate: estimateRowHeight(item, childrenByParent)
+      }
     }
     indexByKey.set(key, i)
   }
 
-  return { rows, childrenByParent, indexByKey }
+  const result: ProjectedTranscript = { rows, childrenByParent, indexByKey }
+  projectionMeta.set(result, {
+    items,
+    openAskIds: snapshotStringSet(openAskIds),
+    itemToRow,
+    seenCounts
+  })
+  return result
+}
+
+/** Creates a stateful per-component projector that threads `prev` into `projectTranscript`. */
+export function createTranscriptProjector(): (
+  items: readonly Item[],
+  openAskIds: ReadonlySet<string>
+) => ProjectedTranscript {
+  let prev: ProjectedTranscript | undefined
+  return (items, openAskIds) => {
+    prev = projectTranscript(items, openAskIds, prev)
+    return prev
+  }
 }
 
 export function computeVirtualMetrics(
   rows: readonly ProjectedRow[],
   heights: ReadonlyMap<string, number>,
-  gap = ROW_GAP
+  gap = ROW_GAP,
+  prev?: VirtualMetrics
 ): VirtualMetrics {
   const n = rows.length
+  const prevMeta = prev ? metricsMeta.get(prev) : undefined
+  if (prev && prevMeta && prevMeta.heights === heights && prevMeta.gap === gap) {
+    if (prevMeta.rows === rows) return prev
+    const prevRows = prevMeta.rows
+    const minLen = Math.min(n, prevRows.length)
+    let firstDiff = 0
+    while (firstDiff < minLen && rows[firstDiff] === prevRows[firstDiff]) firstDiff++
+    if (firstDiff === n && n === prevRows.length) return prev
+    if (firstDiff > 0 && n > 0) {
+      const start = n === prevRows.length ? firstDiff : Math.min(firstDiff, Math.max(0, minLen - 1))
+      if (n === prevRows.length && start === n - 1) {
+        const h = heights.get(rows[start].key) ?? rows[start].estimate
+        if (prev.offsets[start] + h === prev.totalHeight) return prev
+      }
+      const offsets = new Float64Array(n + 1)
+      offsets.set(prev.offsets.subarray(0, start + 1))
+      let y = offsets[start]
+      for (let i = start; i < n; i++) {
+        offsets[i] = y
+        const h = heights.get(rows[i].key) ?? rows[i].estimate
+        y += h + (i < n - 1 ? gap : 0)
+      }
+      offsets[n] = y
+      const res = { offsets, totalHeight: y }
+      metricsMeta.set(res, { rows, heights, gap })
+      return res
+    }
+  }
+
   const offsets = new Float64Array(n + 1)
   let y = 0
   for (let i = 0; i < n; i++) {
@@ -162,7 +464,22 @@ export function computeVirtualMetrics(
     y += h + (i < n - 1 ? gap : 0)
   }
   offsets[n] = y
-  return { offsets, totalHeight: y }
+  const res = { offsets, totalHeight: y }
+  metricsMeta.set(res, { rows, heights, gap })
+  return res
+}
+
+/** Creates a stateful per-component metrics calculator that threads `prev` into `computeVirtualMetrics`. */
+export function createVirtualMetricsCalculator(): (
+  rows: readonly ProjectedRow[],
+  heights: ReadonlyMap<string, number>,
+  gap?: number
+) => VirtualMetrics {
+  let prev: VirtualMetrics | undefined
+  return (rows, heights, gap = ROW_GAP) => {
+    prev = computeVirtualMetrics(rows, heights, gap, prev)
+    return prev
+  }
 }
 
 export function rowBottom(
@@ -377,46 +694,4 @@ export function collectSelectedRowKeys(container: HTMLElement | null): string[] 
     }
   }
   return keys
-}
-
-const readingPositions = new Map<string, ReadingPosition>()
-
-export function getReadingPosition(key: string): ReadingPosition | undefined {
-  const found = readingPositions.get(key)
-  if (!found) return undefined
-  // Refresh LRU order on read
-  readingPositions.delete(key)
-  readingPositions.set(key, found)
-  return found
-}
-
-export function saveReadingPosition(key: string, pos: ReadingPosition): void {
-  const boundedHeights = new Map<string, number>()
-  if (pos.heights.size <= MAX_SAVED_HEIGHTS_PER_THREAD) {
-    for (const [k, v] of pos.heights) boundedHeights.set(k, v)
-  } else {
-    let skip = pos.heights.size - MAX_SAVED_HEIGHTS_PER_THREAD
-    for (const [k, v] of pos.heights) {
-      if (skip > 0) {
-        skip--
-        continue
-      }
-      boundedHeights.set(k, v)
-    }
-  }
-  readingPositions.delete(key)
-  readingPositions.set(key, { ...pos, heights: boundedHeights })
-  while (readingPositions.size > MAX_READING_POSITIONS) {
-    const oldest = readingPositions.keys().next().value
-    if (oldest === undefined) break
-    readingPositions.delete(oldest)
-  }
-}
-
-export function clearReadingPosition(key: string): void {
-  readingPositions.delete(key)
-}
-
-export function clearAllReadingPositions(): void {
-  readingPositions.clear()
 }

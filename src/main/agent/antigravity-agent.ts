@@ -43,17 +43,40 @@ const Permission = z.object({
   toolCall: z.object({ title: z.string(), rawInput: z.unknown().optional() }),
   options: z.array(z.object({ optionId: z.string(), kind: z.string() }))
 })
-const Update = z.object({
-  sessionUpdate: z.string(),
-  content: z.unknown().optional(),
-  toolCallId: z.string().nullish(),
-  title: z.string().nullish(),
-  status: z.string().nullish(),
-  rawInput: z.unknown().optional(),
-  rawOutput: z.unknown().optional()
-})
-const input = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+export type AcpUpdate = {
+  sessionUpdate: string
+  content?: unknown
+  toolCallId?: string | null
+  title?: string | null
+  status?: string | null
+  rawInput?: unknown
+  rawOutput?: unknown
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function isNullishString(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === 'string'
+}
+
+export function parseAcpUpdate(raw: unknown): AcpUpdate {
+  if (!isPlainRecord(raw)) throw new Error('Expected ACP session/update payload to be an object')
+  if (typeof raw.sessionUpdate !== 'string')
+    throw new Error('Expected ACP session/update "sessionUpdate" to be a string')
+  if (!isNullishString(raw.toolCallId))
+    throw new Error('Expected ACP session/update "toolCallId" to be a string or null')
+  if (!isNullishString(raw.title))
+    throw new Error('Expected ACP session/update "title" to be a string or null')
+  if (!isNullishString(raw.status))
+    throw new Error('Expected ACP session/update "status" to be a string or null')
+  return raw as AcpUpdate
+}
+
+const input = (v: unknown): Record<string, unknown> => (isPlainRecord(v) ? v : {})
 const unsupported = (): never => {
   throw new Error('Antigravity does not support this operation in Studio.')
 }
@@ -246,14 +269,14 @@ export class AntigravityAgent {
       return
     }
     if (m.method !== 'session/update' || m.params.sessionId !== this.state.sessionId) return
-    const u = Update.parse(m.params.update)
-    const content = input(u.content)
+    const u = parseAcpUpdate(m.params.update)
     if (
       u.sessionUpdate === 'agent_message_chunk' &&
-      content.type === 'text' &&
-      typeof content.text === 'string'
+      isPlainRecord(u.content) &&
+      u.content.type === 'text' &&
+      typeof u.content.text === 'string'
     )
-      this.emit({ type: 'text', id: this.textId, parent: null, delta: true, text: content.text })
+      this.emit({ type: 'text', id: this.textId, parent: null, delta: true, text: u.content.text })
     if (u.sessionUpdate === 'tool_call' && u.toolCallId) {
       this.textId = randomUUID()
       this.emit({

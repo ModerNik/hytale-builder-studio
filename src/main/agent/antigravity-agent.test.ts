@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, expect, it, vi } from 'vitest'
-import { SettingsSchema } from '@shared/api'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SettingsSchema, type AgentMsg } from '@shared/api'
 import { MCP_URL } from '@shared/constants'
 import type { RpcMessage } from './codex-rpc'
-import { AntigravityAgent } from './antigravity-agent'
+import { AntigravityAgent, parseAcpUpdate } from './antigravity-agent'
 import type { AgentDeps } from './agent'
 
 const stub = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ const stub = vi.hoisted(() => ({
   request: vi.fn(),
   respond: vi.fn(),
   notify: vi.fn(),
+  emit: vi.fn(),
   close: vi.fn()
 }))
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
@@ -68,7 +69,7 @@ function setup(): AntigravityAgent {
     return {}
   })
   return new AntigravityAgent(
-    { settings: () => settings, emit: vi.fn() } as unknown as AgentDeps,
+    { settings: () => settings, emit: stub.emit } as unknown as AgentDeps,
     root
   )
 }
@@ -151,4 +152,166 @@ it('allows only one action and cancels outstanding permissions on stop', async (
   expect(stub.notify).toHaveBeenCalledWith('session/cancel', { sessionId: id })
   expect(stub.respond).toHaveBeenCalledWith(2, { outcome: { outcome: 'cancelled' } })
   agent.close()
+})
+
+describe('parseAcpUpdate', () => {
+  it('accepts valid ACP update payloads without allocating', () => {
+    const chunk = {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'hello' }
+    }
+    expect(parseAcpUpdate(chunk)).toBe(chunk)
+
+    const toolCall = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'tool-1',
+      title: 'Read',
+      status: null,
+      rawInput: { path: 'a.py' },
+      extraField: 123
+    }
+    expect(parseAcpUpdate(toolCall)).toBe(toolCall)
+
+    const nullableFields = {
+      sessionUpdate: 'thought_chunk',
+      toolCallId: null,
+      title: null,
+      status: null
+    }
+    expect(parseAcpUpdate(nullableFields)).toBe(nullableFields)
+
+    const nullProto = Object.assign(Object.create(null), {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'tool-2',
+      status: 'completed'
+    })
+    expect(parseAcpUpdate(nullProto)).toBe(nullProto)
+  })
+
+  it('rejects non-object payloads and invalid field types', () => {
+    for (const raw of [undefined, null, 42, 'chunk', true, [], new Date()])
+      expect(() => parseAcpUpdate(raw)).toThrow(/session\/update payload/)
+
+    for (const bad of [{}, { sessionUpdate: null }, { sessionUpdate: 123 }, { sessionUpdate: {} }])
+      expect(() => parseAcpUpdate(bad)).toThrow(/"sessionUpdate"/)
+
+    for (const badId of [123, true, {}, []])
+      expect(() => parseAcpUpdate({ sessionUpdate: 'tool_call', toolCallId: badId })).toThrow(
+        /"toolCallId"/
+      )
+
+    for (const badTitle of [123, false, {}, []])
+      expect(() => parseAcpUpdate({ sessionUpdate: 'tool_call', title: badTitle })).toThrow(
+        /"title"/
+      )
+
+    for (const badStatus of [123, true, {}, []])
+      expect(() =>
+        parseAcpUpdate({ sessionUpdate: 'tool_call_update', status: badStatus })
+      ).toThrow(/"status"/)
+  })
+})
+
+it('emits tool results across content arrays, rawOutput, and failed statuses while ignoring other sessions', async () => {
+  const agent = setup()
+  await agent.send(turn)
+
+  // Unrelated notifications and updates for another session should be ignored cleanly.
+  stub.receive({ method: 'session/other', params: { sessionId: id, update: null } })
+  stub.receive({ method: 'session/update', params: { sessionId: 'other-session', update: null } })
+
+  stub.receive({
+    method: 'session/update',
+    params: {
+      sessionId: id,
+      update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: null, rawInput: { a: 1 } }
+    }
+  })
+  stub.receive({
+    method: 'session/update',
+    params: {
+      sessionId: id,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        status: 'completed',
+        content: [{ content: { text: 'line 1' } }, { content: { text: 'line 2' } }]
+      }
+    }
+  })
+  stub.receive({
+    method: 'session/update',
+    params: {
+      sessionId: id,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't2',
+        status: 'completed',
+        rawOutput: 'raw text'
+      }
+    }
+  })
+  stub.receive({
+    method: 'session/update',
+    params: {
+      sessionId: id,
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 't3', status: 'failed' }
+    }
+  })
+
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  const emitted = stub.emit.mock.calls
+    .filter(([ch]) => ch === 'agent:msg')
+    .map(([, msg]) => msg as AgentMsg)
+  expect(emitted).toContainEqual({
+    type: 'tool',
+    id: 't1',
+    name: 'Antigravity',
+    parent: null,
+    input: { a: 1 }
+  })
+  expect(emitted).toContainEqual({
+    type: 'tool-result',
+    id: 't1',
+    text: 'line 1\nline 2',
+    error: false
+  })
+  expect(emitted).toContainEqual({
+    type: 'tool-result',
+    id: 't2',
+    text: 'raw text',
+    error: false
+  })
+  expect(emitted).toContainEqual({
+    type: 'tool-result',
+    id: 't3',
+    text: 'failed',
+    error: true
+  })
+  agent.close()
+})
+
+it.each([
+  ['missing update', undefined],
+  ['null update', null],
+  ['non-string sessionUpdate', { sessionUpdate: 42 }],
+  ['non-string toolCallId', { sessionUpdate: 'tool_call', toolCallId: 99 }]
+])('fails the active turn cleanly on malformed ACP session/update (%s)', async (_label, bad) => {
+  const agent = setup()
+  await agent.send(turn)
+
+  stub.receive({
+    method: 'session/update',
+    params: { sessionId: id, update: bad }
+  })
+
+  await vi.waitFor(() => expect(agent.state.status).toBe('off'))
+  expect(agent.state.error).toMatch(/ACP session\/update/)
+  expect(stub.close).toHaveBeenCalled()
+  const turnEnd = stub.emit.mock.calls
+    .filter(([ch]) => ch === 'agent:msg')
+    .map(([, msg]) => msg as AgentMsg)
+    .find((m) => m.type === 'turn-end')
+  expect(turnEnd).toMatchObject({ type: 'turn-end', error: true })
 })

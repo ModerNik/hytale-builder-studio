@@ -1,7 +1,6 @@
 // Codex uses newline-delimited messages. Antigravity ACP also requires the JSON-RPC 2.0 marker.
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { createInterface } from 'readline'
-import { z } from 'zod'
 import { killTree } from '../app/process'
 
 export type RpcMessage = { method: string; params: Record<string, unknown>; id?: string | number }
@@ -13,13 +12,37 @@ export interface CodexConnection {
   close(): void
 }
 
-const Envelope = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  method: z.string().optional(),
-  params: z.record(z.string(), z.unknown()).optional(),
-  result: z.unknown().optional(),
-  error: z.object({ message: z.string() }).passthrough().optional()
-})
+export type RpcEnvelope = {
+  id?: string | number
+  method?: string
+  params?: Record<string, unknown>
+  result?: unknown
+  error?: { message: string; [key: string]: unknown }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+export function parseRpcEnvelope(raw: unknown): RpcEnvelope {
+  if (!isPlainRecord(raw)) throw new Error('Expected JSON-RPC frame to be an object')
+  const { id, method, params, error } = raw
+  if (
+    id !== undefined &&
+    typeof id !== 'string' &&
+    !(typeof id === 'number' && Number.isFinite(id))
+  )
+    throw new Error('Expected JSON-RPC "id" to be a string or finite number')
+  if (method !== undefined && typeof method !== 'string')
+    throw new Error('Expected JSON-RPC "method" to be a string')
+  if (params !== undefined && !isPlainRecord(params))
+    throw new Error('Expected JSON-RPC "params" to be an object')
+  if (error !== undefined && (!isPlainRecord(error) || typeof error.message !== 'string'))
+    throw new Error('Expected JSON-RPC "error" to be an object with a string "message"')
+  return raw as RpcEnvelope
+}
 
 export class StdioRpc implements CodexConnection {
   private process: ChildProcessWithoutNullStreams
@@ -64,7 +87,7 @@ export class StdioRpc implements CodexConnection {
     createInterface({ input: this.process.stdout }).on('line', (line) => {
       if (this.ended) return
       try {
-        const m = Envelope.parse(JSON.parse(line))
+        const m = parseRpcEnvelope(JSON.parse(line))
         if (m.method) receive({ method: m.method, params: m.params ?? {}, id: m.id })
         else if (typeof m.id === 'number') {
           const pending = this.pending.get(m.id)

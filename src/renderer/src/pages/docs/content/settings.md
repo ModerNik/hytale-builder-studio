@@ -22,6 +22,17 @@ are preserved when setup is run again.
 | Licenses         | Open **Licenses and notices** (`THIRD_PARTY_NOTICES.txt`)                                                                                                                              |
 | Setup guide      | **Run setup again**. Builds and settings are kept                                                                                                                                      |
 
+## Keyboard shortcuts
+
+Every command with its keys, grouped by area. Search by command, scope or key, or show only the
+**Customized** or conflicting ones.
+
+- Record new keys for a command, clear them, or reset that command; **Reset all** restores every default.
+- Two commands conflict when they share keys and can be active at the same time. The app marks the
+  conflict and leaves you to change one of them.
+
+The defaults are listed in [Building and viewing](building.md#keyboard-shortcuts).
+
 ## Hytale
 
 Leave a field empty to use what Hytale Builder Studio detects automatically, shown in gray.
@@ -32,12 +43,13 @@ Leave a field empty to use what Hytale Builder Studio detects automatically, sho
 | Patchline          | `release` (or `pre-release` when installed)                                 | Default target for new projects                 |
 | `Assets.zip`       | Detected from `<hytaleHome>/install/<patchline>/package/game/latest/`       | Slim cached render pack & native item icons     |
 | Extra Asset Packs  | None                                                                        | Optional layered mod Asset Pack ZIPs or folders |
-| Export destination | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder            | **Export → Finalize**                           |
+| Export destination | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder            | **Export**                                      |
 
 ## Linter
 
 Toggle the linter on or off and enable or disable each lint rule individually. Turning the linter off
-skips automatic checks in the workspace and makes the lint step optional in **Export**. Turning off
+skips automatic checks in the workspace and the lint step in **Export**. Lint results never block an
+export. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
 ## AI assistant
@@ -73,7 +85,7 @@ Tools Hytale Builder Studio installs and manages in its own folder.
 
 ## Advanced
 
-- **Documentation**: opens these pages inside the app.
+- **Documentation**: opens these pages inside the app, like the book icon in the title bar.
 - **Diagnostics**: every requirement checked again, with **Copy report** for support.
 - **Custom program and folder locations**: manual overrides. Only change them if you were asked to;
   an empty field uses the detected location shown in gray.
@@ -118,14 +130,14 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `assetsZip`       | path                                                      | `""` (detected)                         | Optional override for `Assets.zip`                                                |
 | `extraPacks`      | `string[]`                                                | `[]`                                    | Optional layered mod Asset Pack ZIPs or folders                                   |
 | `pack`            | path                                                      | `""`                                    | Optional override for the cached slim render pack ZIP                             |
-| `exportMode`      | `"world"` \| `"asset-pack"` \| `"folder"`                 | `"folder"`                              | Default Ship export destination mode                                              |
+| `exportMode`      | `"world"` \| `"asset-pack"` \| `"folder"`                 | `"folder"`                              | Default export destination                                                        |
 | `exportWorld`     | path                                                      | `""`                                    | Selected World Save folder when `exportMode === "world"`                          |
 | `exportAssetPack` | string                                                    | `""`                                    | Selected Asset Pack name when `exportMode === "asset-pack"`                       |
 | `exportModsDir`   | path                                                      | `""` (detected)                         | Optional `Mods/` folder override when `exportMode === "asset-pack"`               |
 | `prefabs`         | path                                                      | `""`                                    | Custom export folder when `exportMode === "folder"` (`HYB_PREFABS`)               |
 | `claude`          | path                                                      | `""` (detected)                         | `claude.exe`                                                                      |
-| `provider`        | `"claude"` \| `"codex"` \| `"antigravity" \| "ollama"`                     | `"claude"`                              | AI assistant                                                                      |
-| `claudeAuth` | `"cli"` or `"apiKey"` | `"cli"` on new installs | Existing settings keep API billing until you switch |
+| `provider`        | `"claude"` \| `"codex"` \| `"antigravity"` \| `"ollama"`  | `"claude"`                              | AI assistant                                                                      |
+| `claudeAuth`      | `"cli"` \| `"apiKey"`                                     | `"cli"` on new installs                 | Claude Code account or API key. A settings file without this key uses `"apiKey"`  |
 | `codex`           | path                                                      | `""` (detected)                         | `codex.exe`                                                                       |
 | `gitBash`         | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                        |
 | `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                     |
@@ -134,5 +146,6 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `variantCap`      | 2–6                                                       | `3`                                     | Variant sessions at once                                                          |
 | `appearance`      | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                           |
 | `linter`          | `{ enabled: boolean, rules: Record<LintRule, boolean> }`  | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (7 Hytale rules, all `true` by default) |
+| `shortcuts`       | `{ [command]: keys \| null }`                             | `{}`                                    | Changed keyboard shortcuts by command ID; `null` means no keys                    |
 
 The schema is `SettingsSchema` in `src/shared/api.ts`.

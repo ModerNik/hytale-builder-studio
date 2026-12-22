@@ -8,9 +8,9 @@ export const meta = { group: 'Editor', title: 'History list' }
 const cells = (n: number): Edit['changes'] =>
   Array.from({ length: n }, (_, i) => [`${i},64,0`, undefined, 'Rock_Stone'])
 const EDITS: Edit[] = [
-  { label: 'Place oak_stairs', tool: 'place', changes: cells(1) },
-  { label: 'Place oak_stairs', tool: 'place', changes: cells(1) },
-  { label: 'Edit oak_stairs', tool: 'select', changes: cells(1) },
+  { label: 'Place Wood_Hardwood_Stairs', tool: 'place', changes: cells(1) },
+  { label: 'Place Wood_Hardwood_Stairs', tool: 'place', changes: cells(1) },
+  { label: 'Edit Wood_Hardwood_Stairs', tool: 'select', changes: cells(1) },
   { label: 'Erase 24 blocks', tool: 'select', changes: cells(24) },
   { label: 'Erase lantern', tool: 'erase', changes: cells(1) }
 ]

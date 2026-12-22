@@ -9,12 +9,12 @@ AI is optional. Everything else in Hytale Builder Studio works without it.
 
 Choose one in **Settings → AI assistant** (or setup step 5).
 
-| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                                    |
-| ---------- | ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude** | Online (Anthropic) | Claude Code account or Anthropic API key | Uses the installed Claude Code CLI |
-| **Antigravity** | Online (Google) | **Sign in with Google** | Uses Antigravity CLI and your available models |
-| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                                     |
-| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Hytale Builder Studio never downloads models |
+| Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                                    |
+| --------------- | ------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude**      | Online (Anthropic) | Claude Code account or Anthropic API key    | Uses the installed Claude Code CLI                                                                                                                                                                       |
+| **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                           |
+| **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                                     |
+| **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Hytale Builder Studio never downloads models |
 
 Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
@@ -127,7 +127,7 @@ and keep going in the same thread. Start another thread only when you want a fre
 
 **Brief** (the page icon in the panel header, or **Write a brief** in an empty thread) writes your text
 as `## 1. Brief (date)` in DESIGN.md (Status untouched), starts a new thread, and sends it as the first
-message. Attach references here too. Commit a build's folder with **Export → Git commit**.
+message. Attach references here too. [Export](review-and-export.md#export) commits the build's folder for you.
 
 ## Studio tools
 

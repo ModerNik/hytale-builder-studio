@@ -1,6 +1,7 @@
 # Building and viewing
 
-> The Gallery, the build workspace, the 3D view and its inspection tools, and keyboard shortcuts.
+> The Gallery, the build workspace, the 3D view and its inspection tools, background activity, and
+> keyboard shortcuts.
 
 ## Gallery
 
@@ -27,14 +28,14 @@ panels.
 
 ### Header
 
-| Control                        | Does                                                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default                            |
-| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                    |
-| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                        |
-| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                        |
-| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                                                |
-| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import prefab**, **Change version**, **Delete selected version** |
+| Control                        | Does                                                                                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version picker                 | Chooses which `.prefab.json` or `.lpf` in `out/` is shown. The newest is selected by default                                                                   |
+| **3D / Compare** icons         | The view mode (`1` and `2`); hover one for its name                                                                                                            |
+| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                                                               |
+| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                                                               |
+| **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                                                                                       |
+| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Open latest render** (Ctrl Shift L), **Draft settings**, **Import prefab**, **Change version**, **Delete selected version** |
 
 ### Importing a prefab as a part
 
@@ -75,7 +76,7 @@ defaults, and your choices are remembered per build.
 | West edge (X), North edge (Z) | The area's corner                 |
 | Width, Depth (blocks)         | The area's size                   |
 
-A full build (finalized, with all checks) runs from the [Export checklist](review-and-export.md#export).
+A full build (finalized, with all checks) runs from [Export](review-and-export.md#export).
 
 ### View modes
 
@@ -142,13 +143,13 @@ the Edit tab shows how many blocks you changed and whether they are saved.
 | **Ruler**     | `L` | Click two blocks to measure the box between them and the distance. **Copy** puts the numbers on the clipboard                                                                                                                                                 |
 
 - **Blocks** lists every block in the build's Hytale catalog. Search by name, id, set or category,
-  pick a namespace (**Recent**, **Blocks**, **Furniture**, **Items**, **Tools**), narrow by
-  subcategory, and filter by shape (Full, Stairs, Roof, Half, Wall, Fence, Beam, Door, Model).
-  Choosing a block switches to Place.
+  pick a list (**Starred**, **Recent**, **All**, **Blocks**, **Furniture**, **Items**, **Tools**),
+  narrow by subcategory, filter by shape (Full, Stairs, Roof, Half, Wall, Fence, Beam, Door, Model,
+  Other), and sort by game order, name or color. Choosing a block switches to Place.
 - **Block** configures Hytale **State** variants, **Rotation** constrained to the block's
   `VariantRotation` (Yaw/Pitch/Roll), and optional **Fluid** overlays (Water, Lava, Fire, etc.).
-  Multi-block furniture and doors stamp and erase their entire footprint atomically. The star makes a
-  block a favorite, first in Recent.
+  Multi-block furniture and doors stamp and erase their entire footprint atomically. The star adds
+  the block to **Starred**.
 - **History** lists every edit. Click a row to undo or redo to it; **Start** is the build as you
   opened it. **Ctrl Z** undoes and **Ctrl Y** (or Ctrl Shift Z) redoes; in a text field they edit
   the text instead. History lasts until you close the Workspace. **Discard hand edits…** in its ⋯
@@ -198,11 +199,29 @@ The exact rules belong to the engine. When the linter is enabled, **Export** run
 rules as non-blocking suggestions during export. When the linter (or every rule) is turned off,
 Export skips the advisory lint step.
 
+## Background activity
+
+The pulse icon in the title bar (**Ctrl Shift B**) lists work from every build: draft and export jobs,
+assistant threads, variant lanes, Render Studio exports, reviews, permission asks and tool installs.
+It shows what needs you first, then what is running, then recent results.
+
+- Filter by **All**, **Active** or **Issues**, and click an item to go to it.
+- Stop running work, retry what failed, and dismiss single items or **Clear finished**.
+- A bell appears beside it while the assistant waits for a permission; **Ctrl Shift A** opens the ask.
+
+The **Activity** panel (`Ctrl \``) is separate: it shows the open build's own job and its log.
+
 ## Keyboard shortcuts
+
+These are the defaults. Change, clear or reset them in
+[Settings → Keyboard shortcuts](settings.md#keyboard-shortcuts); `?` lists the ones active on the
+current screen.
 
 | Key                       | Action                                                                          |
 | ------------------------- | ------------------------------------------------------------------------------- |
 | Ctrl K                    | Command palette                                                                 |
+| Ctrl Shift B              | Background activity                                                             |
+| Ctrl Shift A              | Open the next pending permission ask                                            |
 | Ctrl ,                    | Open Settings                                                                   |
 | Ctrl − / Ctrl + / Ctrl 0  | Decrease / increase / reset interface size                                      |
 | ?                         | Show keyboard shortcuts overlay                                                 |
@@ -215,6 +234,8 @@ Export skips the advisory lint step.
 | Ctrl Enter                | Generate draft                                                                  |
 | Esc                       | Stop the running job (with a confirm)                                           |
 | `[` / `]`                 | Lower / raise the visible height                                                |
+| Ctrl Shift L              | Open the latest render                                                          |
+| `F` / Shift I             | Focus / isolate the selected parts                                              |
 | Ctrl Shift E              | Open Render Studio lightbox                                                     |
 | `1`                       | 3D                                                                              |
 | `2`                       | Compare side by side                                                            |
@@ -225,7 +246,7 @@ Export skips the advisory lint step.
 | `-` / `=`                 | Smaller / bigger Brush, Paint or Terrain                                        |
 | `Q` / `R`                 | Turn the Transform box anticlockwise / clockwise                                |
 | Enter / Esc               | Apply / cancel a Transform, with the Transform tool on                          |
-| Ctrl Z / Ctrl Y           | Undo / redo a hand edit                                                         |
+| Ctrl Z / Ctrl Y           | Undo / redo a hand edit (Ctrl Shift Z also redoes)                              |
 | Delete                    | Erase the selected blocks                                                       |
 | Ctrl S / Esc              | Save / cancel while editing in Design log                                       |
 | Enter / Shift Enter       | Send / new line, in the assistant's input                                       |

@@ -7,7 +7,7 @@ import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
 import { Button } from '@/shared/ui/primitives/button'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub, Touch } from '../composites-demo'
 
 export const meta = { group: 'Agent', title: 'Composer and threads' }
@@ -216,7 +216,7 @@ function CommandDialogsDemo(): ReactElement {
 
 const REFS = [
   { id: 'r1', label: 'Gatehouse with a portcullis', image: hero },
-  { id: 'r2', label: 'Dark oak roof, steep eaves', image: hero },
+  { id: 'r2', label: 'Darkwood roof, steep eaves', image: hero },
   { id: 'r3', label: 'https://example.com/keep-reference' }
 ]
 

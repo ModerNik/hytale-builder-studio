@@ -25,11 +25,11 @@ const mk = (id: string, label: string, extra: Partial<BlockInfo> = {}): BlockInf
   ...extra
 })
 
-const STAIRS: BlockInfo = mk('Wood_Oak_Stairs', 'Wood Oak Stairs', {
+const STAIRS: BlockInfo = mk('Wood_Hardwood_Stairs', 'Wood Hardwood Stairs', {
   drawType: 'Model',
   variantRotation: 'UpDownNESW',
   categories: ['Blocks.Wood'],
-  set: 'Wood_Oak',
+  set: 'Wood_Hardwood',
   states: ['Corner_Left', 'Corner_Right', 'Inverted_Corner_Left', 'Inverted_Corner_Right']
 })
 
@@ -42,34 +42,40 @@ const DOOR: BlockInfo = mk('Furniture_Tavern_Door', 'Furniture Tavern Door', {
   states: ['OpenDoorOut', 'OpenDoorIn']
 })
 
-const BEAM: BlockInfo = mk('Wood_Oak_Beam', 'Wood Oak Beam', {
+const BEAM: BlockInfo = mk('Wood_Hardwood_Beam', 'Wood Hardwood Beam', {
   drawType: 'Model',
   variantRotation: 'Pipe',
   categories: ['Blocks.Wood'],
-  set: 'Wood_Oak'
+  set: 'Wood_Hardwood'
 })
 
 const BLOCKS: BlockInfo[] = [
   mk('Rock_Stone', 'Rock Stone', { set: 'Rock_Stone' }),
   mk('Rock_Stone_Brick', 'Rock Stone Brick', { set: 'Rock_Stone_Brick' }),
   mk('Rock_Stone_Cobble', 'Rock Stone Cobble', { set: 'Rock_Stone' }),
-  mk('Wood_Oak_Planks', 'Wood Oak Planks', { categories: ['Blocks.Wood'], set: 'Wood_Oak' }),
+  mk('Wood_Hardwood_Planks', 'Wood Hardwood Planks', {
+    categories: ['Blocks.Wood'],
+    set: 'Wood_Hardwood'
+  }),
   STAIRS,
   BEAM,
-  mk('Wood_Oak_Roof', 'Wood Oak Roof', {
+  mk('Wood_Hardwood_Roof', 'Wood Hardwood Roof', {
     drawType: 'Model',
     variantRotation: 'NESW',
     categories: ['Blocks.Wood'],
-    set: 'Wood_Oak'
+    set: 'Wood_Hardwood'
   }),
-  mk('Wood_Oak_Half', 'Wood Oak Half', {
+  mk('Wood_Hardwood_Half', 'Wood Hardwood Half', {
     drawType: 'Model',
     variantRotation: 'UpDown',
     categories: ['Blocks.Wood'],
-    set: 'Wood_Oak'
+    set: 'Wood_Hardwood'
   }),
   mk('Rock_Stone_Wall', 'Rock Stone Wall', { drawType: 'Model', variantRotation: 'Wall' }),
-  mk('Wood_Oak_Fence', 'Wood Oak Fence', { drawType: 'Model', categories: ['Blocks.Wood'] }),
+  mk('Wood_Hardwood_Fence', 'Wood Hardwood Fence', {
+    drawType: 'Model',
+    categories: ['Blocks.Wood']
+  }),
   DOOR,
   mk('Furniture_Tavern_Lamp', 'Furniture Tavern Lamp', {
     drawType: 'Model',
@@ -104,7 +110,7 @@ export default function BlockPickerSection(): ReactElement {
     fluid: null
   })
   const [star, setStar] = useState(false)
-  const [recent, setRecent] = useState(['Wood_Oak_Stairs', 'Rock_Stone_Brick'])
+  const [recent, setRecent] = useState(['Wood_Hardwood_Stairs', 'Rock_Stone_Brick'])
   const none = (): undefined => undefined
   return (
     <div className="flex flex-col gap-6">
@@ -113,7 +119,7 @@ export default function BlockPickerSection(): ReactElement {
           <BlockTile label="Rock Stone Brick" color={color('Rock_Stone_Brick')} />
         </Specimen>
         <Specimen label="selected">
-          <BlockTile label="Wood Oak Planks" color={color('Wood_Oak_Planks')} selected />
+          <BlockTile label="Wood Hardwood Planks" color={color('Wood_Hardwood_Planks')} selected />
         </Specimen>
         <Specimen label="no color known">
           <BlockTile label="Editor Marker" />

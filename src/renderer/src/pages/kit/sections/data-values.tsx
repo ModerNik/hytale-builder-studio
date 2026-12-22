@@ -15,7 +15,7 @@ export const meta = { group: 'Data display', title: 'Values and read-outs' }
 const BLOCKS: [string, string | null, number][] = [
   ['Rock_Stone_Brick', 'rgb(122,121,122)', 4210],
   ['Wood_Softwood_Planks', 'rgb(115,85,49)', 1876],
-  ['Wood_Oak_Stairs@r=34', 'rgb(162,131,79)', 412],
+  ['Wood_Hardwood_Stairs@r=34', 'rgb(162,131,79)', 412],
   ['Wood_Dark_Trunk', 'rgb(60,46,26)', 288],
   ['Rock_Stone_Cobble_Wall', 'rgb(128,127,128)', 96],
   ['Deco_Lantern', 'rgb(106,91,67)', 12],
@@ -36,7 +36,11 @@ export default function DataValues(): ReactElement {
                 {
                   label: 'Block',
                   value: (
-                    <BlockChip state="Wood_Oak_Stairs@r=34" color="rgb(162,131,79)" showProps />
+                    <BlockChip
+                      state="Wood_Hardwood_Stairs@r=34"
+                      color="rgb(162,131,79)"
+                      showProps
+                    />
                   )
                 },
                 { label: 'Cell', value: '12 4 -7', mono: true, copy: '12 4 -7' },
@@ -85,7 +89,7 @@ export default function DataValues(): ReactElement {
           </Cell>
           <Cell label="With properties, and swatch sizes">
             <div className="flex flex-col gap-3">
-              <BlockChip state="Wood_Oak_Stairs@r=34" color="rgb(162,131,79)" showProps />
+              <BlockChip state="Wood_Hardwood_Stairs@r=34" color="rgb(162,131,79)" showProps />
               <div className="flex items-center gap-2">
                 <Swatch color="rgb(122,121,122)" />
                 <Swatch color="rgb(122,121,122)" size="md" />

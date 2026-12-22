@@ -25,7 +25,7 @@ export interface Crumb {
 
 function CrumbItem({ crumb, last }: { crumb: Crumb; last: boolean }): ReactElement {
   const layout =
-    'inline-flex h-[max(2rem,var(--density-control-sm))] min-w-0 max-w-full shrink items-center px-2 text-sm font-medium'
+    'inline-flex h-(--density-control-sm) min-w-0 max-w-full shrink items-center px-2 text-sm font-medium'
   const cls = cn(chromeButton, layout, last && 'text-fg')
   if (crumb.menu)
     return (
@@ -33,7 +33,7 @@ function CrumbItem({ crumb, last }: { crumb: Crumb; last: boolean }): ReactEleme
         <DropdownMenu.Trigger
           className={cn(
             chromeButton,
-            'h-[max(2rem,var(--density-control-sm))] min-w-0 max-w-full shrink gap-1.5 px-2.5 text-sm font-semibold text-fg [&_svg]:size-3.5'
+            'h-(--density-control-sm) min-w-0 max-w-full shrink gap-1.5 px-2.5 text-sm font-semibold text-fg [&_svg]:size-3.5'
           )}
           aria-label={`${crumb.menu.label}: ${crumb.label}`}
         >
@@ -128,7 +128,7 @@ export function TitleBar({
           >
             <span
               className={cn(
-                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
+                'inline-flex h-(--density-control-sm) w-(--density-control-sm) shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
                 'group-hover:border-border-default group-hover:bg-surface-hover'
               )}
             >
@@ -176,7 +176,7 @@ export function TitleBar({
               aria-keyshortcuts={ariaKeyShortcuts(paletteKeys)}
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-(--density-control-sm) w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}

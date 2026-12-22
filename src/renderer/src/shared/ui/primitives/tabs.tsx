@@ -28,8 +28,7 @@ const tabsListVariants = cva(
       variant: {
         default:
           'h-(--density-control) gap-0.5 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-border-default ring-inset',
-        pill: 'h-(--density-control) gap-0.5 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-border-default ring-inset',
-        line: 'h-(--density-control) gap-1 border-b border-border-subtle group-data-[orientation=vertical]/tabs:border-e group-data-[orientation=vertical]/tabs:border-b-0'
+        pill: 'h-(--density-control-sm) gap-1'
       }
     },
     defaultVariants: {
@@ -63,10 +62,8 @@ function TabsTrigger({
       data-slot="tabs-trigger"
       className={cn(
         "focus-ring relative inline-flex h-full flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 text-(length:--density-text) font-medium whitespace-nowrap text-fg-secondary transition-[color,background-color,box-shadow] duration-fast ease-standard select-none can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 data-[state=active]:text-fg group-data-[orientation=vertical]/tabs:h-(--density-control) group-data-[orientation=vertical]/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        // pill
-        'group-data-[variant=default]/tabs-list:rounded-md group-data-[variant=pill]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:data-[state=active]:bg-surface-raised group-data-[variant=pill]/tabs-list:data-[state=active]:bg-surface-raised group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=pill]/tabs-list:data-[state=active]:shadow-sm dark:group-data-[variant=default]/tabs-list:data-[state=active]:bg-surface-active dark:group-data-[variant=pill]/tabs-list:data-[state=active]:bg-surface-active',
-        // line: a 2px primary bar on the selected tab
-        'group-data-[variant=line]/tabs-list:flex-none group-data-[variant=line]/tabs-list:rounded-t-sm group-data-[variant=line]/tabs-list:focus-visible:outline-offset-[-2px] after:absolute after:bg-primary-solid after:opacity-0 after:transition-opacity after:duration-base group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100 group-data-[orientation=horizontal]/tabs:after:inset-x-1 group-data-[orientation=horizontal]/tabs:after:-bottom-px group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-1 group-data-[orientation=vertical]/tabs:after:-end-px group-data-[orientation=vertical]/tabs:after:w-0.5',
+        'group-data-[variant=default]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:data-[state=active]:bg-surface-raised group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm dark:group-data-[variant=default]/tabs-list:data-[state=active]:bg-surface-active',
+        'group-data-[variant=pill]/tabs-list:flex-none group-data-[variant=pill]/tabs-list:rounded-lg group-data-[variant=pill]/tabs-list:border group-data-[variant=pill]/tabs-list:border-transparent group-data-[variant=pill]/tabs-list:text-sm group-data-[variant=pill]/tabs-list:focus-visible:-outline-offset-2 group-data-[variant=pill]/tabs-list:can-hover:bg-surface-hover group-data-[variant=pill]/tabs-list:data-[state=active]:border-primary-subtle-border group-data-[variant=pill]/tabs-list:data-[state=active]:bg-primary-subtle group-data-[variant=pill]/tabs-list:data-[state=active]:[&_svg]:text-primary-text',
         className
       )}
       {...props}

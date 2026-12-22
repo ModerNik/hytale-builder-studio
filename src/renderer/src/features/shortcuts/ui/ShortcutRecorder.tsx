@@ -85,7 +85,7 @@ export function ShortcutRecorder({
         onBlur={() => setRecording(false)}
         onKeyDown={onKeyDown}
         className={cn(
-          'inline-flex h-(--density-control-sm) min-w-28 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-fast ease-standard',
+          'inline-flex h-(--density-control) min-w-28 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-fast ease-standard',
           recording
             ? 'border-primary-solid bg-primary-subtle text-primary-text'
             : hasConflict
@@ -109,7 +109,6 @@ export function ShortcutRecorder({
       </button>
       {value && !disabled && (
         <IconButton
-          size="icon-sm"
           label={`Clear shortcut for ${label}`}
           onClick={() => {
             setRecording(false)
@@ -121,7 +120,6 @@ export function ShortcutRecorder({
       )}
       {customized && onReset && !disabled && (
         <IconButton
-          size="icon-sm"
           label={resetLabel}
           onClick={() => {
             setRecording(false)

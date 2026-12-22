@@ -1,4 +1,5 @@
 import { isBuildRun, type Item } from './transcript'
+import { turnFooterLabel } from './turns'
 
 export const VIRTUALIZE_THRESHOLD = 24
 export const DEFAULT_VIEWPORT_HEIGHT = 640
@@ -71,24 +72,24 @@ export function estimateRowHeight(
   item: Item,
   childrenByParent?: ReadonlyMap<string, readonly Item[]>
 ): number {
-  if (item.kind === 'note') return 32
+  if (item.kind === 'note') return turnFooterLabel(item) === undefined ? 32 : 16
   if (item.kind === 'user') {
     const lines = Math.ceil(Math.max(1, item.text.length) / 52) + countNewlines(item.text)
-    return 44 + Math.min(360, lines * 22) + (item.attachments?.length ? 56 : 0)
+    return 30 + Math.min(360, lines * 22) + (item.attachments?.length ? 56 : 0)
   }
   if (item.kind === 'text') {
     if (item.plan && !item.live) return 240
     const lines = Math.ceil(Math.max(1, item.text.length) / 58) + countNewlines(item.text)
-    return 36 + Math.min(480, lines * 22)
+    return 8 + Math.min(480, lines * 22)
   }
   if (SUBAGENT.has(item.name)) {
     const nested = childrenByParent?.get(item.id)?.length ?? 0
     return 84 + Math.min(420, nested * 40)
   }
   if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
-    return item.events?.some((e) => e.event === 'wrote') ? 132 : 88
+    return item.events?.some((e) => e.event === 'wrote') ? 86 : 76
   }
-  return 36
+  return 16
 }
 
 interface ProjectionMeta {

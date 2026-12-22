@@ -26,6 +26,9 @@ export default function ChipSection(): ReactElement {
             ))}
           </div>
         </Specimen>
+        <Specimen label="default size, beside an input">
+          <Chip size="default">Walls</Chip>
+        </Specimen>
         <Specimen label="hover">
           <Chip className="bg-surface-hover text-fg">Walls</Chip>
         </Specimen>

@@ -78,10 +78,10 @@ export function AddLinkPopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
             />
           </Field>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={!url.trim() || busy}>
+            <Button type="submit" disabled={!url.trim() || busy}>
               {busy ? 'Adding…' : 'Add link'}
             </Button>
           </div>
@@ -141,10 +141,10 @@ export function AddNotePopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
             />
           </Field>
           <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={!note.trim() || busy}>
+            <Button type="submit" disabled={!note.trim() || busy}>
               {busy ? 'Adding…' : 'Add note'}
             </Button>
           </div>

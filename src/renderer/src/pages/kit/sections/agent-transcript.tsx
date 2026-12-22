@@ -7,7 +7,13 @@ import {
   WorkingIndicator,
   type PermitDecision
 } from '@/features/agent-chat/ui/Cards'
-import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
+import {
+  AssistantMessage,
+  MessageBubble,
+  SystemNote,
+  TurnFooter
+} from '@/features/agent-chat/ui/Messages'
+import { ThreadStarters } from '@/features/agent-chat/ui/ThreadStarters'
 import {
   JobCard,
   SubagentCard,
@@ -226,6 +232,10 @@ export default function AgentTranscript(): ReactElement {
                 'I raised the keep to **22 blocks** and swapped the roof to `Wood_Darkwood_Planks` with stairs on the eaves. Lint reports 2 blocks without support; want me to fix those next?'
               }
             </AssistantMessage>
+            <AssistantMessage footer={false}>
+              A reply between tool calls has no footer; hover it for Copy.
+            </AssistantMessage>
+            <TurnFooter copy="Done." label="Worked for 48s" detail="done in 48.2 s · 12 turns" />
             <SystemNote tone="error">The session ended: claude exited with code 1</SystemNote>
           </Cell>
           <Cell label="Inline edit with build-file undo preview" className="flex flex-col gap-3">
@@ -265,6 +275,28 @@ export default function AgentTranscript(): ReactElement {
                 </AssistantMessage>
               </div>
             </Narrow>
+          </Cell>
+        </Grid>
+      </Sub>
+      <Sub
+        title="ThreadStarters"
+        note="An empty thread: the brief first, then prompts that fill the composer."
+      >
+        <Grid min="22rem">
+          <Cell label="Empty thread">
+            <ThreadStarters
+              name="Stone Watchtower"
+              onBrief={() => undefined}
+              onStarter={() => undefined}
+            />
+          </Cell>
+          <Cell label="Disabled while a turn runs">
+            <ThreadStarters
+              name="Stone Watchtower"
+              disabled
+              onBrief={() => undefined}
+              onStarter={() => undefined}
+            />
           </Cell>
         </Grid>
       </Sub>
@@ -336,7 +368,7 @@ export default function AgentTranscript(): ReactElement {
       </Sub>
       <Sub
         title="JobCard and SubagentCard"
-        note="A build.py run as a job card with version links, block diff counts, 3D / Compare / Review / Sheet / Rewind actions, and overwritten or missing states; a subagent's own steps nest on a rail."
+        note="A build.py run as one card: version links, time, lint and block diff on the first line, 3D / Compare / Review / Sheet below, the command and its output behind the chevron; a subagent's own steps nest on a rail."
       >
         <Grid min="22rem">
           <Cell label="Finished draft with visual diff and actions">

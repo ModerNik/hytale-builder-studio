@@ -104,7 +104,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         className={cn(
           chromeButton,
           size === 'sm'
-            ? 'h-[max(2rem,var(--density-control-sm))] min-w-[max(2rem,var(--density-control-sm))]'
+            ? 'h-(--density-control-sm) min-w-(--density-control-sm)'
             : 'h-(--density-icon-button) min-w-(--density-icon-button)',
           showLabel && 'px-2',
           className

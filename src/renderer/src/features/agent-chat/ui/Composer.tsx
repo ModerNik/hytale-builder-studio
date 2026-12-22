@@ -1,6 +1,6 @@
 import { useLayoutEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
-import { Paperclip, Send, Square } from 'lucide-react'
+import { ArrowUp, Paperclip, Plus, Send, Square, SquareSlash, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import {
   DropdownMenu,
@@ -67,7 +67,7 @@ function Picker({
           leading={leading}
           aria-label={label}
           className={cn(
-            'w-auto max-w-36 shrink-0 text-sm font-medium @max-[24rem]:max-w-24',
+            'w-auto max-w-36 shrink-0 text-sm font-medium @max-[24rem]:max-w-28',
             className
           )}
         >
@@ -98,6 +98,51 @@ function Picker({
   )
 }
 
+/** How full the model's context is; opens the details. */
+export function ContextRing({
+  context,
+  onClick
+}: {
+  context: { tokens: number; max: number }
+  onClick: () => void
+}): ReactElement | null {
+  if (!context.max) return null
+  const ratio = Math.min(1, Math.max(0, context.tokens / context.max))
+  const pct = Math.round(ratio * 100)
+  const circumference = 2 * Math.PI * 6
+  const ring = { cx: 8, cy: 8, r: 6, fill: 'none', strokeWidth: 2 }
+  return (
+    <Tip
+      label={`Context: ${pct}% used, ${context.tokens.toLocaleString()} of ${context.max.toLocaleString()} tokens`}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Context usage ${pct} percent`}
+        onClick={onClick}
+      >
+        <svg className="-rotate-90" viewBox="0 0 16 16" aria-hidden>
+          <circle {...ring} className="stroke-surface-active" />
+          <circle
+            {...ring}
+            className={
+              pct >= 90
+                ? 'stroke-danger-solid'
+                : pct >= 75
+                  ? 'stroke-warning-solid'
+                  : 'stroke-primary-solid'
+            }
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - ratio)}
+          />
+        </svg>
+      </Button>
+    </Tip>
+  )
+}
+
 // the permission modes and their tones: Auto runs without asking, so it reads as a warning; Plan is the accent
 const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-primary-text' }
 
@@ -113,6 +158,7 @@ export function Composer({
   onStop,
   running = false,
   disabledReason,
+  disabledAction,
   sigils = ['/'],
   commands = [],
   chatCommands = defaultChatCommands,
@@ -140,6 +186,7 @@ export function Composer({
   initialText = '',
   variant = 'default',
   placeholder,
+  meter,
   className
 }: {
   onSend: (text: string) => void
@@ -148,6 +195,8 @@ export function Composer({
   /** Why the assistant cannot take a message now; shows under the input and disables Send. */
   disabledReason?: string
   /** "/" for Claude Code, "$" and "/" for Codex and Ollama. */
+  /** The way out of the disabled reason: shows both as a banner on the card. */
+  disabledAction?: { label: string; onClick: () => void }
   sigils?: string[]
   commands?: Command[]
   chatCommands?: Command[]
@@ -190,6 +239,8 @@ export function Composer({
   initialText?: string
   variant?: 'default' | 'compact'
   placeholder?: string
+  /** Beside Send: the context usage ring. */
+  meter?: ReactNode
   className?: string
 }): ReactElement {
   const compact = variant === 'compact'
@@ -211,6 +262,7 @@ export function Composer({
   const [drag, setDrag] = useState(false)
   const [skillPicker, setSkillPicker] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
+  const toCommands = useRef(false) // the + menu closed on Commands: focus goes to the message
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = draft?.inputRef ?? ownRef
   const id = useId()
@@ -316,13 +368,15 @@ export function Composer({
   }
   const current = modes?.find((m) => m.value === mode)
   const hasChips = !compact && (attachments.length > 0 || Boolean(context))
+  const hasPicks = Boolean(picks?.items.length)
 
   return (
     <div
       className={cn(
-        'relative flex shrink-0 gap-2 border-t border-border-subtle bg-surface-panel p-2.5',
-        compact ? 'items-end gap-1.5 p-2' : 'flex-col',
-        !compact && '@container',
+        'relative flex shrink-0 bg-surface-panel',
+        compact
+          ? 'items-end gap-1.5 border-t border-border-subtle p-2'
+          : '@container flex-col p-2.5 pt-1',
         className
       )}
       onDragOver={(e) => {
@@ -340,44 +394,29 @@ export function Composer({
     >
       <DropOverlay active={drag} label={`Drop files to attach (up to ${maxFiles})`} />
       {draftWarning && (
-        <p role="status" className="text-sm text-warning-text">
+        <p role="status" className="px-1 pb-1.5 text-sm text-warning-text">
           {draftWarning}
         </p>
       )}
-      {onDiscard && (
-        <div className="flex justify-end">
-          <Button size="xs" variant="ghost" onClick={() => setDiscarding(true)}>
-            Discard draft
+      {disabledReason && disabledAction && !compact && (
+        <div className="mx-3 -mb-px flex items-center gap-2 rounded-t-xl border border-b-0 border-warning-subtle-border bg-warning-subtle py-1 pr-1 pl-3 text-sm">
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning-text" />
+          <span id={`${id}-why`} className="min-w-0 flex-1 wrap-anywhere">
+            {disabledReason}
+          </span>
+          <Button size="sm" variant="outline" className="text-sm" onClick={disabledAction.onClick}>
+            {disabledAction.label}
           </Button>
-          <ConfirmDestructive
-            open={discarding}
-            onOpenChange={setDiscarding}
-            title="Discard this draft?"
-            action="Discard"
-            onConfirm={onDiscard}
-          >
-            <p>
-              Remove the unsent message, attached context and plan feedback from this thread.
-              Uploaded files stay on disk.
-            </p>
-          </ConfirmDestructive>
         </div>
       )}
-      {hasChips && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {attachments.map((a, i) => (
-            <AttachmentChip
-              key={a.uploading ? i : a.path}
-              file={a}
-              onRemove={
-                onRemoveAttachment && !a.uploading ? () => onRemoveAttachment(a.path) : undefined
-              }
-            />
-          ))}
-          {context}
-        </div>
-      )}
-      <div className={cn('relative', compact && 'min-w-0 flex-1')}>
+      <div
+        className={cn(
+          'relative',
+          compact
+            ? 'min-w-0 flex-1'
+            : 'rounded-2xl border border-border-default bg-surface-sunken transition-[border-color] duration-fast ease-standard can-hover:border-border-strong has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-focus'
+        )}
+      >
         {open && (
           <ul
             id={`${id}-list`}
@@ -413,111 +452,285 @@ export function Composer({
             ))}
           </ul>
         )}
-        {showGhost && suggestion && (
+        {onDiscard && !compact && (
+          <>
+            <IconAction
+              size="xs"
+              icon={X}
+              label="Discard draft"
+              onClick={() => setDiscarding(true)}
+              className="absolute top-2 right-2 z-1"
+            />
+            <ConfirmDestructive
+              open={discarding}
+              onOpenChange={setDiscarding}
+              title="Discard this draft?"
+              action="Discard"
+              onConfirm={onDiscard}
+            >
+              <p>
+                Remove the unsent message, attached context and plan feedback from this thread.
+                Uploaded files stay on disk.
+              </p>
+            </ConfirmDestructive>
+          </>
+        )}
+        {hasChips && (
           <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 flex items-start justify-between gap-2 overflow-hidden px-3 py-2.5"
+            className={cn('flex flex-wrap items-center gap-1.5 px-3 pt-3', onDiscard && 'pr-10')}
           >
-            <span className="line-clamp-3 min-w-0 flex-1 text-base text-fg-muted">
-              {suggestion}
-            </span>
-            <span className="flex shrink-0 items-center gap-1 pt-0.5">
-              <Kbd>Tab</Kbd>
-              <Kbd>↵</Kbd>
-            </span>
+            {attachments.map((a, i) => (
+              <AttachmentChip
+                key={a.uploading ? i : a.path}
+                file={a}
+                onRemove={
+                  onRemoveAttachment && !a.uploading ? () => onRemoveAttachment(a.path) : undefined
+                }
+              />
+            ))}
+            {context}
           </div>
         )}
-        {showGhost && suggestion && (
-          <span id={`${id}-suggestion`} className="sr-only">
-            Suggested prompt: {suggestion}. Press Tab to edit, Enter to send, or Escape to dismiss.
-          </span>
-        )}
-        <textarea
-          ref={textareaRef}
-          value={text}
-          aria-label="Message the assistant"
-          aria-autocomplete="list"
-          aria-controls={open ? `${id}-list` : undefined}
-          aria-activedescendant={open ? `${id}-opt-${at}` : undefined}
-          aria-describedby={describedBy || undefined}
-          onChange={(e) => {
-            setText(e.target.value, e.target)
-            if (!e.target.value.startsWith(sigil)) setSkillPicker(false)
-            setHidden(false)
-            setActive(0)
-          }}
-          onPaste={(e) => {
-            // files alone (a screenshot, files copied in Explorer); text with an image rendering pastes as text
-            if (!onAttach || !e.clipboardData.files.length || e.clipboardData.getData('text/plain'))
-              return
-            e.preventDefault()
-            attach(e.clipboardData.files)
-          }}
-          onKeyDown={(e) => {
-            if (open) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const n = matches.length
-                return setActive((at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
-              }
+        <div className="relative">
+          {showGhost && suggestion && (
+            <div
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute inset-0 flex items-start justify-between gap-2 overflow-hidden px-3.5 pt-3',
+                onDiscard && 'pr-10'
+              )}
+            >
+              <span className="line-clamp-2 min-w-0 flex-1 text-base text-fg-muted">
+                {suggestion}
+              </span>
+              <span className="flex shrink-0 items-center gap-1 pt-0.5">
+                <Kbd>Tab</Kbd>
+                <Kbd>↵</Kbd>
+              </span>
+            </div>
+          )}
+          {showGhost && suggestion && (
+            <span id={`${id}-suggestion`} className="sr-only">
+              Suggested prompt: {suggestion}. Press Tab to edit, Enter to send, or Escape to
+              dismiss.
+            </span>
+          )}
+          <textarea
+            ref={textareaRef}
+            value={text}
+            aria-label="Message the assistant"
+            aria-autocomplete="list"
+            aria-controls={open ? `${id}-list` : undefined}
+            aria-activedescendant={open ? `${id}-opt-${at}` : undefined}
+            aria-describedby={describedBy || undefined}
+            onChange={(e) => {
+              setText(e.target.value, e.target)
+              if (!e.target.value.startsWith(sigil)) setSkillPicker(false)
+              setHidden(false)
+              setActive(0)
+            }}
+            onPaste={(e) => {
+              // files alone (a screenshot, files copied in Explorer); text with an image rendering pastes as text
               if (
-                (e.key === 'Enter' || e.key === 'Tab') &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault()
-                if (e.key === 'Tab' && local && parseChatCommand('/' + matches[at].name)) {
-                  setText(`/${matches[at].name} `)
+                !onAttach ||
+                !e.clipboardData.files.length ||
+                e.clipboardData.getData('text/plain')
+              )
+                return
+              e.preventDefault()
+              attach(e.clipboardData.files)
+            }}
+            onKeyDown={(e) => {
+              if (open) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  const n = matches.length
+                  return setActive((at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+                }
+                if (
+                  (e.key === 'Enter' || e.key === 'Tab') &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault()
+                  if (e.key === 'Tab' && local && parseChatCommand('/' + matches[at].name)) {
+                    setText(`/${matches[at].name} `)
+                    return setHidden(true)
+                  }
+                  return insert(matches[at])
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
                   return setHidden(true)
                 }
-                return insert(matches[at])
               }
-              if (e.key === 'Escape') {
+              if (showGhost && suggestion) {
+                if (e.key === 'Tab' && !e.shiftKey) {
+                  e.preventDefault()
+                  setText(suggestion)
+                  onDismissSuggestion?.()
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  onDismissSuggestion?.()
+                  return
+                }
+              }
+              if (e.key === 'Tab' && e.shiftKey && modes && onModeChange && modes.length > 1) {
                 e.preventDefault()
-                e.stopPropagation()
-                return setHidden(true)
-              }
-            }
-            if (showGhost && suggestion) {
-              if (e.key === 'Tab' && !e.shiftKey) {
+                const i = modes.findIndex((m) => m.value === mode)
+                onModeChange(modes[(i + 1) % modes.length].value)
+              } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                setText(suggestion)
-                onDismissSuggestion?.()
-                return
+                send()
               }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onDismissSuggestion?.()
-                return
-              }
+            }}
+            rows={compact ? 1 : 3}
+            placeholder={
+              showGhost
+                ? ''
+                : running
+                  ? compact
+                    ? 'Working…'
+                    : 'The assistant is working…'
+                  : (placeholder ??
+                    `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
             }
-            if (e.key === 'Tab' && e.shiftKey && modes && onModeChange && modes.length > 1) {
-              e.preventDefault()
-              const i = modes.findIndex((m) => m.value === mode)
-              onModeChange(modes[(i + 1) % modes.length].value)
-            } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            }
-          }}
-          rows={compact ? 1 : 3}
-          placeholder={
-            showGhost
-              ? ''
-              : running
-                ? compact
-                  ? 'Working…'
-                  : 'The assistant is working…'
-                : (placeholder ??
-                  `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
-          }
-          className={cn(
-            'block w-full resize-none border border-border-default bg-surface-sunken px-3 text-base text-fg transition-[border-color] duration-fast ease-standard [field-sizing:content] placeholder:text-fg-muted can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus',
-            compact
-              ? 'max-h-32 min-h-(--density-control) rounded-lg py-1.5'
-              : 'max-h-60 min-h-24 rounded-xl py-2.5'
-          )}
-        />
+            className={cn(
+              'block w-full resize-none text-base text-fg [field-sizing:content] placeholder:text-fg-muted',
+              compact
+                ? 'max-h-32 min-h-(--density-control) rounded-lg border border-border-default bg-surface-sunken px-3 py-1.5 transition-[border-color] duration-fast ease-standard can-hover:border-border-strong focus-visible:border-focus focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus'
+                : 'max-h-60 min-h-16 bg-transparent px-3.5 pt-3 pb-1 outline-hidden',
+              onDiscard && !compact && 'pr-10'
+            )}
+          />
+        </div>
+        {!compact && (
+          <div className="flex min-w-0 items-center gap-0.5 p-1.5">
+            {(onAttach || hasCommands || hasPicks) && (
+              <DropdownMenu>
+                <Tip label="Add files, commands or references">
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Add">
+                      <Plus aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tip>
+                <DropdownMenuContent
+                  align="start"
+                  className="w-72 max-w-[calc(100vw-2rem)]"
+                  onCloseAutoFocus={(e) => {
+                    if (!toCommands.current) return
+                    toCommands.current = false
+                    e.preventDefault()
+                    openSlashMenu()
+                  }}
+                >
+                  {onAttach && (
+                    <DropdownMenuItem disabled={attachments.length >= maxFiles} onSelect={pick}>
+                      <Paperclip aria-hidden /> Files
+                      <DropdownMenuShortcut>up to {maxFiles}</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  )}
+                  {hasCommands && (
+                    <DropdownMenuItem
+                      // a command replaces the message, so never over a draft
+                      disabled={!!text.trim() && !text.startsWith('/')}
+                      onSelect={() => (toCommands.current = true)}
+                    >
+                      <SquareSlash aria-hidden /> Commands
+                      <DropdownMenuShortcut>/</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  )}
+                  {picks && hasPicks && (
+                    <>
+                      {(onAttach || hasCommands) && <DropdownMenuSeparator />}
+                      <DropdownMenuLabel>{picks.label}</DropdownMenuLabel>
+                      <div className="max-h-64 overflow-y-auto">
+                        {picks.items.map((i) => (
+                          <DropdownMenuCheckboxItem
+                            key={i.id}
+                            checked={i.checked}
+                            onSelect={(e) => e.preventDefault()}
+                            onCheckedChange={() => picks.onToggle(i.id)}
+                          >
+                            {i.image && (
+                              <img
+                                src={i.image}
+                                alt=""
+                                className="size-6 shrink-0 rounded-sm object-cover"
+                              />
+                            )}
+                            <span className="min-w-0 truncate">{i.label}</span>
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {modes && mode !== undefined && onModeChange && (
+              <Picker
+                label={current ? `Permission mode: ${current.label}` : 'Permission mode'}
+                title={`${current?.description ?? current?.label ?? ''} (Shift Tab switches)`}
+                value={mode}
+                options={modes}
+                onChange={onModeChange}
+                leading={current?.icon}
+                triggerValue={
+                  mode === 'acceptEdits' ? (
+                    <>
+                      <span className="@max-[26rem]:hidden">{current?.label}</span>
+                      <span className="hidden @max-[26rem]:inline">Edits</span>
+                    </>
+                  ) : undefined
+                }
+                className={cn(MODE_TONE[mode])}
+              />
+            )}
+            <ModelEffortPicker
+              models={models}
+              model={model}
+              onModelChange={onModelChange}
+              efforts={efforts}
+              effort={effort}
+              onEffortChange={onEffortChange}
+              disabled={running}
+              open={modelOpen}
+              onOpenChange={setModelOpen}
+            />
+            <span className="flex-1" />
+            {meter}
+            {running ? (
+              <Tip label="Stop">
+                <Button
+                  size="icon-sm"
+                  variant="destructive"
+                  aria-label="Stop"
+                  className="ml-1"
+                  onClick={onStop}
+                >
+                  <Square aria-hidden className="size-3.5 fill-current" />
+                </Button>
+              </Tip>
+            ) : (
+              <Tip label="Send (Enter)">
+                <Button
+                  size="icon-sm"
+                  aria-label="Send"
+                  className="ml-1 disabled:bg-surface-active disabled:text-fg-muted disabled:opacity-100"
+                  disabled={!canSend}
+                  onClick={send}
+                >
+                  <ArrowUp aria-hidden className="size-4.5" />
+                </Button>
+              </Tip>
+            )}
+          </div>
+        )}
       </div>
       {compact &&
         (running ? (
@@ -537,136 +750,16 @@ export function Composer({
             className="size-(--density-control) text-primary-text hover:text-primary-text"
           />
         ))}
-      {disabledReason && (
+      {disabledReason && (compact || !disabledAction) && (
         <p
           id={`${id}-why`}
-          className={cn('wrap-anywhere text-sm text-fg-secondary', compact && 'sr-only')}
+          className={cn(
+            'wrap-anywhere text-sm text-fg-secondary',
+            compact ? 'sr-only' : 'px-1 pt-1.5'
+          )}
         >
           {disabledReason}
         </p>
-      )}
-      {!compact && (
-        <div className="flex min-w-0 items-center gap-1">
-          {picks && picks.items.length > 0 ? (
-            <DropdownMenu>
-              <Tip label={`Attach files or ${picks.label.toLowerCase()}`}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-label="Attach"
-                    className="size-(--density-control-sm) shrink-0 p-0 text-fg-secondary hover:text-fg"
-                  >
-                    <Paperclip className="size-3.5" aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-              </Tip>
-              <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
-                {onAttach && (
-                  <>
-                    <DropdownMenuItem disabled={attachments.length >= maxFiles} onSelect={pick}>
-                      <Paperclip aria-hidden /> Files
-                      <DropdownMenuShortcut>up to {maxFiles}</DropdownMenuShortcut>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                <DropdownMenuLabel>{picks.label}</DropdownMenuLabel>
-                <div className="max-h-64 overflow-y-auto">
-                  {picks.items.map((i) => (
-                    <DropdownMenuCheckboxItem
-                      key={i.id}
-                      checked={i.checked}
-                      onSelect={(e) => e.preventDefault()}
-                      onCheckedChange={() => picks.onToggle(i.id)}
-                    >
-                      {i.image && (
-                        <img
-                          src={i.image}
-                          alt=""
-                          className="size-6 shrink-0 rounded-sm object-cover"
-                        />
-                      )}
-                      <span className="min-w-0 truncate">{i.label}</span>
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            onAttach && (
-              <IconAction
-                label="Attach files"
-                tip={`Attach files (up to ${maxFiles})`}
-                icon={Paperclip}
-                disabled={attachments.length >= maxFiles}
-                onClick={pick}
-              />
-            )
-          )}
-          {hasCommands && (
-            <Tip label="Commands (/)">
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label="Commands"
-                onClick={openSlashMenu}
-                className="size-(--density-control-sm) shrink-0 p-0 font-mono text-sm font-semibold text-fg-secondary hover:text-fg"
-              >
-                /
-              </Button>
-            </Tip>
-          )}
-          {modes && mode !== undefined && onModeChange && (
-            <Picker
-              label={current ? `Permission mode: ${current.label}` : 'Permission mode'}
-              title={`${current?.description ?? current?.label ?? ''} (Shift Tab switches)`}
-              value={mode}
-              options={modes}
-              onChange={onModeChange}
-              leading={current?.icon}
-              triggerValue={
-                mode === 'acceptEdits' ? (
-                  <>
-                    <span className="@max-[26rem]:hidden">{current?.label}</span>
-                    <span className="hidden @max-[26rem]:inline">Edits</span>
-                  </>
-                ) : undefined
-              }
-              className={cn(MODE_TONE[mode])}
-            />
-          )}
-          <ModelEffortPicker
-            models={models}
-            model={model}
-            onModelChange={onModelChange}
-            efforts={efforts}
-            effort={effort}
-            onEffortChange={onEffortChange}
-            disabled={running}
-            open={modelOpen}
-            onOpenChange={setModelOpen}
-          />
-          {running ? (
-            <Button
-              size="sm"
-              variant="destructive"
-              className="ml-auto h-(--density-control-sm) shrink-0 @max-[22rem]:size-(--density-control-sm) @max-[22rem]:has-[>svg]:px-0"
-              onClick={onStop}
-            >
-              <Square aria-hidden /> <span className="@max-[22rem]:sr-only">Stop</span>
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              className="ml-auto h-(--density-control-sm) shrink-0 @max-[22rem]:size-(--density-control-sm) @max-[22rem]:has-[>svg]:px-0"
-              disabled={!canSend}
-              onClick={send}
-            >
-              <Send aria-hidden /> <span className="@max-[22rem]:sr-only">Send</span>
-            </Button>
-          )}
-        </div>
       )}
     </div>
   )

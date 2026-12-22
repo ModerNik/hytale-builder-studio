@@ -14,7 +14,8 @@ import {
   useDraft,
   useDrafts
 } from '../model/drafts'
-import { useEffect, type ReactElement } from 'react'
+import { useEffect, type ReactElement, type ReactNode } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
@@ -90,11 +91,14 @@ const fileName = (f: File): string =>
 
 export function AgentComposer({
   onCommand,
-  inputRef
+  inputRef,
+  meter
 }: {
   onCommand(name: ChatCommand, args: string): ChatCommandResult
   inputRef: React.RefObject<HTMLTextAreaElement | null>
+  meter?: ReactNode
 }): ReactElement {
+  const navigate = useNavigate()
   const availability = useAvailability().data
   const id = useThread((t) => t.id)
   const build = useThread((t) => t.build)
@@ -178,23 +182,33 @@ export function AgentComposer({
               : ask && version?.mtime !== ask.mtime
                 ? 'The selected version changed or is missing. Remove the parts and select them again.'
                 : undefined
+  const needsSetup = !!availability && !availability.features.ai.ok
+  const loadingModels = !resolved.model && models.isPending
+  const setupReason = needsSetup
+    ? 'The AI assistant needs setup.'
+    : resolved.model || loadingModels
+      ? undefined
+      : models.error
+        ? `Couldn’t load models. ${errorMessage(models.error)}`
+        : 'No models are available.'
   const disabledReason =
-    availability && !availability.features.ai.ok
-      ? 'Open Settings → AI assistant to set up your provider.'
-      : models.error && !resolved.model
-        ? `Couldn’t load models. Check your AI provider in Settings. ${errorMessage(models.error)}`
-        : !resolved.model
-          ? models.isPending
-            ? 'Loading models…'
-            : 'No models are available. Check your AI provider in Settings.'
-          : undefined
+    draftReason ?? setupReason ?? (loadingModels ? 'Loading models…' : undefined)
 
   return (
     <Composer
       onSend={go}
       onStop={() => void interrupt()}
       running={running}
-      disabledReason={draftReason ?? disabledReason}
+      disabledReason={disabledReason}
+      disabledAction={
+        !draftReason && setupReason
+          ? {
+              label: needsSetup ? 'Set up' : 'AI settings',
+              onClick: () => void navigate({ to: '/settings', search: { section: 'ai' } })
+            }
+          : undefined
+      }
+      meter={meter}
       draftWarning={warning}
       onDiscard={draft ? () => discardDraft(id) : undefined}
       draft={{
@@ -229,7 +243,7 @@ export function AgentComposer({
           if (running) toast.info('Wait for the current turn to finish before choosing a model.')
           else if (unavailable) toast.info(unavailable)
           else if (modelOptions.length) return 'model'
-          else toast.info(disabledReason ?? 'No models are available.')
+          else toast.info(setupReason ?? 'Models are loading. Try again shortly.')
           return
         }
         return onCommand(name, args)

@@ -21,7 +21,7 @@ export default function TabsSection(): ReactElement {
   return (
     <div className="flex flex-col gap-6">
       <Specimens>
-        <Specimen label="pill (default)">
+        <Specimen label="default: segmented track">
           <Tabs defaultValue="3d">
             <TabsList aria-label="View">
               <TabsTrigger value="3d">
@@ -42,9 +42,9 @@ export default function TabsSection(): ReactElement {
             </TabsList>
           </Tabs>
         </Specimen>
-        <Specimen label="line, with panels" className="w-96 max-w-full">
+        <Specimen label="pill, with panels" className="w-96 max-w-full">
           <Tabs defaultValue="edit" className="w-full">
-            <TabsList variant="line" aria-label="Editor">
+            <TabsList variant="pill" aria-label="Editor">
               <TabsTrigger value="edit">Edit</TabsTrigger>
               <TabsTrigger value="parts">Parts</TabsTrigger>
               <TabsTrigger value="checks">Checks</TabsTrigger>
@@ -75,7 +75,7 @@ export default function TabsSection(): ReactElement {
           className="w-80 max-w-full"
         >
           <Tabs defaultValue="Edit" className="w-full">
-            <TabsList variant="line" aria-label="Many tabs">
+            <TabsList variant="pill" aria-label="Many tabs">
               {many.map((t) => (
                 <TabsTrigger key={t} value={t}>
                   {t}
@@ -84,7 +84,7 @@ export default function TabsSection(): ReactElement {
             </TabsList>
           </Tabs>
         </Specimen>
-        <Specimen label="pill, full width" className="w-80 max-w-full">
+        <Specimen label="default, full width" className="w-80 max-w-full">
           <Tabs defaultValue="a" className="w-full">
             <TabsList className="w-full" aria-label="Full width">
               <TabsTrigger value="a">Details</TabsTrigger>
@@ -92,9 +92,9 @@ export default function TabsSection(): ReactElement {
             </TabsList>
           </Tabs>
         </Specimen>
-        <Specimen label="vertical, line">
+        <Specimen label="vertical, pill">
           <Tabs defaultValue="general" orientation="vertical">
-            <TabsList variant="line" aria-label="Settings">
+            <TabsList variant="pill" aria-label="Settings">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="hytale">Hytale</TabsTrigger>
               <TabsTrigger value="ai">AI assistant</TabsTrigger>
@@ -103,7 +103,7 @@ export default function TabsSection(): ReactElement {
         </Specimen>
         <Specimen label="RTL">
           <Tabs defaultValue="a" dir="rtl">
-            <TabsList variant="line" aria-label="RTL">
+            <TabsList variant="pill" aria-label="RTL">
               <TabsTrigger value="a">ראשי</TabsTrigger>
               <TabsTrigger value="b">חלקים</TabsTrigger>
             </TabsList>
@@ -111,8 +111,9 @@ export default function TabsSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Pill tabs switch views of one thing (3D / Preview / Compare); line tabs label panels and
-        pages. Arrow keys move between tabs, Tab moves into the panel.
+        The segmented track switches views of one thing (3D / Preview / Compare); pill tabs label
+        panels and pages, like the screen tabs above them. Arrow keys move between tabs, Tab moves
+        into the panel.
       </Guidance>
     </div>
   )

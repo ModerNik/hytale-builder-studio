@@ -43,6 +43,7 @@ export function ShapePanel({
               <div role="group" aria-labelledby={id} className="grid grid-cols-3 gap-1.5">
                 {(['Width', 'Height', 'Depth'] as const).map((axis, i) => (
                   <NumberField
+                    size="sm"
                     key={axis}
                     aria-label={axis}
                     value={o.size[i]}

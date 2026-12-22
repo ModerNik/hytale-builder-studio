@@ -7,7 +7,7 @@ import { clampNumber, parseNumber, type Limits } from '@/shared/ui/primitives/ma
 
 type NumberFieldProps = Omit<
   React.ComponentProps<'input'>,
-  'value' | 'defaultValue' | 'onChange' | 'type' | 'min' | 'max' | 'step'
+  'value' | 'defaultValue' | 'onChange' | 'type' | 'min' | 'max' | 'step' | 'size'
 > &
   Limits & {
     value: number | null
@@ -16,6 +16,7 @@ type NumberFieldProps = Omit<
     unit?: string
     /** Hides the stepper buttons (keys still step). */
     hideStepper?: boolean
+    size?: 'sm' | 'default'
   }
 
 /**
@@ -30,6 +31,7 @@ function NumberField({
   step = 1,
   unit,
   hideStepper,
+  size = 'default',
   className,
   disabled,
   readOnly,
@@ -81,7 +83,8 @@ function NumberField({
       data-disabled={disabled || undefined}
       className={cn(
         inputSurface,
-        'flex h-(--density-control) w-full items-stretch overflow-hidden has-[input:focus-visible]:outline-(length:--focus-width) has-[input:focus-visible]:outline-offset-(--focus-offset) has-[input:focus-visible]:outline-focus has-[input[aria-invalid=true]]:border-danger-solid has-[input[readonly]]:border-border-default has-[input[readonly]]:bg-transparent data-disabled:opacity-50',
+        'flex w-full items-stretch overflow-hidden has-[input:focus-visible]:outline-(length:--focus-width) has-[input:focus-visible]:outline-offset-(--focus-offset) has-[input:focus-visible]:outline-focus has-[input[aria-invalid=true]]:border-danger-solid has-[input[readonly]]:border-border-default has-[input[readonly]]:bg-transparent data-disabled:opacity-50',
+        size === 'sm' ? 'h-(--density-control-sm)' : 'h-(--density-control)',
         className
       )}
     >

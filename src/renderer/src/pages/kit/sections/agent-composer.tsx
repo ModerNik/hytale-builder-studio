@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
-import { Composer, type Option } from '@/features/agent-chat/ui/Composer'
+import { Composer, ContextRing, type Option } from '@/features/agent-chat/ui/Composer'
 import { McpPopoverContent } from '@/features/agent-chat/ui/AgentMcp'
 import { ModelEffortPicker } from '@/features/agent-chat/ui/ModelEffortPicker'
 import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
@@ -137,6 +137,7 @@ function LiveComposer({
         onEffortChange={setEffort}
         suggestion={suggestion}
         onDismissSuggestion={() => setSuggestion(null)}
+        meter={<ContextRing context={{ tokens: 62_000, max: 200_000 }} onClick={() => undefined} />}
       />
       {sent && <p className="text-sm text-fg-muted">Sent (demo): “{sent}”</p>}
     </div>
@@ -271,7 +272,7 @@ export default function AgentComposer(): ReactElement {
     <div>
       <Sub
         title="Composer"
-        note="Type / for commands. Enter runs the selected command or inserts a provider skill. Tab completes an entry, Escape closes, and Shift Tab cycles the permission mode."
+        note="One card holds the message, its context and every control. Type / for commands. Enter runs the selected command or inserts a provider skill. Tab completes an entry, Escape closes, and Shift Tab cycles the permission mode."
       >
         <Grid min="24rem">
           <Cell
@@ -318,7 +319,8 @@ export default function AgentComposer(): ReactElement {
               models={[{ value: 'llama', label: 'Llama 3.1 8B Instruct' }]}
               model="llama"
               sigils={['$', '/']}
-              disabledReason="AI needs setup. Open Settings → AI assistant."
+              disabledReason="The AI assistant needs setup."
+              disabledAction={{ label: 'Set up', onClick: () => undefined }}
               modes={MODES.slice(0, 3)}
               mode="auto"
               onModeChange={() => undefined}

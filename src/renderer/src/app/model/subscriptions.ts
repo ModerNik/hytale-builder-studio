@@ -1,4 +1,4 @@
-// The app-wide listeners: review requests, show / show_sheet, the MCP status report, update and job toasts.
+// The app-wide listeners: review requests, show / show_sheet, the MCP status report, update, job and runtime toasts.
 import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -7,7 +7,10 @@ import { queryClient, studio } from '@/shared/api/studio'
 import { useShow } from '@/entities/build/model/builds'
 import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
+import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { activityNotifier } from '@/widgets/activity-center/model/notifications'
+import { useActivityCenter } from '@/widgets/activity-center/model/store'
 
 const buildLabel = (id: string): string =>
   queryClient.getQueryData<BuildSummary[]>(['builds'])?.find((b) => b.name === id)?.displayName ||
@@ -20,13 +23,9 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
   // the agent asked for a review (MCP request_review): open it, also for requests made before a reload
   useEffect(() => {
     let active = true
-    const seen = new Set<string>()
     const show = (r: ReviewRequest): void => {
       if (!active) return
-      if (r.id) {
-        if (seen.has(r.id)) return
-        seen.add(r.id)
-      }
+      if (r.id && !activityNotifier.markReviewRequested(r.id)) return
       useReview.getState().open(r)
       void navigate({ to: '/build/$name/review', params: { name: r.build } })
       toast(`The agent asks for a review of ${buildLabel(r.build)}`, {
@@ -36,7 +35,7 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     }
     const stopRequest = studio.review.onRequest(show)
     const stopClosed = studio.review.onClosed((id) => {
-      seen.delete(id)
+      activityNotifier.forgetReview(id)
       for (const [build, draft] of Object.entries(useReview.getState().drafts))
         if (draft.requestId === id) useReview.getState().set(build, { requestId: null })
     })
@@ -93,20 +92,54 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     []
   )
 
-  // toast job ends
+  // toast job ends (deduplicated across stale/duplicate end events)
+  useEffect(() => {
+    activityNotifier.seedTerminalJobs(
+      useJobs
+        .getState()
+        .jobs.filter((j) => j.state !== 'running')
+        .map((j) => j.id)
+    )
+    return studio.jobs.onUpdate((u) => {
+      if (u.kind !== 'end') return
+      if (!activityNotifier.markJobTerminal(u.id, u.state)) return
+      const job = useJobs.getState().jobs.find((j) => j.id === u.id)
+      const what = job
+        ? `${PART_LABEL[job.spec.part]}: ${buildLabel(job.spec.build)}`
+        : 'Build activity'
+      if (u.state === 'done') toast.success(`${what} complete`, { id: `job:${u.id}` })
+      else if (u.state === 'failed')
+        toast.error(`${what} failed`, {
+          id: `job:${u.id}`,
+          description:
+            'Open activity details in the build or Activity center to see what happened.',
+          action: {
+            label: 'Activity',
+            onClick: () => useActivityCenter.getState().setOpen(true)
+          }
+        })
+    })
+  }, [])
+
+  // Notify once when a runtime setup run completes or fails, regardless of which surface started it.
   useEffect(
     () =>
-      studio.jobs.onUpdate((u) => {
-        if (u.kind !== 'end') return
-        const job = useJobs.getState().jobs.find((j) => j.id === u.id)
-        const what = job
-          ? `${PART_LABEL[job.spec.part]}: ${buildLabel(job.spec.build)}`
-          : 'Build activity'
-        if (u.state === 'done') toast.success(`${what} complete`)
-        else if (u.state === 'failed')
-          toast.error(`${what} failed`, {
-            description: 'Open activity details in the build to see what happened.'
+      useRuntime.subscribe((s) => {
+        if (s.status !== 'done' && s.status !== 'failed') return
+        if (!activityNotifier.markRuntimeTerminal(s.runId, s.status)) return
+        const name = s.action ? RUNTIME_ACTION_LABEL[s.action] : 'Build tools'
+        if (s.status === 'done') {
+          toast.success(`${name} installed`, { id: `runtime:${s.runId}` })
+        } else {
+          toast.error(`${name} wasn’t installed`, {
+            id: `runtime:${s.runId}`,
+            description: s.error ?? 'Open Background activity or Tool settings to retry.',
+            action: {
+              label: 'Activity',
+              onClick: () => useActivityCenter.getState().setOpen(true)
+            }
           })
+        }
       }),
     []
   )

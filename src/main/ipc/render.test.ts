@@ -62,9 +62,18 @@ describe('render IPC handlers', () => {
     writeFileSync(join(root, 'builds', 'castle', 'DESIGN.md'), '# Castle\n')
 
     handlers = new Map()
-    const handle: Handle = (channel, schema, fn) => {
-      handlers.set(channel, async (arg) => fn(schema.parse(arg)))
-    }
+    const handle: Handle = Object.assign(
+      ((channel, schema, fn) => {
+        handlers.set(channel, async (arg) => fn(schema.parse(arg)))
+      }) as Handle,
+      {
+        contract: ((contract, fn) => {
+          handlers.set(contract.channel, async (arg) =>
+            contract.response.parse(await fn(contract.request.parse(arg)))
+          )
+        }) as Handle['contract']
+      }
+    )
     const ctx = { state: { win: {} }, broadcast } as unknown as IpcContext
     registerRender(ctx, handle)
   })
@@ -157,7 +166,23 @@ describe('render IPC handlers', () => {
     })
     expect(relThumb).toBe('builds/castle/out/v2_3d/preview.png')
     expect(existsSync(join(root, 'builds', 'castle', 'out', 'v2_3d', 'preview.png'))).toBe(true)
-    expect(broadcast).toHaveBeenCalledWith('builds:changed')
+    expect(broadcast).toHaveBeenCalledWith(
+      'builds:changed',
+      expect.objectContaining({
+        kind: 'delta',
+        changes: [
+          expect.objectContaining({
+            build: 'castle',
+            areas: ['summary', 'out'],
+            events: ['ipc'],
+            summary: expect.objectContaining({
+              name: 'castle',
+              preview: 'builds/castle/out/v2_3d/preview.png'
+            })
+          })
+        ]
+      })
+    )
 
     const relSheet = await savePreview({
       build: 'castle',

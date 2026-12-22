@@ -5,7 +5,7 @@ import type { AgentMode, Provider, Ref } from '@shared/api'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { studio } from '@/shared/api/studio'
 import { requestAgentPrefs, useAgentPrefs } from '@/features/agent-chat/model/agent'
-import { addError, addUser, begin } from '@/features/agent-chat/model/variants'
+import { addError, addUser, begin, stopVariantLane } from '@/features/agent-chat/model/variants'
 import { refsText } from '@/entities/ref/model/refs'
 import { lanePrompt, type LETTERS } from './lanes'
 
@@ -81,7 +81,7 @@ export const sendToLane = (lane: string, t: string): void => {
   studio.variants.send(lane, t).catch((e) => addError(lane, e))
 }
 
-export const stopLane = (lane: string): void => void studio.variants.interrupt(lane)
+export const stopLane = (lane: string): void => void stopVariantLane(lane)
 
 export const permitLane = (lane: string, p: Parameters<typeof studio.variants.permit>[1]): void =>
   void studio.variants.permit(lane, p).catch((e) => toast.error(String(e)))

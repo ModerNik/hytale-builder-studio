@@ -13,7 +13,7 @@ import {
   releaseResources,
   type HytaleResources
 } from '@/entities/viewer/lib/render'
-import { BUCKETS, HytaleMesher } from '@/entities/viewer/lib/render/mesher'
+import { BUCKETS, HytaleMesher, disposeChunkGeometry } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
 const SIZE = 64 // pixels; tiles show them at 36 to 48
@@ -112,7 +112,7 @@ function draw(res: HytaleResources, materials: THREE.Material[], encodedState: s
   scene.add(group)
   gl.render(scene, camera)
   scene.remove(group)
-  for (const m of group.children as THREE.Mesh[]) m.geometry.dispose()
+  for (const m of group.children as THREE.Mesh[]) disposeChunkGeometry(m.geometry)
   return gl.domElement.toDataURL('image/png')
 }
 

@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
 import { type LintRule, type LintRuleToggles } from '@shared/api'
 import { DEFAULT_LINT_RULES, LINT_RULES } from '@shared/constants'
 import { cellDisplayLabel } from '@shared/hytale-edits'
+export { plain, text } from './text'
 
 // palette is a count of distinct block types, not a problem
 export const INFO = new Set(['palette'])
@@ -40,16 +40,3 @@ export function lintProblems(
 /** A compact display name for a Hytale block ID or encoded cell state. */
 export const short = (state: string): string =>
   state.includes('@') || state.startsWith('*') ? cellDisplayLabel(state) : state
-
-/** Markdown emphasis and code ticks off, for one-line previews. */
-export const plain = (md: string): string => md.replace(/\*\*|__|`/g, '')
-
-/** Text of a heading's children, for its id. */
-export const text = (c: ReactNode): string =>
-  typeof c === 'string' || typeof c === 'number'
-    ? String(c)
-    : Array.isArray(c)
-      ? c.map(text).join('')
-      : c && typeof c === 'object' && 'props' in c
-        ? text((c.props as { children?: ReactNode }).children)
-        : ''

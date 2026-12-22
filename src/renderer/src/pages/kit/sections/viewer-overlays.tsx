@@ -66,6 +66,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               onColorBy={setColorBy}
               isolate={isolate}
               onIsolate={setIsolate}
+              onFocus={() => setSaid({ text: 'Focused selected part', at: Date.now() })}
               selected={selected}
               onClear={() => setSelected(0)}
             />

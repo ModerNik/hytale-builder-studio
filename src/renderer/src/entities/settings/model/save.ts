@@ -1,12 +1,20 @@
 // Saving settings as they change, and what the app detects for empty fields.
 import { useMutation, useQuery, type UseMutationResult } from '@tanstack/react-query'
 import { queryClient, studio } from '@/shared/api/studio'
+import { setShortcutOverrides } from '@/shared/lib/commands'
 import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
 /** Settings that only take effect after the window reloads. */
-const RELOAD_KEYS = ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+const RELOAD_KEYS = [
+  'provider',
+  'claudeAuth',
+  'codex',
+  'gitBash',
+  'ollamaEndpoint',
+  'ollamaModel'
+] as const
 const HYTALE_ASSET_KEYS = ['hytaleHome', 'patchline', 'assetsZip', 'pack', 'extraPacks'] as const
 const EXPORT_WORLD_KEYS = [
   'saves',
@@ -92,6 +100,7 @@ export function useSaveSettings(): UseMutationResult<
           queryClient.getQueryData<Settings>(['settings']) ?? (await studio.settings.get())
         const next = await studio.settings.set({ ...prev, ...patch })
         queryClient.setQueryData(['settings'], next)
+        setShortcutOverrides(next.shortcuts)
         return { prev, next }
       })
       queue = run.catch(() => undefined)
@@ -115,10 +124,12 @@ export type PathKey = Exclude<
   | 'variantCap'
   | 'appearance'
   | 'linter'
+  | 'shortcuts'
   | 'version'
   | 'importSource'
   | 'setup'
   | 'provider'
+  | 'claudeAuth'
   | 'previousRuntime'
   | 'browser'
   | 'git'

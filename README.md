@@ -45,7 +45,7 @@ Inspect every version in a live Three.js 3D viewport rendered with your own Hyta
 
 ### 🤖 Built-in AI assistant (optional)
 
-Work with **Claude** (using your own Anthropic API key), **Codex** (ChatGPT sign-in), or a local **Ollama** model in a docked side panel. The assistant edits build scripts, runs drafts, and displays results directly in the transcript. Every action is gated by clear permission modes (`Manual`, `Accept edits`, `Auto`, `Plan`), interactive approval cards, per-build `Always` rules, and turn-level file rewind checkpoints. AI is completely optional — every other feature works without it.
+Work with **Claude** (Claude Code account or API key), **Codex** (ChatGPT sign-in), **Antigravity** (Google sign-in), or a local **Ollama** model in a docked side panel. The assistant edits build scripts, runs drafts, and displays results directly in the transcript. Setup detects installed CLIs and offers installation with WinGet. Permission modes, parallel variants and rewind support vary by provider. AI is completely optional — every other feature works without it.
 
 ### 📌 Visual reviews
 
@@ -95,7 +95,7 @@ Installed copies check for new releases automatically and update in the backgrou
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **OS**            | Windows 10 or 11 (x64)                                                                                                                              |
 | **Hytale**        | Local Hytale installation (`Assets.zip`) for block assets and textures, plus Hytale Creative Paste Tool (`E`) to paste exported prefabs             |
-| **AI (optional)** | An Anthropic API key (Claude), a ChatGPT account (Codex), a local Ollama server, or an external MCP client (Claude Code, Codex CLI, Claude Desktop) |
+| **AI (optional)** | A Claude Code account or Anthropic API key, a ChatGPT account, an eligible Google account, a local Ollama server, or an external MCP client (Claude Code, Codex CLI, Claude Desktop) |
 
 ---
 
@@ -110,7 +110,7 @@ Full documentation lives in [`src/renderer/src/pages/docs/content/`](src/rendere
 | [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts |
 | [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                |
 | [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs          |
-| [AI assistant](src/renderer/src/pages/docs/content/ai-assistant.md)                       | Claude, Codex, Ollama, permissions, sessions, slash commands, studio tools       |
+| [AI assistant](src/renderer/src/pages/docs/content/ai-assistant.md)                       | Claude, Codex, Antigravity, Ollama, permissions, sessions, slash commands, studio tools       |
 | [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop         |
 | [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, override, and `settings.json` key with its default       |
 

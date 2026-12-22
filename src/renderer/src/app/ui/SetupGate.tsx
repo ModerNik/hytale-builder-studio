@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactElement, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactElement, type ReactNode } from 'react'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
+import { STARTUP_MARKS, markStartupOnce } from '@/shared/lib/startup'
 import { useSettings } from '@/entities/settings/model/settings'
 import { usePrefetchBuilds } from '@/entities/build/model/builds'
 
@@ -11,6 +12,9 @@ const Setup = lazy(() => import('@/pages/setup/ui/Setup').then((m) => ({ default
 export function SetupGate({ children }: { children: ReactNode }): ReactElement {
   const settings = useSettings()
   usePrefetchBuilds(settings.data?.setup.completed === false)
+  useEffect(() => {
+    if (settings.data) markStartupOnce(STARTUP_MARKS.setupGateReady)
+  }, [settings.data])
   if (settings.isError && !settings.data)
     return (
       <ErrorState

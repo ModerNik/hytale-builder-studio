@@ -11,49 +11,40 @@
 //   7. Bottom dock
 // Sheets and dialogs trap focus and give it back to their trigger.
 import './shell.css'
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Group, Panel, Separator } from 'react-resizable-panels'
 import { cn } from '@/shared/lib/utils'
-import { focusRing } from '@/shared/ui/common/styles'
 import {
   defaultDock,
   dockReducer,
-  docked,
   frontOf,
   readStored,
   renamePanel,
   resolveDock,
   tierOf,
   remPx,
-  committedDockSize,
-  tokenPx,
   useContainerWidth,
   writeStored,
   type DockAction,
   type DockState
 } from '@/shared/lib/layout'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, panelCommandId, screenCommandId, useCommands } from '@/shared/lib/commands'
 import { WorkbenchContext } from '../model/context'
 import { useWindowChrome } from '../model/windowControls'
-import { DockGroup, PanelSheet, type WorkbenchPanel } from './Dock'
+import type { WorkbenchPanel } from './Dock'
 import { ScreenTabs, type Screen } from './ScreenTabs'
-import { ShortcutsDialog } from './ShortcutsDialog'
 import { PanelToggle } from './PanelToggle'
 import { WindowControls } from './WindowControls'
+
+// Loaded lazily only when a build screen mounts docks or when the user opens keyboard shortcuts help.
+const WorkbenchDockLayout = lazy(() => import('./WorkbenchDockLayout'))
+const ShortcutsDialog = lazy(() =>
+  import('./ShortcutsDialog').then((m) => ({ default: m.ShortcutsDialog }))
+)
 
 interface Remembered extends DockState {
   sizes: Record<string, number> // px: right columns by their first panel, `bottom` for the bottom dock
 }
-
-const separator = cn(
-  focusRing,
-  'relative z-sticky bg-border-default transition-colors duration-fast',
-  'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',
-  // a wider invisible grab area, primary while dragged or focused
-  'after:absolute after:inset-y-0 after:-left-1 after:w-2 aria-[orientation=horizontal]:after:inset-x-0 aria-[orientation=horizontal]:after:inset-y-auto aria-[orientation=horizontal]:after:-top-1 aria-[orientation=horizontal]:after:left-0 aria-[orientation=horizontal]:after:h-2 aria-[orientation=horizontal]:after:w-full',
-  'hover:bg-border-strong focus-visible:bg-primary-solid data-[separator=active]:bg-primary-solid'
-)
 
 const SCREEN_KEYS = ['1', '2', '3', '4', '5', '6', '7']
 
@@ -66,6 +57,7 @@ export function WorkbenchShell({
   panels,
   skipLabel = 'Skip to the screen',
   shortcuts = true,
+  onCustomizeShortcuts,
   preview,
   className,
   children
@@ -82,13 +74,12 @@ export function WorkbenchShell({
   skipLabel?: string
   /** Register the shell's shortcuts (one shell per window does). */
   shortcuts?: boolean
+  onCustomizeShortcuts?: () => void
   /** Kit preview: draws the caption inset at a fixed width, without a window drag region, and no landmarks. */
   preview?: { captionInset: number }
   className?: string
   children: ReactNode
 }): ReactElement {
-  const horizontal = useRef<HTMLDivElement>(null)
-  const vertical = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
   const width = useContainerWidth(root)
@@ -98,7 +89,8 @@ export function WorkbenchShell({
   const showCustomControls = !preview && windowChrome.customControls
   const showPreviewControls = !!preview && preview.captionInset > 0
   const controlsMode = showCustomControls ? 'custom' : showPreviewControls ? 'preview' : undefined
-  const [help, setHelp] = useState(false)
+  // null until first opened so ShortcutsDialog's chunk stays out of initial boot
+  const [help, setHelp] = useState<boolean | null>(null)
   // the dock layout remounts its panels when docks open or the tier changes; the screen renders once into this
   // node, which moves into <main>, so it never reloads (a 3D view, its state)
   const [screenHost] = useState(() => {
@@ -135,8 +127,6 @@ export function WorkbenchShell({
         ...layout.columns.map((col) => frontOf(col, state, 'right')),
         ...(layout.bottom.length ? [frontOf(layout.bottom, state, 'bottom')] : [])
       ]
-  const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
-  const pick = (ids: string[]): WorkbenchPanel[] => ids.map((id) => byId.get(id)!)
 
   // F6 / Shift F6: the next region after the one holding focus
   const cycleRegion = (back: boolean): void => {
@@ -156,41 +146,83 @@ export function WorkbenchShell({
     const at = screens.findIndex((s) => s.id === screen)
     onScreenChange(screens[(at + step + screens.length) % screens.length].id)
   }
-  useShortcuts(
+  useCommands(
     shortcuts
       ? [
           ...panels
             .filter((p) => p.keys)
             .map((p) => ({
+              id: panelCommandId(p.id),
               keys: p.keys!,
               label: p.title,
-              group: 'Panels',
+              category: 'Panels' as const,
+              scope: p.scope ?? ('build' as const),
+              keywords: ['panel', 'dock', 'toggle', p.id, p.title.toLowerCase()],
+              icon: p.icon,
               run: () => dock({ type: 'toggle', id: p.id })
             })),
-          { keys: 'Ctrl+Tab', label: 'Next screen', group: 'Screens', run: () => go(1) },
-          { keys: 'Ctrl+Shift+Tab', label: 'Previous screen', group: 'Screens', run: () => go(-1) },
+          {
+            id: COMMAND_IDS.screenNext,
+            keys: 'Ctrl+Tab',
+            label: 'Next screen',
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            when: () => screens.length > 1,
+            palette: false,
+            run: () => go(1)
+          },
+          {
+            id: COMMAND_IDS.screenPrev,
+            keys: 'Ctrl+Shift+Tab',
+            label: 'Previous screen',
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            when: () => screens.length > 1,
+            palette: false,
+            run: () => go(-1)
+          },
           ...screens.slice(0, 7).map((s, i) => ({
+            id: screenCommandId(s.id),
             keys: `Ctrl+${SCREEN_KEYS[i]}`,
             label: s.label,
-            group: 'Screens',
-            hidden: true,
+            category: 'Screens' as const,
+            scope: 'build' as const,
+            keywords: ['screen', 'tab', 'go to', s.id, s.label.toLowerCase()],
+            icon: s.icon,
+            inHelp: false,
+            palette: true,
+            order: i,
             run: () => onScreenChange(s.id)
           })),
           {
+            id: COMMAND_IDS.focusNextRegion,
             keys: 'F6',
             label: 'Next region',
-            group: 'Focus',
+            category: 'Focus' as const,
+            scope: 'global' as const,
             inFields: true,
+            palette: false,
             run: () => cycleRegion(false)
           },
           {
+            id: COMMAND_IDS.focusPrevRegion,
             keys: 'Shift+F6',
             label: 'Previous region',
-            group: 'Focus',
+            category: 'Focus' as const,
+            scope: 'global' as const,
             inFields: true,
+            palette: false,
             run: () => cycleRegion(true)
           },
-          { keys: '?', label: 'Keyboard shortcuts', group: 'Help', run: () => setHelp(true) }
+          {
+            id: COMMAND_IDS.helpShortcuts,
+            keys: '?',
+            label: 'Keyboard shortcuts',
+            category: 'Help' as const,
+            scope: 'global' as const,
+            keywords: ['help', 'hotkeys', 'keys', 'bindings', 'shortcuts'],
+            run: () => setHelp(true)
+          }
         ]
       : []
   )
@@ -200,16 +232,20 @@ export function WorkbenchShell({
   const rightPanels = panels.filter((p) => p.side === 'right')
   const bottomPanels = panels.filter((p) => p.side === 'bottom')
   const compactBar = tier === 'tablet' || tier === 'phone'
-  const rightKey = layout.columns.map((c) => c.join('+')).join('|')
-  // A shared dock uses the largest minimum of its panels.
-  const minimumWidth = (id: string): number => {
-    if (id === 'assistant') return 22 * remPx()
-    if (id === 'editor') return 21 * remPx()
-    return tokenPx('--dock-min', 240)
-  }
-  const columnSize = (col: string[]): number =>
-    state.sizes[col[0]] ??
-    Math.max(...col.map((id) => tokenPx(byId.get(id)?.size ?? '--dock-editor', 300)))
+  const hasPanels = panels.length > 0
+
+  const plainMain = (
+    <Main
+      ref={(el: HTMLElement | null) => {
+        if (el && screenHost.parentNode !== el) el.appendChild(screenHost)
+      }}
+      id="workbench-screen"
+      tabIndex={-1}
+      data-workbench-region=""
+      aria-label={preview ? 'Screen' : undefined}
+      className="h-full min-h-0 min-w-0 flex-1 overflow-auto outline-none"
+    />
+  )
 
   return (
     <WorkbenchContext.Provider
@@ -291,134 +327,51 @@ export function WorkbenchShell({
         )}
 
         <div className="flex min-h-0 flex-1">
-          {width > 0 && (
-            <Group
-              key={`h:${tier}:${rightKey}`}
-              orientation="horizontal"
-              elementRef={horizontal}
-              onLayoutChanged={(sizes, meta) => {
-                for (const [id] of layout.columns) {
-                  const size = committedDockSize(
-                    sizes[`dock-${id}`],
-                    meta.isUserInteraction,
-                    horizontal.current,
-                    'width'
-                  )
-                  if (size !== undefined) setSize(id, size)
-                }
-              }}
-              className="min-w-0 flex-1"
-            >
-              <Panel id="main" minSize="20rem" groupResizeBehavior="preserve-relative-size">
-                <Group
-                  key={`v:${tier}:${layout.bottom.join('+')}`}
-                  orientation="vertical"
-                  elementRef={vertical}
-                  onLayoutChanged={(sizes, meta) => {
-                    const size = committedDockSize(
-                      sizes.bottom,
-                      meta.isUserInteraction,
-                      vertical.current,
-                      'height'
-                    )
-                    if (size !== undefined) setSize('bottom', size)
-                  }}
-                >
-                  <Panel id="screen" minSize="10rem" groupResizeBehavior="preserve-relative-size">
-                    <Main
-                      ref={(el: HTMLElement | null) => {
-                        if (el && screenHost.parentNode !== el) el.appendChild(screenHost)
-                      }}
-                      id="workbench-screen"
-                      tabIndex={-1}
-                      data-workbench-region=""
-                      aria-label={preview ? 'Screen' : undefined}
-                      className="h-full min-h-0 overflow-auto outline-none"
-                    />
-                  </Panel>
-                  {layout.bottom.length > 0 && (
-                    <>
-                      <Separator className={separator} />
-                      <Panel
-                        id="bottom"
-                        defaultSize={state.sizes.bottom ?? tokenPx('--dock-activity', 220)}
-                        minSize="7.5rem"
-                        maxSize="70%"
-                        groupResizeBehavior="preserve-pixel-size"
-                      >
-                        <DockGroup
-                          side="bottom"
-                          panels={pick(layout.bottom)}
-                          value={frontOf(layout.bottom, state, 'bottom')}
-                        />
-                      </Panel>
-                    </>
-                  )}
-                </Group>
-              </Panel>
-              {layout.columns.map((col) => (
-                <ColumnPanel
-                  key={col.join('+')}
-                  id={col[0]}
-                  size={columnSize(col)}
-                  minSize={Math.max(...col.map(minimumWidth))}
-                >
-                  <DockGroup side="right" panels={pick(col)} value={frontOf(col, state, 'right')} />
-                </ColumnPanel>
-              ))}
-            </Group>
+          {hasPanels ? (
+            width > 0 ? (
+              <Suspense fallback={plainMain}>
+                <WorkbenchDockLayout
+                  tier={tier}
+                  panels={panels}
+                  layout={layout}
+                  state={state}
+                  setSize={setSize}
+                  screenHost={screenHost}
+                  preview={!!preview}
+                  rootEl={rootEl}
+                />
+              </Suspense>
+            ) : (
+              plainMain
+            )
+          ) : (
+            plainMain
           )}
-          {width > 0 && createPortal(children, screenHost)}
+          {createPortal(children, screenHost)}
         </div>
 
-        {!docked(tier) && panels.length > 0 && (
-          <PanelSheet
-            panels={panels}
-            tab={layout.sheet?.tab ?? null}
-            size={layout.sheet?.size ?? 'half'}
-            container={rootEl}
-          />
+        {help !== null && (
+          <Suspense fallback={null}>
+            <ShortcutsDialog
+              open={help}
+              onOpenChange={setHelp}
+              onCustomize={preview ? undefined : onCustomizeShortcuts}
+              container={preview ? rootEl : undefined}
+              extra={
+                screens.length > 0
+                  ? [
+                      {
+                        keys: `Ctrl+1`,
+                        label: `Screen by position (Ctrl 1 to ${Math.min(screens.length, 7)})`,
+                        group: 'Screens'
+                      }
+                    ]
+                  : []
+              }
+            />
+          </Suspense>
         )}
-        <ShortcutsDialog
-          open={help}
-          onOpenChange={setHelp}
-          container={preview ? rootEl : undefined}
-          extra={[
-            {
-              keys: `Ctrl+1`,
-              label: `Screen by position (Ctrl 1 to ${Math.min(screens.length, 7)})`,
-              group: 'Screens'
-            }
-          ]}
-        />
       </div>
     </WorkbenchContext.Provider>
-  )
-}
-
-function ColumnPanel({
-  id,
-  size,
-  minSize,
-  children
-}: {
-  id: string
-  size: number
-  minSize: number
-  children: ReactNode
-}): ReactElement {
-  return (
-    <>
-      <Separator className={separator} />
-      <Panel
-        id={`dock-${id}`}
-        defaultSize={Math.max(size, minSize)}
-        minSize={minSize}
-        maxSize={tokenPx('--dock-max', 560)}
-        groupResizeBehavior="preserve-pixel-size"
-      >
-        {children}
-      </Panel>
-    </>
   )
 }

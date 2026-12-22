@@ -7,22 +7,57 @@ import { persist } from 'zustand/middleware'
 import {
   type AgentModel,
   type AgentMode,
-  type AgentMsg,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type PermissionAsk,
   type Provider,
-  type SessionRef
+  type SessionRef,
+  type ToolOutputChunk,
+  type ToolOutputExportRequest
 } from '@shared/api'
 import { CAPABILITIES, EFFORTS } from '@shared/constants'
 import { queryClient, studio } from '@/shared/api/studio'
-import { reduce, reduceLive, type Item } from './transcript'
+import {
+  associate,
+  discardDraft,
+  flushDrafts,
+  getDraft,
+  loadDrafts,
+  matchingDrafts
+} from './drafts'
+import {
+  appendTranscriptItem,
+  buildTranscript,
+  findToolById,
+  isBuildRun,
+  jobSummary,
+  patchUserPoint,
+  prependOlderItems,
+  reduceLive,
+  type Item
+} from './transcript'
+import {
+  beginTurnArtifacts,
+  clearTurnArtifacts,
+  recordBuildToolResult,
+  threadArtifactScope
+} from './turn-artifacts'
+import { clearReadingPosition } from './reading-position'
 
 export type Thread = {
   id: string
   build: string
   session: string | null
   title: string | null // the next new session's title
+  restoreHistory?: boolean
+  historyCursor?: string | null
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
+  sending?: boolean
+  runStartedAt?: number
+  runEndedAt?: number
+  lastOutcome?: 'done' | 'failed' | 'canceled'
   items: Item[]
   asks: PermissionAsk[]
   suggestion: string | null
@@ -95,15 +130,15 @@ export function resolveAgentPrefs(
   prefs: Pick<Prefs, 'model' | 'effort'>,
   models: AgentModel[] = []
 ): Pick<Prefs, 'model' | 'effort'> & { efforts: readonly Effort[] } {
-  const model =
-    provider === 'ollama'
-      ? (models[0]?.value ?? null)
-      : (prefs.model ??
-        (provider === 'claude'
-          ? 'sonnet'
-          : (models.find((option) => option.isDefault)?.value ?? models[0]?.value ?? null)))
+  const caps = CAPABILITIES[provider]
+  const model = !caps.modelSelect
+    ? (models[0]?.value ?? null)
+    : (prefs.model ??
+      (provider === 'claude'
+        ? 'sonnet'
+        : (models.find((option) => option.isDefault)?.value ?? models[0]?.value ?? null)))
   const option = models.find((option) => option.value === model)
-  const efforts = CAPABILITIES[provider].effort ? (option?.efforts ?? EFFORTS) : []
+  const efforts = caps.effort ? (option?.efforts ?? EFFORTS) : []
   const candidates = [prefs.effort, 'medium', option?.defaultEffort] as const
   const effort = candidates.find((e) => e && efforts.includes(e)) ?? efforts[0] ?? null
   return { model, effort, efforts }
@@ -157,7 +192,7 @@ const blank = (id: string, build: string, primary: AgentState): Thread => ({
 })
 /** A thread nothing has happened in yet; switching away drops it. */
 const pristine = (t: Thread | undefined): boolean =>
-  !!t && !t.session && !t.items.length && t.state.status === 'off'
+  !!t && !getDraft(t.id) && !t.sending && !t.session && !t.items.length && t.state.status === 'off'
 
 // the stand-in while no thread is active, cached so selectors that return it stay stable
 // (keyed on primary itself: blank() copies it into a new state object)
@@ -192,19 +227,61 @@ function patch(id: string, f: (t: Thread) => Partial<Thread>): void {
 }
 const fail = (id: string) => (e: unknown) =>
   patch(id, (t) => ({
-    items: [
-      ...t.items,
-      { kind: 'note', id: `err:${Date.now()}`, text: errorMessage(e), error: true }
-    ]
+    items: appendTranscriptItem(t.items, {
+      kind: 'note',
+      id: `err:${Date.now()}`,
+      text: errorMessage(e),
+      error: true
+    })
   }))
+
+async function fetchHistoryPage(
+  ref: SessionRef,
+  opts?: { cursor?: string | null; limit?: number }
+): Promise<HistoryPage> {
+  if (typeof studio.agent.historyPage === 'function') {
+    return studio.agent.historyPage(ref, opts)
+  }
+  const messages = await studio.agent.history(ref)
+  return { messages, cursor: null, hasMore: false }
+}
 
 /** Makes `id` active (adding `extra` threads first) and drops the active thread if nothing happened in it. */
 export function activate(id: string, extra: Thread[] = []): void {
+  openSessionSeq++
+  flushDrafts()
+  loadDrafts()
   useAgent.setState((s) => {
     const threads = { ...s.threads, ...Object.fromEntries(extra.map((t) => [t.id, t])) }
     if (s.active !== id && pristine(s.threads[s.active])) delete threads[s.active]
-    return { active: id, threads }
+    return { active: id, threads, loading: false }
   })
+  const t = useAgent.getState().threads[id]
+  if (t) recent.set(t.build, id)
+  if (t?.restoreHistory && t.session) {
+    const seq = openSessionSeq
+    useAgent.setState({ loading: true })
+    void fetchHistoryPage({ provider: t.state.provider, id: t.session })
+      .then(
+        (page) => {
+          if (seq !== openSessionSeq || !useAgent.getState().threads[id]) return
+          const history = buildTranscript(page.messages)
+          patch(id, (cur) => ({
+            restoreHistory: false,
+            historyCursor: page.cursor,
+            hasOlderHistory: page.hasMore,
+            loadingOlderHistory: false,
+            items: cur.items.length ? [...history, ...cur.items] : history
+          }))
+        },
+        (e) => {
+          if (seq === openSessionSeq) fail(id)(e)
+        }
+      )
+      .finally(() => {
+        if (seq === openSessionSeq) useAgent.setState({ loading: false })
+      })
+  }
 }
 
 function receivePrimary(state: AgentState): void {
@@ -219,15 +296,21 @@ function receivePrimary(state: AgentState): void {
   }
   const s = useAgent.getState()
   if (s.primary.provider === state.provider) return useAgent.setState({ primary: state })
-  // main closed every thread on the switch; keep the panel on its build with an empty one
+  // main closed every thread on the switch; restore the new provider’s drafts for this build
   const build = s.threads[s.active]?.build
   useAgent.setState({ primary: state, threads: {}, active: '' })
-  if (build) newThread(build)
+  if (build) follow(build)
 }
+const interruptedThreads = new Set<string>()
+
 function receiveState(id: string, state: AgentState): void {
+  if (state.provider !== useAgent.getState().primary.provider) return
   const t = useAgent.getState().threads[id]
+  if (state.sessionId && state.build && (!t || state.build === t.build))
+    associate(t ?? { id, build: state.build, state, session: null }, state.sessionId)
   if (!t) {
-    if (state.build)
+    if (state.build) {
+      const now = Date.now()
       useAgent.setState((s) => ({
         threads: {
           ...s.threads,
@@ -235,21 +318,49 @@ function receiveState(id: string, state: AgentState): void {
             ...blank(id, state.build!, s.primary),
             session: state.sessionId,
             state,
-            mode: state.mode
+            mode: state.mode,
+            ...(busy(state) ? { runStartedAt: now } : {}),
+            ...(state.error ? { runStartedAt: now, runEndedAt: now, lastOutcome: 'failed' } : {})
           }
         }
       }))
+    }
     return
   }
   if (state.provider === 'claude' && state.sessionId && !t.session) {
     void queryClient.invalidateQueries({ queryKey: agentModelsQuery(state.provider).queryKey })
   }
-  patch(id, (t) => ({
-    state,
-    ...(busy(state) ? { suggestion: null } : {}),
-    ...(state.status !== 'off' ? { mode: state.mode } : {}),
-    ...(state.build === t.build && state.sessionId ? { session: state.sessionId } : {})
-  }))
+  patch(id, (cur) => {
+    const wasBusy = busy(cur.state)
+    const isBusy = busy(state)
+    const now = Date.now()
+    let lifecycle: Pick<Thread, 'runStartedAt' | 'runEndedAt' | 'lastOutcome'> = {}
+    if (isBusy && !wasBusy) {
+      interruptedThreads.delete(id)
+      lifecycle = { runStartedAt: now, runEndedAt: undefined, lastOutcome: undefined }
+    } else if (!isBusy && wasBusy) {
+      const wasInterrupted = interruptedThreads.delete(id)
+      lifecycle = {
+        runStartedAt: cur.runStartedAt ?? now,
+        runEndedAt: now,
+        lastOutcome: state.error ? 'failed' : wasInterrupted ? 'canceled' : 'done'
+      }
+    } else if (!isBusy && state.error && state.error !== cur.state.error) {
+      interruptedThreads.delete(id)
+      lifecycle = {
+        runStartedAt: cur.runStartedAt ?? now,
+        runEndedAt: now,
+        lastOutcome: 'failed'
+      }
+    }
+    return {
+      state,
+      ...lifecycle,
+      ...(isBusy ? { suggestion: null } : {}),
+      ...(state.status !== 'off' ? { mode: state.mode } : {}),
+      ...(state.build === cur.build && state.sessionId ? { session: state.sessionId } : {})
+    }
+  })
 }
 
 studio.agent.onMsg(({ thread, data }) => {
@@ -258,13 +369,29 @@ studio.agent.onMsg(({ thread, data }) => {
       patch(thread, (t) => ({
         suggestion: !busy(t.state) && !t.asks.length ? data.text : null
       }))
-    else
-      patch(thread, (t) => ({
-        items: reduceLive(t.items, data),
-        ...(data.type === 'user' || data.type === 'text' || data.type === 'tool'
-          ? { suggestion: null }
-          : {})
-      }))
+    else {
+      let wroteCapture: { build: string; toolId: string; path: string } | null = null
+      patch(thread, (t) => {
+        const items = reduceLive(t.items, data)
+        if (data.type === 'tool-result') {
+          const tool = findToolById(items, data.id)
+          if (tool && (isBuildRun(tool.input) || tool.events?.length)) {
+            const wrote = jobSummary(tool.events ?? []).wrote
+            if (wrote) wroteCapture = { build: t.build, toolId: tool.id, path: wrote.path }
+          }
+        }
+        return {
+          items,
+          ...(data.type === 'user' || data.type === 'text' || data.type === 'tool'
+            ? { suggestion: null }
+            : {})
+        }
+      })
+      if (wroteCapture) {
+        const cap = wroteCapture as { build: string; toolId: string; path: string }
+        recordBuildToolResult(threadArtifactScope(thread), cap.build, cap.toolId, cap.path)
+      }
+    }
   }
   if (data.type === 'turn-end') void queryClient.invalidateQueries({ queryKey: ['agent-sessions'] })
 })
@@ -310,44 +437,103 @@ export function newThread(build: string, title: string | null = null): string {
 export function follow(build: string): void {
   const s = useAgent.getState()
   if (s.threads[s.active]?.build === build) return
+  const drafts = matchingDrafts(build, s.primary.provider)
+  for (const d of drafts) {
+    const live = s.threads[d.id]
+    if (live?.session && !live.items.length && !live.asks.length && !busy(live.state))
+      patch(live.id, () => ({ restoreHistory: true }))
+    if (live?.session) associate(live, live.session)
+  }
+  const restored = drafts
+    .filter((d) => !s.threads[d.id])
+    .map((d) => ({
+      ...blank(d.id, build, s.primary),
+      session: d.session,
+      restoreHistory: !!d.session
+    }))
   const last = Object.values(s.threads).findLast((t) => t.build === build)
-  if (last) activate(last.id)
+  const id = recent.get(build)
+  const target =
+    (id && s.threads[id]?.build === build ? id : undefined) ?? drafts.at(-1)?.id ?? last?.id
+  if (target) activate(target, restored)
   else newThread(build)
 }
 
+const recent = new Map<string, string>()
 let openSessionSeq = 0
 
-/** Switches to the thread holding `ref`, or opens it with its history in a new thread on the active build. */
 export async function openSession(ref: SessionRef, onBuild?: string): Promise<void> {
   const s = useAgent.getState()
-  const live = Object.values(s.threads).find((t) => t.session === ref.id)
-  if (live) {
-    openSessionSeq++
-    useAgent.setState({ loading: false })
-    return activate(live.id)
-  }
   const build = onBuild ?? s.threads[s.active]?.build
-  if (!build) return
+  if (!build || ref.provider !== s.primary.provider) return
+  const findLive = (): Thread | undefined =>
+    Object.values(useAgent.getState().threads).find(
+      (t) => t.build === build && t.session === ref.id && t.state.provider === ref.provider
+    )
+  const live = findLive()
+  if (live) return activate(live.id)
   const seq = ++openSessionSeq
   useAgent.setState({ loading: true })
-  let msgs: AgentMsg[]
+  let page: HistoryPage
   try {
-    msgs = await studio.agent.history(ref)
+    page = await fetchHistoryPage(ref)
   } finally {
     if (seq === openSessionSeq) useAgent.setState({ loading: false })
   }
-  if (seq !== openSessionSeq) return
-  if (ref.provider !== useAgent.getState().primary.provider) return
-  const existing = Object.values(useAgent.getState().threads).find((t) => t.session === ref.id)
+  if (seq !== openSessionSeq || ref.provider !== useAgent.getState().primary.provider) return
+  const existing = findLive()
   if (existing) return activate(existing.id)
-  const id = crypto.randomUUID()
+  const id =
+    matchingDrafts(build, ref.provider).find((d) => d.session === ref.id)?.id ?? crypto.randomUUID()
   activate(id, [
     {
       ...blank(id, build, useAgent.getState().primary),
       session: ref.id,
-      items: msgs.reduce((acc, m) => reduce(acc, m), [] as Item[])
+      historyCursor: page.cursor,
+      hasOlderHistory: page.hasMore,
+      loadingOlderHistory: false,
+      items: buildTranscript(page.messages)
     }
   ])
+}
+
+/** Loads and prepends the next older page of stored history for `id`, if available. */
+export async function loadOlderHistory(id: string): Promise<void> {
+  const t = useAgent.getState().threads[id]
+  if (!t?.session || !t.hasOlderHistory || !t.historyCursor || t.loadingOlderHistory) return
+  const ref: SessionRef = { provider: t.state.provider, id: t.session }
+  const cursor = t.historyCursor
+  patch(id, () => ({ loadingOlderHistory: true }))
+  try {
+    const page = await fetchHistoryPage(ref, { cursor })
+    const cur = useAgent.getState().threads[id]
+    if (
+      !cur ||
+      cur.session !== ref.id ||
+      cur.state.provider !== ref.provider ||
+      cur.historyCursor !== cursor
+    )
+      return
+    const older = buildTranscript(page.messages)
+    patch(id, (latest) => {
+      if (!older.length) {
+        return {
+          historyCursor: page.cursor,
+          hasOlderHistory: page.hasMore,
+          loadingOlderHistory: false
+        }
+      }
+      return {
+        items: prependOlderItems(older, latest.items),
+        historyCursor: page.cursor,
+        hasOlderHistory: page.hasMore,
+        loadingOlderHistory: false
+      }
+    })
+  } catch (e) {
+    patch(id, () => ({ loadingOlderHistory: false }))
+    fail(id)(e)
+  }
 }
 
 export function setThreadTitle(id: string, title: string): void {
@@ -356,32 +542,36 @@ export function setThreadTitle(id: string, title: string): void {
 
 export async function send(
   text: string,
-  opts: { title?: string; attachments?: string[]; command?: boolean } = {}
-): Promise<void> {
+  opts: { title?: string; attachments?: string[]; command?: boolean; thread?: string } = {}
+): Promise<boolean> {
   const { active, threads, primary } = useAgent.getState()
   const t = threads[active]
-  if (!t) return
+  if (!t || t.sending || (opts.thread && opts.thread !== active)) return false
+  patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
   const itemId = `me:${crypto.randomUUID()}`
-  if (!opts.command)
+  if (!opts.command) {
+    beginTurnArtifacts(threadArtifactScope(active), t.build)
     patch(active, (t) => ({
       title: t.session ? t.title : null,
       suggestion: null,
-      items: [
-        ...t.items,
-        {
-          kind: 'user',
-          id: itemId,
-          text,
-          timestamp: Date.now(),
-          ...(attachments ? { attachments } : {})
-        }
-      ]
+      items: appendTranscriptItem(t.items, {
+        kind: 'user',
+        id: itemId,
+        text,
+        timestamp: Date.now(),
+        ...(attachments ? { attachments } : {})
+      })
     }))
-  else patch(active, () => ({ suggestion: null }))
-  await requestAgentPrefs(primary.provider)
-    .then(({ model, effort }) =>
-      studio.agent.send(active, {
+  } else patch(active, () => ({ suggestion: null }))
+  return requestAgentPrefs(primary.provider)
+    .then(({ model, effort }) => {
+      if (
+        useAgent.getState().primary.provider !== primary.provider ||
+        !useAgent.getState().threads[active]
+      )
+        throw Error('The conversation was closed.')
+      return studio.agent.send(active, {
         provider: primary.provider,
         build: t.build,
         text,
@@ -392,24 +582,33 @@ export async function send(
         mode: t.mode,
         attachments
       })
-    )
+    })
     .then((point) => {
       if (point && !opts.command)
         patch(active, (cur) => ({
-          items: cur.items.map((x) => (x.kind === 'user' && x.id === itemId ? { ...x, point } : x))
+          items: patchUserPoint(cur.items, itemId, point)
         }))
+      return true
     })
-    .catch(fail(active))
+    .catch((e: unknown) => {
+      patch(active, (cur) => ({
+        items: cur.items.filter((x) => x.id !== itemId),
+        title: cur.title ?? t.title
+      }))
+      fail(active)(e)
+      return false
+    })
+    .finally(() => patch(active, () => ({ sending: false })))
 }
 
 /** The active thread's mode; a live thread switches now, an idle one on its next send. */
 export async function setMode(mode: AgentMode): Promise<void> {
   const { active, threads } = useAgent.getState()
-  if (!threads[active]) return
+  const t = threads[active]
+  if (!t || !t.state.capabilities.modes.includes(mode)) return
   patch(active, () => ({ mode }))
   if (mode !== 'plan') useAgentPrefs.setState({ mode })
-  if (threads[active].state.status !== 'off')
-    await studio.agent.setMode(active, mode).catch(fail(active))
+  if (t.state.status !== 'off') await studio.agent.setMode(active, mode).catch(fail(active))
 }
 
 /** Clears the active thread's ghost-text prompt suggestion. */
@@ -419,39 +618,70 @@ export function dismissSuggestion(): void {
 }
 
 /** Implements a Codex plan (with optional user edits), switching back to the remembered working mode. */
-export async function implementPlan(editedPlan?: string): Promise<void> {
+export async function implementPlan(editedPlan?: string): Promise<boolean> {
+  const thread = useAgent.getState().active
   const mode = startMode(useAgent.getState().primary)
   await setMode(mode)
-  await send(
+  return send(
     editedPlan !== undefined
       ? `Implement this updated plan:\n\n${editedPlan}`
-      : 'Implement the plan.'
+      : 'Implement the plan.',
+    { thread }
   )
 }
 
 /** Sends revision feedback for a Codex plan while staying in Plan mode. */
-export async function revisePlan(feedback: string): Promise<void> {
+export async function revisePlan(feedback: string): Promise<boolean> {
+  const thread = useAgent.getState().active
   const text = feedback.trim()
-  if (!text) return
+  if (!text) return false
   if (activeThread(useAgent.getState()).mode !== 'plan') await setMode('plan')
-  await send(text)
+  return send(text, { thread })
+}
+
+/** Stops a specific thread's turn; its session stays live. */
+export async function interruptThread(id: string): Promise<void> {
+  if (!id) return
+  interruptedThreads.add(id)
+  await studio.agent.interrupt(id)
 }
 
 /** Stops the active thread's turn; its session stays live. */
 export async function interrupt(): Promise<void> {
   const { active } = useAgent.getState()
-  if (active) await studio.agent.interrupt(active)
+  if (active) await interruptThread(active)
+}
+
+export function readToolOutput(
+  id: string,
+  opts?: { offset?: number; limit?: number }
+): Promise<ToolOutputChunk> {
+  return studio.agent.toolOutput(id, opts)
+}
+
+export function copyToolOutput(id: string): Promise<void> {
+  return studio.agent.copyToolOutput(id)
+}
+
+export function exportToolOutput(req: ToolOutputExportRequest): Promise<string | null> {
+  return studio.agent.exportToolOutput(req)
 }
 
 /** Ends a thread's live session (it stays resumable from the session list) and drops it from the panel. */
-export async function closeThread(id: string): Promise<void> {
+export async function closeThread(id: string, keepDraft = false): Promise<void> {
   const t = useAgent.getState().threads[id]
   if (!t) return
   await studio.agent.close(id)
+  if (!keepDraft) discardDraft(id)
+  clearReadingPosition(id)
+  clearTurnArtifacts(threadArtifactScope(id))
   useAgent.setState((s) => {
     const threads = { ...s.threads }
     delete threads[id]
     return { threads, active: s.active === id ? '' : s.active }
   })
-  if (!useAgent.getState().active) follow(t.build)
+  if (!useAgent.getState().active) {
+    if (keepDraft) newThread(t.build)
+    else follow(t.build)
+  }
 }

@@ -74,7 +74,7 @@ export default function CodeDiffProse(): ReactElement {
       </Sub>
       <Sub
         title="Prose"
-        note="Markdown in three variants: docs (DESIGN.md, help), chat (replies, plans) and log (design-log reviews)."
+        note="Markdown in three variants: docs (DESIGN.md, help), chat (replies, plans — supports streaming block memoization) and log (design-log reviews)."
       >
         <Grid min="22rem">
           <Cell label="docs">
@@ -83,6 +83,11 @@ export default function CodeDiffProse(): ReactElement {
           <div className="flex flex-col gap-3">
             <Cell label="chat">
               <Prose variant="chat">{CHAT}</Prose>
+            </Cell>
+            <Cell label="chat (streaming)">
+              <Prose variant="chat" streaming>
+                {CHAT}
+              </Prose>
             </Cell>
             <Cell label="log">
               <Prose variant="log">{LOG}</Prose>

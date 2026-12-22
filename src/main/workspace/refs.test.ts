@@ -84,6 +84,9 @@ it('stores any attachment under a stamped, safe name and caps it at 25 MB', () =
   const now = new Date('2026-11-01T12:34:56Z')
   const file = addAttachment(dir, '../My plan (v2).txt', new Uint8Array([7]), now)
   expect(file).toBe('20261101123456-_My_plan_v2_.txt')
+  const other = addAttachment(dir, '../My plan (v2).txt', new Uint8Array([8]), now)
+  expect(other).not.toBe(file)
+  expect([...readFileSync(join(dir, other))]).toEqual([8])
   expect([...readFileSync(join(dir, file))]).toEqual([7])
   expect(addAttachment(dir, '...', new Uint8Array(), now)).toBe('20261101123456-file')
   expect(() => addAttachment(dir, 'big.png', new Uint8Array(25 * 1024 * 1024 + 1), now)).toThrow(

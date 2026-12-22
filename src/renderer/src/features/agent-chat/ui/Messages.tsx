@@ -204,7 +204,9 @@ function MessageBubbleEditor({
           <p className="text-fg-muted">Checking build file changes…</p>
         ) : preview.unavailable ? (
           <p className="text-fg-muted">
-            Build file undo unavailable; only the conversation will rewind.
+            Build file undo unavailable —{' '}
+            {preview.unavailable.replace(/^File checkpoint is unavailable:\s*/i, '')} Only the
+            conversation will rewind.
           </p>
         ) : preview.files.length > 0 ? (
           <div className="space-y-1.5 rounded-md border border-border-subtle bg-surface-sunken p-2">
@@ -400,7 +402,9 @@ export function AssistantMessage({
       aria-busy={streaming || undefined}
       className={cn('group/assistant flex min-w-0 flex-col', className)}
     >
-      <Prose variant="chat">{children}</Prose>
+      <Prose variant="chat" streaming={streaming}>
+        {children}
+      </Prose>
       {showFooter && (
         <div className="mt-1 flex items-center gap-1">
           {copyable && (

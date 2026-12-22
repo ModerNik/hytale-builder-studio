@@ -2,7 +2,8 @@
 // Brief and New thread, then the active thread's transcript with its asks above the composer.
 // On phones Brief and New thread fold into a More menu in the header.
 // Main runs each thread's query; this renders lib/agent's store with the kit's chat parts.
-import { useEffect, useState, type ReactElement } from 'react'
+import { changeDraft, type Owner } from '../model/drafts'
+import { useRef, useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bot, FileText, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,7 +21,10 @@ import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { cn } from '@/shared/lib/utils'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
-import type { ChatCommand } from '@/features/agent-chat/model/commands'
+import {
+  chatCommandUnavailableReason,
+  type ChatCommand
+} from '@/features/agent-chat/model/commands'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   Dialog,
@@ -34,13 +38,22 @@ import { Input } from '@/shared/ui/primitives/input'
 import { Transcript as KitTranscript } from '@/features/agent-chat/ui/Transcript'
 import { SystemNote, type MessageBubbleEditState } from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
-import { useShow } from '@/entities/build/model/builds'
+import { useAvailability } from '@/entities/availability/model/availability'
+import { useBuild, useShow } from '@/entities/build/model/builds'
+import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
+import { blank, useReview } from '@/entities/review/model/review'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { threadArtifactScope } from '../model/turn-artifacts'
+import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import {
   busy,
+  copyToolOutput,
+  exportToolOutput,
   follow,
   implementPlan,
+  loadOlderHistory,
   newThread,
+  readToolOutput,
   revisePlan,
   send,
   setMode,
@@ -57,10 +70,15 @@ import {
   useRewindPreview
 } from '@/features/agent-chat/model/panel'
 import type { Item } from '@/features/agent-chat/model/transcript'
-import { type AgentMode, type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
+import {
+  type AgentMode,
+  type HytalePatchline,
+  type PermissionAsk,
+  type Permit,
+  type SessionRef
+} from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
-import { useBuild } from '@/entities/build/model/builds'
 import { useCurrentBuild } from '@/entities/build/model/current-build'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useBriefDialog } from './BriefDialog'
@@ -174,7 +192,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     null
   )
   const [rewindPoint, setRewindPoint] = useState<string | undefined>(undefined)
-  const [draftRequest, setDraftRequest] = useState<{ id: number; text: string } | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
   const [renaming, setRenaming] = useState(false)
   const id = useThread((t) => t.id)
@@ -195,7 +213,12 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       .finally(() => setRenaming(false))
   }
   const command = (name: ChatCommand, args: string): void => {
-    if (args && name !== 'rename' && !(name === 'compact' && state.provider === 'claude')) {
+    const unavailable = chatCommandUnavailableReason(name, state.capabilities)
+    if (unavailable) {
+      toast.info(unavailable)
+      return
+    }
+    if (args && name !== 'rename' && !(name === 'compact' && state.capabilities.compactArgs)) {
       toast.info(`/${name} runs without arguments.`)
       return
     }
@@ -278,21 +301,28 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         </DropdownMenu>
       </div>
       {brief.dialog}
+      {/* sibling keys must differ: both remount on a thread switch, and a shared key trips React's duplicate-key check */}
       <ActiveTranscript
-        key={id}
+        key={`transcript:${id}`}
         build={build}
         onBrief={() => void brief.openBrief()}
-        onStarter={(text) => setDraftRequest((prev) => ({ id: (prev?.id ?? 0) + 1, text }))}
+        onStarter={(text) => {
+          changeDraft(
+            { id, build, state, session },
+            { text, selection: [text.length, text.length, 'none'] }
+          )
+          inputRef.current?.focus()
+        }}
         onRewind={(point) => {
           setRewindPoint(point)
           setPanel('rewind')
         }}
       />
-      <AgentComposer onCommand={command} draftRequest={draftRequest} />
+      <AgentComposer key={`composer:${id}`} onCommand={command} inputRef={inputRef} />
       {panel === 'context' && (
         <ContextDialog
           context={state.context}
-          onCompact={ref ? () => command('compact', '') : undefined}
+          onCompact={ref && state.capabilities.compact ? () => command('compact', '') : undefined}
           compactDisabled={running}
           onClose={close}
         />
@@ -404,10 +434,16 @@ function ActiveTranscript({
   onRewind(point: string): void
 }): ReactElement {
   const id = useThread((t) => t.id)
-  const displayName = useBuild(build).data?.displayName || build
+  const buildData = useBuild(build).data
+  const displayName = buildData?.displayName || build
+  const settings = useSettings().data
+  const targetPatchline = buildData?.patchline ?? settings?.patchline ?? DEFAULT_HYTALE_PATCHLINE
+  const engine = !!useAvailability().data?.features.engine.ok
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
   const asks = useThread((t) => t.asks)
+  const hasOlderHistory = useThread((t) => !!t.hasOlderHistory)
+  const loadingOlderHistory = useThread((t) => !!t.loadingOlderHistory)
   const state = useThread((t) => t.state)
   const mode = useThread((t) => t.mode)
   const sibling = useSiblingBusy()
@@ -463,16 +499,28 @@ function ActiveTranscript({
   const last = items.findLast((i) => i.kind === 'user')
   return (
     <Transcript
+      owner={{ id, build, state, session }}
+      artifactScope={threadArtifactScope(id)}
+      versions={buildData?.versions}
+      targetPatchline={targetPatchline}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={hasOlderHistory ? () => void loadOlderHistory(id) : undefined}
       onSwitchToAuto={
-        state.provider === 'claude' && mode !== 'auto' ? () => void setMode('auto') : undefined
+        state.capabilities.liveModeSwitch &&
+        state.capabilities.modes.includes('auto') &&
+        mode !== 'auto'
+          ? () => void setMode('auto')
+          : undefined
       }
-      onImplementPlan={(editedPlan) => void implementPlan(editedPlan)}
-      onRevisePlan={(feedback) => void revisePlan(feedback)}
+      onImplementPlan={state.capabilities.planRevision ? implementPlan : undefined}
+      onRevisePlan={state.capabilities.planRevision ? revisePlan : undefined}
       onEditMessage={
-        ref
+        ref && state.capabilities.editPrompt
           ? (item) => {
               if (!item.point) return
               setEditError(undefined)
@@ -488,7 +536,7 @@ function ActiveTranscript({
       }
       onForkMessage={ref && state.capabilities.fork ? (item) => void handleFork(item) : undefined}
       onRewindMessage={
-        ref
+        ref && state.capabilities.rewind
           ? (item) => {
               if (!item.point) return
               setEditTarget(null)
@@ -573,17 +621,35 @@ function ActiveTranscript({
 
 const reveal = (path: string, sheet: boolean): void =>
   useShow.setState(
-    sheet ? { path: null, sheet: path, t: Date.now() } : { path, sheet: null, t: Date.now() }
+    sheet
+      ? { path: null, sheet: path, compare: null, t: Date.now() }
+      : { path, sheet: null, compare: null, t: Date.now() }
   )
+
+const revealCompare = (base: string, target: string): void =>
+  useShow.setState({
+    path: null,
+    sheet: null,
+    compare: { base, target, mode: 'changes' },
+    t: Date.now()
+  })
 
 /**
  * The kit transcript with the app's defaults: Allow and Deny go to the Agent panel's own thread unless
  * `onPermit` is given (Variants passes a lane's), Show opens the file in its build's workspace.
  */
 export function Transcript({
+  owner,
+  artifactScope,
+  versions,
+  targetPatchline,
+  engine,
   items,
   asks,
   working = false,
+  hasOlderHistory = false,
+  loadingOlderHistory = false,
+  onLoadOlderHistory,
   onPermit,
   onSwitchToAuto,
   onImplementPlan,
@@ -596,13 +662,21 @@ export function Transcript({
   empty,
   children
 }: {
+  owner?: Owner
+  artifactScope?: string
+  versions?: readonly BuildVersion[]
+  targetPatchline?: HytalePatchline
+  engine?: boolean
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
-  onPermit?: (p: Permit) => void
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
+  onLoadOlderHistory?: () => void
+  onPermit?: (p: Permit) => void | Promise<boolean>
   onSwitchToAuto?: () => void
-  onImplementPlan?: (editedPlan?: string) => void
-  onRevisePlan?: (feedback: string) => void
+  onImplementPlan?: (editedPlan?: string) => void | Promise<boolean>
+  onRevisePlan?: (feedback: string) => void | Promise<boolean>
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -619,14 +693,25 @@ export function Transcript({
       : undefined
   return (
     <KitTranscript
+      owner={owner}
+      artifactScope={artifactScope}
+      versions={versions}
+      targetPatchline={targetPatchline}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={onLoadOlderHistory}
       onPermit={(p) => (onPermit ? onPermit(p) : permitActive(p))}
       onSwitchToAuto={onSwitchToAuto}
       planMode={workMode()}
       onImplementPlan={onImplementPlan}
       onRevisePlan={onRevisePlan}
+      onLoadToolOutput={readToolOutput}
+      onCopyToolOutput={copyToolOutput}
+      onExportToolOutput={exportToolOutput}
       onEditMessage={onEditMessage}
       onForkMessage={onForkMessage}
       onRewindMessage={onRewindMessage}
@@ -641,6 +726,20 @@ export function Transcript({
         }
         reveal(path, false)
         void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onCompareFile={(base, target) => {
+        const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]
+        if (!build) return
+        revealCompare(base, target)
+        void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onReviewFile={(path) => {
+        const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+        if (!build) return
+        useReview
+          .getState()
+          .set(build, { ...blank([path]), question: `Review ${versionName(path)}` })
+        void navigate({ to: '/build/$name/review', params: { name: build } })
       }}
       lintProblems={countLint}
       fileUrl={buildUrl}

@@ -1,5 +1,16 @@
 // The one contract between main, preload and renderer. Main checks every input with these zod schemas.
 import { z } from 'zod'
+import {
+  defineIpcContract,
+  type IpcAuthMetadata,
+  type IpcContract,
+  type IpcContractAuth,
+  type IpcContractChannel,
+  type IpcContractRequest,
+  type IpcContractResponse,
+  type IpcPathPolicy,
+  type IpcSenderPolicy
+} from './ipc-contract'
 import { EXPORT_FORMATS, HYTALE_EXPORT_MODES, HYTALE_PATCHLINES } from './hytale'
 import { buildFolderIssue, projectNameIssue } from './project-name'
 import {
@@ -16,7 +27,12 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 } from './constants'
 
 export { PROJECT_NAME_MAX_LENGTH }
@@ -47,23 +63,77 @@ export {
   MODES,
   PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
-export type Provider = z.infer<typeof ProviderSchema>
 export const SessionRefSchema = z.object({ provider: ProviderSchema, id: z.uuid() })
 export type SessionRef = z.infer<typeof SessionRefSchema>
-export interface AgentCapabilities {
-  variants: boolean
-  fork: boolean
-  compact: boolean
-  cost: boolean
-  effort: boolean
-  mcpToggle: boolean // MCP servers switch on and off in a live session
-  modes: readonly AgentMode[] // the permission modes the composer offers
+export const HistoryPageRequestSchema = z.object({
+  ref: SessionRefSchema,
+  cursor: z.string().min(1).max(512).nullable().optional(),
+  limit: z.number().int().min(1).max(500).optional()
+})
+export type HistoryPageRequest = z.infer<typeof HistoryPageRequestSchema>
+export interface HistoryPage {
+  messages: AgentMsg[]
+  /** Opaque cursor to request the previous (older) page, or null when at the beginning. */
+  cursor: string | null
+  hasMore: boolean
 }
+export interface ToolOutputRef {
+  /** Opaque handle registered in main's ToolOutputStore. */
+  id: string
+  /** Full UTF-8 byte length of the stored output. */
+  bytes: number
+  /** Full UTF-16 character length of the stored output. */
+  chars: number
+  /** Total line count of the stored output. */
+  lines: number
+  /** True when the wire message's `text` was omitted/truncated and full output is fetched on demand. */
+  truncated: true
+}
+export const ToolOutputReadRequestSchema = z.object({
+  id: z.string().min(1).max(256),
+  offset: z.number().int().min(0).optional(),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(512 * 1024)
+    .optional()
+})
+export type ToolOutputReadRequest = z.infer<typeof ToolOutputReadRequestSchema>
+export interface ToolOutputChunk {
+  text: string
+  offset: number
+  totalChars: number
+  totalBytes: number
+  totalLines: number
+  hasMore: boolean
+}
+export const ToolOutputExportRequestSchema = z
+  .object({
+    id: z.string().min(1).max(256).optional(),
+    text: z
+      .string()
+      .max(1024 * 1024)
+      .optional(),
+    defaultName: z.string().min(1).max(160).optional()
+  })
+  .refine((v) => v.id !== undefined || v.text !== undefined, {
+    message: 'Provide either a tool output id or inline text.'
+  })
+export type ToolOutputExportRequest = z.infer<typeof ToolOutputExportRequestSchema>
+export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
+  install?: ProviderInstall
+  signIn?: boolean
   provider: Provider
   ok: boolean
   detail: string
@@ -197,6 +267,7 @@ export const SettingsSchema = z.object({
   exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
   prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
+  claudeAuth: z.enum(['cli', 'apiKey']).default('apiKey'),
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
@@ -211,7 +282,8 @@ export const SettingsSchema = z.object({
       scale: z.number().min(UI_SCALES[0]).max(UI_SCALES.at(-1)!).default(1) // whole-UI zoom, Ctrl - / + / 0
     })
     .default({ theme: 'dark', scale: 1 }),
-  linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS)
+  linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS),
+  shortcuts: z.record(z.string().min(1).max(128), z.string().min(1).max(64).nullable()).default({})
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
@@ -390,10 +462,65 @@ export interface ReviewRequest {
   parts: string[] // part names offered as "approve" chips
 }
 
-export interface SavedRound {
-  round: ReviewRound
-  path: string // repo-relative review/round_N.json
+export {
+  defineIpcContract,
+  type IpcAuthMetadata,
+  type IpcContract,
+  type IpcContractAuth,
+  type IpcContractChannel,
+  type IpcContractRequest,
+  type IpcContractResponse,
+  type IpcPathPolicy,
+  type IpcSenderPolicy
 }
+
+export const ReviewSaveRequestSchema = z.object({
+  round: ReviewRoundSchema,
+  requestId: z.string().min(1).nullable()
+})
+
+export const SavedRoundSchema = z.object({
+  round: ReviewRoundSchema,
+  path: RepoPath
+})
+
+/** Pilot contract-driven IPC operation: derives request/response types, Zod validation, and auth/path checks. */
+export const ReviewSaveContract = defineIpcContract<
+  'review:save',
+  typeof ReviewSaveRequestSchema,
+  typeof SavedRoundSchema,
+  Feature
+>({
+  channel: 'review:save',
+  request: ReviewSaveRequestSchema,
+  response: SavedRoundSchema,
+  auth: {
+    sender: 'main-window',
+    feature: 'browse',
+    requireWorkspace: true,
+    allowDuringWorkspaceBusy: false,
+    blockDuringRuntimeBusy: false,
+    paths: {
+      build: ({ round }) => round.build,
+      repoPaths: ({ round }) => [
+        ...round.files.flatMap((f) => [f.path, f.sheet]),
+        ...round.pins.map((p) => ('sheet' in p ? p.sheet : null))
+      ]
+    }
+  }
+})
+
+export const IPC_CONTRACTS = {
+  'review:save': ReviewSaveContract
+} as const
+
+export type IpcContracts = typeof IPC_CONTRACTS
+export type ContractChannel = keyof IpcContracts
+export type ContractRequest<C extends ContractChannel> = IpcContractRequest<IpcContracts[C]>
+export type ContractResponse<C extends ContractChannel> = IpcContractResponse<IpcContracts[C]>
+
+export type ReviewSaveRequest = ContractRequest<'review:save'>
+export type SavedRound = ContractResponse<'review:save'>
 
 /** What the renderer reports to main for the MCP status() tool. */
 export const AppStateSchema = z.object({
@@ -473,6 +600,28 @@ export interface BuildSummary {
   shipped: string[] // stems of exported versions, from the DESIGN.md "### Shipped <stem>" headings
   mtime: number
 }
+
+export type BuildChangeArea = 'summary' | 'design' | 'review' | 'refs' | 'out' | 'site'
+export type BuildChangeEventKind = 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir' | 'ipc'
+export type BuildsFullRefreshReason =
+  'workspace-switch' | 'workspace-operation' | 'ambiguous' | 'watcher-recovery'
+
+export interface BuildChange {
+  /** Build id relative to builds/ (e.g. `castle`, `_examples/showcase`). */
+  build: string
+  /**
+   * Updated summary on disk, `null` when the build was removed/archived/invalidated,
+   * or `undefined` when summary fields were unaffected (e.g. only `refs/` or `review/` changed).
+   */
+  summary?: BuildSummary | null
+  /** Affected areas within the build, used for targeted query invalidation. */
+  areas: BuildChangeArea[]
+  /** Coalesced filesystem or IPC event kinds observed for this build. */
+  events: BuildChangeEventKind[]
+}
+
+export type BuildsChangedEvent =
+  { kind: 'full'; reason: BuildsFullRefreshReason } | { kind: 'delta'; changes: BuildChange[] }
 
 interface SetupItem {
   path: string | null
@@ -982,7 +1131,6 @@ export type AgentModel = {
   efforts?: Effort[]
   defaultEffort?: Effort
 }
-export type AgentMode = (typeof MODES)[number]
 
 /** One user turn for the embedded agent. A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({
@@ -1011,9 +1159,17 @@ export interface AgentCommand {
   hint: string
   skill?: boolean
 }
+export interface AgentRewindPointCheckpoint {
+  status: 'available' | 'unavailable'
+  /** Number of build source files changed in this turn when status is 'available'. */
+  changedFiles?: number
+  /** Human-readable reason when status is 'unavailable'. */
+  reason?: string
+}
 export interface AgentRewindPoint {
   id: string
   text: string
+  checkpoint?: AgentRewindPointCheckpoint
 }
 export interface AgentRewindPreview {
   files: string[]
@@ -1139,7 +1295,14 @@ export type AgentMsg =
       input: Record<string, unknown>
       parent: string | null
     }
-  | { type: 'tool-result'; id: string; text: string; error: boolean }
+  | {
+      type: 'tool-result'
+      id: string
+      text: string
+      error: boolean
+      events?: McbEvent[]
+      output?: ToolOutputRef
+    }
   | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
   | { type: 'suggestion'; id: string; text: string | null }
 
@@ -1333,7 +1496,7 @@ export interface StudioApi {
     create(name: string, patchline?: HytalePatchline): Promise<string>
     upgrade(name: string, patchline: HytalePatchline): Promise<void> // switch the project's patchline after validating it
     list(): Promise<BuildSummary[]>
-    onChanged(cb: () => void): () => void
+    onChanged(cb: (event: BuildsChangedEvent) => void): () => void
     deleteVersion(path: string): Promise<void> // the prefab and its _3d/ renders, to the Recycle Bin
     rename(name: string, to: string): Promise<string> // the new build name
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
@@ -1359,7 +1522,10 @@ export interface StudioApi {
   }
   review: {
     list(build: string): Promise<ReviewRound[]>
-    save(round: ReviewRound, requestId: string | null): Promise<SavedRound> // main numbers the round
+    save(
+      round: ContractRequest<'review:save'>['round'],
+      requestId: ContractRequest<'review:save'>['requestId']
+    ): Promise<ContractResponse<'review:save'>> // main numbers the round
     cancel(requestId: string): Promise<void> // the agent's request_review returns without a round
     pending(): Promise<ReviewRequest[]>
     onRequest(cb: (r: ReviewRequest) => void): () => void
@@ -1412,7 +1578,8 @@ export interface StudioApi {
   }
   agent: {
     diagnose(): Promise<ProviderDiagnostic[]>
-    login(): Promise<void> // Codex only: Sign in with ChatGPT
+    install(tool: ProviderInstall): Promise<void>
+    login(): Promise<void>
     cancelLogin(): Promise<void>
     hasApiKey(): Promise<boolean> // whether an Anthropic API key is saved; the key is never sent back
     setApiKey(key: string): Promise<void> // '' removes it
@@ -1426,8 +1593,15 @@ export interface StudioApi {
     permit(thread: string, p: Permit): Promise<void>
     sessions(build: string): Promise<AgentSession[]> // tagged with the build, newest first
     history(ref: SessionRef): Promise<AgentMsg[]>
+    historyPage(
+      ref: SessionRef,
+      opts?: { cursor?: string | null; limit?: number }
+    ): Promise<HistoryPage>
+    toolOutput(id: string, opts?: { offset?: number; limit?: number }): Promise<ToolOutputChunk>
+    copyToolOutput(id: string): Promise<void>
+    exportToolOutput(req: ToolOutputExportRequest): Promise<string | null>
     fork(ref: SessionRef, build: string, point?: string): Promise<SessionRef>
-    rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]>
+    rewindPoints(ref: SessionRef, build?: string): Promise<AgentRewindPoint[]>
     rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview>
     rewind(
       ref: SessionRef,
@@ -1498,7 +1672,34 @@ export interface StudioApi {
   /** Dev performance numbers; main answers only in development or with BS_PERF=1, otherwise it rejects. */
   perf: {
     sample(): Promise<PerfSample>
+    reset(): Promise<void>
+    /** Preload script evaluation timing in the renderer process timeline. */
+    preload?: PreloadPerfTiming
   }
+}
+
+export interface PreloadPerfTiming {
+  startMs: number
+  endMs: number
+  durationMs: number
+}
+
+export interface PerfHardware {
+  platform: string
+  arch: string
+  osRelease: string
+  cpuModel: string
+  cpuCores: number
+  totalMemoryMB: number
+  nodeVersion: string
+  electronVersion?: string
+}
+
+export interface PerfIpcChannel {
+  count: number
+  totalMs: number
+  maxMs: number
+  bytes: number
 }
 
 export interface PerfProcess {
@@ -1521,6 +1722,10 @@ export interface PerfSample {
   processes: PerfProcess[]
   /** Main process heap, bytes. */
   mainHeapUsed: number
+  /** Host hardware and runtime metadata. */
+  hardware?: PerfHardware
+  /** Per-channel IPC call count, timing and serialized response bytes since launch or reset. */
+  ipc?: Record<string, PerfIpcChannel>
 }
 
 /** Invoke channels: `${group}:${name}`. */
@@ -1609,6 +1814,7 @@ export const CHANNELS = [
   'bridge:log',
   'agent:send',
   'agent:diagnose',
+  'agent:install',
   'agent:login',
   'agent:cancelLogin',
   'agent:hasApiKey',
@@ -1621,6 +1827,10 @@ export const CHANNELS = [
   'agent:permit',
   'agent:sessions',
   'agent:history',
+  'agent:historyPage',
+  'agent:toolOutput',
+  'agent:copyToolOutput',
+  'agent:exportToolOutput',
   'agent:fork',
   'agent:rewindPoints',
   'agent:rewindPreview',
@@ -1640,6 +1850,7 @@ export const CHANNELS = [
   'variants:state',
   'variants:pending',
   'variants:permit',
-  'perf:sample'
+  'perf:sample',
+  'perf:reset'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

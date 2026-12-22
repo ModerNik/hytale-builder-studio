@@ -29,6 +29,8 @@ import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { Kbd } from '@/shared/ui/common/parts'
 import { useWorkbench } from '@/widgets/workbench-shell/model/context'
 import { buildUrl } from '@/shared/lib/urls'
+import { follow, useThread } from '@/features/agent-chat/model/agent'
+import { changeDraft, toggleRef, useDraft } from '@/features/agent-chat/model/drafts'
 import { useBuild } from '@/entities/build/model/builds'
 import { errorText } from '@/entities/build/model/workspace'
 import {
@@ -36,13 +38,11 @@ import {
   asLink,
   classifyDrag,
   dropped,
-  EMPTY_REF_IDS,
   formatShortDate,
   matchesRefQuery,
   parseUriList,
   refImages,
   refPath,
-  useChatRefs,
   useRefs,
   type DragKind
 } from '@/entities/ref/model/refs'
@@ -63,7 +63,9 @@ function Board({ name }: { name: string }): ReactElement {
   const phone = tier === 'phone'
   const displayName = useBuild(name).data?.displayName || name
   const refs = useRefs(name)
-  const attachedIds = useChatRefs((s) => s.byBuild[name] ?? EMPTY_REF_IDS)
+  useEffect(() => follow(name), [name])
+  const thread = useThread((t) => (t.build === name ? t : null))
+  const attachedIds = useDraft(thread?.id)?.refIds ?? []
   const [filter, setFilter] = useState<FilterKind>('all')
   const [query, setQuery] = useState('')
   const [drag, setDrag] = useState<DragKind>(null)
@@ -191,7 +193,9 @@ function Board({ name }: { name: string }): ReactElement {
   const shownIndex = shownId ? viewableImages.findIndex((r) => r.id === shownId) : -1
   const lightboxOpen = shownIndex >= 0
 
-  const toggleAttach = (id: string): void => useChatRefs.getState().toggle(name, id)
+  const toggleAttach = (id: string): void => {
+    if (thread) toggleRef(thread, id)
+  }
 
   const section = (title: string, count: number, children: ReactNode): ReactNode => (
     <section
@@ -401,7 +405,7 @@ function Board({ name }: { name: string }): ReactElement {
           {activeAttachedCount > 0 && (
             <RemovableChip
               removeLabel="Clear attached references from chat"
-              onRemove={() => useChatRefs.getState().clear(name)}
+              onRemove={() => thread && changeDraft(thread, { refIds: [] })}
             >
               {activeAttachedCount} in chat
             </RemovableChip>

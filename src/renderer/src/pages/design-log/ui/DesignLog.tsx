@@ -34,7 +34,7 @@ import { jumpToHeading, useHeadingInView, type OutlineItem } from '@/shared/ui/l
 import { IconAction } from '@/shared/ui/common/Tip'
 import { menuItem } from '@/shared/ui/common/styles'
 import { buildUrl } from '@/shared/lib/urls'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, useCommands } from '@/shared/lib/commands'
 import { useBuild } from '@/entities/build/model/builds'
 import { errorText } from '@/entities/build/model/workspace'
 import {
@@ -214,18 +214,25 @@ function Log({ name }: { name: string }): ReactElement {
     else setDraft(null)
   }
 
-  useShortcuts([
+  useCommands([
     draft && {
+      id: COMMAND_IDS.logSave,
       keys: 'Ctrl+S',
       label: 'Save design log',
-      group: 'Design log',
+      category: 'Design log' as const,
+      scope: 'design-log' as const,
+      keywords: ['save', 'design', 'log', 'markdown'],
       inFields: true,
+      enabled: () => !saving,
       run: () => void save()
     },
     draft && {
+      id: COMMAND_IDS.logCancel,
       keys: 'Escape',
       label: 'Cancel editing',
-      group: 'Design log',
+      category: 'Design log' as const,
+      scope: 'design-log' as const,
+      keywords: ['cancel', 'discard', 'edit', 'design', 'log'],
       inFields: true,
       run: cancel
     }

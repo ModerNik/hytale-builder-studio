@@ -11,26 +11,17 @@ Choose one in **Settings → AI assistant** (or setup step 5).
 
 | Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                                    |
 | ---------- | ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude** | Online (Anthropic) | Your own Anthropic API key, entered in Settings → AI | Default. Runs through the `claude` CLI                                                                                                                                                                   |
+| **Claude** | Online (Anthropic) | Claude Code account or Anthropic API key | Uses the installed Claude Code CLI |
+| **Antigravity** | Online (Google) | **Sign in with Google** | Uses Antigravity CLI and your available models |
 | **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                                     |
 | **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Hytale Builder Studio never downloads models |
 
-Each provider card shows **Ready**, **API key needed**, **Sign-in needed** or **Not connected**, with
-**Check again**.
-
-To use a Claude Pro or Max subscription instead of an API key, keep Claude Code or Claude Desktop
-outside the app and connect it over MCP ([External agents](external-agents.md)). Hytale Builder Studio never
-offers a Claude.ai sign-in and never uses subscription credentials.
+Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
 ### Credentials and isolation
 
-- **Claude** runs through the Agent SDK with your installed `claude` binary and your own Anthropic
-  API key. The key is encrypted with the operating system's credential protection (DPAPI on Windows)
-  in its own file, never in `settings.json`, never shown again and never logged. It reaches the
-  assistant as `ANTHROPIC_API_KEY`; other Anthropic and Claude Code variables (tokens, `ANTHROPIC_BASE_URL`, Bedrock or Vertex switches) are removed from its environment. If the CLI still
-  reports a subscription login instead of the key, the session ends with an error. Usage is billed to
-  your Anthropic Console account. On Windows Claude also needs Git Bash (found automatically, or set
-  in Advanced).
+- **Claude** on new installs uses your local Claude Code account. Existing settings keep API billing until you choose **Use Claude Code account**. Complete sign-in in Claude Code itself. The Agent SDK runs your unmodified CLI locally. Studio does not collect Claude login codes or tokens. **Use API key** selects separate Anthropic Console billing. The key stays encrypted on this PC and is omitted from account sessions. On Windows, install Git for Windows if the card asks for Git Bash.
+- **Antigravity** uses the Google account managed by the local CLI. Sign-in changes there also affect Studio. Studio connects over ACP and supplies the workspace, build instructions and local MCP server. Antigravity applies its own permissions and settings. Studio asks for one-time decisions when the CLI requests approval. Threads and transcripts are indexed locally. Archiving hides the thread without deleting its native conversation. Parallel variants, fork, rewind and compact are unavailable with this provider.
 - **Codex and Ollama** run with an app-owned `CODEX_HOME` and command-line overrides only. Your
   global `~/.codex/config.toml` is never written. The sandbox is `workspace-write`: only the workspace
   and the cache are writable, network access is off, and web search is disabled.
@@ -113,11 +104,16 @@ add arguments. Claude skills appear in the same menu. Use `$` for Codex and Olla
 | `/rename [name]` | Name the current conversation. With no name, opens the rename dialog.                                                                                            |
 | `/model`         | Open the model and effort menu. Choose the Ollama model in AI settings.                                                                                          |
 
-File rewind uses checkpoints from up to eight recent turns captured while Hytale Builder Studio is open.
-It covers regular source files inside the build folder, including changes made by shell tools during
-those turns. Generated output, attachments, references, review files, hidden paths and links are
-outside the checkpoint. Later edits to a file that would be restored block the file action. Chat
-rewind remains available for older saved conversations.
+File rewind uses durable checkpoints stored in Hytale Builder Studio’s local app data outside your
+workspace and Git history, deduplicated by content so repeated turns share unchanged file snapshots.
+Checkpoints survive app restarts and retain up to 50 turns per conversation (up to 500 turns, 30
+days, or 256 MiB of deduplicated snapshot data overall). They cover regular source files inside the
+build folder, including changes made by shell tools during those turns, while leaving generated
+output, attachments, references, review files, hidden paths and links outside the checkpoint. Turns
+without a capture (for example during concurrent turns, over-limit builds, or after retention
+pruning) are marked in the `/rewind` turn picker with their reason. Later edits to a file that would
+be restored block the file action, and interrupted restores roll back automatically on restart. Chat
+rewind remains available even when file checkpoints are unavailable.
 
 ### MCP servers
 

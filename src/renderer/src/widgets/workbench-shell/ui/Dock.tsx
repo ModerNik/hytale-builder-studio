@@ -5,6 +5,7 @@ import { Dialog } from 'radix-ui'
 import { Maximize2, Minimize2, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import type { DockPanelSpec, DockSide, SheetSize } from '@/shared/lib/layout'
+import type { CommandScope } from '@/shared/lib/commands'
 import { useWorkbench } from '../model/context'
 import { IconButton, type TabBadgeTone } from '@/shared/ui/common/parts'
 import { focusRing } from '@/shared/ui/common/styles'
@@ -15,6 +16,7 @@ export interface WorkbenchPanel extends DockPanelSpec {
   icon: LucideIcon
   /** Toggle shortcut, e.g. `Ctrl+I`. */
   keys?: string
+  scope?: CommandScope
   badge?: number | 'dot'
   badgeLabel?: string
   /** `attention` for asks waiting on the user, `running` for live jobs, `danger` for failed jobs. */

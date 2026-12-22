@@ -1,9 +1,23 @@
 // Sandboxed preload: the renderer gets window.studio and never ipcRenderer itself.
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Channel, StudioApi } from '@shared/api'
+import type {
+  Channel,
+  ContractChannel,
+  ContractRequest,
+  ContractResponse,
+  PreloadPerfTiming,
+  StudioApi
+} from '@shared/api'
+
+const preloadStartMs = Math.round(performance.now() * 100) / 100
+performance.mark?.('bs:preload-start')
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- main's handlers are typed by StudioApi below
 const invoke = (channel: Channel, arg?: unknown): Promise<any> => ipcRenderer.invoke(channel, arg)
+const invokeContract = <C extends ContractChannel>(
+  channel: C,
+  arg: ContractRequest<C>
+): Promise<ContractResponse<C>> => ipcRenderer.invoke(channel, arg)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function on(channel: string, cb: (payload: any) => void): () => void {
   const listener = (_: unknown, payload: unknown): void => cb(payload)
@@ -87,7 +101,7 @@ const studio: StudioApi = {
   },
   review: {
     list: (build) => invoke('review:list', build),
-    save: (round, requestId) => invoke('review:save', { round, requestId }),
+    save: (round, requestId) => invokeContract('review:save', { round, requestId }),
     cancel: (id) => invoke('review:cancel', id),
     pending: () => invoke('review:pending'),
     onRequest: (cb) => on('review:request', cb),
@@ -128,6 +142,7 @@ const studio: StudioApi = {
   },
   agent: {
     diagnose: () => invoke('agent:diagnose'),
+    install: (tool) => invoke('agent:install', tool),
     login: () => invoke('agent:login'),
     cancelLogin: () => invoke('agent:cancelLogin'),
     hasApiKey: () => invoke('agent:hasApiKey'),
@@ -142,8 +157,12 @@ const studio: StudioApi = {
     permit: (thread, permit) => invoke('agent:permit', { thread, permit }),
     sessions: (build) => invoke('agent:sessions', build),
     history: (id) => invoke('agent:history', id),
+    historyPage: (ref, opts) => invoke('agent:historyPage', { ref, ...opts }),
+    toolOutput: (id, opts) => invoke('agent:toolOutput', { id, ...opts }),
+    copyToolOutput: (id) => invoke('agent:copyToolOutput', id),
+    exportToolOutput: (req) => invoke('agent:exportToolOutput', req),
     fork: (ref, build, point) => invoke('agent:fork', { ref, build, point }),
-    rewindPoints: (ref) => invoke('agent:rewindPoints', ref),
+    rewindPoints: (ref, build) => invoke('agent:rewindPoints', { ref, build }),
     rewindPreview: (ref, build, point) => invoke('agent:rewindPreview', { ref, build, point }),
     rewind: (ref, build, point, files) => invoke('agent:rewind', { ref, build, point, files }),
     rename: (ref, title) => invoke('agent:rename', { ref, title }),
@@ -214,8 +233,18 @@ const studio: StudioApi = {
     log: () => invoke('bridge:log')
   },
   perf: {
-    sample: () => invoke('perf:sample')
+    sample: () => invoke('perf:sample'),
+    reset: () => invoke('perf:reset')
   }
 }
+
+const preloadEndMs = Math.round(performance.now() * 100) / 100
+performance.mark?.('bs:preload-end')
+const preloadTiming: PreloadPerfTiming = {
+  startMs: preloadStartMs,
+  endMs: preloadEndMs,
+  durationMs: Math.round(Math.max(0, preloadEndMs - preloadStartMs) * 100) / 100
+}
+studio.perf.preload = preloadTiming
 
 contextBridge.exposeInMainWorld('studio', studio)

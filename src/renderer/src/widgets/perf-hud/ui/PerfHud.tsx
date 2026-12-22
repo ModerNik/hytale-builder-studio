@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, useCommands } from '@/shared/lib/commands'
 import { usePerfHud } from '../model/perf'
 import { PerfHudPanel } from './PerfHudPanel'
 
@@ -7,11 +7,14 @@ import { PerfHudPanel } from './PerfHudPanel'
 export default function PerfHud(): ReactElement | null {
   const [open, setOpen] = useState(false)
   const groups = usePerfHud(open)
-  useShortcuts([
+  useCommands([
     {
+      id: COMMAND_IDS.appPerfHud,
       keys: 'Ctrl+Shift+P',
       label: 'Performance HUD (dev)',
-      group: 'App',
+      category: 'App',
+      scope: 'global',
+      keywords: ['perf', 'fps', 'memory', 'hud', 'dev'],
       inModals: true,
       run: () => setOpen((o) => !o)
     }

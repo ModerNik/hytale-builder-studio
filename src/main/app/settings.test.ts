@@ -22,6 +22,12 @@ afterEach(() => {
 })
 
 describe('loading settings', () => {
+  it('uses the local Claude Code account on a fresh install', async () => {
+    vi.resetModules()
+    state.dir = mkdtempSync(join(tmpdir(), 'studio-first-run-'))
+    const { getSettings } = await import('./settings')
+    expect(getSettings().claudeAuth).toBe('cli')
+  })
   it('adds provider defaults without resetting existing version 2 settings or credentials', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio provider settings '))
@@ -39,6 +45,7 @@ describe('loading settings', () => {
     expect(s).toMatchObject({
       ...raw,
       provider: 'claude',
+      claudeAuth: 'apiKey',
       codex: '',
       gitBash: '',
       ollamaEndpoint: 'http://127.0.0.1:11434',
@@ -139,6 +146,31 @@ describe('loading settings', () => {
       linter: { enabled: true, rules: { ...s.linter.rules, support: false } }
     })
     expect(JSON.parse(readFileSync(file, 'utf8')).linter.rules.support).toBe(false)
+  })
+
+  it('defaults shortcuts to {} and persists command overrides including explicit unbinds', async () => {
+    vi.resetModules()
+    state.dir = mkdtempSync(join(tmpdir(), 'studio settings shortcuts '))
+    const file = join(state.dir, 'settings.json')
+    const { getSettings, setSettings } = await import('./settings')
+    const initial = getSettings()
+    expect(initial.shortcuts).toEqual({})
+
+    setSettings({
+      ...initial,
+      shortcuts: { 'workspace.focusPart': 'Alt+F', 'help.shortcuts': null }
+    })
+    expect(JSON.parse(readFileSync(file, 'utf8')).shortcuts).toEqual({
+      'workspace.focusPart': 'Alt+F',
+      'help.shortcuts': null
+    })
+
+    vi.resetModules()
+    const reloaded = await import('./settings')
+    expect(reloaded.getSettings().shortcuts).toEqual({
+      'workspace.focusPart': 'Alt+F',
+      'help.shortcuts': null
+    })
   })
 
   it('applies BS_* env overrides in development and ignores them when packaged', async () => {

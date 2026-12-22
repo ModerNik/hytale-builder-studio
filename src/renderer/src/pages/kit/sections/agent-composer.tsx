@@ -145,8 +145,21 @@ function LiveComposer({
 
 function CommandDialogsDemo(): ReactElement {
   const [dialog, setDialog] = useState<'rewind' | 'context' | null>(null)
-  const [point, setPoint] = useState('')
+  const [point, setPoint] = useState('roof')
   const close = (): void => setDialog(null)
+  const preview =
+    point === 'tower'
+      ? {
+          files: [],
+          unavailable: 'File checkpoint is unavailable: Another turn was running on this build.'
+        }
+      : point === 'stone'
+        ? {
+            files: [],
+            unavailable:
+              'File checkpoint is unavailable: a later turn could not be checkpointed (Another turn was running on this build.)'
+          }
+        : { files: ['build.py', 'DESIGN.md'], unavailable: null }
   return (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" onClick={() => setDialog('rewind')}>
@@ -158,12 +171,28 @@ function CommandDialogsDemo(): ReactElement {
       {dialog === 'rewind' && (
         <RewindDialog
           points={[
-            { id: 'roof', text: 'Raise the gatehouse roof by two blocks.' },
-            { id: 'stone', text: 'Try a darker stone palette.' }
+            {
+              id: 'roof',
+              text: 'Raise the gatehouse roof by two blocks.',
+              checkpoint: { status: 'available', changedFiles: 2 }
+            },
+            {
+              id: 'tower',
+              text: 'Add lanterns along the wall walk.',
+              checkpoint: {
+                status: 'unavailable',
+                reason: 'Another turn was running on this build.'
+              }
+            },
+            {
+              id: 'stone',
+              text: 'Try a darker stone palette.',
+              checkpoint: { status: 'available', changedFiles: 1 }
+            }
           ]}
           point={point}
           onPoint={setPoint}
-          preview={{ files: ['build.py', 'DESIGN.md'], unavailable: null }}
+          preview={preview}
           loading={false}
           running={false}
           onClose={close}
@@ -253,6 +282,18 @@ export default function AgentComposer(): ReactElement {
             <Narrow width={24}>
               <LiveComposer />
             </Narrow>
+          </Cell>
+          <Cell label="Recovered draft with missing context" surface="none">
+            <Composer
+              initialText="Check the east wall"
+              onSend={() => undefined}
+              onStop={() => undefined}
+              onDiscard={() => undefined}
+              disabledReason="Remove the missing attachment: east.png"
+              draftWarning="Draft changes could not be saved on this device."
+              attachments={[{ path: 'builds/castle/attachments/east.png' }]}
+              onRemoveAttachment={() => undefined}
+            />
           </Cell>
           <Cell label="Running: Stop instead of Send" surface="none" className="overflow-hidden">
             <LiveComposer running />

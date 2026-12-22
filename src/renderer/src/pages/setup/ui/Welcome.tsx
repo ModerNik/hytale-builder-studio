@@ -17,7 +17,7 @@ const POINTS = [
   {
     icon: Sparkles,
     title: 'AI is optional',
-    text: 'Connect Claude, Codex or a local Ollama model now or any time later.'
+    text: 'Connect Claude, Codex, Antigravity or a local Ollama model now or any time later.'
   }
 ]
 

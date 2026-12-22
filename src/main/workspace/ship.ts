@@ -2,7 +2,7 @@
 // folder (HYB_PREFABS), so nothing reaches the destination until verify passes and finalize copies it.
 import { execFile } from 'child_process'
 import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
-import { access, mkdir, readFile, stat } from 'fs/promises'
+import { access, mkdir, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, posix, relative } from 'path'
 import { promisify } from 'util'
 import {
@@ -12,7 +12,7 @@ import {
 } from '@shared/api'
 import { buildDir } from './projects'
 import { under } from './paths'
-import { appendGist, writeAtomic } from './review'
+import { appendDesignEntry, writeAtomic } from './review'
 
 /** A fresh staging folder for one ship job's finalize. */
 export const stagingDir = (cache: string, build: string): string =>
@@ -101,6 +101,17 @@ export function finalizeStaged(staged: string, staging: string, target: string):
   return dest
 }
 
+export function formatResultsTable(title: string, rows: readonly [string, string][]): string {
+  const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+  return [
+    `### ${title}`,
+    '',
+    '| Check | Result |',
+    '| --- | --- |',
+    ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
+  ].join('\n')
+}
+
 /** The results table, added at the end of the DESIGN.md log like a review gist (Status untouched). */
 export async function appendResults(
   repo: string,
@@ -108,17 +119,7 @@ export async function appendResults(
   title: string,
   rows: [string, string][]
 ): Promise<void> {
-  const file = join(buildDir(repo, build), 'DESIGN.md')
-  const md = await readFile(file, 'utf8').catch(() => `# ${build}\n`)
-  const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
-  const table = [
-    `### ${title}`,
-    '',
-    '| Check | Result |',
-    '| --- | --- |',
-    ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
-  ]
-  writeAtomic(file, appendGist(md, table.join('\n')))
+  await appendDesignEntry(repo, build, formatResultsTable(title, rows))
 }
 
 const git = promisify(execFile)

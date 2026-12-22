@@ -56,4 +56,17 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
   expect(make).toHaveBeenCalledTimes(2)
   expect(made[0].close).toHaveBeenCalled()
   expect(made[1].send).toHaveBeenCalledWith(expect.objectContaining({ provider: 'claude' }))
+
+  provider = 'antigravity'
+  await expect(service.start({ ...request, from: null })).rejects.toThrow(
+    /isolate parallel variant/
+  )
+  provider = 'codex'
+  await expect(service.start({ ...request, from: null, mode: 'acceptEdits' })).rejects.toThrow(
+    /Permission mode/
+  )
+  provider = 'ollama'
+  await expect(service.start({ ...request, from: null, effort: 'high' })).rejects.toThrow(
+    /Reasoning effort/
+  )
 })

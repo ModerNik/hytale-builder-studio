@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
 import { EMPTY_BLOCK, parseCellState } from '@shared/hytale-edits'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
-import { queryClient, studio } from '@/shared/api/studio'
+import { studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useBuild } from '@/entities/build/model/builds'
 import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
@@ -13,6 +13,15 @@ import { useEdits } from '@/entities/block-edit/model/store'
 import type { AppliedCell } from '@/entities/viewer/model/edits'
 import { encodeCanvas } from '@/entities/viewer/lib/cinematic/compose'
 import type { PresetId, StudioSettings } from '@/entities/viewer/lib/cinematic/presets'
+import { errorMessage } from '@/shared/ui/feedback/errors'
+import {
+  cancelRenderExport,
+  failRenderExport,
+  finishRenderExport,
+  isAbortError,
+  startRenderExport,
+  updateRenderExport
+} from './exports'
 import {
   useRenderStudio,
   useSheetViewer,
@@ -182,10 +191,29 @@ export function useSheetViewerState(): {
   }
 }
 
-export async function copyCanvasToClipboard(canvas: HTMLCanvasElement): Promise<void> {
-  const bytes = await encodeCanvas(canvas, 'png', 1)
-  await studio.render.copyImage(bytes)
-  toast.success('Render copied to clipboard')
+export async function copyCanvasToClipboard(
+  canvas: HTMLCanvasElement,
+  build?: string,
+  versionPath: string | null = null
+): Promise<void> {
+  const track = build
+    ? startRenderExport({
+        build,
+        versionPath,
+        kind: 'clipboard',
+        label: 'Copy render',
+        stage: 'Encoding PNG…'
+      })
+    : null
+  try {
+    const bytes = await encodeCanvas(canvas, 'png', 1)
+    await studio.render.copyImage(bytes)
+    if (track) finishRenderExport(track.id, { stage: 'Copied to clipboard' })
+    toast.success('Render copied to clipboard', track ? { id: track.id } : undefined)
+  } catch (e) {
+    if (track) failRenderExport(track.id, errorMessage(e))
+    throw e
+  }
 }
 
 export async function saveCanvasToFile(
@@ -197,19 +225,40 @@ export async function saveCanvasToFile(
   quality: number,
   suffix?: string
 ): Promise<string | null> {
-  const bytes = await encodeCanvas(canvas, format, quality)
-  const stem = versionPath ? versionName(versionPath) : build
-  const defaultName = [stem, preset, suffix].filter(Boolean).join('_')
-  const saved = await studio.render.saveImage(defaultName, format, bytes)
-  if (saved) {
-    toast.success(`Saved ${saved.split(/[\\/]/).pop()}`, {
-      action: {
-        label: 'Show in folder',
-        onClick: () => void studio.render.reveal(saved).catch((e) => toast.error(String(e)))
-      }
-    })
+  const isSheet = suffix === 'sheet'
+  const track = startRenderExport({
+    build,
+    versionPath,
+    kind: isSheet ? 'sheet' : 'image',
+    label: isSheet ? 'Export contact sheet' : 'Export render image',
+    stage: `Encoding ${format.toUpperCase()}…`
+  })
+  try {
+    const bytes = await encodeCanvas(canvas, format, quality)
+    updateRenderExport(track.id, { stage: 'Waiting for destination…' })
+    const stem = versionPath ? versionName(versionPath) : build
+    const defaultName = [stem, preset, suffix].filter(Boolean).join('_')
+    const saved = await studio.render.saveImage(defaultName, format, bytes)
+    if (saved) {
+      finishRenderExport(track.id, {
+        stage: saved.split(/[\\/]/).pop() ?? 'Saved',
+        outputPath: saved
+      })
+      toast.success(`Saved ${saved.split(/[\\/]/).pop()}`, {
+        id: track.id,
+        action: {
+          label: 'Show in folder',
+          onClick: () => void studio.render.reveal(saved).catch((e) => toast.error(String(e)))
+        }
+      })
+    } else {
+      cancelRenderExport(track.id)
+    }
+    return saved
+  } catch (e) {
+    failRenderExport(track.id, errorMessage(e))
+    throw e
   }
-  return saved
 }
 
 export async function saveBatchCanvases(
@@ -220,29 +269,72 @@ export async function saveBatchCanvases(
   format: RenderImageFormat,
   quality: number
 ): Promise<void> {
-  const ext = format === 'jpeg' ? 'jpg' : format
-  const stem = versionPath ? versionName(versionPath) : build
-  const files: { name: string; data: Uint8Array }[] = []
-  for (const tile of tiles) {
-    files.push({
-      name: `${stem}_${tile.id}.${ext}`,
-      data: await encodeCanvas(tile.canvas, format, quality)
-    })
-  }
-  if (sheetCanvas) {
-    files.push({
-      name: `${stem}_sheet.${ext}`,
-      data: await encodeCanvas(sheetCanvas, format, quality)
-    })
-  }
-  const result = await studio.render.saveBatch(files)
-  if (result) {
-    toast.success(`Saved ${result.count} images to folder`, {
-      action: {
-        label: 'Show in folder',
-        onClick: () => void studio.render.reveal(result.dir).catch((e) => toast.error(String(e)))
-      }
-    })
+  const total = tiles.length + (sheetCanvas ? 1 : 0)
+  const track = startRenderExport({
+    build,
+    versionPath,
+    kind: 'batch',
+    label: `Batch export (${total} images)`,
+    stage: `Encoding 0/${total}…`,
+    total,
+    cancelable: true
+  })
+  try {
+    const ext = format === 'jpeg' ? 'jpg' : format
+    const stem = versionPath ? versionName(versionPath) : build
+    const files: { name: string; data: Uint8Array }[] = []
+    let done = 0
+    for (const tile of tiles) {
+      if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
+      updateRenderExport(track.id, {
+        completed: done,
+        stage: `Encoding ${done + 1}/${total} (${tile.id})…`
+      })
+      files.push({
+        name: `${stem}_${tile.id}.${ext}`,
+        data: await encodeCanvas(tile.canvas, format, quality)
+      })
+      done += 1
+      updateRenderExport(track.id, { completed: done })
+    }
+    if (sheetCanvas) {
+      if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
+      updateRenderExport(track.id, {
+        completed: done,
+        stage: `Encoding ${done + 1}/${total} (sheet)…`
+      })
+      files.push({
+        name: `${stem}_sheet.${ext}`,
+        data: await encodeCanvas(sheetCanvas, format, quality)
+      })
+      done += 1
+      updateRenderExport(track.id, { completed: done })
+    }
+    if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
+    updateRenderExport(track.id, { stage: 'Saving folder…' })
+    const result = await studio.render.saveBatch(files)
+    if (result) {
+      finishRenderExport(track.id, {
+        stage: `Saved ${result.count} images`,
+        outputPath: result.dir
+      })
+      toast.success(`Saved ${result.count} images to folder`, {
+        id: track.id,
+        action: {
+          label: 'Show in folder',
+          onClick: () => void studio.render.reveal(result.dir).catch((e) => toast.error(String(e)))
+        }
+      })
+    } else {
+      cancelRenderExport(track.id)
+    }
+  } catch (e) {
+    if (isAbortError(e)) {
+      cancelRenderExport(track.id)
+      return
+    }
+    failRenderExport(track.id, errorMessage(e))
+    throw e
   }
 }
 
@@ -252,12 +344,25 @@ export async function saveCanvasAsBuildPreview(
   versionPath: string,
   kind: 'thumbnail' | 'sheet'
 ): Promise<void> {
-  const bytes = await encodeCanvas(canvas, 'png', 1)
-  await studio.render.saveBuildPreview(build, versionPath, kind, bytes)
-  await queryClient.invalidateQueries({ queryKey: ['builds'] })
-  toast.success(
-    kind === 'sheet' ? 'Saved as version render sheet' : 'Updated build thumbnail in Gallery'
-  )
+  const track = startRenderExport({
+    build,
+    versionPath,
+    kind: kind === 'sheet' ? 'build-sheet' : 'thumbnail',
+    label: kind === 'sheet' ? 'Save version render sheet' : 'Update build thumbnail',
+    stage: 'Encoding PNG…'
+  })
+  try {
+    const bytes = await encodeCanvas(canvas, 'png', 1)
+    updateRenderExport(track.id, { stage: 'Saving to build…' })
+    await studio.render.saveBuildPreview(build, versionPath, kind, bytes)
+    const msg =
+      kind === 'sheet' ? 'Saved as version render sheet' : 'Updated build thumbnail in Gallery'
+    finishRenderExport(track.id, { stage: msg })
+    toast.success(msg, { id: track.id })
+  } catch (e) {
+    failRenderExport(track.id, errorMessage(e))
+    throw e
+  }
 }
 
 export async function copyUrlImageToClipboard(src: string): Promise<void> {

@@ -43,7 +43,11 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     sdk.canUseTool = options.canUseTool
     sdk.env = options.env
     return {
-      accountInfo: async () => ({ apiKeySource: sdk.source }),
+      accountInfo: async () => ({
+        apiKeySource: sdk.source,
+        apiProvider: 'firstParty',
+        subscriptionType: 'pro'
+      }),
       async *[Symbol.asyncIterator]() {
         yield* sdk.messages.splice(0)
         await new Promise((_, reject) => {
@@ -203,7 +207,42 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
   await expect(agent.fork('source', 'tower', 'missing')).rejects.toThrow(/no longer/)
 })
 
-it('runs Claude only on the user API key and refuses a subscription login', async () => {
+it('uses only the selected account in Claude Code mode', async () => {
+  const agent = new AgentService({
+    settings: () =>
+      SettingsSchema.parse({
+        workspace: 'workspace',
+        claudeAuth: 'cli',
+        claude: '',
+        python: '',
+        pack: '',
+        jar: '',
+        schematics: ''
+      }),
+    apiKey: () => {
+      throw new Error('must not read the API key')
+    },
+    tools: {} as never,
+    addRule: vi.fn(),
+    emit: vi.fn()
+  })
+  try {
+    sdk.source = undefined
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ambient')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'ambient')
+    await agent.send(turn)
+    expect(sdk.env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(sdk.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    agent.close()
+    sdk.source = 'ANTHROPIC_API_KEY'
+    await expect(agent.send(turn)).rejects.toThrow(/different billing source/)
+  } finally {
+    agent.close()
+    sdk.source = 'ANTHROPIC_API_KEY'
+    vi.unstubAllEnvs()
+  }
+})
+it('refuses a subscription login when API key billing is selected', async () => {
   await expect(planner(null).send(turn)).rejects.toThrow(/Anthropic API key/)
 
   const agent = planner()

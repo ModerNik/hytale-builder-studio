@@ -255,21 +255,138 @@ export function grow(v: HytaleVolume, cells: Vec3[], margin = 16): HytaleVolume 
   }
 }
 
-interface ParsedBlock {
-  x: number
-  y: number
-  z: number
-  name: string
-  rotation: number
-  filler: number
+const MAX_PALETTE = 65535
+
+function growTyped<T extends Int32Array | Uint16Array | Uint8Array>(
+  arr: T,
+  used: number,
+  nextLen: number
+): T {
+  const next = new (arr.constructor as new (len: number) => T)(nextLen)
+  next.set(arr.subarray(0, used))
+  return next
 }
 
-interface ParsedFluid {
-  x: number
-  y: number
-  z: number
-  name: string
-  level: number
+class BlockAccumulator {
+  count = 0
+  cap: number
+  xs: Int32Array
+  ys: Int32Array
+  zs: Int32Array
+  pids: Uint16Array
+  rots: Uint8Array
+  fills: Uint16Array
+  readonly palette: string[] = [EMPTY_BLOCK]
+  readonly palMap = new Map<string, number>([[EMPTY_BLOCK, 0]])
+  minX = Infinity
+  minY = Infinity
+  minZ = Infinity
+  maxX = -Infinity
+  maxY = -Infinity
+  maxZ = -Infinity
+
+  constructor(initialCap = 256) {
+    this.cap = Math.max(16, initialCap)
+    this.xs = new Int32Array(this.cap)
+    this.ys = new Int32Array(this.cap)
+    this.zs = new Int32Array(this.cap)
+    this.pids = new Uint16Array(this.cap)
+    this.rots = new Uint8Array(this.cap)
+    this.fills = new Uint16Array(this.cap)
+  }
+
+  intern(name: string): number {
+    let pid = this.palMap.get(name)
+    if (pid === undefined) {
+      if (this.palette.length >= MAX_PALETTE) {
+        throw new Error(`Prefab palette exceeds ${MAX_PALETTE} distinct block states`)
+      }
+      pid = this.palette.length
+      this.palette.push(name)
+      this.palMap.set(name, pid)
+    }
+    return pid
+  }
+
+  push(x: number, y: number, z: number, pid: number, rot: number, fill: number): void {
+    const i = this.count
+    if (i >= this.cap) {
+      const next = this.cap * 2
+      this.xs = growTyped(this.xs, i, next)
+      this.ys = growTyped(this.ys, i, next)
+      this.zs = growTyped(this.zs, i, next)
+      this.pids = growTyped(this.pids, i, next)
+      this.rots = growTyped(this.rots, i, next)
+      this.fills = growTyped(this.fills, i, next)
+      this.cap = next
+    }
+    this.xs[i] = x
+    this.ys[i] = y
+    this.zs[i] = z
+    this.pids[i] = pid
+    this.rots[i] = rot
+    this.fills[i] = fill
+    this.count = i + 1
+    if (x < this.minX) this.minX = x
+    if (y < this.minY) this.minY = y
+    if (z < this.minZ) this.minZ = z
+    if (x > this.maxX) this.maxX = x
+    if (y > this.maxY) this.maxY = y
+    if (z > this.maxZ) this.maxZ = z
+  }
+}
+
+class FluidAccumulator {
+  count = 0
+  cap = 0
+  xs = new Int32Array(0)
+  ys = new Int32Array(0)
+  zs = new Int32Array(0)
+  fids = new Uint8Array(0)
+  levels = new Uint8Array(0)
+  readonly palette: string[] = [EMPTY_BLOCK]
+  readonly palMap = new Map<string, number>([[EMPTY_BLOCK, 0]])
+  minX = Infinity
+  minY = Infinity
+  minZ = Infinity
+  maxX = -Infinity
+  maxY = -Infinity
+  maxZ = -Infinity
+
+  intern(name: string): number {
+    let fid = this.palMap.get(name)
+    if (fid === undefined) {
+      fid = this.palette.length
+      this.palette.push(name)
+      this.palMap.set(name, fid)
+    }
+    return fid
+  }
+
+  push(x: number, y: number, z: number, fid: number, level: number): void {
+    const i = this.count
+    if (i >= this.cap) {
+      const next = this.cap === 0 ? 64 : this.cap * 2
+      this.xs = growTyped(this.xs, i, next)
+      this.ys = growTyped(this.ys, i, next)
+      this.zs = growTyped(this.zs, i, next)
+      this.fids = growTyped(this.fids, i, next)
+      this.levels = growTyped(this.levels, i, next)
+      this.cap = next
+    }
+    this.xs[i] = x
+    this.ys[i] = y
+    this.zs[i] = z
+    this.fids[i] = fid & 0xff
+    this.levels[i] = level & 0xff
+    this.count = i + 1
+    if (x < this.minX) this.minX = x
+    if (y < this.minY) this.minY = y
+    if (z < this.minZ) this.minZ = z
+    if (x > this.maxX) this.maxX = x
+    if (y > this.maxY) this.maxY = y
+    if (z > this.maxZ) this.maxZ = z
+  }
 }
 
 function stripChancePrefix(rawName: string): string {
@@ -283,101 +400,70 @@ function stripChancePrefix(rawName: string): string {
   return rawName.slice(pct + 1)
 }
 
-function buildVolume(
+function finalizeVolume(
   anchor: Vec3,
-  parsedBlocks: ParsedBlock[],
-  parsedFluids: ParsedFluid[]
+  bAcc: BlockAccumulator,
+  fAcc: FluidAccumulator
 ): HytaleVolume {
-  if (!parsedBlocks.length && !parsedFluids.length) {
+  if (!bAcc.count && !fAcc.count) {
     return createVolume([1, 1, 1], anchor, anchor)
   }
 
-  let minX = Infinity
-  let minY = Infinity
-  let minZ = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  let maxZ = -Infinity
-
-  for (const b of parsedBlocks) {
-    if (b.x < minX) minX = b.x
-    if (b.y < minY) minY = b.y
-    if (b.z < minZ) minZ = b.z
-    if (b.x > maxX) maxX = b.x
-    if (b.y > maxY) maxY = b.y
-    if (b.z > maxZ) maxZ = b.z
-  }
-  for (const f of parsedFluids) {
-    if (f.x < minX) minX = f.x
-    if (f.y < minY) minY = f.y
-    if (f.z < minZ) minZ = f.z
-    if (f.x > maxX) maxX = f.x
-    if (f.y > maxY) maxY = f.y
-    if (f.z > maxZ) maxZ = f.z
-  }
+  const minX = Math.min(bAcc.minX, fAcc.minX)
+  const minY = Math.min(bAcc.minY, fAcc.minY)
+  const minZ = Math.min(bAcc.minZ, fAcc.minZ)
+  const maxX = Math.max(bAcc.maxX, fAcc.maxX)
+  const maxY = Math.max(bAcc.maxY, fAcc.maxY)
+  const maxZ = Math.max(bAcc.maxZ, fAcc.maxZ)
 
   const sx = maxX - minX + 1
   const sy = maxY - minY + 1
   const sz = maxZ - minZ + 1
-  if (sx > MAX_DIM || sy > MAX_DIM || sz > MAX_DIM || sx * sy * sz > MAX_CELLS) {
+  const len = sx * sy * sz
+  if (
+    sx > MAX_DIM ||
+    sy > MAX_DIM ||
+    sz > MAX_DIM ||
+    !Number.isSafeInteger(len) ||
+    len > MAX_CELLS
+  ) {
     throw new Error(
       `Prefab bounds (${sx}x${sy}x${sz}) exceed safety limit (${MAX_DIM}/axis, ${MAX_CELLS} cells)`
     )
   }
 
-  const len = sx * sy * sz
-  const palette = [EMPTY_BLOCK]
-  const palMap = new Map<string, number>([[EMPTY_BLOCK, 0]])
   const blocks = new Uint16Array(len)
   const rotations = new Uint8Array(len)
   const fillers = new Uint16Array(len)
-
-  for (const b of parsedBlocks) {
-    const lx = b.x - minX
-    const ly = b.y - minY
-    const lz = b.z - minZ
-    const idx = (ly * sz + lz) * sx + lx
-    let pid = palMap.get(b.name)
-    if (pid === undefined) {
-      pid = palette.length
-      palette.push(b.name)
-      palMap.set(b.name, pid)
-    }
+  const { xs, ys, zs, pids, rots, fills, count } = bAcc
+  for (let i = 0; i < count; i++) {
+    const idx = ((ys[i] - minY) * sz + (zs[i] - minZ)) * sx + (xs[i] - minX)
+    const pid = pids[i]
     blocks[idx] = pid
-    rotations[idx] = pid === 0 ? 0 : b.rotation & 63
-    fillers[idx] = pid === 0 ? 0 : b.filler & 0x7fff
+    rotations[idx] = pid === 0 ? 0 : rots[i]
+    fillers[idx] = pid === 0 ? 0 : fills[i]
   }
 
   const vol: HytaleVolume = {
     min: [minX, minY, minZ],
     size: [sx, sy, sz],
     anchor: [...anchor],
-    palette,
+    palette: bAcc.palette,
     blocks,
     rotations,
     fillers
   }
 
-  if (parsedFluids.length) {
-    const fluidPalette = [EMPTY_BLOCK]
-    const fluidMap = new Map<string, number>([[EMPTY_BLOCK, 0]])
+  if (fAcc.count) {
     const fluidIds = new Uint8Array(len)
     const fluidLevels = new Uint8Array(len)
-    for (const f of parsedFluids) {
-      const lx = f.x - minX
-      const ly = f.y - minY
-      const lz = f.z - minZ
-      const idx = (ly * sz + lz) * sx + lx
-      let fid = fluidMap.get(f.name)
-      if (fid === undefined) {
-        fid = fluidPalette.length
-        fluidPalette.push(f.name)
-        fluidMap.set(f.name, fid)
-      }
-      fluidIds[idx] = fid & 0xff
-      fluidLevels[idx] = f.level & 0xff
+    const { xs: fxs, ys: fys, zs: fzs, fids, levels, count: fCount } = fAcc
+    for (let i = 0; i < fCount; i++) {
+      const idx = ((fys[i] - minY) * sz + (fzs[i] - minZ)) * sx + (fxs[i] - minX)
+      fluidIds[idx] = fids[i]
+      fluidLevels[idx] = levels[i]
     }
-    vol.fluidPalette = fluidPalette
+    vol.fluidPalette = fAcc.palette
     vol.fluidIds = fluidIds
     vol.fluidLevels = fluidLevels
   }
@@ -425,8 +511,9 @@ function parsePrefabJson(bytes: Uint8Array): HytaleVolume {
     throw new Error('Prefab blocks and fluids must be arrays')
   }
 
-  const parsedBlocks: ParsedBlock[] = []
-  for (const entry of rawBlocks) {
+  const bAcc = new BlockAccumulator(Math.min(rawBlocks.length, 65536))
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const entry = rawBlocks[i]
     if (!entry || typeof entry !== 'object') throw new Error('Invalid block entry in .prefab.json')
     const b = entry as Record<string, unknown>
     const x = b.x
@@ -443,21 +530,16 @@ function parsePrefabJson(bytes: Uint8Array): HytaleVolume {
       throw new Error('Block entry missing x/y/z/name in .prefab.json')
     }
     const name = stripChancePrefix(rawName)
+    if (isAir(name)) continue
+    const pid = bAcc.intern(name)
     const rotation = typeof b.rotation === 'number' ? b.rotation & 63 : 0
     const filler = typeof b.filler === 'number' ? b.filler & 0x7fff : 0
-    if (isAir(name)) continue
-    parsedBlocks.push({
-      x: Math.trunc(x),
-      y: Math.trunc(y),
-      z: Math.trunc(z),
-      name,
-      rotation,
-      filler
-    })
+    bAcc.push(Math.trunc(x), Math.trunc(y), Math.trunc(z), pid, rotation, filler)
   }
 
-  const parsedFluids: ParsedFluid[] = []
-  for (const entry of rawFluids) {
+  const fAcc = new FluidAccumulator()
+  for (let i = 0; i < rawFluids.length; i++) {
+    const entry = rawFluids[i]
     if (!entry || typeof entry !== 'object') throw new Error('Invalid fluid entry in .prefab.json')
     const f = entry as Record<string, unknown>
     const x = f.x
@@ -475,10 +557,10 @@ function parsePrefabJson(bytes: Uint8Array): HytaleVolume {
       throw new Error('Fluid entry missing x/y/z/name in .prefab.json')
     }
     if (isAir(name) || level <= 0) continue
-    parsedFluids.push({ x: Math.trunc(x), y: Math.trunc(y), z: Math.trunc(z), name, level })
+    fAcc.push(Math.trunc(x), Math.trunc(y), Math.trunc(z), fAcc.intern(name), level)
   }
 
-  return buildVolume([ax, ay, az], parsedBlocks, parsedFluids)
+  return finalizeVolume([ax, ay, az], bAcc, fAcc)
 }
 
 function readUtf(
@@ -556,8 +638,10 @@ function parseLpf(bytes: Uint8Array): HytaleVolume {
     throw new Error(`Invalid LPF column count: ${colCount}`)
   }
 
-  const parsedBlocks: ParsedBlock[] = []
-  const parsedFluids: ParsedFluid[] = []
+  const bAcc = new BlockAccumulator(Math.min(Math.max(colCount * 4, 256), 65536))
+  const fAcc = new FluidAccumulator()
+  const bidToPid = new Map<number, number>()
+  const fidToVolFid = new Map<number, number>()
 
   for (let c = 0; c < colCount; c++) {
     if (offset + 8 > bytes.length) throw new Error('Truncated LPF column header')
@@ -579,8 +663,14 @@ function parseLpf(bytes: Uint8Array): HytaleVolume {
       const mask = bytes[offset + 6]
       offset += 7
       const gy = ry + ay
-      const bname = blockPalette.get(bid)
-      if (bname === undefined) throw new Error(`Unknown LPF block palette id: ${bid}`)
+
+      let pid = bidToPid.get(bid)
+      if (pid === undefined) {
+        const bname = blockPalette.get(bid)
+        if (bname === undefined) throw new Error(`Unknown LPF block palette id: ${bid}`)
+        pid = isAir(bname) ? 0 : bAcc.intern(bname)
+        bidToPid.set(bid, pid)
+      }
 
       if (mask & MASK_CHANCE) {
         if (offset + 4 > bytes.length) throw new Error('Truncated LPF block chance')
@@ -610,15 +700,20 @@ function parseLpf(bytes: Uint8Array): HytaleVolume {
         const fid = view.getInt32(offset, false)
         const level = view.getInt8(offset + 4)
         offset += 5
-        const fname = fluidPalette.get(fid)
-        if (fname === undefined) throw new Error(`Unknown LPF fluid palette id: ${fid}`)
-        if (!isAir(fname) && level > 0) {
-          parsedFluids.push({ x: gx, y: gy, z: gz, name: fname, level })
+        let volFid = fidToVolFid.get(fid)
+        if (volFid === undefined) {
+          const fname = fluidPalette.get(fid)
+          if (fname === undefined) throw new Error(`Unknown LPF fluid palette id: ${fid}`)
+          volFid = isAir(fname) ? 0 : fAcc.intern(fname)
+          fidToVolFid.set(fid, volFid)
+        }
+        if (volFid !== 0 && level > 0) {
+          fAcc.push(gx, gy, gz, volFid, level)
         }
       }
 
-      if (!isAir(bname)) {
-        parsedBlocks.push({ x: gx, y: gy, z: gz, name: bname, rotation, filler })
+      if (pid !== 0) {
+        bAcc.push(gx, gy, gz, pid, rotation, filler)
       }
     }
 
@@ -630,7 +725,7 @@ function parseLpf(bytes: Uint8Array): HytaleVolume {
     }
   }
 
-  return buildVolume([ax, ay, az], parsedBlocks, parsedFluids)
+  return finalizeVolume([ax, ay, az], bAcc, fAcc)
 }
 
 function isLikelyJson(bytes: Uint8Array): boolean {

@@ -48,6 +48,7 @@ const baseSettings = (overrides: Partial<Settings> = {}): Settings => ({
   prefabs: '',
   claude: '',
   provider: 'claude',
+  claudeAuth: 'apiKey',
   codex: '',
   gitBash: '',
   ollamaEndpoint: 'http://127.0.0.1:11434',
@@ -56,6 +57,7 @@ const baseSettings = (overrides: Partial<Settings> = {}): Settings => ({
   variantCap: 3,
   appearance: { theme: 'dark', scale: 1 },
   linter: DEFAULT_LINTER_SETTINGS,
+  shortcuts: {},
   ...overrides
 })
 

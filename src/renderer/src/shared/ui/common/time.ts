@@ -1,4 +1,99 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
+
+type Listener = () => void
+
+export type ClockCadence = 'second' | 'relative'
+
+const IDLE_SYNC_MS = 1000
+const noopSubscribe = (): (() => void) => () => {}
+
+function isDocumentHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+}
+
+class SharedClock {
+  private now = Date.now()
+  private stale = true
+  private listeners = new Set<Listener>()
+  private timer: ReturnType<typeof setInterval> | null = null
+  private visibilityTarget: Document | null = null
+
+  constructor(private readonly intervalMs: number) {}
+
+  private tick = (): void => {
+    if (isDocumentHidden()) {
+      this.stopTimer()
+      return
+    }
+    this.now = Date.now()
+    this.stale = false
+    for (const listener of [...this.listeners]) {
+      listener()
+    }
+  }
+
+  private onVisibilityChange = (): void => {
+    if (this.listeners.size === 0) return
+    if (isDocumentHidden()) {
+      this.stopTimer()
+    } else {
+      this.startTimer()
+      this.tick()
+    }
+  }
+
+  private startTimer(): void {
+    if (this.timer !== null || isDocumentHidden()) return
+    this.timer = setInterval(this.tick, this.intervalMs)
+  }
+
+  private stopTimer(): void {
+    if (this.timer === null) return
+    clearInterval(this.timer)
+    this.timer = null
+  }
+
+  private syncIfStale(): void {
+    const current = Date.now()
+    if (this.stale || current - this.now >= IDLE_SYNC_MS || current < this.now) {
+      this.now = current
+      this.stale = false
+    }
+  }
+
+  getNow = (): number => {
+    if (this.listeners.size === 0) {
+      this.syncIfStale()
+    }
+    return this.now
+  }
+
+  subscribe = (listener: Listener): (() => void) => {
+    this.listeners.add(listener)
+    if (this.listeners.size === 1) {
+      this.syncIfStale()
+      if (typeof document !== 'undefined' && this.visibilityTarget === null) {
+        this.visibilityTarget = document
+        this.visibilityTarget.addEventListener('visibilitychange', this.onVisibilityChange)
+      }
+      this.startTimer()
+    }
+    return () => {
+      this.listeners.delete(listener)
+      if (this.listeners.size === 0) {
+        this.stopTimer()
+        if (this.visibilityTarget !== null) {
+          this.visibilityTarget.removeEventListener('visibilitychange', this.onVisibilityChange)
+          this.visibilityTarget = null
+        }
+        this.stale = true
+      }
+    }
+  }
+}
+
+const secondClock = new SharedClock(1000)
+const relativeClock = new SharedClock(30_000)
 
 /** Seconds as "42s", "3m 05s" or "1h 02m". */
 export function formatElapsed(seconds: number): string {
@@ -8,15 +103,16 @@ export function formatElapsed(seconds: number): string {
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
 }
 
-/** Whole seconds since `startedAt` (ms), ticking each second while `live`. */
+/** Whole seconds since `startedAt` (ms), ticking via the shared visible 1s clock while `live`. */
 export function useElapsed(startedAt: number | undefined, live = true): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!live || startedAt === undefined) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [live, startedAt])
-  return startedAt === undefined ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000))
+  const active = live && startedAt !== undefined
+  const getSnapshot = (): number =>
+    startedAt === undefined ? 0 : Math.max(0, Math.floor((secondClock.getNow() - startedAt) / 1000))
+  return useSyncExternalStore(
+    active ? secondClock.subscribe : noopSubscribe,
+    getSnapshot,
+    getSnapshot
+  )
 }
 
 /** Compact relative timestamp for chat messages ("just now", "5m ago", "2h ago", "3d ago", or short date). */
@@ -46,13 +142,19 @@ export function formatFullDateTime(timestamp: number): string {
   }).format(new Date(timestamp))
 }
 
-/** Ticking relative timestamp string (updates every 30s). */
+/** Ticking relative timestamp string backed by the shared visible 30s clock (only re-renders on label change). */
 export function useRelativeTime(timestamp: number | undefined): string | null {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (timestamp === undefined) return
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(timer)
-  }, [timestamp])
-  return timestamp === undefined ? null : formatRelativeTime(timestamp, now)
+  const getSnapshot = (): string | null =>
+    timestamp === undefined ? null : formatRelativeTime(timestamp, relativeClock.getNow())
+  return useSyncExternalStore(
+    timestamp !== undefined ? relativeClock.subscribe : noopSubscribe,
+    getSnapshot,
+    getSnapshot
+  )
+}
+
+/** Current timestamp (ms) from the shared visibility-aware clock at 1s or 30s cadence while `active`. */
+export function useVisibleNow(cadence: ClockCadence, active = true): number {
+  const clock = cadence === 'second' ? secondClock : relativeClock
+  return useSyncExternalStore(active ? clock.subscribe : noopSubscribe, clock.getNow, clock.getNow)
 }

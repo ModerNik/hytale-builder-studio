@@ -297,3 +297,379 @@ it('guards openSession() with a request sequence so stale history responses are 
   expect(useAgent.getState().active).toBe(activeAfterNew)
   expect(useAgent.getState().threads[useAgent.getState().active].session).toBe('sess-new')
 })
+
+// A module reload simulates a fresh renderer over the same profile.
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test helper
+async function boot(workspace = 'one') {
+  vi.resetModules()
+  const { queryClient } = await import('@/shared/api/studio')
+  vi.mocked(queryClient.getQueryData).mockImplementation((key) =>
+    key[0] === 'settings' ? { workspace } : undefined
+  )
+  const a = await import('./agent')
+  const d = await import('./drafts')
+  a.follow('castle')
+  return { a, d, active: () => a.activeThread(a.useAgent.getState()) }
+}
+
+it('keeps unsent threads, selections, context and late uploads in their workspace and provider', async () => {
+  const { a, d, active } = await boot()
+  const first = active()
+  d.changeDraft(first, {
+    text: 'castle',
+    selection: [1, 5, 'backward'],
+    ask: {
+      version: 'east',
+      mtime: 4,
+      parts: [
+        {
+          name: 'wall',
+          blocks: 4,
+          box: [
+            [0, 0, 0],
+            [1, 1, 1]
+          ],
+          sources: []
+        }
+      ]
+    }
+  })
+  d.toggleRef(first, 'x')
+  d.toggleRef(first, 'y')
+  d.toggleRef(first, 'x')
+  const [upload] = d.beginUploads(first, ['screenshot.png'])
+  const second = a.newThread('castle')
+  d.changeDraft(active(), { text: 'second' })
+  a.follow('castle-2')
+  d.finishUpload(first, upload, 'builds/castle/attachments/screenshot.png')
+  expect(d.getDraft(active().id)).toBeUndefined()
+  expect(d.getDraft(second)?.files).toEqual([])
+  a.follow('castle')
+  expect(active().id).toBe(second)
+  a.activate(first.id)
+  state.onState({
+    thread: null,
+    data: { ...OFF, provider: 'antigravity', capabilities: CAPABILITIES.antigravity }
+  })
+  expect(d.getDraft(active().id)).toBeUndefined()
+  state.onState({ thread: null, data: OFF })
+  expect(d.matchingDrafts('castle', 'claude')).toHaveLength(2)
+  expect((await boot('two')).d.matchingDrafts('castle', 'claude')).toEqual([])
+  const restored = await boot()
+  expect(restored.d.getDraft(first.id)).toMatchObject({
+    text: 'castle',
+    selection: [1, 5, 'backward'],
+    refIds: ['y'],
+    files: ['builds/castle/attachments/screenshot.png'],
+    ask: { version: 'east', mtime: 4 }
+  })
+  expect(restored.d.getDraft(second)?.text).toBe('second')
+  expect(state.api.send).not.toHaveBeenCalled()
+})
+
+it('associates the first session once, including edits made before acceptance, and restores plan feedback', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  const session = crypto.randomUUID()
+  const pending = Promise.withResolvers<string>()
+  state.api.send.mockReturnValueOnce(pending.promise)
+  d.changeDraft(t, { text: 'first' })
+  const result = d.submitDraft(t, () => a.send('first'))
+  await vi.waitFor(() => expect(state.api.send).toHaveBeenCalledOnce())
+  d.changeDraft(t, { text: 'next' })
+  d.updatePlan(t, 'one', {
+    key: 'one',
+    note: 'change',
+    editedText: 'edited',
+    pendingQuote: 'wall',
+    commentDraft: 'here',
+    comments: [{ id: 'a', text: 'revise', quote: 'door' }]
+  })
+  state.onState({
+    thread: t.id,
+    data: { ...OFF, build: t.build, sessionId: session, status: 'idle' }
+  })
+  pending.resolve('point')
+  await result
+  const restored = await boot()
+  await restored.a.openSession({ id: session, provider: 'claude' })
+  expect(restored.active().id).toBe(t.id)
+  expect(restored.d.matchingDrafts('castle', 'claude')).toMatchObject([
+    {
+      text: 'next',
+      session,
+      plans: [{ key: 'one', note: 'change', commentDraft: 'here', comments: [{ quote: 'door' }] }]
+    }
+  ])
+  expect(state.api.send).toHaveBeenCalledOnce()
+  await restored.d.submitDraft(restored.active(), () => restored.a.send('next'))
+  expect(restored.d.getDraft(t.id)).toMatchObject({ text: '', plans: [{ note: 'change' }] })
+  await restored.a.closeThread(t.id)
+  expect((await boot()).d.matchingDrafts('castle', 'claude')).toEqual([])
+})
+
+it('keeps rejected prompts for explicit retry and only clears the submitted revision', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  d.changeDraft(t, { text: 'retry', refIds: ['a'] })
+  state.api.send.mockRejectedValueOnce(Error('rejected'))
+  await d.submitDraft(t, () => a.send('retry'))
+  expect(d.getDraft(t.id)).toMatchObject({ text: 'retry', refIds: ['a'] })
+  expect(active().items).toMatchObject([{ kind: 'note', error: true }])
+  const p = Promise.withResolvers<boolean>()
+  const accepted = d.submitDraft(t, () => p.promise)
+  d.discardDraft(t.id)
+  d.changeDraft(t, { text: 'retry' })
+  p.resolve(true)
+  await accepted
+  expect(d.getDraft(t.id)?.text).toBe('retry')
+  await d.submitDraft(t, () => a.send('retry'))
+  expect(state.api.send).toHaveBeenCalledTimes(2)
+  expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('reserves upload slots and ignores late completions after discard', async () => {
+  const { d, active } = await boot()
+  const t = active()
+  const batch = d.beginUploads(t, Array(11).fill('image.png'))
+  expect(batch).toHaveLength(10)
+  expect(d.beginUploads(t, ['another'])).toHaveLength(0)
+  d.finishUpload(t, batch[0])
+  expect(d.getDraft(t.id)?.uploads).toHaveLength(9)
+  d.discardDraft(t.id)
+  d.finishUpload(t, batch[1], 'builds/castle/attachments/file.png')
+  expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('ignores a delayed history result after switching builds or opening a new thread', async () => {
+  const { a, d, active } = await boot()
+  for (const switchTo of [() => a.follow('castle-2'), () => a.newThread('castle-2')]) {
+    const p = Promise.withResolvers<AgentMsg[]>()
+    state.api.history.mockReturnValueOnce(p.promise)
+    const loading = a.openSession({ id: crypto.randomUUID(), provider: 'claude' })
+    switchTo()
+    const t = active()
+    d.changeDraft(t, { text: 'keep' })
+    p.resolve([])
+    await loading
+    expect(active().id).toBe(t.id)
+    expect(d.getDraft(t.id)?.text).toBe('keep')
+  }
+  d.flushDrafts()
+})
+
+it('isolates malformed records, rejects foreign files and survives unavailable storage', async () => {
+  const key = 'agent-drafts:v1:one'
+  localStorage.setItem(key, '{')
+  const { active, d } = await boot()
+  expect(d.useDrafts.getState().warning).toBeTruthy()
+  const t = active()
+  d.changeDraft(t, { text: 'valid' })
+  d.flushDrafts()
+  const [valid] = JSON.parse(localStorage.getItem(key)!)
+  localStorage.setItem(
+    key,
+    JSON.stringify([
+      null,
+      valid,
+      { ...valid, id: crypto.randomUUID(), files: ['builds/other/attachments/file.txt'] }
+    ])
+  )
+  const restored = await boot()
+  expect(restored.d.matchingDrafts('castle', 'claude')).toHaveLength(1)
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw Error('quota')
+  })
+  restored.d.changeDraft(restored.active(), { text: 'in memory' })
+  restored.d.flushDrafts()
+  expect(restored.d.useDrafts.getState().warning).toContain('could not be saved')
+  expect(restored.d.getDraft(t.id)?.text).toBe('in memory')
+})
+
+it('ignores unsupported modes in setMode and respects modelSelect/effort capabilities', async () => {
+  const { useAgent, follow, setMode, resolveAgentPrefs } = await import('./agent')
+  await Promise.resolve()
+  follow('tower')
+  state.onState({
+    thread: null,
+    data: { ...OFF, provider: 'codex', capabilities: CAPABILITIES.codex, cost: null }
+  })
+  await setMode('acceptEdits')
+  expect(useAgent.getState().threads[useAgent.getState().active].mode).not.toBe('acceptEdits')
+  expect(state.api.setMode).not.toHaveBeenCalled()
+  await setMode('plan')
+  expect(useAgent.getState().threads[useAgent.getState().active].mode).toBe('plan')
+
+  expect(
+    resolveAgentPrefs('ollama', { model: 'ignored', effort: 'high' }, [
+      { value: 'qwen3:8b', name: 'qwen3:8b' }
+    ])
+  ).toEqual({ model: 'qwen3:8b', effort: null, efforts: [] })
+  expect(
+    resolveAgentPrefs('antigravity', { model: null, effort: 'high' }, [
+      { value: 'gemini', name: 'Gemini', isDefault: true }
+    ])
+  ).toEqual({ model: 'gemini', effort: null, efforts: [] })
+})
+
+it('hydrates stored session history via indexed builder in both openSession and restoreHistory', async () => {
+  const { reduce } = await import('./transcript')
+  const historyMsgs: AgentMsg[] = [
+    { type: 'user', id: 'u1', text: 'Build tower', point: 'u1', timestamp: 1000 },
+    {
+      type: 'tool',
+      id: 't1',
+      name: 'Bash',
+      input: { command: 'python builds/tower/build.py full' },
+      parent: null
+    },
+    {
+      type: 'tool-result',
+      id: 't1',
+      text: '@hyb {"v":1,"event":"done","seconds":1.2}',
+      error: false
+    },
+    { type: 'tool', id: 'ag1', name: 'Agent', input: { description: 'critic' }, parent: null },
+    { type: 'text', id: 'sub1', parent: 'ag1', text: 'Tighten roof', timestamp: 1100 },
+    { type: 'tool-result', id: 'ag1', text: 'verdict ok', error: false },
+    { type: 'text', id: 'live:', parent: null, text: 'All set', delta: true, timestamp: 1200 },
+    { type: 'text', id: 'a1', parent: null, text: 'All set', replaceLive: true },
+    { type: 'turn-end', id: 'end1', text: 'done', error: false }
+  ]
+  const expected = historyMsgs.reduce(reduce, [])
+
+  const { a, d, active } = await boot()
+  const sessionId = crypto.randomUUID()
+  state.api.history.mockResolvedValueOnce(historyMsgs)
+  await a.openSession({ provider: 'claude', id: sessionId })
+  expect(active().items).toEqual(expected)
+
+  // Save a draft tied to the session, reboot, and restore via follow -> activate(restoreHistory)
+  d.changeDraft(active(), { text: 'follow-up edit' })
+  d.flushDrafts()
+  const pending = Promise.withResolvers<AgentMsg[]>()
+  state.api.history.mockReturnValueOnce(pending.promise)
+  const restored = await boot()
+  state.onMsg({
+    thread: restored.active().id,
+    data: { type: 'note', id: 'live-note', text: 'arrived during load' }
+  })
+  pending.resolve(historyMsgs)
+  await vi.waitFor(() => expect(restored.a.useAgent.getState().loading).toBe(false))
+  expect(restored.active().restoreHistory).toBe(false)
+  expect(restored.active().items).toEqual([
+    ...expected,
+    { kind: 'note', id: 'live-note', text: 'arrived during load', error: undefined }
+  ])
+})
+
+it('pages older history via historyPage, prepends without duplicates, and clears reading position on close', async () => {
+  const { a, active } = await boot()
+  const v = await import('./virtual')
+  const { studio } = await import('@/shared/api/studio')
+  const historyPage = vi.fn()
+  studio.agent.historyPage = historyPage
+
+  const sessionId = crypto.randomUUID()
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 },
+      { type: 'text', id: 'a-2', parent: null, text: 'Reply 2', timestamp: 2100 }
+    ],
+    cursor: 'cursor-1',
+    hasMore: true
+  })
+
+  await a.openSession({ provider: 'claude', id: sessionId })
+  expect(historyPage).toHaveBeenCalledWith({ provider: 'claude', id: sessionId }, undefined)
+  expect(active().hasOlderHistory).toBe(true)
+  expect(active().historyCursor).toBe('cursor-1')
+  expect(active().items.map((x) => x.id)).toEqual(['u-2', 'a-2'])
+
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-1', text: 'First turn', timestamp: 1000 },
+      { type: 'text', id: 'a-1', parent: null, text: 'Reply 1', timestamp: 1100 },
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }
+    ],
+    cursor: null,
+    hasMore: false
+  })
+
+  const threadId = active().id
+  v.saveReadingPosition(threadId, {
+    stick: false,
+    scrollTop: 80,
+    anchorKey: 'u-2',
+    anchorOffset: 0,
+    heights: new Map()
+  })
+
+  await a.loadOlderHistory(threadId)
+  expect(historyPage).toHaveBeenLastCalledWith(
+    { provider: 'claude', id: sessionId },
+    { cursor: 'cursor-1' }
+  )
+  expect(active().hasOlderHistory).toBe(false)
+  expect(active().historyCursor).toBeNull()
+  expect(active().loadingOlderHistory).toBe(false)
+  expect(active().items.map((x) => x.id)).toEqual(['u-1', 'a-1', 'u-2', 'a-2'])
+
+  await a.closeThread(threadId)
+  expect(v.getReadingPosition(threadId)).toBeUndefined()
+  delete (studio.agent as { historyPage?: unknown }).historyPage
+})
+
+it('captures build tool artifacts via indexed lookup on live tool-result and deduplicates older pages after live streaming', async () => {
+  const { a, active } = await boot()
+  const { useTurnArtifacts, threadArtifactScope } = await import('./turn-artifacts')
+  const { studio } = await import('@/shared/api/studio')
+  const historyPage = vi.fn()
+  studio.agent.historyPage = historyPage
+
+  const sessionId = crypto.randomUUID()
+  historyPage.mockResolvedValueOnce({
+    messages: [{ type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }],
+    cursor: 'cursor-older',
+    hasMore: true
+  })
+
+  await a.openSession({ provider: 'claude', id: sessionId })
+  const threadId = active().id
+
+  state.onMsg({
+    thread: threadId,
+    data: {
+      type: 'tool',
+      id: 'build-1',
+      name: 'Bash',
+      input: { command: 'python builds/castle/build.py full' },
+      parent: null
+    }
+  })
+  state.onMsg({
+    thread: threadId,
+    data: {
+      type: 'tool-result',
+      id: 'build-1',
+      text: '@hyb {"v":1,"event":"wrote","path":"builds/castle/out/v1.prefab.json","shape":[4,4,4],"paste":[0,0,0]}',
+      error: false
+    }
+  })
+
+  const scope = useTurnArtifacts.getState().byScope[threadArtifactScope(threadId)]
+  expect(scope?.tools['build-1']?.afterPath).toBe('builds/castle/out/v1.prefab.json')
+
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-1', text: 'First turn', timestamp: 1000 },
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }
+    ],
+    cursor: null,
+    hasMore: false
+  })
+  await a.loadOlderHistory(threadId)
+  expect(active().items.map((x) => x.id)).toEqual(['u-1', 'u-2', 'build-1'])
+
+  delete (studio.agent as { historyPage?: unknown }).historyPage
+})

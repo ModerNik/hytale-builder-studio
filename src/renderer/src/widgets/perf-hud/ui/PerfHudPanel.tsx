@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import { COMMAND_IDS } from '@/shared/lib/commands'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import type { PerfGroup } from '../model/perf'
 
@@ -25,7 +26,13 @@ export function PerfHudPanel({
       <header className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-semibold">Performance</h2>
         {onClose && (
-          <IconButton label="Close" shortcut="Ctrl+Shift+P" size="icon-xs" onClick={onClose}>
+          <IconButton
+            label="Close"
+            commandId={COMMAND_IDS.appPerfHud}
+            shortcut="Ctrl+Shift+P"
+            size="icon-xs"
+            onClick={onClose}
+          >
             <X />
           </IconButton>
         )}

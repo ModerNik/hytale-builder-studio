@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   CAPABILITIES,
   EFFORTS,
+  type AgentCapabilities,
   type AgentModel,
   type AgentCommand,
   type AgentMode,
@@ -13,12 +14,14 @@ import {
   type AgentSession,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type McpStatus,
   type PermissionAsk,
   type Permit
 } from '@shared/api'
 import type { AgentDeps } from './agent'
 import { agentResources } from './agent-resources'
+import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
   codexArgs,
   codexMcp,
@@ -82,6 +85,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
   private patchline: string | undefined
@@ -103,13 +107,14 @@ export class CodexAgent {
     readonly provider: 'codex' | 'ollama',
     readonly lane: string | null = null
   ) {
+    this.capabilities = CAPABILITIES[this.provider]
     this.state = this.off()
   }
 
   private off(): AgentState {
     return {
       provider: this.provider,
-      capabilities: CAPABILITIES[this.provider],
+      capabilities: this.capabilities,
       build: null,
       sessionId: null,
       status: 'off',
@@ -118,13 +123,13 @@ export class CodexAgent {
       effort: null,
       context: null,
       usage: null,
-      cost: null,
+      cost: this.capabilities.cost ? 0 : null,
       auth: null,
       error: null
     }
   }
   get authenticating(): boolean {
-    return this.loginStarting || !!this.loginId
+    return this.loginStarting || !!this.loginId || !!this.finishLogin
   }
   private set(p: Partial<AgentState>): void {
     this.state = { ...this.state, ...p }
@@ -254,12 +259,29 @@ export class CodexAgent {
   async checkConnection(): Promise<void> {
     await this.ready()
   }
+  private finishLogin?: (error?: string) => void
+  async loginAndWait(): Promise<void> {
+    if (this.authenticating) throw new Error('A sign-in is already in progress.')
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => void this.cancelLogin().catch(() => this.close()), 300000)
+      this.finishLogin = (error) => {
+        clearTimeout(timer)
+        this.finishLogin = undefined
+        if (error) reject(new Error(error))
+        else resolve()
+      }
+      const finish = this.finishLogin
+      void this.login().catch((e) => {
+        if (this.finishLogin === finish) finish(String(e))
+      })
+    })
+  }
   async login(): Promise<void> {
     if (this.provider !== 'codex')
       throw new Error(
         'Ollama uses its configured endpoint and installed model; it has no app login.'
       )
-    if (this.authenticating)
+    if (this.loginStarting || this.loginId)
       throw new Error('A Codex login is already in progress. Finish or cancel it first.')
     if (this.state.status === 'running' || this.state.status === 'starting')
       throw new Error('Stop the agent before signing in.')
@@ -292,6 +314,7 @@ export class CodexAgent {
     }
   }
   async cancelLogin(): Promise<void> {
+    this.finishLogin?.('Codex sign-in canceled.')
     if (this.loginStarting && !this.loginId) {
       this.close()
       return
@@ -460,6 +483,7 @@ export class CodexAgent {
     this.set({ error: error instanceof Error ? error.message : String(error) })
   }
   close(): void {
+    this.finishLogin?.('Codex connection closed.')
     ++this.epoch
     this.abort.abort()
     for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
@@ -660,9 +684,15 @@ export class CodexAgent {
     const rpc = this.rpc
     if (!rpc) return
     if (m.method === 'account/login/completed') {
+      if (p.loginId && this.loginId && p.loginId !== this.loginId) return
       this.loginId = null
-      if (p.success) await this.account()
-      else this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
+      if (p.success) {
+        await this.account()
+        this.finishLogin?.()
+      } else {
+        this.set({ error: String(p.error ?? 'Codex sign-in canceled') })
+        this.finishLogin?.('Codex sign-in did not finish. Try again.')
+      }
       return
     }
     if (m.id !== undefined) {
@@ -802,7 +832,7 @@ export class CodexAgent {
     if (m.method === 'turn/completed') {
       this.abort.abort()
       const turn = p.turn as { id: string; status: string; error?: { message: string } }
-      if (this.state.sessionId) this.d.checkpoint?.(this.state.sessionId, turn.id)
+      if (this.state.sessionId) void this.d.checkpoint?.(this.state.sessionId, turn.id)
       this.turn = null
       const error =
         turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)
@@ -852,8 +882,8 @@ export class CodexAgent {
       }))
       .sort((a, b) => b.modified - a.modified)
   }
-  async history(id: string): Promise<AgentMsg[]> {
-    return (await this.turns(id)).flatMap((t) => {
+  private turnsToMessages(turns: Thread['turns']): AgentMsg[] {
+    return turns.flatMap((t) => {
       let tagged = false
       return [
         ...t.items.flatMap((i) =>
@@ -873,6 +903,30 @@ export class CodexAgent {
         }
       ]
     })
+  }
+  async history(id: string): Promise<AgentMsg[]> {
+    return this.turnsToMessages(await this.turns(id))
+  }
+  async historyPage(
+    id: string,
+    opts?: { cursor?: string | null; limit?: number }
+  ): Promise<HistoryPage> {
+    this.owned(id)
+    const limit = Math.max(1, Math.floor(opts?.limit ?? DEFAULT_HISTORY_PAGE_TURNS))
+    const page = await (
+      await this.ready()
+    ).request<{ data: Thread['turns']; nextCursor: string | null }>('thread/turns/list', {
+      threadId: id,
+      sortDirection: 'desc',
+      itemsView: 'full',
+      limit,
+      cursor: opts?.cursor ?? null
+    })
+    return {
+      messages: this.turnsToMessages([...page.data].reverse()),
+      cursor: page.nextCursor,
+      hasMore: page.nextCursor !== null
+    }
   }
 
   private async turns(id: string): Promise<Thread['turns']> {

@@ -31,6 +31,8 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@/shared/ui/primitives/dropdown-menu'
+import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
+import { ariaKeyShortcuts, formatKeysText } from '@/shared/lib/shortcuts'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { useProjection } from '@/entities/viewer/model/projection'
 import type { ComparisonMode } from '@/widgets/version-compare/ui/Compare'
@@ -38,12 +40,30 @@ import type { ComparisonMode } from '@/widgets/version-compare/ui/Compare'
 export type WorkspaceView = '3d' | 'compare'
 
 const VIEW_ITEMS = [
-  { id: '3d', label: '3D', icon: Box, keys: '1' },
-  { id: 'compare', label: 'Compare', icon: Columns2, keys: '2' }
+  { id: '3d', label: '3D', icon: Box, commandId: COMMAND_IDS.workspaceView3d, keys: '1' },
+  {
+    id: 'compare',
+    label: 'Compare',
+    icon: Columns2,
+    commandId: COMMAND_IDS.workspaceCompare,
+    keys: '2'
+  }
 ] as const
 const MODE_ITEMS = [
-  { id: 'side-by-side', label: 'Side by side', icon: Columns2, keys: '2' },
-  { id: 'changes', label: 'Highlight changes', icon: ChangesIcon, keys: '3' }
+  {
+    id: 'side-by-side',
+    label: 'Side by side',
+    icon: Columns2,
+    commandId: COMMAND_IDS.workspaceCompare,
+    keys: '2'
+  },
+  {
+    id: 'changes',
+    label: 'Highlight changes',
+    icon: ChangesIcon,
+    commandId: COMMAND_IDS.workspaceCompareChanges,
+    keys: '3'
+  }
 ] as const
 // folds below 1100px of toolbar width
 const fold = '@max-[68.75rem]:sr-only'
@@ -54,20 +74,21 @@ function IconSegment({
 }: {
   item: (typeof VIEW_ITEMS)[number] | (typeof MODE_ITEMS)[number]
 }): ReactElement {
+  const keys = useCommandKeys(item.commandId, item.keys)
   return (
     <Tip
       side="bottom"
       label={
         <>
           {item.label}
-          <Shortcut keys={item.keys} />
+          {keys && <Shortcut keys={keys} />}
         </>
       }
     >
       <SegmentedControlItem
         value={item.id}
         aria-label={item.label}
-        aria-keyshortcuts={item.keys}
+        aria-keyshortcuts={ariaKeyShortcuts(keys)}
         className="flex-none"
       >
         <item.icon aria-hidden="true" />
@@ -119,6 +140,8 @@ export function WorkspaceToolbar({
   onBase,
   canRender,
   onRender,
+  canLatestRender,
+  onLatestRender,
   canDraft,
   onDraft,
   onDraftSettings,
@@ -144,6 +167,8 @@ export function WorkspaceToolbar({
   onBase: (path: string) => void
   canRender: boolean
   onRender: () => void
+  canLatestRender: boolean
+  onLatestRender: () => void
   canDraft: boolean
   onDraft: () => void
   onDraftSettings: () => void
@@ -159,6 +184,9 @@ export function WorkspaceToolbar({
 }): ReactElement {
   const others = versions.filter((v) => v.path !== version?.path)
   const perspective = useProjection((s) => s.projection === 'perspective')
+  const renderKeys = useCommandKeys(COMMAND_IDS.buildRender, 'Ctrl+Shift+E')
+  const latestRenderKeys = useCommandKeys(COMMAND_IDS.buildLatestRender, 'Ctrl+Shift+L')
+  const draftKeys = useCommandKeys(COMMAND_IDS.buildDraft, 'Ctrl+Enter')
   return (
     <div className="@container shrink-0 border-b border-border-subtle bg-surface-panel">
       <div className="flex min-h-12 flex-wrap items-center gap-2 px-3 py-1.5">
@@ -226,11 +254,17 @@ export function WorkspaceToolbar({
           label={
             <>
               Render &amp; export images
-              <Shortcut keys="Ctrl+Shift+E" />
+              {renderKeys && <Shortcut keys={renderKeys} />}
             </>
           }
         >
-          <Button size="sm" variant="outline" disabled={!canRender} onClick={onRender}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!canRender}
+            aria-keyshortcuts={ariaKeyShortcuts(renderKeys)}
+            onClick={onRender}
+          >
             <Camera aria-hidden="true" />
             <span className={fold}>Render</span>
           </Button>
@@ -255,7 +289,15 @@ export function WorkspaceToolbar({
           >
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
-              <DropdownMenuShortcut>Ctrl Enter</DropdownMenuShortcut>
+              {draftKeys && (
+                <DropdownMenuShortcut>{formatKeysText(draftKeys)}</DropdownMenuShortcut>
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLatestRender} onSelect={onLatestRender}>
+              Open latest render
+              {latestRenderKeys && (
+                <DropdownMenuShortcut>{formatKeysText(latestRenderKeys)}</DropdownMenuShortcut>
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>

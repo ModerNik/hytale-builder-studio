@@ -10,7 +10,7 @@
 | A workspace folder                         | Where your builds, references and reviews are kept                                         | Yes          |
 | Hytale (`Assets.zip`, release/pre-release) | Block catalog, textures and `.blockymodel` geometry for the 3D view and previews           | For textures |
 | An export destination                      | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder (`.prefab.json` / `.lpf`) | For export   |
-| Claude, Codex or Ollama                    | An AI assistant that drafts and revises builds                                             | No           |
+| Claude, Codex, Antigravity or Ollama                    | An AI assistant that drafts and revises builds                                             | No           |
 
 ## Install
 
@@ -32,7 +32,7 @@ Your builds and settings are kept.
 | 2. Workspace    | Keep `%APPDATA%\hytale-builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
 | 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                               | Settings → Build tools        |
 | 4. Hytale       | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                     | Settings → Hytale             |
-| 5. AI assistant | Pick Claude, Codex or Ollama and connect it                                                                                                                       | Settings → AI assistant       |
+| 5. AI assistant | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                                       | Settings → AI assistant       |
 | 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                           | —                             |
 
 ### Build tools
@@ -58,9 +58,10 @@ A failed or canceled install keeps the tools that already worked. See
 
 ### AI assistant
 
-- **Claude** needs your own Anthropic API key from the Anthropic Console; paste it and **Save key**.
-  To use a Claude subscription instead, connect Claude Code or Claude Desktop over
-  [MCP](external-agents.md).
+Select **Install** if a CLI is missing. Studio uses Windows Package Manager (WinGet) and checks again after installation.
+
+- **Claude** uses the account signed in to Claude Code when you choose **Use Claude Code account**. You can also choose separately billed API access with **Use API key**.
+- **Antigravity** uses **Sign in with Google** through Antigravity CLI.
 - **Codex** signs in with **Sign in with ChatGPT**, which opens your browser.
 - **Ollama** uses a server you already run and a model you already installed. Hytale Builder Studio never
   downloads models.

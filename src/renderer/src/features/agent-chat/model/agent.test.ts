@@ -619,3 +619,57 @@ it('pages older history via historyPage, prepends without duplicates, and clears
   expect(v.getReadingPosition(threadId)).toBeUndefined()
   delete (studio.agent as { historyPage?: unknown }).historyPage
 })
+
+it('captures build tool artifacts via indexed lookup on live tool-result and deduplicates older pages after live streaming', async () => {
+  const { a, active } = await boot()
+  const { useTurnArtifacts, threadArtifactScope } = await import('./turn-artifacts')
+  const { studio } = await import('@/shared/api/studio')
+  const historyPage = vi.fn()
+  studio.agent.historyPage = historyPage
+
+  const sessionId = crypto.randomUUID()
+  historyPage.mockResolvedValueOnce({
+    messages: [{ type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }],
+    cursor: 'cursor-older',
+    hasMore: true
+  })
+
+  await a.openSession({ provider: 'claude', id: sessionId })
+  const threadId = active().id
+
+  state.onMsg({
+    thread: threadId,
+    data: {
+      type: 'tool',
+      id: 'build-1',
+      name: 'Bash',
+      input: { command: 'python builds/castle/build.py full' },
+      parent: null
+    }
+  })
+  state.onMsg({
+    thread: threadId,
+    data: {
+      type: 'tool-result',
+      id: 'build-1',
+      text: '@hyb {"v":1,"event":"wrote","path":"builds/castle/out/v1.prefab.json","shape":[4,4,4],"paste":[0,0,0]}',
+      error: false
+    }
+  })
+
+  const scope = useTurnArtifacts.getState().byScope[threadArtifactScope(threadId)]
+  expect(scope?.tools['build-1']?.afterPath).toBe('builds/castle/out/v1.prefab.json')
+
+  historyPage.mockResolvedValueOnce({
+    messages: [
+      { type: 'user', id: 'u-1', text: 'First turn', timestamp: 1000 },
+      { type: 'user', id: 'u-2', text: 'Second turn', timestamp: 2000 }
+    ],
+    cursor: null,
+    hasMore: false
+  })
+  await a.loadOlderHistory(threadId)
+  expect(active().items.map((x) => x.id)).toEqual(['u-1', 'u-2', 'build-1'])
+
+  delete (studio.agent as { historyPage?: unknown }).historyPage
+})

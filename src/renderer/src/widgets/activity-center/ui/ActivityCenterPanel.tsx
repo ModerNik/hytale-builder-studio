@@ -1,5 +1,6 @@
 // Loaded lazily on first open so ActivityCenterContent and Sheet stay out of the eager entry chunk.
-import { useEffect, useState, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
+import { useVisibleNow } from '@/shared/ui/common/time'
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/primitives/sheet'
 import { useActivityActions } from '../model/actions'
 import { useActivitySummary } from '../model/store'
@@ -22,13 +23,9 @@ export default function ActivityCenterPanel({
 }): ReactElement {
   const summary = useActivitySummary(currentBuild)
   const actions = useActivityActions(currentBuild, chatEnabled)
-  const [now, setNow] = useState(Date.now)
-
   const hasLive = summary.runningCount > 0
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), hasLive ? 1000 : 30_000)
-    return () => clearInterval(interval)
-  }, [hasLive])
+  const tickActive = (mode === 'inline' || open) && summary.items.length > 0
+  const now = useVisibleNow(hasLive ? 'second' : 'relative', tickActive)
 
   const content = (
     <ActivityCenterContent

@@ -22,7 +22,7 @@ components, and convey the resulting combination, provided that:
 
 This permission grants no copyright, trademark, redistribution, integration,
 or usage rights in BS Engine or Anthropic's components. In particular, the
-engine's EULA grants use only with the official Builder Studio application
+engine's EULA grants use only with the official Hytale Builder Studio application
 and authorized services; permission for a fork to use it must be obtained
 separately. A fork may instead implement the documented engine contract.
 

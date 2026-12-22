@@ -329,7 +329,7 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bsk-ant-[A-Za-z0-9_-]{8,}\b/g, '<REDACTED_ANTHROPIC_KEY>'],
   [/\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g, '<REDACTED_API_KEY>'],
   [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g, '<REDACTED_GITHUB_TOKEN>'],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '<REDACTED_GITHUB_TOKEN>'],
+  [/\bgithub[_]pat_[A-Za-z0-9_]{20,}\b/g, '<REDACTED_GITHUB_TOKEN>'],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}\b/gi, 'Bearer <REDACTED_TOKEN>'],
   [/[A-Za-z]:\\Users\\[^\\/\s"']+/g, '<HOME>'],
   [/\/(?:Users|home)\/[^/\s"']+/g, '<HOME>']

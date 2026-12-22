@@ -1,9 +1,20 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { posix } from 'path'
 import { z } from 'zod'
-import { BridgeCallSchema, JobSpecSchema, type Feature, type Channel } from '@shared/api'
+import {
+  BridgeCallSchema,
+  IPC_CONTRACTS,
+  JobSpecSchema,
+  type Channel,
+  type Feature,
+  type IpcContract,
+  type IpcPathPolicy
+} from '@shared/api'
 import { getSettings, projectSettings, resolved } from '../app/settings'
 import { jobFeature } from '@shared/availability'
 import { perfByteLength, perfEnabled, perfRecordIpc } from '../app/perf'
+import { toolPath } from '../workspace/paths'
+import { buildDir } from '../workspace/projects'
 import type { IpcContext } from '../index'
 
 const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
@@ -27,7 +38,6 @@ const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
   'builds:archive': 'browse',
   'builds:outSize': 'browse',
   'review:list': 'browse',
-  'review:save': 'browse',
   'design:read': 'browse',
   'design:write': 'browse',
   'design:reveal': 'browse',
@@ -71,16 +81,64 @@ const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
   'schematic:commit'
 ])
 
-export type Handle = <S extends z.ZodTypeAny>(
-  channel: Channel,
-  schema: S,
-  fn: (arg: z.infer<S>) => unknown
-) => void
+export type ContractHandler<
+  TRequestSchema extends z.ZodTypeAny,
+  TResponseSchema extends z.ZodTypeAny
+> = (arg: z.infer<TRequestSchema>) => z.infer<TResponseSchema> | Promise<z.infer<TResponseSchema>>
+
+export interface Handle {
+  <S extends z.ZodTypeAny>(channel: Channel, schema: S, fn: (arg: z.infer<S>) => unknown): void
+  contract<
+    TChannel extends Channel,
+    TRequestSchema extends z.ZodTypeAny,
+    TResponseSchema extends z.ZodTypeAny
+  >(
+    contract: IpcContract<TChannel, TRequestSchema, TResponseSchema, Feature>,
+    fn: ContractHandler<TRequestSchema, TResponseSchema>
+  ): void
+}
+
+/**
+ * Enforces declarative workspace, build folder, and repo-relative path checks before a contracted handler runs.
+ * Rejects empty workspaces, unknown or escaping build folders, cross-build paths, and symlink/junction escapes.
+ */
+export function enforceContractPaths<TRequest>(
+  workspace: string,
+  paths: Readonly<IpcPathPolicy<TRequest>>,
+  request: TRequest
+): void {
+  if (!workspace) throw new Error('Choose a writable workspace')
+  const rawBuilds = paths.build ? paths.build(request) : []
+  const builds = (typeof rawBuilds === 'string' ? [rawBuilds] : [...rawBuilds]).filter(Boolean)
+  for (const build of builds) {
+    buildDir(workspace, build)
+    toolPath(workspace, posix.join('builds', build))
+  }
+  const repoPaths = paths.repoPaths ? paths.repoPaths(request) : []
+  const owningPrefix = builds.length === 1 ? `${posix.join('builds', builds[0])}/` : null
+  for (const rel of repoPaths) {
+    if (!rel) continue
+    if (owningPrefix && !rel.startsWith(owningPrefix)) {
+      throw new Error(`${rel} is not in ${owningPrefix}`)
+    }
+    toolPath(workspace, rel)
+  }
+}
 
 /** ipcMain.handle with the input checked by zod and the sender checked to be our window. */
 export function createHandle(ctx: IpcContext): Handle {
   const { state, servicesIdle, workspaceReady, runtime, availability } = ctx
-  return function handle(channel, schema, fn) {
+
+  function handle<S extends z.ZodTypeAny>(
+    channel: Channel,
+    schema: S,
+    fn: (arg: z.infer<S>) => unknown
+  ): void {
+    if (Object.prototype.hasOwnProperty.call(IPC_CONTRACTS, channel)) {
+      throw new Error(
+        `Channel "${channel}" is governed by an IPC contract; register it with handle.contract(...)`
+      )
+    }
     ipcMain.handle(channel, async (e: IpcMainInvokeEvent, arg: unknown) => {
       if (!state.win || e.sender !== state.win.webContents) throw new Error('unknown sender')
       if ((runtime.state.busy || state.preparing) && RUNTIME_EXCLUSIVE_CHANNELS.has(channel))
@@ -155,4 +213,52 @@ export function createHandle(ctx: IpcContext): Handle {
       return result
     })
   }
+
+  function handleContract<
+    TChannel extends Channel,
+    TRequestSchema extends z.ZodTypeAny,
+    TResponseSchema extends z.ZodTypeAny
+  >(
+    contract: IpcContract<TChannel, TRequestSchema, TResponseSchema, Feature>,
+    fn: ContractHandler<TRequestSchema, TResponseSchema>
+  ): void {
+    const { channel, request, response, auth } = contract
+    ipcMain.handle(channel, async (e: IpcMainInvokeEvent, arg: unknown) => {
+      if (auth.sender === 'main-window' && (!state.win || e.sender !== state.win.webContents)) {
+        throw new Error('unknown sender')
+      }
+      if ((runtime.state.busy || state.preparing) && auth.blockDuringRuntimeBusy) {
+        throw new Error('Wait for runtime installation to finish, or cancel it first')
+      }
+      if (state.workspaceBusy && !auth.allowDuringWorkspaceBusy) {
+        throw new Error('Wait for the workspace operation to finish, or cancel the import')
+      }
+      const parsed = request.parse(arg)
+      if (auth.requireServicesIdle) servicesIdle()
+      const feature = typeof auth.feature === 'function' ? auth.feature(parsed) : auth.feature
+      if (feature) {
+        await availability.requireFor(undefined, feature)
+      }
+      if (auth.requireWorkspace || feature || auth.paths) {
+        workspaceReady()
+      }
+      if ((runtime.state.busy || state.preparing) && auth.blockDuringRuntimeBusy) {
+        throw new Error('Wait for runtime installation to finish')
+      }
+      if (auth.paths) {
+        enforceContractPaths(resolved().workspace, auth.paths, parsed)
+      }
+      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+        const rawResult = await fn(parsed)
+        return response.parse(rawResult)
+      }
+      const started = performance.now()
+      const rawResult = await fn(parsed)
+      const validated = response.parse(rawResult)
+      perfRecordIpc(channel, performance.now() - started, perfByteLength(validated))
+      return validated
+    })
+  }
+
+  return Object.assign(handle, { contract: handleContract })
 }

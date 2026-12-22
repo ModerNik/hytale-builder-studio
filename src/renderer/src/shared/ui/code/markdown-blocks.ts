@@ -91,6 +91,9 @@ const HTML_BLOCK_TYPE_6_TAGS = new Set([
 ])
 
 const HTML_TYPE_1_END = /<\/(?:pre|script|style|textarea)>/i
+const HTML_TYPE_7_OPEN =
+  /^<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>[ \t]*$/
+const HTML_TYPE_7_CLOSE = /^<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>[ \t]*$/
 
 type HtmlEndKind = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -100,12 +103,13 @@ type BlockState =
       kind: 'paragraph'
       start: number
       lastEnd: number
+      lastLineStart: number
+      lastContentEnd: number
       hasTableDelimiter: boolean
-      hasOpenBracket: boolean
     }
   | { kind: 'fence'; start: number; char: number; length: number }
-  | { kind: 'indented'; start: number; lastEnd: number; seenBlank: boolean }
-  | { kind: 'blockquote'; start: number; lastEnd: number }
+  | { kind: 'indented'; start: number; lastEnd: number }
+  | { kind: 'blockquote'; start: number; lastEnd: number; sawLazy: boolean }
   | {
       kind: 'list'
       start: number
@@ -114,6 +118,7 @@ type BlockState =
       marker: number
       contentIndent: number
       seenBlank: boolean
+      sawLazy: boolean
     }
   | { kind: 'html'; start: number; lastEnd: number; endKind: HtmlEndKind }
 
@@ -263,13 +268,13 @@ function isSetextUnderline(
   return true
 }
 
-function isTableDelimiterRow(
+function countTableDelimiterCells(
   text: string,
   firstNonSpace: number,
   contentEnd: number,
   indent: number
-): boolean {
-  if (indent > 3 || firstNonSpace >= contentEnd) return false
+): number {
+  if (indent > 3 || firstNonSpace >= contentEnd) return 0
   let end = contentEnd
   while (end > firstNonSpace && isSpaceOrTab(text.charCodeAt(end - 1))) end -= 1
 
@@ -284,7 +289,7 @@ function isTableDelimiterRow(
     hasPipe = true
     end -= 1
   }
-  if (i >= end) return false
+  if (i >= end) return 0
 
   let cellCount = 0
   while (i <= end) {
@@ -295,7 +300,7 @@ function isTableDelimiterRow(
     }
     const dashStart = i
     while (i < end && text.charCodeAt(i) === CODE_MINUS) i += 1
-    if (i === dashStart) return false
+    if (i === dashStart) return 0
     if (i < end && text.charCodeAt(i) === CODE_COLON) {
       hasColon = true
       i += 1
@@ -303,11 +308,40 @@ function isTableDelimiterRow(
     while (i < end && isSpaceOrTab(text.charCodeAt(i))) i += 1
     cellCount += 1
     if (i === end) break
-    if (text.charCodeAt(i) !== 124 /* '|' */) return false
+    if (text.charCodeAt(i) !== 124 /* '|' */) return 0
     hasPipe = true
     i += 1
   }
-  return cellCount > 0 && (hasPipe || hasColon)
+  return cellCount > 0 && (hasPipe || hasColon) ? cellCount : 0
+}
+
+function countTableRowCells(text: string, lineStart: number, contentEnd: number): number {
+  let start = lineStart
+  while (start < contentEnd && isSpaceOrTab(text.charCodeAt(start))) start += 1
+  let end = contentEnd
+  while (end > start && isSpaceOrTab(text.charCodeAt(end - 1))) end -= 1
+  if (start >= end) return 0
+
+  if (text.charCodeAt(start) === 124 /* '|' */) start += 1
+  if (end > start && text.charCodeAt(end - 1) === 124 /* '|' */) {
+    // Only strip a trailing pipe when it is not escaped by an odd number of backslashes.
+    let backslashes = 0
+    for (let k = end - 2; k >= start && text.charCodeAt(k) === CODE_BACKSLASH; k--) {
+      backslashes += 1
+    }
+    if (backslashes % 2 === 0) end -= 1
+  }
+
+  let cells = 1
+  for (let i = start; i < end; i++) {
+    const c = text.charCodeAt(i)
+    if (c === CODE_BACKSLASH) {
+      i += 1
+    } else if (c === 124 /* '|' */) {
+      cells += 1
+    }
+  }
+  return cells
 }
 
 function parseListMarker(
@@ -364,7 +398,8 @@ function detectHtmlBlock(
   text: string,
   firstNonSpace: number,
   contentEnd: number,
-  indent: number
+  indent: number,
+  allowType7 = false
 ): HtmlEndKind | null {
   if (indent > 3 || firstNonSpace >= contentEnd || text.charCodeAt(firstNonSpace) !== CODE_LT) {
     return null
@@ -397,6 +432,7 @@ function detectHtmlBlock(
     }
   }
   if (boundary && HTML_BLOCK_TYPE_6_TAGS.has(tag)) return 6
+  if (allowType7 && (HTML_TYPE_7_OPEN.test(rest) || HTML_TYPE_7_CLOSE.test(rest))) return 6
   return null
 }
 
@@ -423,24 +459,27 @@ function matchesHtmlEnd(
   }
 }
 
-// Detects CommonMark link reference definitions (`[label]: url`) and GFM footnote definitions
-// (`[^id]: text`), including inside blockquotes or list items, outside fenced/indented code.
-function isLinkReferenceDefLine(text: string, lineStart: number, contentEnd: number): boolean {
+// Strips optional leading blockquote (`>`) and list marker prefixes so link/footnote definitions
+// nested inside container blocks (including multi-digit or nested lists) still trigger fallback.
+function stripContainerPrefixes(
+  text: string,
+  lineStart: number,
+  contentEnd: number,
+  allowIndented: boolean
+): number {
   let i = lineStart
-  // Strip optional leading blockquote (`>`) and list marker prefixes so definitions inside
-  // container blocks still trigger the safe single-block fallback.
   for (;;) {
     const { indent, firstNonSpace } = measureIndent(text, i, contentEnd)
-    if (firstNonSpace >= contentEnd || indent > 3) return false
+    if (firstNonSpace >= contentEnd) return -1
+    if (indent > 3 && !allowIndented) return -1
     const ch = text.charCodeAt(firstNonSpace)
     if (ch === CODE_GT) {
       i = firstNonSpace + 1
       if (i < contentEnd && isSpaceOrTab(text.charCodeAt(i))) i += 1
       continue
     }
-    const listMarker = parseListMarker(text, firstNonSpace, contentEnd, indent)
+    const listMarker = parseListMarker(text, firstNonSpace, contentEnd, allowIndented ? 0 : indent)
     if (listMarker && !listMarker.isEmpty) {
-      // Advance past the marker and following spaces/tabs.
       let next = firstNonSpace + 1
       if (listMarker.ordered) {
         while (next < contentEnd && isDigit(text.charCodeAt(next))) next += 1
@@ -450,11 +489,20 @@ function isLinkReferenceDefLine(text: string, lineStart: number, contentEnd: num
       i = next
       continue
     }
-    i = firstNonSpace
-    break
+    return firstNonSpace
   }
+}
 
-  if (i >= contentEnd || text.charCodeAt(i) !== CODE_BRACKET_OPEN) return false
+// Detects CommonMark link reference definitions (`[label]: url`) and GFM footnote definitions
+// (`[^id]: text`), including inside blockquotes or list items, outside fenced/indented code.
+function isLinkReferenceDefLine(
+  text: string,
+  lineStart: number,
+  contentEnd: number,
+  allowIndented: boolean
+): boolean {
+  const i = stripContainerPrefixes(text, lineStart, contentEnd, allowIndented)
+  if (i < 0 || i >= contentEnd || text.charCodeAt(i) !== CODE_BRACKET_OPEN) return false
   let hasContent = false
   for (let j = i + 1; j < contentEnd; j++) {
     const c = text.charCodeAt(j)
@@ -474,13 +522,13 @@ function isLinkReferenceDefLine(text: string, lineStart: number, contentEnd: num
 
 function lineHasUnclosedLeadingBracket(
   text: string,
-  firstNonSpace: number,
+  lineStart: number,
   contentEnd: number,
-  indent: number
+  allowIndented: boolean
 ): boolean {
-  if (indent > 3 || firstNonSpace >= contentEnd) return false
-  if (text.charCodeAt(firstNonSpace) !== CODE_BRACKET_OPEN) return false
-  for (let j = firstNonSpace + 1; j < contentEnd; j++) {
+  const i = stripContainerPrefixes(text, lineStart, contentEnd, allowIndented)
+  if (i < 0 || i >= contentEnd || text.charCodeAt(i) !== CODE_BRACKET_OPEN) return false
+  for (let j = i + 1; j < contentEnd; j++) {
     const c = text.charCodeAt(j)
     if (c === CODE_BACKSLASH) {
       j += 1
@@ -491,19 +539,28 @@ function lineHasUnclosedLeadingBracket(
   return true
 }
 
-function lineClosesMultilineLinkRefDef(text: string, start: number, contentEnd: number): boolean {
+function lineClosesMultilineLinkRefDef(
+  text: string,
+  lineStart: number,
+  contentEnd: number,
+  allowIndented: boolean
+): 'closed-def' | 'closed-other' | 'open' {
+  const start = stripContainerPrefixes(text, lineStart, contentEnd, allowIndented)
+  if (start < 0) return 'closed-other'
   for (let j = start; j < contentEnd; j++) {
     const c = text.charCodeAt(j)
     if (c === CODE_BACKSLASH) {
       j += 1
       continue
     }
-    if (c === CODE_BRACKET_OPEN) return false
+    if (c === CODE_BRACKET_OPEN) return 'closed-other'
     if (c === CODE_BRACKET_CLOSE) {
       return j + 1 < contentEnd && text.charCodeAt(j + 1) === CODE_COLON
+        ? 'closed-def'
+        : 'closed-other'
     }
   }
-  return false
+  return 'open'
 }
 
 function canPartialLineContinueList(
@@ -542,6 +599,7 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
 
   const blocks: string[] = []
   let state: BlockState = { kind: 'none' }
+  let hasOpenBracket = false
 
   let pos = 0
   while (pos < len) {
@@ -574,16 +632,17 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
     // Guard against link reference definitions & GFM footnote definitions outside code blocks.
     const inCodeBlock =
       state.kind === 'fence' || (state.kind === 'indented' && (isWhitespaceOnly || indent >= 4))
-    if (!inCodeBlock && !isWhitespaceOnly) {
-      if (isLinkReferenceDefLine(markdown, lineStart, contentEnd)) {
+    if (isWhitespaceOnly) {
+      hasOpenBracket = false
+    } else if (!inCodeBlock) {
+      const allowIndented = state.kind === 'list'
+      if (isLinkReferenceDefLine(markdown, lineStart, contentEnd, allowIndented)) {
         return [markdown]
       }
-      if (
-        state.kind === 'paragraph' &&
-        state.hasOpenBracket &&
-        lineClosesMultilineLinkRefDef(markdown, firstNonSpace, contentEnd)
-      ) {
-        return [markdown]
+      if (hasOpenBracket) {
+        const res = lineClosesMultilineLinkRefDef(markdown, lineStart, contentEnd, allowIndented)
+        if (res === 'closed-def') return [markdown]
+        if (res === 'closed-other') hasOpenBracket = false
       }
     }
 
@@ -596,35 +655,36 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
             kind: 'paragraph',
             start: lineStart,
             lastEnd: lineEnd,
-            hasTableDelimiter: false,
-            hasOpenBracket: lineHasUnclosedLeadingBracket(
-              markdown,
-              firstNonSpace,
-              contentEnd,
-              indent
-            )
+            lastLineStart: lineStart,
+            lastContentEnd: contentEnd,
+            hasTableDelimiter: false
           }
           break
         }
         if (indent >= 4) {
-          state = { kind: 'indented', start: lineStart, lastEnd: lineEnd, seenBlank: false }
+          state = { kind: 'indented', start: lineStart, lastEnd: lineEnd }
+          hasOpenBracket = false
           break
         }
         const fence = parseFenceOpen(markdown, firstNonSpace, contentEnd, indent)
         if (fence) {
           state = { kind: 'fence', start: lineStart, char: fence.char, length: fence.length }
+          hasOpenBracket = false
           break
         }
         if (isAtxHeading(markdown, firstNonSpace, contentEnd, indent)) {
           blocks.push(markdown.slice(lineStart, lineEnd))
+          hasOpenBracket = false
           break
         }
         if (isThematicBreak(markdown, firstNonSpace, contentEnd, indent)) {
           blocks.push(markdown.slice(lineStart, lineEnd))
+          hasOpenBracket = false
           break
         }
         if (indent <= 3 && markdown.charCodeAt(firstNonSpace) === CODE_GT) {
-          state = { kind: 'blockquote', start: lineStart, lastEnd: lineEnd }
+          state = { kind: 'blockquote', start: lineStart, lastEnd: lineEnd, sawLazy: false }
+          hasOpenBracket = lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, false)
           break
         }
         const listMarker = parseListMarker(markdown, firstNonSpace, contentEnd, indent)
@@ -636,12 +696,15 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
             ordered: listMarker.ordered,
             marker: listMarker.marker,
             contentIndent: listMarker.contentIndent,
-            seenBlank: false
+            seenBlank: false,
+            sawLazy: false
           }
+          hasOpenBracket = lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, true)
           break
         }
-        const htmlKind = detectHtmlBlock(markdown, firstNonSpace, contentEnd, indent)
+        const htmlKind = detectHtmlBlock(markdown, firstNonSpace, contentEnd, indent, true)
         if (htmlKind !== null) {
+          hasOpenBracket = false
           if (htmlKind <= 5 && matchesHtmlEnd(markdown, lineStart, contentEnd, htmlKind)) {
             blocks.push(markdown.slice(lineStart, lineEnd))
           } else {
@@ -653,9 +716,11 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
           kind: 'paragraph',
           start: lineStart,
           lastEnd: lineEnd,
-          hasTableDelimiter: false,
-          hasOpenBracket: lineHasUnclosedLeadingBracket(markdown, firstNonSpace, contentEnd, indent)
+          lastLineStart: lineStart,
+          lastContentEnd: contentEnd,
+          hasTableDelimiter: false
         }
+        hasOpenBracket = lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, false)
         break
       }
 
@@ -688,13 +753,9 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
       }
 
       if (state.kind === 'indented') {
-        if (isWhitespaceOnly) {
-          if (terminated) state.seenBlank = true
-          break
-        }
+        if (isWhitespaceOnly) break
         if (indent >= 4) {
           state.lastEnd = lineEnd
-          state.seenBlank = false
           break
         }
         blocks.push(markdown.slice(state.start, state.lastEnd))
@@ -710,9 +771,23 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
         }
         if (indent <= 3 && markdown.charCodeAt(firstNonSpace) === CODE_GT) {
           state.lastEnd = lineEnd
+          state.sawLazy = false
+          if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, false)) {
+            hasOpenBracket = true
+          }
           break
         }
         if (!terminated) break
+        if (
+          state.sawLazy &&
+          isThematicBreak(markdown, firstNonSpace, contentEnd, indent) &&
+          isSetextUnderline(markdown, firstNonSpace, contentEnd, indent)
+        ) {
+          blocks.push(markdown.slice(state.start, lineEnd))
+          state = { kind: 'none' }
+          hasOpenBracket = false
+          break
+        }
         const interrupts =
           isAtxHeading(markdown, firstNonSpace, contentEnd, indent) ||
           parseFenceOpen(markdown, firstNonSpace, contentEnd, indent) !== null ||
@@ -725,6 +800,10 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
           continue
         }
         state.lastEnd = lineEnd
+        state.sawLazy = true
+        if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, false)) {
+          hasOpenBracket = true
+        }
         break
       }
 
@@ -736,6 +815,10 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
         if (indent >= state.contentIndent) {
           state.lastEnd = lineEnd
           state.seenBlank = false
+          state.sawLazy = false
+          if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, true)) {
+            hasOpenBracket = true
+          }
           break
         }
         if (!terminated) {
@@ -754,12 +837,26 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
           state.contentIndent = marker.contentIndent
           state.lastEnd = lineEnd
           state.seenBlank = false
+          state.sawLazy = false
+          if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, true)) {
+            hasOpenBracket = true
+          }
           break
         }
         if (state.seenBlank) {
           blocks.push(markdown.slice(state.start, state.lastEnd))
           state = { kind: 'none' }
           continue
+        }
+        if (
+          state.sawLazy &&
+          isThematicBreak(markdown, firstNonSpace, contentEnd, indent) &&
+          isSetextUnderline(markdown, firstNonSpace, contentEnd, indent)
+        ) {
+          blocks.push(markdown.slice(state.start, lineEnd))
+          state = { kind: 'none' }
+          hasOpenBracket = false
+          break
         }
         const interrupts =
           marker !== null ||
@@ -774,6 +871,10 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
           continue
         }
         state.lastEnd = lineEnd
+        state.sawLazy = true
+        if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, true)) {
+          hasOpenBracket = true
+        }
         break
       }
 
@@ -791,36 +892,47 @@ export function splitStreamingMarkdownBlocks(markdown: string): string[] {
       ) {
         blocks.push(markdown.slice(state.start, lineEnd))
         state = { kind: 'none' }
+        hasOpenBracket = false
         break
       }
-      if (
-        !state.hasTableDelimiter &&
-        isTableDelimiterRow(markdown, firstNonSpace, contentEnd, indent)
-      ) {
-        state.hasTableDelimiter = true
-        state.lastEnd = lineEnd
-        break
+      if (!state.hasTableDelimiter) {
+        const delimCells = countTableDelimiterCells(markdown, firstNonSpace, contentEnd, indent)
+        if (
+          delimCells > 0 &&
+          countTableRowCells(markdown, state.lastLineStart, state.lastContentEnd) === delimCells
+        ) {
+          state.hasTableDelimiter = true
+          state.lastLineStart = lineStart
+          state.lastContentEnd = contentEnd
+          state.lastEnd = lineEnd
+          break
+        }
       }
-      const listMarker = state.hasTableDelimiter
-        ? null
-        : parseListMarker(markdown, firstNonSpace, contentEnd, indent)
-      const listInterrupts =
-        listMarker !== null && !listMarker.isEmpty && (!listMarker.ordered || listMarker.isStartOne)
+      const listMarker = parseListMarker(markdown, firstNonSpace, contentEnd, indent)
+      const listInterrupts = state.hasTableDelimiter
+        ? listMarker !== null
+        : listMarker !== null &&
+          !listMarker.isEmpty &&
+          (!listMarker.ordered || listMarker.isStartOne)
       const interrupts =
+        (state.hasTableDelimiter && indent >= 4) ||
         listInterrupts ||
         isAtxHeading(markdown, firstNonSpace, contentEnd, indent) ||
         parseFenceOpen(markdown, firstNonSpace, contentEnd, indent) !== null ||
         isThematicBreak(markdown, firstNonSpace, contentEnd, indent) ||
         (indent <= 3 && markdown.charCodeAt(firstNonSpace) === CODE_GT) ||
-        detectHtmlBlock(markdown, firstNonSpace, contentEnd, indent) !== null
+        detectHtmlBlock(markdown, firstNonSpace, contentEnd, indent, state.hasTableDelimiter) !==
+          null
       if (interrupts) {
         blocks.push(markdown.slice(state.start, state.lastEnd))
         state = { kind: 'none' }
         continue
       }
-      if (lineHasUnclosedLeadingBracket(markdown, firstNonSpace, contentEnd, indent)) {
-        state.hasOpenBracket = true
+      if (lineHasUnclosedLeadingBracket(markdown, lineStart, contentEnd, false)) {
+        hasOpenBracket = true
       }
+      state.lastLineStart = lineStart
+      state.lastContentEnd = contentEnd
       state.lastEnd = lineEnd
       break
     }

@@ -217,7 +217,7 @@ describe('splitStreamingMarkdownBlocks', () => {
     expect(renderSplit(md)).toBe(renderWhole(md))
   })
 
-  it('keeps HTML blocks (comments, pre, type 6) intact across blank lines', () => {
+  it('keeps HTML blocks (comments, pre, type 6, type 7) intact across blank lines', () => {
     const md = [
       '<!-- multi-line',
       '',
@@ -233,12 +233,53 @@ describe('splitStreamingMarkdownBlocks', () => {
       'inside div',
       '</div>',
       '',
+      '<custom-tag>',
+      '# Not a heading inside type 7 HTML',
+      '- not a list either',
+      '',
       'After HTML.'
     ].join('\n')
 
     const blocks = splitStreamingMarkdownBlocks(md)
-    expect(blocks).toHaveLength(4)
+    expect(blocks).toHaveLength(5)
     expect(renderSplit(md)).toBe(renderWhole(md))
+
+    // HTML type 7 cannot interrupt a paragraph, so a following heading still interrupts the paragraph.
+    const paraThenType7 = 'Paragraph line\n<custom-tag>\n# Real heading\n'
+    expect(renderSplit(paraThenType7)).toBe(renderWhole(paraThenType7))
+  })
+
+  it('handles GFM table interruptions and mismatched header/delimiter rows accurately', () => {
+    const tableThenLooseList = '| a | b |\n| --- | --- |\n| 1 | 2 |\n- item 1\n\n- item 2\n'
+    expect(renderSplit(tableThenLooseList)).toBe(renderWhole(tableThenLooseList))
+
+    const tableThenIndented = '| a | b |\n| --- | --- |\n| 1 | 2 |\n    code 1\n\n    code 2\n'
+    expect(renderSplit(tableThenIndented)).toBe(renderWhole(tableThenIndented))
+
+    const tableThenType7 = '| a | b |\n| --- | --- |\n| 1 | 2 |\n<custom-tag>\n# Not heading\n'
+    expect(renderSplit(tableThenType7)).toBe(renderWhole(tableThenType7))
+
+    // Escaped pipes in header row must not miscount columns.
+    const escapedPipeTable = '| a \\| b | c |\n| --- | --- |\n| 1 | 2 |\n- a\n\n- b\n'
+    expect(renderSplit(escapedPipeTable)).toBe(renderWhole(escapedPipeTable))
+
+    // Mismatched column counts are NOT tables, so setext underlines and indented lines behave as paragraphs.
+    const falseTableSetext = 'Hello\n| --- | --- |\n---\n'
+    expect(renderSplit(falseTableSetext)).toBe(renderWhole(falseTableSetext))
+
+    const falseTableIndented = 'Hello\n| --- | --- |\n    indented\n'
+    expect(renderSplit(falseTableIndented)).toBe(renderWhole(falseTableIndented))
+  })
+
+  it('preserves setext headings after blockquote or list non-marker lines', () => {
+    const quoteThenSetext = '> # heading\nNot in quote\n---\nNext para\n'
+    expect(renderSplit(quoteThenSetext)).toBe(renderWhole(quoteThenSetext))
+
+    const listThenSetext = '- # heading\nNot in list\n---\nNext para\n'
+    expect(renderSplit(listThenSetext)).toBe(renderWhole(listThenSetext))
+
+    const quoteLazyHr = '> quote\nlazy line\n---\nNext para\n'
+    expect(renderSplit(quoteLazyHr)).toBe(renderWhole(quoteLazyHr))
   })
 
   it('handles CRLF line endings identically to LF', () => {
@@ -285,6 +326,30 @@ describe('splitStreamingMarkdownBlocks', () => {
     const footnote = 'A claim[^1].\n\nMore text.\n\n[^1]: The source.'
     expect(splitStreamingMarkdownBlocks(footnote)).toEqual([footnote])
     expect(renderSplit(footnote)).toBe(renderWhole(footnote))
+
+    const wideListRef = 'See [x][r].\n\n10. item 1\n\n    [r]: https://example.com\n'
+    expect(splitStreamingMarkdownBlocks(wideListRef)).toEqual([wideListRef])
+    expect(renderSplit(wideListRef)).toBe(renderWhole(wideListRef))
+
+    const nestedListRef = 'See [x][r].\n\n- a\n  - b\n    [r]: https://example.com\n'
+    expect(splitStreamingMarkdownBlocks(nestedListRef)).toEqual([nestedListRef])
+    expect(renderSplit(nestedListRef)).toBe(renderWhole(nestedListRef))
+
+    const listFootnote = 'Claim[^1].\n\n10. item\n\n    [^1]: note\n'
+    expect(splitStreamingMarkdownBlocks(listFootnote)).toEqual([listFootnote])
+    expect(renderSplit(listFootnote)).toBe(renderWhole(listFootnote))
+
+    const multilineQuotedRef = 'See [x][a b].\n\n> [a\n> b]: https://example.com\n'
+    expect(splitStreamingMarkdownBlocks(multilineQuotedRef)).toEqual([multilineQuotedRef])
+    expect(renderSplit(multilineQuotedRef)).toBe(renderWhole(multilineQuotedRef))
+
+    const multilineListRef = 'See [x][a\nb].\n\n- [a\n  b]: https://example.com\n'
+    expect(splitStreamingMarkdownBlocks(multilineListRef)).toEqual([multilineListRef])
+    expect(renderSplit(multilineListRef)).toBe(renderWhole(multilineListRef))
+
+    const threeLineRef = 'See [x][a b c].\n\n[a\nb\nc]: https://example.com\n'
+    expect(splitStreamingMarkdownBlocks(threeLineRef)).toEqual([threeLineRef])
+    expect(renderSplit(threeLineRef)).toBe(renderWhole(threeLineRef))
   })
 
   it('does not disable splitting when link-ref syntax appears inside fenced or indented code', () => {

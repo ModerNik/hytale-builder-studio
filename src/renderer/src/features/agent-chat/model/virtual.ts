@@ -168,8 +168,10 @@ function tryIncrementalProject(
       if (oldFiltered !== newFiltered) return null
       if (!oldFiltered && oldItem.id !== newItem.id) {
         if (
+          prev.indexByKey.size !== prev.rows.length ||
           (prevMeta.seenCounts.get(oldItem.id) ?? 0) !== 1 ||
           prevMeta.seenCounts.has(newItem.id) ||
+          prev.indexByKey.has(newItem.id) ||
           renamedTargets?.has(newItem.id)
         ) {
           return null

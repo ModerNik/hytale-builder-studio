@@ -174,14 +174,18 @@ function findTextInIndex(
   return undefined
 }
 
-function buildIndex(items: readonly Item[]): TranscriptIndex {
-  const idx: TranscriptIndex = {
+function createEmptyIndex(): TranscriptIndex {
+  return {
     length: 0,
     firstById: new Map(),
     dupsById: null,
     toolById: new Map(),
     liveText: new Set()
   }
+}
+
+function buildIndex(items: readonly Item[]): TranscriptIndex {
+  const idx = createEmptyIndex()
   for (let i = 0; i < items.length; i++) indexAppend(idx, items[i], i)
   return idx
 }
@@ -216,13 +220,7 @@ function takeIndex(items: readonly Item[]): TranscriptIndex {
 export class TranscriptBuilder {
   private readonly slots: (Item | null)[] = []
   private tombstones = 0
-  private readonly idx: TranscriptIndex = {
-    length: 0,
-    firstById: new Map(),
-    dupsById: null,
-    toolById: new Map(),
-    liveText: new Set()
-  }
+  private idx: TranscriptIndex = createEmptyIndex()
 
   constructor(initial?: readonly Item[]) {
     if (initial) {
@@ -303,18 +301,15 @@ export class TranscriptBuilder {
   finish(): Item[] {
     if (this.tombstones === 0) {
       const out = this.slots.slice() as Item[]
-      this.idx.length = out.length
-      indexCache.set(out, this.idx)
+      const idx = this.idx
+      idx.length = out.length
+      this.slots.length = 0
+      this.idx = createEmptyIndex()
+      indexCache.set(out, idx)
       return out
     }
     const out: Item[] = []
-    const compactIdx: TranscriptIndex = {
-      length: 0,
-      firstById: new Map(),
-      dupsById: null,
-      toolById: new Map(),
-      liveText: new Set()
-    }
+    const compactIdx = createEmptyIndex()
     for (const slot of this.slots) {
       if (slot !== null) {
         const at = out.length
@@ -322,6 +317,9 @@ export class TranscriptBuilder {
         indexAppend(compactIdx, slot, at)
       }
     }
+    this.slots.length = 0
+    this.tombstones = 0
+    this.idx = createEmptyIndex()
     indexCache.set(out, compactIdx)
     return out
   }

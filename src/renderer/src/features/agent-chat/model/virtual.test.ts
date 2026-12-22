@@ -226,6 +226,56 @@ describe('projectTranscript', () => {
     const m3 = calc(p3.rows, heights)
     expect(m3).toEqual(computeVirtualMetrics(p3.rows, heights))
   })
+
+  it('handles in-place nested child updates, non-tail subagent replaceLive, and colliding key renames with exact parity', () => {
+    const project = createTranscriptProjector()
+    const emptyAsks = new Set<string>()
+    const items0: Item[] = [
+      { kind: 'tool', id: 'ag-1', name: 'Agent', input: { subagent_type: 'critic' }, parent: null },
+      { kind: 'text', id: 'live:ag-1', parent: 'ag-1', text: 'Draft ', live: true },
+      { kind: 'tool', id: 'sub-1', name: 'Read', input: { file_path: 'a.py' }, parent: 'ag-1' },
+      { kind: 'tool', id: 'ag-2', name: 'Agent', input: { subagent_type: 'scout' }, parent: null },
+      { kind: 'text', id: 'other', parent: 'ag-2', text: 'Unchanged' }
+    ]
+    const p0 = project(items0, emptyAsks)
+
+    const items1 = items0.with(1, {
+      kind: 'text',
+      id: 'live:ag-1',
+      parent: 'ag-1',
+      text: 'Draft updated',
+      live: true
+    })
+    const p1 = project(items1, emptyAsks)
+    expect(p1).toEqual(projectTranscript(items1, emptyAsks))
+    expect(p1.rows).toBe(p0.rows)
+    expect(p1.indexByKey).toBe(p0.indexByKey)
+    expect(p1.childrenByParent.get('ag-1')).not.toBe(p0.childrenByParent.get('ag-1'))
+    expect(p1.childrenByParent.get('ag-2')).toBe(p0.childrenByParent.get('ag-2'))
+
+    const items2: Item[] = [
+      items1[0],
+      items1[2],
+      { kind: 'text', id: 'sub-final', parent: 'ag-1', text: 'Draft updated' },
+      items1[3],
+      items1[4]
+    ]
+    const p2 = project(items2, emptyAsks)
+    expect(p2).toEqual(projectTranscript(items2, emptyAsks))
+    expect(p2.childrenByParent.get('ag-2')).toBe(p1.childrenByParent.get('ag-2'))
+
+    const colliding0: Item[] = [
+      { kind: 'note', id: 'x', text: 'first' },
+      { kind: 'note', id: 'x', text: 'second' },
+      { kind: 'note', id: 'x#1', text: 'third' }
+    ]
+    const colliding1 = colliding0.with(2, { kind: 'note', id: 'z', text: 'third renamed' })
+    const pc0 = projectTranscript(colliding0, emptyAsks)
+    const pc1 = projectTranscript(colliding1, emptyAsks, pc0)
+    expect(pc1).toEqual(projectTranscript(colliding1, emptyAsks))
+    expect(pc1.indexByKey.get('x#1')).toBe(1)
+    expect(pc1.indexByKey.get('z')).toBe(2)
+  })
 })
 
 describe('computeVirtualMetrics & computeVirtualWindow', () => {

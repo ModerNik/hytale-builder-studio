@@ -653,6 +653,47 @@ describe('buildTranscript & TranscriptBuilder', () => {
     expect(prependOlderItems(allDup, coldCurrent)).toBe(coldCurrent)
     expect(prependOlderItems([], items)).toBe(items)
   })
+
+  it('isolates TranscriptBuilder after finish(), handles tail replaceLive into an existing id, and patches duplicate user points', () => {
+    const b = new TranscriptBuilder()
+    b.push({ type: 'tool', id: 't1', name: 'Read', input: {}, parent: null })
+    b.push({ type: 'text', id: 'live:', parent: null, text: 'draft', delta: true, timestamp: 10 })
+    const built = b.finish()
+    expect(b.toItems()).toEqual([])
+    const afterLive = reduceLive(
+      built,
+      { type: 'text', id: 't1', parent: null, text: 'replaces earlier id', replaceLive: true },
+      20
+    )
+    expect(afterLive).toEqual([
+      { kind: 'text', id: 't1', parent: null, text: 'replaces earlier id', timestamp: 10 }
+    ])
+    expect(findToolById(afterLive, 't1')).toBeUndefined()
+
+    b.push({ type: 'note', id: 'n1', text: 'fresh after finish' })
+    expect(b.toItems()).toEqual([{ kind: 'note', id: 'n1', text: 'fresh after finish' }])
+    expect(findToolById(built, 't1')).toMatchObject({ kind: 'tool', id: 't1' })
+
+    const base = buildTranscript([
+      { type: 'note', id: 'dup-u', text: 'colliding note' },
+      { type: 'tool', id: 'only-tool', name: 'Read', input: {}, parent: null }
+    ])
+    expect(patchUserPoint(base, 'missing', 'cp-0')).toBe(base)
+    expect(patchUserPoint(base, 'only-tool', 'cp-0')).toBe(base)
+    const withDupUser = appendTranscriptItem(base, {
+      kind: 'user',
+      id: 'dup-u',
+      text: 'second item with dup id'
+    })
+    const patched = patchUserPoint(withDupUser, 'dup-u', 'cp-dup')
+    expect(patched[0]).toEqual({ kind: 'note', id: 'dup-u', text: 'colliding note' })
+    expect(patched[2]).toEqual({
+      kind: 'user',
+      id: 'dup-u',
+      text: 'second item with dup id',
+      point: 'cp-dup'
+    })
+  })
 })
 
 describe('activity', () => {

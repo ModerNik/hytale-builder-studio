@@ -3,14 +3,11 @@ import { existsSync } from 'fs'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { z } from 'zod'
 import { HytaleExportDestinationSchema, ReviewSaveContract } from '@shared/api'
-import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
-import { readFile } from 'fs/promises'
-import { listRounds, saveRound, writeDesign } from '../workspace/review'
+import { buildDir } from '../workspace/projects'
 import { projectSettings, resolved } from '../app/settings'
 import { configuredExportDestination, resolveActiveExportDir } from '../app/locations'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
 import {
-  appendResults,
   commitBuild,
   finalizeStaged,
   resolveExportDestination,
@@ -23,33 +20,18 @@ import type { Handle } from './guard'
 
 /** Review rounds, the design log and export. */
 export function registerReview(ctx: IpcContext, handle: Handle): void {
-  const { broadcast, jobs, reviews, idle } = ctx
+  const { jobs, reviewService, idle } = ctx
   const exportedPaths = new Set<string>()
   const none = z.undefined()
-  handle('review:list', z.string(), (build) => listRounds(resolved().workspace, build))
-  handle.contract(ReviewSaveContract, async ({ round, requestId }) => {
-    const repo = resolved().workspace
-    const saved = await saveRound(repo, round)
-    if (requestId) reviews.answer(requestId, saved)
-    broadcast(
-      'builds:changed',
-      await createBuildDeltaEvent(repo, round.build, ['summary', 'design', 'review'])
-    )
-    return saved
-  })
-  handle('review:cancel', z.string(), (id) => reviews.answer(id, null))
-  handle('review:pending', none, () => reviews.list())
-  handle('design:read', z.string(), (build) =>
-    readFile(join(buildDir(resolved().workspace, build), 'DESIGN.md'), 'utf8').catch(() => '')
+  handle('review:list', z.string(), (build) => reviewService.listRounds(build))
+  handle.contract(ReviewSaveContract, ({ round, requestId }) =>
+    reviewService.saveRound({ round, requestId })
   )
-  handle(
-    'design:write',
-    z.object({ build: z.string(), base: z.string(), md: z.string() }),
-    async (a) => {
-      const repo = resolved().workspace
-      await writeDesign(repo, a.build, a.base, a.md)
-      broadcast('builds:changed', await createBuildDeltaEvent(repo, a.build, ['summary', 'design']))
-    }
+  handle('review:cancel', z.string(), (id) => reviewService.cancelReview(id))
+  handle('review:pending', none, () => reviewService.pendingReviews())
+  handle('design:read', z.string(), (build) => reviewService.readDesign(build))
+  handle('design:write', z.object({ build: z.string(), base: z.string(), md: z.string() }), (a) =>
+    reviewService.writeDesign(a)
   )
   handle('design:reveal', z.string(), (build) => {
     const dir = buildDir(resolved().workspace, build)
@@ -96,9 +78,7 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       rows: z.array(z.tuple([z.string(), z.string()]))
     }),
     async (a) => {
-      const repo = resolved().workspace
-      await appendResults(repo, a.build, a.title, a.rows)
-      broadcast('builds:changed', await createBuildDeltaEvent(repo, a.build, ['summary', 'design']))
+      await reviewService.appendResults(a)
     }
   )
   handle('ship:commit', z.object({ build: z.string(), message: z.string().min(1) }), (a) => {

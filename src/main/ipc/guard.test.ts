@@ -19,6 +19,8 @@ import {
   type SavedRound
 } from '@shared/api'
 import type { IpcContext } from '../index'
+import { ReviewService } from '../services/review-service'
+import { createBuildDeltaEvent } from '../workspace/projects'
 import { ReviewQueue } from '../workspace/review'
 
 const mocks = vi.hoisted(() => ({
@@ -121,6 +123,13 @@ describe('contract-driven IPC guard (pilot: review:save)', () => {
     }
     runtime = { state: { busy: false } }
     reviews = new ReviewQueue(vi.fn(), vi.fn())
+    const reviewService = new ReviewService({
+      workspace: () => mocks.workspace,
+      queue: reviews,
+      onBuildChanged: async (repo, build, areas) => {
+        broadcast('builds:changed', await createBuildDeltaEvent(repo, build, areas))
+      }
+    })
     workspaceReady.mockImplementation(() => {
       if (state.workspaceBusy) {
         throw new Error('Wait for the workspace operation to finish, or cancel the import')
@@ -133,6 +142,7 @@ describe('contract-driven IPC guard (pilot: review:save)', () => {
       broadcast,
       jobs: { list: () => [] },
       reviews,
+      reviewService,
       idle: vi.fn(),
       servicesIdle,
       workspaceReady,
@@ -154,7 +164,14 @@ describe('contract-driven IPC guard (pilot: review:save)', () => {
     const notified = new ReviewQueue((req) => {
       askedId = req.id ?? ''
     }, vi.fn())
-    ctx = { ...ctx, reviews: notified } as unknown as IpcContext
+    const notifiedService = new ReviewService({
+      workspace: () => mocks.workspace,
+      queue: notified,
+      onBuildChanged: async (repo, build, areas) => {
+        broadcast('builds:changed', await createBuildDeltaEvent(repo, build, areas))
+      }
+    })
+    ctx = { ...ctx, reviews: notified, reviewService: notifiedService } as unknown as IpcContext
     mocks.handlers.clear()
     registerReview(ctx, createHandle(ctx))
 

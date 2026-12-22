@@ -23,6 +23,7 @@ export function statusBlock(md: string): string {
 
 /** md with `gist` added at the end of the log section (the `## … log` heading), or in a new one at the end. */
 export function appendGist(md: string, gist: string): string {
+  if (/^##\s+Status\b/im.test(gist)) throw new Error('the gist would change the Status block')
   const lines = md.split(/\r?\n/)
   const nl = md.includes('\r\n') ? '\r\n' : '\n'
   const log = lines.findIndex((l) => /^##\s.*\blog\b/i.test(l))
@@ -93,26 +94,27 @@ export async function nextRound(repo: string, build: string): Promise<number> {
   return Math.max(0, ...ns) + 1
 }
 
-const saveQueues = new Map<string, Promise<unknown>>()
+const designQueues = new Map<string, Promise<unknown>>()
 
-function serializeSave<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = saveQueues.get(key) ?? Promise.resolve()
+/** Serializes concurrent DESIGN.md and review round mutations for the same build directory. */
+export function serializeDesignOp<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = designQueues.get(key) ?? Promise.resolve()
   const run = prev.then(fn)
   const tail = run.then(
     () => undefined,
     () => undefined
   )
   const cleanup = tail.then(() => {
-    if (saveQueues.get(key) === cleanup) saveQueues.delete(key)
+    if (designQueues.get(key) === cleanup) designQueues.delete(key)
   })
-  saveQueues.set(key, cleanup)
+  designQueues.set(key, cleanup)
   return run
 }
 
 /** Writes the round file (numbered here, not by the caller) and the DESIGN.md gist. */
 export async function saveRound(repo: string, input: ReviewRound): Promise<SavedRound> {
   const dir = buildDir(repo, input.build)
-  return serializeSave(dir, async () => {
+  return serializeDesignOp(dir, async () => {
     const prefix = posix.join('builds', input.build) + '/'
     const r = ReviewRoundSchema.parse({ ...input, round: await nextRound(repo, input.build) })
     for (const p of [
@@ -172,6 +174,21 @@ export class ReviewQueue {
   }
 }
 
+/** Appends one process-log entry to DESIGN.md under the build's per-build serialization lock. */
+export async function appendDesignEntry(
+  repo: string,
+  build: string,
+  entry: string
+): Promise<string> {
+  const dir = buildDir(repo, build)
+  return serializeDesignOp(dir, async () => {
+    const file = join(dir, 'DESIGN.md')
+    const md = await readFile(file, 'utf8').catch(() => `# ${build}\n`)
+    writeAtomic(file, appendGist(md, entry))
+    return posix.join('builds', build, 'DESIGN.md')
+  })
+}
+
 /** The user's Edit of DESIGN.md: refused if the agent changed the file since `base` was read, or if the
  *  edit touches the Status block. */
 export async function writeDesign(
@@ -180,11 +197,14 @@ export async function writeDesign(
   base: string,
   md: string
 ): Promise<void> {
-  const file = join(buildDir(repo, build), 'DESIGN.md')
-  const now = await readFile(file, 'utf8').catch(() => '')
-  if (now !== base)
-    throw new Error('DESIGN.md changed on disk since you started editing: reload it first.')
-  if (statusBlock(md).trimEnd() !== statusBlock(base).trimEnd())
-    throw new Error('The Status block is the agent’s: put it back as it was.')
-  writeAtomic(file, md)
+  const dir = buildDir(repo, build)
+  return serializeDesignOp(dir, async () => {
+    const file = join(dir, 'DESIGN.md')
+    const now = await readFile(file, 'utf8').catch(() => '')
+    if (now !== base)
+      throw new Error('DESIGN.md changed on disk since you started editing: reload it first.')
+    if (statusBlock(md).trimEnd() !== statusBlock(base).trimEnd())
+      throw new Error('The Status block is the agent’s: put it back as it was.')
+    writeAtomic(file, md)
+  })
 }

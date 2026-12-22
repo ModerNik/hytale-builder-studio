@@ -7,6 +7,7 @@ import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
 import { parseBuildSheetPath, parseBuildVersionPath } from '../workspace/projects'
 
 function allowedHosts(port: number): Set<string> {
@@ -19,6 +20,10 @@ export interface McpDeps {
   status(): unknown
   versions(build: string): Promise<string[]> // repo-relative .prefab.json or .lpf paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
+  requestReview?(
+    req: { build: string; question: string; variants: string[]; parts: string[] },
+    signal?: AbortSignal
+  ): Promise<SavedRound | null>
   logRound(build: string, markdown: string): Promise<void>
 }
 
@@ -86,24 +91,22 @@ export function handlers(d: McpDeps): {
       { build, question, variants, parts }: Args<'request_review'>,
       signal?: AbortSignal
     ): Promise<Result> {
-      const have = await d.versions(build)
-      const paths = variants.map((v) =>
-        v.includes('/')
-          ? v
-          : (have.find(
-              (p) =>
-                p === `builds/${build}/out/${v}.prefab.json` || p === `builds/${build}/out/${v}.lpf`
-            ) ?? `builds/${build}/out/${v}.prefab.json`)
-      )
-      const missing = paths.filter((p) => !have.includes(p))
-      if (missing.length) throw new Error(`not in builds/${build}/out: ${missing.join(', ')}`)
-      const saved = await d.ask({ build, question, variants: paths, parts: parts ?? [] }, signal)
+      const saved = d.requestReview
+        ? await d.requestReview({ build, question, variants, parts: parts ?? [] }, signal)
+        : await d.ask(
+            {
+              build,
+              question,
+              variants: resolveReviewVariants(build, variants, await d.versions(build)),
+              parts: parts ?? []
+            },
+            signal
+          )
       return text(saved ? { path: saved.path, round: saved.round } : 'declined')
     },
     async log_round({ build, markdown }: Args<'log_round'>): Promise<Result> {
-      if (!/^###\s/.test(markdown.trimStart()))
-        throw new Error('markdown must start with a "### " heading')
-      await d.logRound(build, markdown.trim())
+      const trimmed = assertRoundHeading(markdown)
+      await d.logRound(build, trimmed)
       return text(`appended to builds/${build}/DESIGN.md`)
     }
   }

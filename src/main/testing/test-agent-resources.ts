@@ -6,6 +6,7 @@ import { VariantService } from '../agent/variants'
 import { createManualClock, type ManualReplayClock } from '../agent/replay-clock'
 import type { ReplayConfig, ReplaySpec } from '../agent/replay-proxy'
 import { buildSyntheticPrefabJson } from '../agent/replay-agent'
+import { ReviewService } from '../services/review-service'
 import { ReviewQueue } from '../workspace/review'
 
 /** Unit tests use a minimal resource contract, without a private engine distribution. */
@@ -54,6 +55,7 @@ export interface ReplayHarness {
   agent: ProviderAgent
   variants: VariantService
   reviews: ReviewQueue
+  reviewService: ReviewService
   events: { channel: string; payload: unknown }[]
   variantEvents: { channel: string; payload: unknown }[]
   rules: { build: string; rule: string }[]
@@ -97,6 +99,10 @@ export function createReplayHarness(
   const variantEvents: { channel: string; payload: unknown }[] = []
   const rules: { build: string; rule: string }[] = []
   const reviews = new ReviewQueue(() => {})
+  const reviewService = new ReviewService({
+    workspace: () => workspace,
+    queue: reviews
+  })
   const replay: ReplayConfig = {
     spec: options?.spec ?? 'default',
     clock,
@@ -121,10 +127,13 @@ export function createReplayHarness(
       tools: {
         show: async () => {},
         sheet: async () => {},
-        status: () => ({ tab: 'workspace' }),
-        versions: async () => [],
-        ask: (req, signal) => reviews.ask(req, signal),
-        logRound: async () => {}
+        status: () => ({ tab: 'workspace', reviews: reviewService.pendingReviews() }),
+        versions: (build) => reviewService.listVersions(build),
+        ask: (req, signal) => reviewService.askReview(req, signal),
+        requestReview: (req, signal) => reviewService.requestReview(req, signal),
+        logRound: async (build, markdown) => {
+          await reviewService.logRound({ build, markdown })
+        }
       }
     },
     join(root, 'providers'),
@@ -148,6 +157,7 @@ export function createReplayHarness(
     agent,
     variants,
     reviews,
+    reviewService,
     events,
     variantEvents,
     rules,

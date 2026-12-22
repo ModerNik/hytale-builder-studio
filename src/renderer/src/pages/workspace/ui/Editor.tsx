@@ -243,8 +243,9 @@ function EditNotice({
 }: {
   blocked: NonNullable<BlockEditor['blocked']>
   onShowNewest: () => void
-}): ReactElement | null {
-  if (blocked === 'no-version') return null
+}): ReactElement {
+  if (blocked === 'no-version')
+    return <p className="text-fg-secondary">Select a version to edit its blocks.</p>
   if (blocked === 'loading') return <LoadingState label="Loading blocks" rows={3} />
   if (blocked === 'no-tools')
     return <SetupHint text="Editing blocks needs the build tools." section="tools" />

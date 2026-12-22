@@ -75,7 +75,8 @@ function useSetupToast(missing: Issue[] | null): void {
           onDismiss={dismiss}
         />
       ),
-      { id: 'setup-notice', duration: Infinity, onDismiss: dismiss }
+      // bottom-left: it stays until dismissed, and the usual bottom-right corner is the Chat composer
+      { id: 'setup-notice', duration: Infinity, onDismiss: dismiss, position: 'bottom-left' }
     )
     // keyed on the issue list: a re-render with the same issues keeps the toast as it is
     // eslint-disable-next-line react-hooks/exhaustive-deps

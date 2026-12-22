@@ -1,8 +1,9 @@
-import { memo, type ReactElement } from 'react'
+import { memo, useMemo, type ReactElement } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/shared/lib/utils'
 import { Link } from '@/shared/ui/primitives/link'
+import { splitStreamingMarkdownBlocks } from './markdown-blocks'
 import '@/shared/ui/common/composites.css'
 
 const GFM = [remarkGfm]
@@ -23,27 +24,56 @@ const LINKS: Components = {
     )
 }
 
+const MarkdownBlock = memo(function MarkdownBlock({
+  content,
+  components
+}: {
+  content: string
+  components: Components
+}): ReactElement {
+  return (
+    <Markdown remarkPlugins={GFM} components={components}>
+      {content}
+    </Markdown>
+  )
+})
+
 /**
  * Markdown in the kit's prose styles. docs: DESIGN.md and help pages; chat: assistant replies and plans;
  * log: design-log rounds and other dense notes. Memoised, so a streaming transcript only re-parses the
- * message that changed.
+ * message (and open block) that changed.
  */
 export const Prose = memo(function Prose({
   children,
   variant = 'chat',
+  streaming = false,
   components,
   className
 }: {
   children: string
   variant?: keyof typeof VARIANT
+  streaming?: boolean
   components?: Components
   className?: string
 }): ReactElement {
+  const mergedComponents = useMemo(
+    () => (components ? { ...LINKS, ...components } : LINKS),
+    [components]
+  )
+  const blocks = useMemo(
+    () => (streaming ? splitStreamingMarkdownBlocks(children) : null),
+    [streaming, children]
+  )
+
   return (
     <div className={cn('prose', VARIANT[variant], className)}>
-      <Markdown remarkPlugins={GFM} components={components ? { ...LINKS, ...components } : LINKS}>
-        {children}
-      </Markdown>
+      {blocks ? (
+        blocks.map((block, index) => (
+          <MarkdownBlock key={index} content={block} components={mergedComponents} />
+        ))
+      ) : (
+        <MarkdownBlock content={children} components={mergedComponents} />
+      )}
     </div>
   )
 })

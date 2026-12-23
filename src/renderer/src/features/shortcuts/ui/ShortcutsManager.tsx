@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import { AlertTriangle, RotateCcw, Search } from 'lucide-react'
-import { cn } from '@/shared/lib/utils'
 import { useCommandList, type ShortcutOverrides } from '@/shared/lib/commands'
 import { formatKeysText } from '@/shared/lib/keys'
 import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
+import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { SettingsPanel, SettingsSection } from '@/entities/settings/ui/Settings'
@@ -106,34 +106,29 @@ export function ShortcutsManager({
           onClear={() => setQuery('')}
           className="min-w-56 flex-1"
         />
-        <div role="group" aria-label="Filter shortcuts" className="flex items-center gap-1">
-          <FilterChip active={activeFilter === 'all'} onClick={() => setFilter('all')}>
-            All ({commands.length})
-          </FilterChip>
-          <FilterChip
-            active={activeFilter === 'customized'}
-            disabled={customizedCount === 0}
-            onClick={() => setFilter('customized')}
-          >
-            Customized{customizedCount > 0 ? ` (${customizedCount})` : ''}
-          </FilterChip>
-          {conflictCount > 0 && (
-            <FilterChip
-              active={activeFilter === 'conflicts'}
-              tone="warning"
-              onClick={() => setFilter('conflicts')}
-            >
-              <AlertTriangle aria-hidden="true" className="size-3.5" />
-              Conflicts ({conflictCount})
-            </FilterChip>
-          )}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={disabled || customizedCount === 0}
-          onClick={onResetAll}
+        <SegmentedControl
+          aria-label="Filter shortcuts"
+          value={activeFilter}
+          onValueChange={(v) => setFilter(v as FilterMode)}
         >
+          <SegmentedControlItem value="all" className="flex-none">
+            All <FilterCount n={commands.length} />
+          </SegmentedControlItem>
+          <SegmentedControlItem
+            value="customized"
+            disabled={customizedCount === 0}
+            className="flex-none"
+          >
+            Customized {customizedCount > 0 && <FilterCount n={customizedCount} />}
+          </SegmentedControlItem>
+          {conflictCount > 0 && (
+            <SegmentedControlItem value="conflicts" className="flex-none">
+              <AlertTriangle aria-hidden="true" className="text-warning-text" />
+              Conflicts <FilterCount n={conflictCount} />
+            </SegmentedControlItem>
+          )}
+        </SegmentedControl>
+        <Button variant="outline" disabled={disabled || customizedCount === 0} onClick={onResetAll}>
           <RotateCcw aria-hidden="true" />
           Reset all
         </Button>
@@ -221,9 +216,9 @@ export function ShortcutsManager({
                           </span>
                           {onUnbindConflicts && !disabled && (
                             <Button
-                              size="sm"
+                              size="xs"
                               variant="ghost"
-                              className="h-6 px-2 text-xs text-warning-text hover:bg-warning-subtle"
+                              className="text-xs text-warning-text hover:bg-warning-subtle"
                               onClick={() => onUnbindConflicts(conflicts.map((c) => c.commandId))}
                             >
                               Unbind other
@@ -243,38 +238,6 @@ export function ShortcutsManager({
   )
 }
 
-function FilterChip({
-  active,
-  disabled,
-  tone = 'neutral',
-  onClick,
-  children
-}: {
-  active: boolean
-  disabled?: boolean
-  tone?: 'neutral' | 'warning'
-  onClick: () => void
-  children: React.ReactNode
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'inline-flex h-(--density-control-sm) items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-fast ease-standard',
-        tone === 'warning'
-          ? active
-            ? 'border-warning-border bg-warning-subtle text-warning-text'
-            : 'border-warning-border/60 bg-transparent text-warning-text can-hover:hover:bg-warning-subtle/50'
-          : active
-            ? 'border-border-strong bg-surface-active text-fg'
-            : 'border-border-subtle bg-transparent text-fg-secondary can-hover:hover:bg-surface-hover',
-        'disabled:pointer-events-none disabled:opacity-45'
-      )}
-    >
-      {children}
-    </button>
-  )
+function FilterCount({ n }: { n: number }): ReactElement {
+  return <span className="text-fg-muted tabular-nums">{n}</span>
 }

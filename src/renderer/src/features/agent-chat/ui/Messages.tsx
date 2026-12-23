@@ -321,7 +321,7 @@ export function MessageBubble({
         className
       )}
     >
-      <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-2xl rounded-br-xs bg-surface-active px-3 py-2">
+      <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-2xl bg-surface-active px-3 py-2">
         <span className="sr-only">You said:</span>
         <div className="min-w-0 max-w-full break-words whitespace-pre-wrap select-text">
           {children}
@@ -335,13 +335,9 @@ export function MessageBubble({
         ) : null}
       </div>
       {(hasActions || timestamp !== undefined) && (
-        <div className="flex items-center gap-1">
+        <div className="-mb-3 flex items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100">
           {hasActions && (
-            <div
-              role="toolbar"
-              aria-label="Message actions"
-              className="flex items-center gap-0.5 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100"
-            >
+            <div role="toolbar" aria-label="Message actions" className="flex items-center gap-0.5">
               {onEdit && (
                 <IconAction
                   size="xs"
@@ -388,35 +384,70 @@ export function AssistantMessage({
   streaming = false,
   timestamp,
   copyable = true,
+  footer = true,
   className
 }: {
   children: string
   streaming?: boolean
   timestamp?: number
   copyable?: boolean
+  /** Off between tool calls: Copy then floats over the text on hover instead of taking a row. */
+  footer?: boolean
   className?: string
 }): ReactElement {
-  const showFooter = !streaming && (copyable || timestamp !== undefined)
   return (
     <div
       aria-busy={streaming || undefined}
-      className={cn('group/assistant flex min-w-0 flex-col', className)}
+      className={cn('group/assistant relative flex min-w-0 flex-col', className)}
     >
       <Prose variant="chat" streaming={streaming}>
         {children}
       </Prose>
-      {showFooter && (
-        <div className="mt-1 flex items-center gap-1">
-          {copyable && (
-            <CopyButton
-              size="xs"
-              text={children}
-              label="Copy reply"
-              className="opacity-65 transition-opacity duration-(--dur-fast) group-focus-within/assistant:opacity-100 group-hover/assistant:opacity-100 pointer-coarse:opacity-100"
-            />
-          )}
-          <MessageTimestamp timestamp={timestamp} />
-        </div>
+      {!streaming && footer && (copyable || timestamp !== undefined) && (
+        <TurnFooter copy={copyable ? children : undefined} timestamp={timestamp} />
+      )}
+      {!streaming && !footer && copyable && (
+        <CopyButton
+          size="xs"
+          text={children}
+          label="Copy reply"
+          className="absolute -top-1 right-0 bg-surface-overlay opacity-0 shadow-sm focus-visible:opacity-100 group-hover/assistant:opacity-100 pointer-coarse:hidden"
+        />
+      )}
+    </div>
+  )
+}
+
+/** One per turn, under its last reply: Copy, then how long it worked or, without that, when it ended. */
+export function TurnFooter({
+  copy,
+  label,
+  detail,
+  timestamp
+}: {
+  copy?: string
+  label?: string
+  detail?: string
+  timestamp?: number
+}): ReactElement {
+  return (
+    <div className="mt-1 flex min-h-6 items-center gap-1">
+      {copy && <CopyButton size="xs" text={copy} label="Copy reply" className="text-fg-muted" />}
+      {label ? (
+        <Tip
+          label={[detail, timestamp !== undefined && formatFullDateTime(timestamp)]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          <span
+            tabIndex={0}
+            className="focus-ring cursor-default rounded-sm px-1 text-xs text-fg-muted tabular-nums"
+          >
+            {label}
+          </span>
+        </Tip>
+      ) : (
+        <MessageTimestamp timestamp={timestamp} />
       )}
     </div>
   )

@@ -159,13 +159,15 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
     <Toolbar
       label="Review"
       mode="wrap"
-      className="shrink-0 border-b border-border-subtle px-2 py-1"
+      className="shrink-0 border-b border-border-subtle px-2 py-1.5"
       groups={[
         {
           id: 'back',
           label: 'Navigation',
           overflow: null,
-          content: <IconButton icon={ArrowLeft} label="Back to Workspace" onClick={back} />
+          content: (
+            <IconButton size="sm" icon={ArrowLeft} label="Back to Workspace" onClick={back} />
+          )
         },
         {
           id: 'view',
@@ -242,6 +244,7 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
             {files.length > 1 && (
               <span className="flex items-center gap-1 text-sm tabular-nums text-fg-secondary">
                 <IconButton
+                  size="sm"
                   icon={ChevronLeft}
                   label="Previous variant"
                   disabled={page === 0}
@@ -249,6 +252,7 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
                 />
                 {Math.min(page, files.length - 1) + 1} of {files.length}
                 <IconButton
+                  size="sm"
                   icon={ChevronRight}
                   label="Next variant"
                   disabled={page >= files.length - 1}
@@ -259,7 +263,7 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
             <DropdownMenu>
               <Tip label="More: Decline, Discard draft, Saved reviews">
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="More">
+                  <Button variant="ghost" size="icon-sm" aria-label="More">
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>

@@ -29,6 +29,7 @@ import type {
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
 import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
+import { endsTurn, turnFooterLabel } from '@/features/agent-chat/model/turns'
 import { isJobTool, type TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
 import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
 import type { BuildVersion } from '@/entities/build/model/workspace'
@@ -57,6 +58,7 @@ import {
   AssistantMessage,
   MessageBubble,
   SystemNote,
+  TurnFooter,
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
@@ -608,7 +610,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         onKeyDown={handleKeyDown}
         className="focus-ring min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
-        <div className="mx-auto flex max-w-[68ch] min-w-0 flex-col gap-3 px-3 py-4 wrap-anywhere">
+        <div className="mx-auto flex min-h-full max-w-[68ch] min-w-0 flex-col gap-3 px-3.5 pt-4 pb-3 wrap-anywhere">
           {(hasOlderHistory || loadingOlderHistory) && (
             <div className="flex justify-center">
               <Button
@@ -646,7 +648,14 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
                   }}
                   className="min-w-0"
                 >
-                  <RowItem item={seg.row.item} ctx={renderCtx} />
+                  <RowItem
+                    item={seg.row.item}
+                    ctx={renderCtx}
+                    around={{
+                      previous: projected.rows[seg.index - 1]?.item,
+                      next: projected.rows[seg.index + 1]?.item
+                    }}
+                  />
                 </div>
               ))}
               {virtualWindow.spacerAfter > 0 && (
@@ -713,7 +722,16 @@ function NestedItems({ parentId, ctx }: { parentId: string; ctx: RenderContext }
   return nested.map((item) => <RowItem key={item.id} item={item} ctx={ctx} />)
 }
 
-function RowItem({ item: i, ctx }: { item: Item; ctx: RenderContext }): ReactElement | null {
+function RowItem({
+  item: i,
+  ctx,
+  around
+}: {
+  item: Item
+  ctx: RenderContext
+  /** A top-level row's neighbours; a subagent's own steps have none. */
+  around?: { previous?: Item; next?: Item }
+}): ReactElement | null {
   const {
     fileUrl,
     onImplementPlan,
@@ -743,6 +761,21 @@ function RowItem({ item: i, ctx }: { item: Item; ctx: RenderContext }): ReactEle
         {i.text}
       </MessageBubble>
     )
+  const ended = turnFooterLabel(i)
+  if (ended !== undefined) {
+    const reply = around?.previous?.kind === 'text' ? around.previous : undefined
+    if (!ended && !reply) return null
+    return (
+      <div className="-mt-3">
+        <TurnFooter
+          copy={reply?.text}
+          label={ended}
+          detail={i.kind === 'note' ? i.text : undefined}
+          timestamp={reply?.timestamp}
+        />
+      </div>
+    )
+  }
   if (i.kind === 'note')
     return <SystemNote tone={i.error ? 'error' : 'neutral'}>{i.text}</SystemNote>
   if (i.kind === 'text' && i.plan && !i.live) {
@@ -764,7 +797,11 @@ function RowItem({ item: i, ctx }: { item: Item; ctx: RenderContext }): ReactEle
   }
   if (i.kind === 'text')
     return (
-      <AssistantMessage streaming={i.live} timestamp={i.timestamp}>
+      <AssistantMessage
+        streaming={i.live}
+        timestamp={i.timestamp}
+        footer={!!around && endsTurn(around.next, !!working)}
+      >
         {i.text}
       </AssistantMessage>
     )
@@ -792,6 +829,13 @@ function RowItem({ item: i, ctx }: { item: Item; ctx: RenderContext }): ReactEle
       >
         <NestedItems parentId={i.id} ctx={ctx} />
       </SubagentCard>
+    )
+  // rows of one run of calls sit flush: the negative margin takes back the transcript's row gap
+  if (around && !isJobTool(i) && !isBuildRun(i.input))
+    return (
+      <div className="-my-1.5">
+        <ToolItem t={i} {...ctx} />
+      </div>
     )
   return <ToolItem t={i} {...ctx} />
 }

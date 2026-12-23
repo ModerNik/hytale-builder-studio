@@ -7,16 +7,16 @@ export const meta = { group: 'Code', title: 'Diff view and prose' }
 
 const BEFORE = `def build(c: Canvas) -> None:
     with c.op("keep"):
-        c.box((0, 0, 0), (15, 18, 15), b.stone_bricks, hollow=True)
+        c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick, hollow=True)
     with c.op("keep/roof"):
-        c.cone((7, 19, 7), radius=9, height=6, block=b.spruce_planks)
+        c.cone((7, 19, 7), radius=9, height=6, block=b.Wood_Softwood_Planks)
 `
 const AFTER = `def build(c: Canvas) -> None:
     with c.op("keep"):
-        c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)
-        c.ring(y=22, radius=8, block=b.cobblestone_wall)
+        c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)
+        c.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)
     with c.op("keep/roof"):
-        c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks, stairs=b.dark_oak_stairs)
+        c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Darkwood_Planks, stairs=b.Wood_Darkwood_Stairs)
 `
 
 const DOCS = `# Stone watchtower
@@ -29,7 +29,7 @@ const DOCS = `# Stone watchtower
 ## Brief
 
 A four-storey watchtower on the north ridge with a gatehouse facing the river. Stone bricks below,
-dark oak above, and a [lantern](https://hytale.fandom.com/wiki/Lantern) at every landing.
+darkwood above, and a [lantern](https://hytale.fandom.com/wiki/Lantern) at every landing.
 
 | Part | Blocks | Approved |
 |---|---:|---|
@@ -39,15 +39,15 @@ dark oak above, and a [lantern](https://hytale.fandom.com/wiki/Lantern) at every
 > Keep the silhouette readable from spawn, about 200 blocks away.
 `
 
-const CHAT = `I raised the keep to **22 blocks** and swapped the roof to dark oak with stairs on the eaves.
+const CHAT = `I raised the keep to **22 blocks** and swapped the roof to darkwood with stairs on the eaves.
 
-1. \`keep\`: walls 18 → 22, a cobblestone wall ring on top
-2. \`keep/roof\`: height 6 → 8, \`dark_oak_planks\` with \`dark_oak_stairs\`
+1. \`keep\`: walls 18 → 22, a cobble wall ring on top
+2. \`keep/roof\`: height 6 → 8, \`Wood_Darkwood_Planks\` with \`Wood_Darkwood_Stairs\`
 
 Lint after the change:
 
 \`\`\`
-gravity 2, halves 1
+support 2, filler_broken 1
 \`\`\`
 
 Want me to fix the two falling blocks next?`

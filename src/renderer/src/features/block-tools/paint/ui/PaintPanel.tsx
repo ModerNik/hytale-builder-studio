@@ -37,8 +37,8 @@ export function PaintPanel({
         {(id) => <Toggle id={id} checked={o.keep} onChange={(keep) => onChange({ keep })} />}
       </Row>
       <Hint>
-        Surface only skips blocks with no air beside them. Keep shape turns oak stairs into spruce
-        stairs facing the same way.
+        Surface only skips blocks with no air beside them. Keep shape turns hardwood stairs into
+        softwood stairs facing the same way.
       </Hint>
     </Rows>
   )

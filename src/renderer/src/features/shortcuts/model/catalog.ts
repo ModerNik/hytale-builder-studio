@@ -47,7 +47,7 @@ export const SCOPE_LABELS: Record<CommandScope, string> = {
   viewer: '3D View',
   editor: 'Editor',
   review: 'Review',
-  site: 'Site',
+  site: 'Location',
   agent: 'Chat',
   'design-log': 'Design log'
 }
@@ -303,7 +303,7 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
   },
   {
     id: panelCommandId('site-inspector'),
-    label: 'Toggle Site inspector panel',
+    label: 'Toggle Location panel',
     category: 'Panels',
     scope: 'site',
     defaultKeys: 'Ctrl+I',
@@ -352,27 +352,19 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     keywords: ['screen', 'variants']
   },
   {
-    id: screenCommandId('ship'),
-    label: 'Go to Export',
+    id: screenCommandId('site'),
+    label: 'Go to Location',
     category: 'Screens',
     scope: 'build',
     defaultKeys: 'Ctrl+4',
-    keywords: ['screen', 'export', 'ship']
-  },
-  {
-    id: screenCommandId('site'),
-    label: 'Go to Site',
-    category: 'Screens',
-    scope: 'build',
-    defaultKeys: 'Ctrl+5',
-    keywords: ['screen', 'site']
+    keywords: ['screen', 'location', 'site']
   },
   {
     id: screenCommandId('refs'),
     label: 'Go to References',
     category: 'Screens',
     scope: 'build',
-    defaultKeys: 'Ctrl+6',
+    defaultKeys: 'Ctrl+5',
     keywords: ['screen', 'refs', 'references']
   },
   {
@@ -380,8 +372,16 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     label: 'Go to Design log',
     category: 'Screens',
     scope: 'build',
-    defaultKeys: 'Ctrl+7',
+    defaultKeys: 'Ctrl+6',
     keywords: ['screen', 'design', 'log']
+  },
+  {
+    id: screenCommandId('ship'),
+    label: 'Go to Export',
+    category: 'Screens',
+    scope: 'build',
+    defaultKeys: 'Ctrl+7',
+    keywords: ['screen', 'export', 'ship']
   },
 
   // View

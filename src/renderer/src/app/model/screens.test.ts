@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { COMMAND_CATALOG } from '@/features/shortcuts/model/catalog'
+import { screenCommandId } from '@/shared/lib/commands'
 import { BUILD_SCREENS, hasChatDock, type BuildScreen } from './screens'
 
 describe('hasChatDock', () => {
@@ -56,4 +58,11 @@ describe('hasChatDock', () => {
     ])
     expect(BUILD_SCREENS.filter((s) => s.group === 'export').map((s) => s.id)).toEqual(['ship'])
   })
+})
+
+it('lists the keys each tab is bound to by position in Settings → Keyboard shortcuts', () => {
+  const listed = BUILD_SCREENS.map(
+    (s) => COMMAND_CATALOG.find((c) => c.id === screenCommandId(s.id))?.defaultKeys
+  )
+  expect(listed).toEqual(BUILD_SCREENS.map((_, i) => `Ctrl+${i + 1}`))
 })

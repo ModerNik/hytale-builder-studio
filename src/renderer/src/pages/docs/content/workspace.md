@@ -66,7 +66,7 @@ drafts and exports use the new patchline. Existing drafts keep theirs.
 | -------------------------------- | ----------------------------------------------------------------------------- |
 | `DESIGN.md` `## 1. Brief (date)` | The **Brief** form in the Agent panel                                         |
 | `DESIGN.md` `### Round N` gists  | **Review → Save and send**, and the assistant's `log_round` tool (asks first) |
-| `DESIGN.md` results table        | The **Export** checklist                                                      |
+| `DESIGN.md` results table        | **Export**, after it saves                                                    |
 | `review/round_N.json`            | **Review**                                                                    |
 | `refs/`                          | The **References** board                                                      |
 | `project.json`                   | **New build** and **Rename**                                                  |
@@ -102,8 +102,9 @@ if there is none. Hytale Builder Studio:
 - never resets a repository, inherits a parent repository, or changes your global Git identity;
 - adds its exclusions to `.git/info/exclude`, not your `.gitignore`, so `out/`, caches, `.venv/`,
   `assets/`, `.claude/`, `.codex/` and `.env*` stay untracked;
-- commits only one build folder at a time, after showing `git status` and an editable message
-  (**Export → Git commit**), and never pushes.
+- commits only the exported build's folder, at the end of each [Export](review-and-export.md#export),
+  with the message `<name>: ship <version>`, and never pushes. If Git isn't set up, Export still
+  saves the prefab and skips the commit.
 
 **Settings → Build tools** can fill a missing workspace-local commit identity (name and email). Global
 configuration and credentials are left alone. **Initialize workspace Git** retries setup after Git is

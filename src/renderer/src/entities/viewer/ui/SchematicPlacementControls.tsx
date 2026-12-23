@@ -35,6 +35,7 @@ export function SchematicPlacementControls({
           {axes.map(([axis, color], i) => (
             <Field key={axis} label={<span className={color}>{axis}</span>}>
               <NumberField
+                size="sm"
                 value={position[i]}
                 min={-2147483648}
                 max={2147483647}

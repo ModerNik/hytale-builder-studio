@@ -22,7 +22,7 @@ export const EXPORT_FORMAT_INFO: Record<ExportFormat, ExportFormatInfo> = {
     id: 'prefab.json',
     extension: '.prefab.json',
     label: 'Prefab JSON',
-    description: 'v8 JSON · Default for builds under 300k blocks'
+    description: 'v8 JSON · Default, for builds under 300k blocks'
   },
   lpf: {
     id: 'lpf',

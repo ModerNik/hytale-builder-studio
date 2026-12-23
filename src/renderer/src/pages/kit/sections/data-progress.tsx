@@ -4,7 +4,7 @@ import { Field } from '@/shared/ui/primitives/field'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { SplitView } from '@/shared/ui/layout/SplitView'
 import { Checklist, ChecklistRow, Stepper, Timeline, type Step } from '@/shared/ui/data/progress'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Timeline, stepper and checklist' }
@@ -36,15 +36,15 @@ const EXPORT = [
     status: 'done',
     detail: 'engine bridge ready · tools ok'
   },
-  { n: 2, label: 'Lint zero', status: 'failed', detail: '3 problems: gravity 2, halves 1' },
+  { n: 2, label: 'Lint zero', status: 'failed', detail: '3 problems: support 2, filler_broken 1' },
   { n: 3, label: 'Full build', status: 'running', detail: '<cache>/ship/stone_watchtower/' },
   { n: 5, label: 'Bill of materials', status: 'warning', detail: '2 rare blocks' }
 ] as const
 const FOUND: Record<number, string> = {
   1: 'Engine bridge answered in 0.4s. Python 3.12, prefab writer ok.',
-  2: 'gravity: sand at 12 64 -3 and 13 64 -3 has air under it. halves: one slab faces the wrong way.',
+  2: 'support: 12 64 -3 and 13 64 -3 have nothing under them. filler_broken: one door is missing its top half.',
   3: 'Building 4 of 7 modules… 18,204 blocks so far.',
-  5: 'lodestone ×4 and sculk_catalyst ×1 are rare in survival; the BOM marks them.'
+  5: '2 blocks are outside the palette; the BOM marks them.'
 }
 
 function ChecklistWithDetail(): ReactElement {
@@ -200,7 +200,7 @@ export default function DataProgress(): ReactElement {
                 n={2}
                 label="Lint zero"
                 status="failed"
-                detail="3 problems: gravity 2, halves 1"
+                detail="3 problems: support 2, filler_broken 1"
                 action={
                   <Button size="xs" variant="outline">
                     Show checks
@@ -218,7 +218,7 @@ export default function DataProgress(): ReactElement {
                 n={5}
                 label="Bill of materials"
                 status="warning"
-                detail="2 rare blocks: lodestone, sculk_catalyst"
+                detail="2 blocks outside the palette"
               />
               <ChecklistRow
                 n={7}

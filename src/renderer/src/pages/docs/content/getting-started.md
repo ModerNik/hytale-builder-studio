@@ -10,11 +10,12 @@
 | A workspace folder                         | Where your builds, references and reviews are kept                                         | Yes          |
 | Hytale (`Assets.zip`, release/pre-release) | Block catalog, textures and `.blockymodel` geometry for the 3D view and previews           | For textures |
 | An export destination                      | World `prefabs/`, Asset Pack `Server/Prefabs/`, or custom folder (`.prefab.json` / `.lpf`) | For export   |
-| Claude, Codex, Antigravity or Ollama                    | An AI assistant that drafts and revises builds                                             | No           |
+| Claude, Codex, Antigravity or Ollama       | An AI assistant that drafts and revises builds                                             | No           |
 
 ## Install
 
-1. Download `hytale-builder-studio-<version>-setup.exe` from the latest release.
+1. Download `hytale-builder-studio-<version>-setup.exe` from the newest release on
+   [GitHub Releases](https://github.com/ModerNik/hytale-builder-studio/releases).
 2. Run it. It installs per user into `%LOCALAPPDATA%\Programs\hytale-builder-studio`, with no admin prompt, and
    adds a Start menu entry and a desktop shortcut named **Hytale Builder Studio**.
 3. The installer is not code-signed, so Windows SmartScreen warns once: choose **More info → Run anyway**.
@@ -32,7 +33,7 @@ Your builds and settings are kept.
 | 2. Workspace    | Keep `%APPDATA%\hytale-builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
 | 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                               | Settings → Build tools        |
 | 4. Hytale       | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                     | Settings → Hytale             |
-| 5. AI assistant | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                                       | Settings → AI assistant       |
+| 5. AI assistant | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                          | Settings → AI assistant       |
 | 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                           | —                             |
 
 ### Build tools
@@ -79,12 +80,12 @@ Details: [AI assistant](ai-assistant.md).
 4. Open the AI assistant with **Ctrl J** and describe what you want, or edit `builds/<slug>/build.py`
    yourself. Hytale Builder Studio picks up file changes automatically.
 5. When a version looks right, use **Review** to compare and give feedback, and **Export** to
-   finalize it into your Hytale world or Asset Pack.
+   build it in full and save it to your Hytale world, Asset Pack or folder.
 
 Next: [Building and viewing](building.md).
 
 ## Updates
 
-Installed copies check for a new release on launch, download it in the background, then show
+Installed copies check for a new release shortly after launch, download it in the background, then show
 **Restart to update** (a toast, and **Settings → General → Updates**). If you don't restart, the update
 installs the next time you quit. **Check now** checks on demand. Development runs never check.

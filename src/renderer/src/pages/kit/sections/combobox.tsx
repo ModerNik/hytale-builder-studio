@@ -6,7 +6,7 @@ import { Guidance, Specimen, Specimens } from '../specimen'
 export const meta = { group: 'Forms', title: 'Combobox' }
 
 const blocks: ComboboxOption[] = [
-  'Wood_Oak_Planks',
+  'Wood_Hardwood_Planks',
   'Wood_Softwood_Planks',
   'Rock_Stone_Brick',
   'Rock_Stone_Cobble',
@@ -30,7 +30,7 @@ blocks.push({
 })
 
 export default function ComboboxSection(): ReactElement {
-  const [block, setBlock] = useState<string | null>('cut_copper')
+  const [block, setBlock] = useState<string | null>('Wood_Hardwood_Planks')
   const [remote, setRemote] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<ComboboxOption[]>(blocks)

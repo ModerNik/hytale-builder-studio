@@ -1,7 +1,7 @@
 // Ship: the last steps of a build that touch things outside out/. A ship job's `full` finalizes into a staging
 // folder (HYB_PREFABS), so nothing reaches the destination until verify passes and finalize copies it.
 import { execFile } from 'child_process'
-import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
+import { constants, copyFileSync, existsSync, mkdirSync, rmSync } from 'fs'
 import { access, mkdir, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, posix, relative } from 'path'
 import { promisify } from 'util'
@@ -90,14 +90,29 @@ export async function resolveExportDestination(
   return { targetRoot }
 }
 
-/** Copies the staged final to the same sub path under `target`; refuses a file outside the staging folder. */
-export function finalizeStaged(staged: string, staging: string, target: string): string {
+/**
+ * Copies the staged final to the same sub path under `target`; refuses a file outside the staging folder.
+ * `replaceOtherFormat` removes the same prefab in the other format, as Hytale's own save does: the game loads
+ * `<name>.lpf` even when `<name>.prefab.json` is picked, so an older one would hide this export.
+ */
+export function finalizeStaged(
+  staged: string,
+  staging: string,
+  target: string,
+  replaceOtherFormat = false
+): string {
   const sub = relative(staging, staged)
   const dest = under(target, sub)
   if (!under(staging, sub) || !dest || !existsSync(staged))
     throw new Error(`${staged} is not a staged final`)
   mkdirSync(dirname(dest), { recursive: true })
   copyFileSync(staged, dest)
+  if (replaceOtherFormat) {
+    const other = dest.endsWith('.lpf')
+      ? dest.replace(/\.lpf$/, '.prefab.json')
+      : dest.replace(/\.prefab\.json$/, '.lpf')
+    if (other !== dest) rmSync(other, { force: true })
+  }
   return dest
 }
 

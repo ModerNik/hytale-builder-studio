@@ -7,7 +7,13 @@ import {
   WorkingIndicator,
   type PermitDecision
 } from '@/features/agent-chat/ui/Cards'
-import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
+import {
+  AssistantMessage,
+  MessageBubble,
+  SystemNote,
+  TurnFooter
+} from '@/features/agent-chat/ui/Messages'
+import { ThreadStarters } from '@/features/agent-chat/ui/ThreadStarters'
 import {
   JobCard,
   SubagentCard,
@@ -18,13 +24,13 @@ import { Transcript } from '@/features/agent-chat/ui/Transcript'
 import { DiffView } from '@/shared/ui/code/DiffView'
 import type { AgentQuestion, PermissionAsk, ToolOutputChunk, ToolOutputRef } from '@shared/api'
 import type { Item } from '@/features/agent-chat/model/transcript'
-import hero from '../../../../../../.github/assets/hero.svg?url'
+import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Agent', title: 'Transcript items' }
 
-const PLAN_V1 = `1. Raise the keep's walls from 18 to 22 blocks and add a cobblestone wall ring
-2. Replace the spruce roof with dark oak and stairs on the eaves
+const PLAN_V1 = `1. Raise the keep's walls from 18 to 22 blocks and add a cobble wall ring
+2. Replace the softwood roof with darkwood and stairs on the eaves
 3. Run \`build.py proto\` and send the sheet for review`
 
 const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with basalt quoins
@@ -69,7 +75,7 @@ const NOW = Date.now()
 const LAZY_LOG = Array.from(
   { length: 420 },
   (_, i) =>
-    `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 24)} · Wood_Oak_Roof=${42 + (i % 8)}`
+    `[${String(i + 1).padStart(4, '0')}] placing layer y=${i % 48} · Rock_Stone_Brick=${180 + (i % 24)} · Wood_Hardwood_Roof=${42 + (i % 8)}`
 ).join('\n')
 const LAZY_REF: ToolOutputRef = {
   id: 'kit-demo-output',
@@ -116,8 +122,8 @@ const ITEMS: Item[] = [
     name: 'Edit',
     input: {
       file_path: 'builds/stone_watchtower/build.py',
-      old_string: 'c.cone((7, 19, 7), radius=9, height=6, block=b.spruce_planks)',
-      new_string: 'c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks)'
+      old_string: 'c.cone((7, 19, 7), radius=9, height=6, block=b.Wood_Softwood_Planks)',
+      new_string: 'c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Darkwood_Planks)'
     },
     result: 'The file was updated.'
   }
@@ -223,9 +229,13 @@ export default function AgentTranscript(): ReactElement {
             </MessageBubble>
             <AssistantMessage timestamp={NOW - 4 * 60_000}>
               {
-                'I raised the keep to **22 blocks** and swapped the roof to `dark_oak_planks` with stairs on the eaves. Lint reports 2 blocks that will fall; want me to fix those next?'
+                'I raised the keep to **22 blocks** and swapped the roof to `Wood_Darkwood_Planks` with stairs on the eaves. Lint reports 2 blocks without support; want me to fix those next?'
               }
             </AssistantMessage>
+            <AssistantMessage footer={false}>
+              A reply between tool calls has no footer; hover it for Copy.
+            </AssistantMessage>
+            <TurnFooter copy="Done." label="Worked for 48s" detail="done in 48.2 s · 12 turns" />
             <SystemNote tone="error">The session ended: claude exited with code 1</SystemNote>
           </Cell>
           <Cell label="Inline edit with build-file undo preview" className="flex flex-col gap-3">
@@ -240,7 +250,7 @@ export default function AgentTranscript(): ReactElement {
                 onCancel: () => undefined
               }}
             >
-              Swap the roof from spruce to dark oak and raise the keep by 4 blocks.
+              Swap the roof from softwood to darkwood and raise the keep by 4 blocks.
             </MessageBubble>
             <MessageBubble
               actionsDisabled
@@ -269,6 +279,28 @@ export default function AgentTranscript(): ReactElement {
         </Grid>
       </Sub>
       <Sub
+        title="ThreadStarters"
+        note="An empty thread: the brief first, then prompts that fill the composer."
+      >
+        <Grid min="22rem">
+          <Cell label="Empty thread">
+            <ThreadStarters
+              name="Stone Watchtower"
+              onBrief={() => undefined}
+              onStarter={() => undefined}
+            />
+          </Cell>
+          <Cell label="Disabled while a turn runs">
+            <ThreadStarters
+              name="Stone Watchtower"
+              disabled
+              onBrief={() => undefined}
+              onStarter={() => undefined}
+            />
+          </Cell>
+        </Grid>
+      </Sub>
+      <Sub
         title="ToolCallRow"
         note="One quiet row per call: icon, verb, gist, +/− lines, and its state. Click opens what it was given and what came back."
       >
@@ -286,18 +318,18 @@ export default function AgentTranscript(): ReactElement {
               name="Edit"
               input={{
                 file_path: 'builds/stone_watchtower/build.py',
-                old_string: 'c.box((0, 0, 0), (15, 18, 15), b.stone_bricks, hollow=True)',
+                old_string: 'c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick, hollow=True)',
                 new_string:
-                  'c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)\nc.ring(y=22, radius=8, block=b.cobblestone_wall)'
+                  'c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)\nc.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)'
               }}
               status="done"
               defaultOpen
             >
               <DiffView
                 label="build.py"
-                before={'c.box((0, 0, 0), (15, 18, 15), b.stone_bricks, hollow=True)\n'}
+                before={'c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick, hollow=True)\n'}
                 after={
-                  'c.box((0, 0, 0), (15, 22, 15), b.stone_bricks, hollow=True)\nc.ring(y=22, radius=8, block=b.cobblestone_wall)\n'
+                  'c.box((0, 0, 0), (15, 22, 15), b.Rock_Stone_Brick, hollow=True)\nc.ring(y=22, radius=8, block=b.Rock_Stone_Cobble_Wall)\n'
                 }
                 collapse={false}
               />
@@ -336,7 +368,7 @@ export default function AgentTranscript(): ReactElement {
       </Sub>
       <Sub
         title="JobCard and SubagentCard"
-        note="A build.py run as a job card with version links, block diff counts, 3D / Compare / Review / Sheet / Rewind actions, and overwritten or missing states; a subagent's own steps nest on a rail."
+        note="A build.py run as one card: version links, time, lint and block diff on the first line, 3D / Compare / Review / Sheet below, the command and its output behind the chevron; a subagent's own steps nest on a rail."
       >
         <Grid min="22rem">
           <Cell label="Finished draft with visual diff and actions">
@@ -519,8 +551,8 @@ export default function AgentTranscript(): ReactElement {
             <PermissionCard tool="Edit" subagent onDecide={() => undefined}>
               <DiffView
                 label="build.py"
-                before={'c.cone((7, 19, 7), radius=9, height=6, block=b.spruce_planks)\n'}
-                after={'c.cone((7, 23, 7), radius=9, height=8, block=b.dark_oak_planks)\n'}
+                before={'c.cone((7, 19, 7), radius=9, height=6, block=b.Wood_Softwood_Planks)\n'}
+                after={'c.cone((7, 23, 7), radius=9, height=8, block=b.Wood_Darkwood_Planks)\n'}
               />
             </PermissionCard>
           </Cell>

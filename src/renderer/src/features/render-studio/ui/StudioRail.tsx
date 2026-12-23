@@ -153,16 +153,16 @@ export function StudioRail({
       className="flex h-full min-h-0 flex-col gap-0"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-border-subtle px-3 py-2">
-        <TabsList variant="line" className="w-full justify-between">
-          <TabsTrigger value="look" className="flex-1 gap-1.5 text-sm">
+        <TabsList variant="pill" className="grid w-full grid-cols-3">
+          <TabsTrigger value="look">
             <Sparkles aria-hidden="true" className="size-3.5" />
             Look
           </TabsTrigger>
-          <TabsTrigger value="camera" className="flex-1 gap-1.5 text-sm">
+          <TabsTrigger value="camera">
             <Camera aria-hidden="true" className="size-3.5" />
             Camera
           </TabsTrigger>
-          <TabsTrigger value="export" className="flex-1 gap-1.5 text-sm">
+          <TabsTrigger value="export">
             <Download aria-hidden="true" className="size-3.5" />
             Export
           </TabsTrigger>

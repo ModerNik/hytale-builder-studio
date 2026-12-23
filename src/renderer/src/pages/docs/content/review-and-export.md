@@ -5,7 +5,7 @@
 
 ## Review
 
-Open it with **Review** in a build's header, or let the assistant open it with its `request_review`
+Open it with **Review** in a build's screen tabs (`Ctrl 2`), or let the assistant open it with its `request_review`
 tool. Review is where you tell the assistant (or yourself) what works and what doesn't.
 
 - Up to **4 versions** side by side, each with its own view and its paste position.
@@ -62,23 +62,27 @@ runs the full export automatically from a single **Export build** button.
 
 Before exporting, you can choose:
 
-- **Export format:** `.prefab.json` (Hytale v8 JSON, default for builds under 300,000 blocks) or
-  `.lpf` (Hytale v22 binary prefab, automatic for large builds ≥ 300,000 blocks).
+- **Export format:** `.prefab.json` (Hytale v8 JSON, selected by default) or `.lpf` (Hytale v22
+  binary prefab). Choose `.lpf` for large builds, from about 300,000 blocks. Drafts that large are
+  saved as `.lpf` automatically, but Export always uses the format selected here.
 - **Destination:** defaults to the target configured in **Settings → Hytale** — a **World Save**
   (`<World>/prefabs/<Build>/`, ready for Hytale's Creative Paste Tool `E`), a **Custom Asset Pack**
   (`<Mods>/<Pack>/Server/Prefabs/<Build>/`, auto-creating `manifest.json` if absent), or a
   **Custom folder**.
 
+In a world or Asset Pack, an export replaces the same build's older file in the other format, because
+Hytale loads the `.lpf` first when both exist. A custom folder keeps both.
+
 Clicking **Export build** runs six automatic stages in order; click any stage to inspect its logs or
 details:
 
-| Stage                     | What happens                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Check setup               | Verifies the engine runtime and destination folder                                                      |
-| Lint check (advisory)     | Runs enabled lint rules as non-blocking suggestions; warnings never stop export                         |
-| Build prefab              | Runs the full build and packages the chosen format into a temporary staging folder                      |
-| Verify export             | Reads the packaged prefab back through the engine bridge to confirm block count and dimensions          |
-| Save to destination       | Copies the verified prefab into the chosen world, Asset Pack, or custom folder                          |
-| Update DESIGN.md & commit | Appends the export summary table to `DESIGN.md` and commits `builds/<name>` locally if anything changed |
+| Stage                     | What happens                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Check setup               | Verifies the engine runtime and destination folder                                                                                               |
+| Lint check (advisory)     | Runs enabled lint rules as non-blocking suggestions; warnings never stop export                                                                  |
+| Build prefab              | Runs the full build and packages the chosen format into a temporary staging folder                                                               |
+| Verify export             | Reads the packaged prefab back through the engine bridge to confirm block count and dimensions                                                   |
+| Save to destination       | Copies the verified prefab into the chosen world, Asset Pack, or custom folder                                                                   |
+| Update DESIGN.md & commit | Appends the export summary table to `DESIGN.md` and commits `builds/<name>` locally if anything changed. Skips the commit when Git is not set up |
 
 Once finished, **Show in folder** opens the exported file in your file manager.

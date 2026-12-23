@@ -48,10 +48,10 @@ export const ActivityTriggerButton = forwardRef<HTMLButtonElement, ActivityTrigg
           aria-keyshortcuts={ariaKeyShortcuts(keys)}
           className={cn(
             chromeButton,
-            'relative h-[max(2rem,var(--density-control-sm))] shrink-0',
+            'relative h-(--density-control-sm) shrink-0',
             running
               ? 'gap-1.5 rounded-full border border-primary-subtle-border bg-primary-subtle px-2.5 text-xs font-medium text-primary-text can-hover:bg-primary-subtle can-hover:text-primary-text'
-              : 'min-w-[max(2rem,var(--density-control-sm))]',
+              : 'min-w-(--density-control-sm)',
             className
           )}
           {...rest}

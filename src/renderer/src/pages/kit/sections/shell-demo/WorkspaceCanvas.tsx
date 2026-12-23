@@ -106,7 +106,7 @@ export function WorkspaceCanvas({
               x="62%"
               y="58%"
               state="resolved"
-              where="v4_oak · 7 4 1 · oak_planks"
+              where="v4_hardwood · 7 4 1 · Wood_Hardwood_Planks"
               note="Too bright against the bricks."
             />
           </>

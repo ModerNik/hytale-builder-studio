@@ -37,6 +37,23 @@ describe('finalizeStaged', () => {
     writeFileSync(outside, 'y')
     expect(() => finalizeStaged(outside, staging, target)).toThrow(/not a staged final/)
   })
+
+  it.each([
+    ['keep.prefab.json', 'keep.lpf'],
+    ['keep.lpf', 'keep.prefab.json']
+  ])('exporting %s replaces an older %s only when asked, and no other file', (name, older) => {
+    const staging = tmp()
+    const target = tmp()
+    writeFileSync(join(staging, name), 'new')
+    writeFileSync(join(target, older), 'old')
+    writeFileSync(join(target, 'keep_v2.lpf'), 'other build')
+    finalizeStaged(join(staging, name), staging, target)
+    expect(existsSync(join(target, older))).toBe(true)
+    finalizeStaged(join(staging, name), staging, target, true)
+    expect(existsSync(join(target, older))).toBe(false)
+    expect(readFileSync(join(target, name), 'utf8')).toBe('new')
+    expect(existsSync(join(target, 'keep_v2.lpf'))).toBe(true)
+  })
 })
 
 describe('validateExportDir', () => {

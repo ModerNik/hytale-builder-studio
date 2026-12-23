@@ -11,7 +11,7 @@ const RAW = `# harbor_lighthouse
 - Picked: v5_copper_roof
 
 ## Round 5 · Copper roof
-Weathered cut copper for the lamp room roof; the gallery railing is dark_oak_fence.
+Copper for the lamp room roof; the gallery railing is Wood_Darkwood_Fence.
 	A very long line that does not wrap, so the raw file keeps its shape and the field scrolls sideways instead.`
 
 export default function TextareaSection(): ReactElement {

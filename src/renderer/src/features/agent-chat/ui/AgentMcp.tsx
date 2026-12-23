@@ -243,20 +243,17 @@ export function McpButton({
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label="MCP server & external agent commands">
         <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="MCP servers and connection commands"
-            className="h-(--density-control-sm) shrink-0 gap-1.5 px-2 text-xs font-medium text-fg-secondary hover:text-fg"
-          >
+          <Button variant="ghost" size="icon-sm" aria-label="MCP servers and connection commands">
             <span className="relative inline-flex">
-              <Plug aria-hidden className="size-3.5" />
+              <Plug aria-hidden />
               <span
                 aria-hidden
-                className={cn('absolute -top-0.5 -right-0.5 size-1.5 rounded-full', dotTone)}
+                className={cn(
+                  'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-surface-panel',
+                  dotTone
+                )}
               />
             </span>
-            <span className="max-sm:hidden">MCP</span>
           </Button>
         </PopoverTrigger>
       </Tip>

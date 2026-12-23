@@ -7,12 +7,7 @@ import { buildDir } from '../workspace/projects'
 import { projectSettings, resolved } from '../app/settings'
 import { configuredExportDestination, resolveActiveExportDir } from '../app/locations'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
-import {
-  commitBuild,
-  finalizeStaged,
-  resolveExportDestination,
-  validateExportDir
-} from '../workspace/ship'
+import { commitBuild, finalizeStaged, resolveExportDestination } from '../workspace/ship'
 import { under } from '../workspace/paths'
 import { installedGit } from '../runtime/runtime'
 import type { IpcContext } from '../index'
@@ -53,18 +48,15 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
         throw new Error(`job ${job} is not a finished ship build`)
       if ((j.patchline ?? DEFAULT_HYTALE_PATCHLINE) !== projectSettings(j.spec.build).patchline)
         throw new Error('Build again for the project’s current Hytale patchline before exporting')
-      let target: string
-      if (destination) {
-        target = (await resolveExportDestination(destination)).targetRoot
-      } else if (targetDir) {
-        target = await validateExportDir(targetDir)
-      } else {
-        const configured = configuredExportDestination(resolved())
-        if (!configured) throw new Error('Choose an export destination in Settings → Hytale')
-        target = (await resolveExportDestination(configured)).targetRoot
-      }
+      const chosen =
+        destination ??
+        (targetDir
+          ? { mode: 'folder' as const, dir: targetDir }
+          : configuredExportDestination(resolved()))
+      if (!chosen) throw new Error('Choose an export destination in Settings → Hytale')
+      const { targetRoot } = await resolveExportDestination(chosen)
       const staged = isAbsolute(copied.path) ? copied.path : join(resolved().workspace, copied.path)
-      const dest = finalizeStaged(staged, j.staging, target)
+      const dest = finalizeStaged(staged, j.staging, targetRoot, chosen.mode !== 'folder')
       exportedPaths.add(resolve(dest))
       if (exportedPaths.size > 50) exportedPaths.delete(exportedPaths.values().next().value!)
       return dest

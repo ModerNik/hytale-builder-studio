@@ -47,7 +47,7 @@ export function IconAction({
           'shrink-0 p-0 text-fg-secondary hover:text-fg',
           size === 'sm'
             ? 'size-(--density-control-sm)'
-            : 'size-6 pointer-coarse:size-(--density-control-sm)',
+            : 'size-(--density-control-xs) pointer-coarse:size-(--density-control-sm)',
           className
         )}
         {...props}

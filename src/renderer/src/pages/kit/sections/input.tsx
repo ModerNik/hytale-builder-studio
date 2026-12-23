@@ -6,7 +6,7 @@ import { forceFocus, Guidance, LONG, RTL_TEXT, Specimen, Specimens } from '../sp
 export const meta = { group: 'Forms', title: 'Input' }
 
 export default function InputSection(): ReactElement {
-  const [search, setSearch] = useState('oak_planks')
+  const [search, setSearch] = useState('Wood_Hardwood_Planks')
   return (
     <div className="flex flex-col gap-6">
       <Specimens className="*:w-56">

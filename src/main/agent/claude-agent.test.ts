@@ -4,7 +4,7 @@ import { join } from 'path'
 import { expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import { AgentService, diskSkills } from './agent'
+import { AgentService, CLAUDE_EXIT_WAIT_MS, ClaudeExitTracker, diskSkills } from './agent'
 import { ReviewQueue } from '../workspace/review'
 
 const sdk = vi.hoisted(() => ({
@@ -13,6 +13,12 @@ const sdk = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   source: 'ANTHROPIC_API_KEY' as string | undefined, // accountInfo's apiKeySource
   messages: [] as unknown[], // yielded before the query waits
+  queries: [] as {
+    resume: string | undefined
+    finish: () => void
+    fail: (error: Error) => void
+    close: ReturnType<typeof vi.fn>
+  }[],
   history: vi.fn(),
   fork: vi.fn(),
   tag: vi.fn(),
@@ -38,10 +44,23 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: ({
     options
   }: {
-    options: { canUseTool: CanUseTool; env: Record<string, string | undefined> }
+    options: {
+      canUseTool: CanUseTool
+      env: Record<string, string | undefined>
+      resume?: string
+    }
   }) => {
     sdk.canUseTool = options.canUseTool
     sdk.env = options.env
+    let finish!: () => void
+    let fail!: (error: Error) => void
+    const exit = new Promise<void>((resolve, reject) => {
+      finish = resolve
+      fail = reject
+      sdk.fail = reject
+    })
+    const close = vi.fn()
+    sdk.queries.push({ resume: options.resume, finish, fail, close })
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
@@ -50,13 +69,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       }),
       async *[Symbol.asyncIterator]() {
         yield* sdk.messages.splice(0)
-        await new Promise((_, reject) => {
-          sdk.fail = reject
-        })
-        yield undefined
+        await exit
       },
       interrupt: vi.fn(),
-      close: vi.fn(),
+      close,
       setPermissionMode: sdk.setPermissionMode
     }
   }
@@ -579,4 +595,181 @@ it('forwards prompt_suggestion messages as normalized suggestion events', async 
   } finally {
     agent.close()
   }
+})
+
+const flushMicrotasks = async (): Promise<void> => {
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+}
+
+it('waits for the previous Claude query to exit before resuming the same session', async () => {
+  sdk.queries.length = 0
+  const agent = planner()
+  try {
+    const resume = { provider: 'claude' as const, id: 'sess-same-instance' }
+    await agent.send({ ...turn, resume })
+    expect(sdk.queries).toHaveLength(1)
+    const first = sdk.queries[0]
+
+    agent.close()
+    expect(first.close).toHaveBeenCalledTimes(1)
+
+    const resuming = agent.send({ ...turn, resume })
+    await flushMicrotasks()
+    expect(sdk.queries).toHaveLength(1)
+    expect(agent.state).toMatchObject({ status: 'starting', sessionId: resume.id })
+    await expect(agent.send({ ...turn, resume })).rejects.toThrow(/finish starting/)
+
+    first.finish()
+    await resuming
+    expect(sdk.queries).toHaveLength(2)
+    expect(sdk.queries[1].resume).toBe(resume.id)
+    expect(agent.state.status).toBe('running')
+  } finally {
+    for (const q of sdk.queries) q.finish()
+    agent.close()
+  }
+})
+
+it('waits across AgentService instances when resuming a session learned from init', async () => {
+  sdk.queries.length = 0
+  const firstAgent = planner()
+  const secondAgent = planner()
+  try {
+    sdk.messages.push({
+      type: 'system',
+      subtype: 'init',
+      apiKeySource: 'ANTHROPIC_API_KEY',
+      session_id: 'sess-cross-instance',
+      model: 'opus'
+    })
+    await firstAgent.send(turn)
+    await vi.waitFor(() => expect(firstAgent.state.sessionId).toBe('sess-cross-instance'))
+    expect(sdk.queries).toHaveLength(1)
+    const first = sdk.queries[0]
+
+    firstAgent.close()
+    const resuming = secondAgent.send({
+      ...turn,
+      resume: { provider: 'claude', id: 'sess-cross-instance' }
+    })
+    await flushMicrotasks()
+    expect(sdk.queries).toHaveLength(1)
+    expect(secondAgent.state).toMatchObject({
+      status: 'starting',
+      sessionId: 'sess-cross-instance'
+    })
+
+    // Closing queries may terminate with an error; the resume must still proceed cleanly.
+    first.fail(new Error('subprocess terminated'))
+    await resuming
+    expect(sdk.queries).toHaveLength(2)
+    expect(sdk.queries[1].resume).toBe('sess-cross-instance')
+    expect(secondAgent.state.status).toBe('running')
+  } finally {
+    for (const q of sdk.queries) q.finish()
+    firstAgent.close()
+    secondAgent.close()
+  }
+})
+
+it('does not block resuming an unrelated session while another session is closing', async () => {
+  sdk.queries.length = 0
+  const closingAgent = planner()
+  const otherAgent = planner()
+  try {
+    await closingAgent.send({ ...turn, resume: { provider: 'claude', id: 'sess-unrelated-a' } })
+    closingAgent.close()
+
+    await otherAgent.send({ ...turn, resume: { provider: 'claude', id: 'sess-unrelated-b' } })
+    expect(sdk.queries).toHaveLength(2)
+    expect(sdk.queries[1].resume).toBe('sess-unrelated-b')
+    expect(otherAgent.state.status).toBe('running')
+  } finally {
+    for (const q of sdk.queries) q.finish()
+    closingAgent.close()
+    otherAgent.close()
+  }
+})
+
+it('times out cleanly after the bounded exit wait if the previous Claude query hangs', async () => {
+  vi.useFakeTimers()
+  sdk.queries.length = 0
+  const agent = planner()
+  try {
+    const resume = { provider: 'claude' as const, id: 'sess-hung-exit' }
+    await agent.send({ ...turn, resume })
+    expect(sdk.queries).toHaveLength(1)
+
+    agent.close()
+    const resuming = agent.send({ ...turn, resume })
+    await flushMicrotasks()
+    expect(sdk.queries).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WAIT_MS - 1)
+    expect(sdk.queries).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await resuming
+    expect(sdk.queries).toHaveLength(2)
+    expect(sdk.queries[1].resume).toBe(resume.id)
+    expect(agent.state.status).toBe('running')
+  } finally {
+    for (const q of sdk.queries) q.finish()
+    agent.close()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['close', 'interrupt'] as const)(
+  'aborts cleanly when %s is called while waiting for a prior Claude query to exit',
+  async (action) => {
+    sdk.queries.length = 0
+    const agent = planner()
+    try {
+      const resume = { provider: 'claude' as const, id: `sess-cancel-${action}` }
+      await agent.send({ ...turn, resume })
+      const first = sdk.queries[0]
+
+      agent.close()
+      const resuming = agent.send({ ...turn, resume })
+      await flushMicrotasks()
+      expect(sdk.queries).toHaveLength(1)
+      expect(agent.state.status).toBe('starting')
+
+      await agent[action]()
+      await expect(resuming).rejects.toThrow(/Agent start canceled/)
+      expect(agent.state.status).toBe('off')
+
+      first.finish()
+      await flushMicrotasks()
+      expect(sdk.queries).toHaveLength(1)
+    } finally {
+      for (const q of sdk.queries) q.finish()
+      agent.close()
+    }
+  }
+)
+
+it('tracks overlapping closing exits per session without clobbering active entries', async () => {
+  const tracker = new ClaudeExitTracker()
+  let resolveFirst!: () => void
+  let resolveSecond!: () => void
+  tracker.track('s-overlap', new Promise<void>((r) => (resolveFirst = r)))
+  tracker.track('s-overlap', new Promise<void>((r) => (resolveSecond = r)))
+  expect(tracker.has('s-overlap')).toBe(true)
+
+  let done = false
+  const waiting = tracker.wait('s-overlap', { timeoutMs: 5_000 }).then(() => {
+    done = true
+  })
+
+  resolveFirst()
+  await flushMicrotasks()
+  expect(tracker.has('s-overlap')).toBe(true)
+  expect(done).toBe(false)
+
+  resolveSecond()
+  await waiting
+  expect(tracker.has('s-overlap')).toBe(false)
+  expect(done).toBe(true)
 })

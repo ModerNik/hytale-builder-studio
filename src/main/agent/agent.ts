@@ -187,22 +187,119 @@ type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
 // the Agent SDK loads on the first chat or session list, not at app start
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
+
+export const CLAUDE_EXIT_WAIT_MS = 10_000
+
+/**
+ * Tracks closing Claude query pumps keyed by `sessionId` so a subsequent `resume`
+ * (on the same or another `AgentService` instance) waits for the prior subprocess
+ * to finish exiting before spawning a new `query({ resume })`.
+ */
+export class ClaudeExitTracker {
+  private pending = new Map<string, Set<Promise<void>>>()
+
+  track(sessionId: string, exit: Promise<void>): void {
+    let set = this.pending.get(sessionId)
+    if (!set) {
+      set = new Set()
+      this.pending.set(sessionId, set)
+    }
+    const cleanup = (): void => {
+      const current = this.pending.get(sessionId)
+      if (!current) return
+      current.delete(entry)
+      if (current.size === 0) this.pending.delete(sessionId)
+    }
+    const entry: Promise<void> = exit.then(cleanup, cleanup)
+    set.add(entry)
+  }
+
+  has(sessionId: string): boolean {
+    return (this.pending.get(sessionId)?.size ?? 0) > 0
+  }
+
+  async wait(
+    sessionId: string,
+    opts?: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<void> {
+    const timeoutMs = opts?.timeoutMs ?? CLAUDE_EXIT_WAIT_MS
+    const signal = opts?.signal
+    if (signal?.aborted) return
+    const deadline = Date.now() + timeoutMs
+
+    while (!signal?.aborted) {
+      const current = this.pending.get(sessionId)
+      if (!current || current.size === 0) return
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) return
+
+      const snapshot = [...current]
+      let timedOut = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let onAbort: (() => void) | undefined
+      try {
+        await Promise.race([
+          Promise.all(snapshot),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+              timedOut = true
+              resolve()
+            }, remaining)
+            timer.unref?.()
+            if (signal) {
+              onAbort = () => resolve()
+              signal.addEventListener('abort', onAbort, { once: true })
+            }
+          })
+        ])
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort)
+      }
+      if (timedOut || signal?.aborted) return
+    }
+  }
+}
+
+const sharedClaudeExits = new ClaudeExitTracker()
+
+export interface AgentServiceOptions {
+  exits?: ClaudeExitTracker
+  exitWaitMs?: number
+}
+
+interface ActiveQuery {
+  q: Query
+  sessionId: string | null
+  exit: Promise<void>
+  settled: boolean
+}
+
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = OFF
   private q: Query | null = null
+  private active: ActiveQuery | null = null
+  private starting: AbortController | null = null
+  private startSeq = 0
   private box: ReturnType<typeof inbox> | null = null
   private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
   private tagged = false
   private stderr: string[] = []
   private reviewAbort = new AbortController()
   private checkpoint: ReturnType<typeof randomUUID> | undefined
+  private exits: ClaudeExitTracker
+  private exitWaitMs: number
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
     private d: AgentDeps,
-    readonly lane: string | null = null
-  ) {}
+    readonly lane: string | null = null,
+    options?: AgentServiceOptions
+  ) {
+    this.exits = options?.exits ?? sharedClaudeExits
+    this.exitWaitMs = options?.exitWaitMs ?? CLAUDE_EXIT_WAIT_MS
+  }
 
   private laneDenies(tool: string, input: Record<string, unknown>): string | null {
     return this.lane
@@ -225,9 +322,11 @@ export class AgentService {
       this.state.build === a.build &&
       (a.resume === null || a.resume.id === this.state.sessionId)
     const content = this.content(a)
-    if (this.q && this.state.status === 'starting')
+    if (this.starting || (this.q && this.state.status === 'starting'))
       throw new Error('Wait for Claude Code to finish starting.')
     if (!live) {
+      if (this.q) this.close()
+      if (a.resume && this.exits.has(a.resume.id)) await this.waitForPriorExit(a)
       const q = this.start(a, lib)
       // Confirm the selected billing source before submitting the first message.
       const { apiKeySource, apiProvider, subscriptionType } = await q
@@ -286,93 +385,152 @@ export class AgentService {
     ]
   }
 
-  private start(a: AgentSend, { createSdkMcpServer, query, tool }: Sdk): Query {
-    this.close()
-    const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
+  private resolveStartConfig(build: string): {
+    s: Settings
+    local: boolean
+    key: string | undefined
+    bash: string | null
+  } {
+    const s = this.d.projectSettings?.(build) ?? this.d.settings()
     if (!s.workspace) throw new Error('set the workspace in Settings first')
     const local = s.claudeAuth === 'cli'
     const key = local ? undefined : (this.d.apiKey() ?? undefined)
     if (!local && !key) throw new Error(NO_KEY)
     const bash = claudePrerequisites(s)
-    const resources = agentResources(s)
-    const env: Record<string, string | undefined> = {
-      ...pythonEnv(s),
-      HYB_EVENTS: '1', // build.py prints @hyb lines, so the transcript can show job cards
-      MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'hytale-builder-studio/0.1',
-      ANTHROPIC_API_KEY: key
+    return { s, local, key, bash }
+  }
+
+  private async waitForPriorExit(a: AgentSend): Promise<void> {
+    const resumeId = a.resume?.id
+    if (!resumeId || !this.exits.has(resumeId)) return
+    this.resolveStartConfig(a.build)
+    const token = ++this.startSeq
+    const startAbort = new AbortController()
+    this.starting = startAbort
+    this.set({
+      ...OFF,
+      build: a.build,
+      sessionId: resumeId,
+      status: 'starting',
+      mode: a.mode ?? 'default',
+      model: a.model,
+      effort: a.effort
+    })
+    try {
+      await this.exits.wait(resumeId, {
+        timeoutMs: this.exitWaitMs,
+        signal: startAbort.signal
+      })
+    } finally {
+      if (this.starting === startAbort) this.starting = null
     }
-    // Never inherit a parent token, account override or API endpoint.
-    for (const k of Object.keys(env))
-      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k) && (local || k !== 'ANTHROPIC_API_KEY'))
-        delete env[k]
-    if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
-    const h = handlers(this.d.tools)
-    const opts = { alwaysLoad: true }
-    const studio = createSdkMcpServer({
-      name: 'studio',
-      version: '0.3.0',
-      tools: [
-        tool('show_in_viewer', DESCRIPTIONS.show, SHAPES.show, h.show, opts),
-        tool('show_sheet', DESCRIPTIONS.sheet, SHAPES.sheet, h.sheet, opts),
-        tool('status', DESCRIPTIONS.status, {}, h.status, opts),
-        tool(
-          'request_review',
-          DESCRIPTIONS.request_review,
-          SHAPES.request_review,
-          (args) => h.request_review(args, this.reviewAbort.signal),
-          opts
-        ),
-        tool('log_round', DESCRIPTIONS.log_round, SHAPES.log_round, h.log_round, opts)
-      ]
-    })
+    if (token !== this.startSeq || startAbort.signal.aborted)
+      throw new Error('Agent start canceled')
+  }
+
+  private start(a: AgentSend, { createSdkMcpServer, query, tool }: Sdk): Query {
+    if (this.q) this.close()
+    let s: Settings
+    let local: boolean
+    let key: string | undefined
+    let bash: string | null
+    let q: Query
     const box = inbox()
-    this.stderr = []
-    const q = query({
-      prompt: box.iter,
-      options: {
-        cwd: s.workspace,
-        systemPrompt: {
-          type: 'preset',
-          preset: 'claude_code',
-          append:
-            resources.instructions +
-            (s.patchline
-              ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
-              : '')
-        },
-        agents: {
-          'render-critic': {
-            description: 'Critique Hytale render sheets against the bundled design checklist.',
-            prompt: resources.critic,
-            tools: ['Read', 'Grep', 'Bash'],
-            model: 'opus'
-          }
-        },
-        pathToClaudeCodeExecutable: s.claude,
-        settingSources: ['user', 'project', 'local'], // 'project' loads CLAUDE.md, skills, agents and hooks
-        permissionMode: cli(a.mode ?? 'default'), // the SDK's own default is 'auto'; the user approves here instead
-        canUseTool: this.canUseTool,
-        hooks: { PreToolUse: [{ hooks: [this.alwaysAsk] }] },
-        includePartialMessages: true,
-        forwardSubagentText: true,
-        promptSuggestions: !this.lane,
-        toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
-        mcpServers: { studio },
-        allowedTools: AUTO,
-        // a variant lane leaves the viewer, the log and Review to the Variants screen
-        disallowedTools: this.lane ? [...DISALLOWED, ...LANE_DISALLOWED] : DISALLOWED,
-        resume: a.resume?.id,
-        title: a.resume ? undefined : a.title,
-        model: a.model ?? undefined,
-        effort: a.effort ?? undefined,
-        env,
-        stderr: (t) => {
-          this.stderr = [...this.stderr, ...t.split(/\r?\n/).filter(Boolean)].slice(-50)
-        }
+    try {
+      ;({ s, local, key, bash } = this.resolveStartConfig(a.build))
+      const resources = agentResources(s)
+      const env: Record<string, string | undefined> = {
+        ...pythonEnv(s),
+        HYB_EVENTS: '1', // build.py prints @hyb lines, so the transcript can show job cards
+        MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
+        CLAUDE_AGENT_SDK_CLIENT_APP: 'hytale-builder-studio/0.1',
+        ANTHROPIC_API_KEY: key
       }
-    })
+      // Never inherit a parent token, account override or API endpoint.
+      for (const k of Object.keys(env))
+        if (
+          /^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k) &&
+          (local || k !== 'ANTHROPIC_API_KEY')
+        )
+          delete env[k]
+      if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
+      const h = handlers(this.d.tools)
+      const opts = { alwaysLoad: true }
+      const studio = createSdkMcpServer({
+        name: 'studio',
+        version: '0.3.0',
+        tools: [
+          tool('show_in_viewer', DESCRIPTIONS.show, SHAPES.show, h.show, opts),
+          tool('show_sheet', DESCRIPTIONS.sheet, SHAPES.sheet, h.sheet, opts),
+          tool('status', DESCRIPTIONS.status, {}, h.status, opts),
+          tool(
+            'request_review',
+            DESCRIPTIONS.request_review,
+            SHAPES.request_review,
+            (args) => h.request_review(args, this.reviewAbort.signal),
+            opts
+          ),
+          tool('log_round', DESCRIPTIONS.log_round, SHAPES.log_round, h.log_round, opts)
+        ]
+      })
+      this.stderr = []
+      q = query({
+        prompt: box.iter,
+        options: {
+          cwd: s.workspace,
+          systemPrompt: {
+            type: 'preset',
+            preset: 'claude_code',
+            append:
+              resources.instructions +
+              (s.patchline
+                ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
+                : '')
+          },
+          agents: {
+            'render-critic': {
+              description: 'Critique Hytale render sheets against the bundled design checklist.',
+              prompt: resources.critic,
+              tools: ['Read', 'Grep', 'Bash'],
+              model: 'opus'
+            }
+          },
+          pathToClaudeCodeExecutable: s.claude,
+          settingSources: ['user', 'project', 'local'], // 'project' loads CLAUDE.md, skills, agents and hooks
+          permissionMode: cli(a.mode ?? 'default'), // the SDK's own default is 'auto'; the user approves here instead
+          canUseTool: this.canUseTool,
+          hooks: { PreToolUse: [{ hooks: [this.alwaysAsk] }] },
+          includePartialMessages: true,
+          forwardSubagentText: true,
+          promptSuggestions: !this.lane,
+          toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
+          mcpServers: { studio },
+          allowedTools: AUTO,
+          // a variant lane leaves the viewer, the log and Review to the Variants screen
+          disallowedTools: this.lane ? [...DISALLOWED, ...LANE_DISALLOWED] : DISALLOWED,
+          resume: a.resume?.id,
+          title: a.resume ? undefined : a.title,
+          model: a.model ?? undefined,
+          effort: a.effort ?? undefined,
+          env,
+          stderr: (t) => {
+            this.stderr = [...this.stderr, ...t.split(/\r?\n/).filter(Boolean)].slice(-50)
+          }
+        }
+      })
+    } catch (error) {
+      box.end()
+      if (!this.q && this.state.status === 'starting') this.set({ ...OFF })
+      throw error
+    }
+    const run: ActiveQuery = {
+      q,
+      sessionId: a.resume?.id ?? null,
+      exit: Promise.resolve(),
+      settled: false
+    }
     this.q = q
+    this.active = run
     this.box = box
     this.tagged = !!a.resume
     this.set({
@@ -384,14 +542,16 @@ export class AgentService {
       model: a.model,
       effort: a.effort
     })
-    void this.pump(q, a.build, s.workspace, local)
+    run.exit = this.pump(run, a.build, s.workspace, local)
     return q
   }
 
-  private async pump(q: Query, build: string, repo: string, local: boolean): Promise<void> {
+  private async pump(run: ActiveQuery, build: string, repo: string, local: boolean): Promise<void> {
+    const { q } = run
     try {
       for await (const m of q) {
         if (q !== this.q) return
+        if (m.type === 'system' && m.subtype === 'init') run.sessionId = m.session_id
         const mismatch =
           m.type === 'system' && m.subtype === 'init' ? billingError(m.apiKeySource, local) : null
         if (mismatch) {
@@ -451,12 +611,16 @@ export class AgentService {
       if (q !== this.q) return
       const tail = this.stderr.slice(-5).join('\n')
       this.ended(`${e instanceof Error ? e.message : String(e)}${tail ? `\n${tail}` : ''}`)
+    } finally {
+      run.settled = true
+      if (this.active === run) this.active = null
     }
   }
 
   private ended(error: string | null): void {
     this.reviewAbort.abort()
     this.q = null
+    this.active = null
     this.box = null
     this.denyAll()
     this.set({ status: 'off', error })
@@ -469,17 +633,27 @@ export class AgentService {
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
     this.denyAll()
+    if (!this.q && this.starting) {
+      this.close()
+      return
+    }
     await this.q?.interrupt()
   }
 
   /** Ends the live session (it stays resumable); the next send starts a new one. */
   close(): void {
+    this.startSeq++
+    this.starting?.abort()
+    this.starting = null
     this.reviewAbort.abort()
+    const run = this.active
     const q = this.q
     this.q = null
+    this.active = null
     this.box?.end()
     this.box = null
     this.denyAll()
+    if (run && !run.settled && run.sessionId) this.exits.track(run.sessionId, run.exit)
     q?.close()
     this.set({ ...OFF })
   }

@@ -54,19 +54,11 @@ export interface IpcContract<
   readonly auth: Readonly<IpcAuthMetadata<z.infer<TRequestSchema>, TFeature>>
 }
 
-export type IpcContractChannel<C> =
-  C extends IpcContract<infer Ch, z.ZodTypeAny, z.ZodTypeAny, string> ? Ch : never
-
 export type IpcContractRequest<C> =
   C extends IpcContract<string, infer Req, z.ZodTypeAny, string> ? z.infer<Req> : never
 
 export type IpcContractResponse<C> =
   C extends IpcContract<string, z.ZodTypeAny, infer Res, string> ? z.infer<Res> : never
-
-export type IpcContractAuth<C> =
-  C extends IpcContract<string, infer Req, z.ZodTypeAny, infer Feat>
-    ? Readonly<IpcAuthMetadata<z.infer<Req>, Feat>>
-    : never
 
 /** Defines and freezes an IPC contract so its authorization policy cannot be mutated at runtime. */
 export function defineIpcContract<

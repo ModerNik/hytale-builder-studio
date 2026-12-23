@@ -169,8 +169,7 @@ export function createHandle(ctx: IpcContext): Handle {
           'review:pending',
           'updater:get',
           'bridge:log',
-          'perf:sample',
-          'perf:reset'
+          'perf:sample'
         ].includes(channel)
       )
         throw new Error('Wait for the workspace operation to finish, or cancel the import')
@@ -204,7 +203,7 @@ export function createHandle(ctx: IpcContext): Handle {
         if ((runtime.state.busy || state.preparing) && RUNTIME_EXCLUSIVE_CHANNELS.has(channel))
           throw new Error('Wait for runtime installation to finish')
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         return fn(parsed)
       }
       const started = performance.now()
@@ -248,7 +247,7 @@ export function createHandle(ctx: IpcContext): Handle {
       if (auth.paths) {
         enforceContractPaths(resolved().workspace, auth.paths, parsed)
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         const rawResult = await fn(parsed)
         return response.parse(rawResult)
       }

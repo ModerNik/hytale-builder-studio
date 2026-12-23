@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { clearAllReadingPositions, clearReadingPosition } from './reading-position'
 import type { Item } from './transcript'
 import {
   captureAnchor,
-  clearAllReadingPositions,
-  clearReadingPosition,
   computePrependScrollTop,
   computeResizeScrollDelta,
   computeVirtualMetrics,

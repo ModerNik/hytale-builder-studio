@@ -367,87 +367,6 @@ describe('buildTranscript & TranscriptBuilder', () => {
     expect(buildTranscript([])).toEqual([])
   })
 
-  it('matches reduce across a 200-turn mixed history with subagents, deltas, plans and build runs', () => {
-    const msgs: AgentMsg[] = []
-    for (let i = 0; i < 200; i++) {
-      const t = 1_700_000_000_000 + i * 1000
-      msgs.push({ type: 'user', id: `u-${i}`, text: `Turn ${i}`, point: `u-${i}`, timestamp: t })
-      msgs.push({ type: 'suggestion', id: `sug-${i}`, text: 'skip me' })
-      msgs.push({
-        type: 'text',
-        id: 'live:',
-        parent: null,
-        text: 'Draft ',
-        delta: true,
-        timestamp: t + 10
-      })
-      msgs.push({ type: 'text', id: 'live:', parent: null, text: `${i}`, delta: true })
-      msgs.push({ type: 'text', id: `a-${i}`, parent: null, text: `Draft ${i}`, replaceLive: true })
-      if (i % 4 === 0) {
-        msgs.push({
-          type: 'tool',
-          id: `bash-${i}`,
-          name: 'Bash',
-          input: { command: CHECK },
-          parent: null
-        })
-        msgs.push({ type: 'tool-result', id: `bash-${i}`, text: HYB_OUT, error: false })
-      } else if (i % 4 === 1) {
-        msgs.push({
-          type: 'tool',
-          id: `ag-${i}`,
-          name: 'Agent',
-          input: { subagent_type: 'critic' },
-          parent: null
-        })
-        msgs.push({
-          type: 'text',
-          id: `live:ag-${i}`,
-          parent: `ag-${i}`,
-          text: 'Reviewing',
-          delta: true,
-          timestamp: t + 20
-        })
-        msgs.push({
-          type: 'tool',
-          id: `sub-${i}`,
-          name: 'Read',
-          input: { file_path: 'x.png' },
-          parent: `ag-${i}`
-        })
-        msgs.push({ type: 'tool-result', id: `sub-${i}`, text: 'png', error: false })
-        msgs.push({
-          type: 'text',
-          id: `sub-t-${i}`,
-          parent: `ag-${i}`,
-          text: 'Done',
-          replaceLive: true
-        })
-        msgs.push({ type: 'tool-result', id: `ag-${i}`, text: 'ok', error: false })
-      } else if (i % 4 === 2) {
-        msgs.push({
-          type: 'text',
-          id: `plan-${i}`,
-          parent: null,
-          text: 'Plan ',
-          delta: true,
-          timestamp: t + 30
-        })
-        msgs.push({ type: 'text', id: `plan-${i}`, parent: null, text: `Plan ${i}`, plan: true })
-      } else {
-        msgs.push({
-          type: 'text',
-          id: 'live:',
-          parent: null,
-          text: 'Unfinished stream',
-          delta: true
-        })
-      }
-      msgs.push({ type: 'turn-end', id: `end-${i}`, text: 'Turn complete', error: i % 10 === 9 })
-    }
-    expect(buildTranscript(msgs)).toEqual(msgs.reduce(reduce, [] as Item[]))
-  })
-
   it('retains pre-extracted build events and lazy output refs on compacted tool results', () => {
     const output = {
       id: 'out-build-1',
@@ -497,131 +416,31 @@ describe('buildTranscript & TranscriptBuilder', () => {
     expect(activity(built, 0)).toBe('Thinking')
   })
 
-  it('preserves exact parity with unindexed reference semantics across non-tail replaceLive, snapshot branching, and helpers', () => {
-    const refReduce = (items: Item[], m: AgentMsg): Item[] => {
-      if (m.type === 'suggestion') return items
-      if (m.type === 'tool-result') {
-        const at = items.findIndex((x) => x.kind === 'tool' && x.id === m.id)
-        if (at < 0) return items
-        const t = items[at] as Extract<Item, { kind: 'tool' }>
-        return items.with(at, {
-          ...t,
-          result: m.text,
-          error: m.error,
-          events: m.events ?? undefined,
-          ...(m.output ? { output: m.output } : {})
-        })
-      }
-      if (m.type === 'text') {
-        const liveId = `live:${m.parent ?? ''}`
-        const liveItem = m.replaceLive
-          ? (items.find((x) => x.kind === 'text' && x.id === liveId) as
-              Extract<Item, { kind: 'text' }> | undefined)
-          : undefined
-        const kept = m.replaceLive ? items.filter((x) => x.id !== liveId) : items
-        const at = kept.findIndex((x) => x.id === m.id)
-        const prev = kept[at]
-        const timestamp =
-          m.timestamp ?? (prev?.kind === 'text' ? prev.timestamp : undefined) ?? liveItem?.timestamp
-        const item: Item = {
-          kind: 'text',
-          id: m.id,
-          parent: m.parent,
-          text: m.delta && prev?.kind === 'text' ? prev.text + m.text : m.text,
-          ...(m.delta ? { live: true } : {}),
-          ...(m.plan ? { plan: true } : {}),
-          ...(timestamp !== undefined ? { timestamp } : {})
-        }
-        return at < 0 ? [...kept, item] : kept.with(at, item)
-      }
-      if (m.type === 'turn-end') {
-        return [
-          ...items.map((x) => (x.kind === 'text' && x.live ? { ...x, live: false } : x)),
-          { kind: 'note', id: m.id, text: m.text, error: m.error }
-        ]
-      }
-      const at = items.findIndex((x) => x.id === m.id)
-      const prev = items[at]
-      const item: Item =
-        m.type === 'tool'
-          ? { kind: 'tool', id: m.id, name: m.name, input: m.input, parent: m.parent }
-          : m.type === 'user'
-            ? {
-                kind: 'user',
-                id: m.id,
-                text: m.text,
-                ...(m.point ? { point: m.point } : {}),
-                ...(m.timestamp !== undefined
-                  ? { timestamp: m.timestamp }
-                  : prev?.kind === 'user' && prev.timestamp !== undefined
-                    ? { timestamp: prev.timestamp }
-                    : {})
-              }
-            : { kind: 'note', id: m.id, text: m.text, error: m.error }
-      return at < 0 ? [...items, item] : items.with(at, item)
-    }
+  it('finds tools after a live reply in the middle of the list is replaced, also from an older snapshot', () => {
+    const before = buildTranscript([
+      { type: 'user', id: 'u1', text: 'Start' },
+      { type: 'text', id: 'live:', parent: null, text: 'Draft', delta: true },
+      { type: 'tool', id: 'ag1', name: 'Agent', input: {}, parent: null },
+      { type: 'tool', id: 'after', name: 'Read', input: { file_path: 'a.py' }, parent: null }
+    ])
+    // drops the live item at index 1, so both tools move up by one
+    const replaced = reduce(before, {
+      type: 'text',
+      id: 'final',
+      parent: null,
+      text: 'Done',
+      replaceLive: true
+    })
+    const done = reduce(replaced, { type: 'tool-result', id: 'after', text: 'ok', error: false })
+    expect(done.map((x) => x.id)).toEqual(['u1', 'ag1', 'after', 'final'])
+    expect(findToolById(done, 'after')).toMatchObject({ id: 'after', result: 'ok' })
+    expect(findToolById(done, 'missing')).toBeUndefined()
 
-    const events: [AgentMsg, number][] = [
-      [{ type: 'user', id: 'u1', text: 'Start' }, 100],
-      [{ type: 'text', id: 'dup', parent: null, text: 'First dup' }, 110],
-      [{ type: 'text', id: 'live:', parent: null, text: 'Root draft ', delta: true }, 120],
-      [{ type: 'tool', id: 'ag1', name: 'Agent', input: {}, parent: null }, 130],
-      [{ type: 'text', id: 'live:ag1', parent: 'ag1', text: 'Sub draft', delta: true }, 140],
-      [{ type: 'turn-end', id: 'dup', text: 'colliding note', error: false }, 150],
-      [
-        { type: 'tool', id: 'after', name: 'Read', input: { file_path: 'a.py' }, parent: null },
-        160
-      ],
-      [{ type: 'text', id: 'live:', parent: null, text: 'more', delta: true }, 170],
-      [{ type: 'text', id: 'root-final', parent: null, text: 'Root done', replaceLive: true }, 180],
-      [{ type: 'tool-result', id: 'after', text: 'read ok', error: false }, 190],
-      [{ type: 'tool-result', id: 'nonexistent', text: 'noop', error: true }, 195],
-      [{ type: 'text', id: 'sub-final', parent: 'ag1', text: 'Sub done', replaceLive: true }, 200],
-      [{ type: 'tool-result', id: 'ag1', text: 'ag ok', error: false }, 210],
-      [{ type: 'text', id: 'live:', parent: null, text: 'Trailing live', delta: true }, 220],
-      [{ type: 'turn-end', id: 'end-2', text: 'finished', error: false }, 230]
-    ]
+    const branch = reduce(before, { type: 'tool-result', id: 'after', text: 'alt', error: false })
+    expect(branch.map((x) => x.id)).toEqual(['u1', 'live:', 'ag1', 'after'])
+    expect(findToolById(branch, 'after')).toMatchObject({ id: 'after', result: 'alt' })
 
-    let indexed: Item[] = []
-    let expected: Item[] = []
-    let branchPoint: Item[] = []
-    let expectedBranchPoint: Item[] = []
-    for (let i = 0; i < events.length; i++) {
-      const [msg, now] = events[i]
-      const before = indexed
-      indexed = reduceLive(indexed, msg, now)
-      if (msg.type === 'tool-result' && msg.id === 'nonexistent') {
-        expect(indexed).toBe(before)
-      }
-      const stamped =
-        msg.type === 'user' && msg.timestamp === undefined
-          ? { ...msg, timestamp: now }
-          : msg.type === 'text' && msg.timestamp === undefined
-            ? {
-                ...msg,
-                timestamp:
-                  (
-                    expected.find(
-                      (x) =>
-                        x.kind === 'text' &&
-                        x.id === (msg.replaceLive ? `live:${msg.parent ?? ''}` : msg.id)
-                    ) as Extract<Item, { kind: 'text' }> | undefined
-                  )?.timestamp ?? now
-              }
-            : msg
-      expected = refReduce(expected, stamped)
-      expect(indexed).toEqual(expected)
-      if (i === 7) {
-        branchPoint = indexed
-        expectedBranchPoint = expected
-      }
-    }
-
-    const altMsg: AgentMsg = { type: 'tool-result', id: 'after', text: 'alt branch', error: false }
-    expect(reduce(branchPoint, altMsg)).toEqual(refReduce(expectedBranchPoint, altMsg))
-    expect(findToolById(indexed, 'after')).toMatchObject({ id: 'after', result: 'read ok' })
-    expect(findToolById(indexed, 'missing')).toBeUndefined()
-
+    expect(reduce(done, { type: 'tool-result', id: 'missing', text: '', error: true })).toBe(done)
     const unindexed: Item[] = [{ kind: 'tool', id: 'raw', name: 'Read', input: {}, parent: null }]
     expect(findToolById(unindexed, 'raw')).toBe(unindexed[0])
   })

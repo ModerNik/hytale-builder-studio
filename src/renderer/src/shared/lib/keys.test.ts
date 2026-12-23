@@ -86,6 +86,14 @@ describe('eventToKeys and alternate keyboard layouts', () => {
     expect(matches(key('х', { code: 'BracketLeft' }), '[')).toBe(true)
   })
 
+  it('takes Cmd for Ctrl and compares Shift exactly, except for symbols that carry their own', () => {
+    expect(matches(key('i', { metaKey: true }), 'Ctrl+I')).toBe(true)
+    expect(matches(key('i'), 'Ctrl+I')).toBe(false)
+    expect(matches(key('I', { ctrlKey: true, shiftKey: true }), 'Ctrl+I')).toBe(false)
+    expect(matches(key('Tab', { ctrlKey: true }), 'Ctrl+Shift+Tab')).toBe(false)
+    expect(matches(key('?', { shiftKey: true }), '?')).toBe(true)
+  })
+
   it('formats display tokens cleanly', () => {
     expect(formatKeys('Escape')).toEqual(['Esc'])
     expect(formatKeys('Delete')).toEqual(['Del'])

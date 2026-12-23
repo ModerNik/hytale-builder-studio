@@ -375,12 +375,6 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  setFov(fov: number): void {
-    this.cameras.perspective.fov = fov
-    this.cameras.perspective.updateProjectionMatrix()
-    this.invalidate()
-  }
-
   getCameraState(): CinematicCameraState {
     const cam = this.cameras.active
     return {

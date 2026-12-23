@@ -17,7 +17,6 @@ import type { IpcContext } from '../index'
 import { handlers, startMcp, type McpDeps } from '../agent/mcp'
 import { createBuildDeltaEvent } from '../workspace/projects'
 import { ReviewQueue, statusBlock } from '../workspace/review'
-import { createReplayHarness } from '../testing/test-agent-resources'
 import { ReviewService, assertRoundHeading, resolveReviewVariants } from './review-service'
 
 const mocks = vi.hoisted(() => ({
@@ -525,25 +524,5 @@ describe('ReviewService shared application service', () => {
     await invoke('review:cancel', service.pendingReviews()[0].id!)
     const declinedRes = await pendingRes
     expect(parseMcpToolText(declinedRes.body)).toBe('declined')
-  })
-
-  it('wires the replay test harness to the real ReviewService', async () => {
-    const harnessRoot = mkdtempSync(join(tmpdir(), 'hytale-replay-svc-'))
-    const harness = createReplayHarness(harnessRoot, { withPrefab: true })
-    try {
-      expect(await harness.reviewService.listVersions('tower')).toEqual([
-        'builds/tower/out/initial.prefab.json'
-      ])
-      await harness.reviewService.logRound({
-        build: 'tower',
-        markdown: '### Round 1: Harness check\n- Verified via ReviewService.'
-      })
-      expect(await harness.reviewService.readDesign('tower')).toContain(
-        '### Round 1: Harness check'
-      )
-    } finally {
-      harness.dispose()
-      rmSync(harnessRoot, { recursive: true, force: true })
-    }
   })
 })

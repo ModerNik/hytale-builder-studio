@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { panelCommandId, useCommandKeys } from '@/shared/lib/commands'
-import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/keys'
 import { Tip } from '@/shared/ui/common/Tip'
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { chromeButton } from '@/shared/ui/common/styles'

@@ -6,8 +6,8 @@ import { cn } from '@/shared/lib/utils'
 import { formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import { Tip } from '@/shared/ui/common/Tip'
 
-export { PlanCard, type PlanCardProps } from './PlanCard'
-export { QuestionCard, type QuestionCardProps } from './QuestionCard'
+export { PlanCard } from './PlanCard'
+export { QuestionCard } from './QuestionCard'
 
 export type PermitDecision = 'allow' | 'allow-auto' | 'always' | 'deny'
 

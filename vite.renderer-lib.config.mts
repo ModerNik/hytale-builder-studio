@@ -7,7 +7,7 @@ import { zipSync, strToU8 } from 'fflate'
 
 const OUT = resolve('out/hy-renderer')
 // everything the bundle inlines, with its license text next to it
-const BUNDLED = ['three', 'fflate', 'gl-matrix', 'n8ao', 'postprocessing']
+const BUNDLED = ['three', 'fflate', 'n8ao', 'postprocessing']
 
 export default defineConfig({
   build: {

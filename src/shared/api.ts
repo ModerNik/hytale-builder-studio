@@ -2,17 +2,13 @@
 import { z } from 'zod'
 import {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 } from './ipc-contract'
 import { EXPORT_FORMATS, HYTALE_EXPORT_MODES, HYTALE_PATCHLINES } from './hytale'
-import { buildFolderIssue, projectNameIssue } from './project-name'
+import { projectNameIssue } from './project-name'
 import {
   CAPABILITIES,
   DEFAULT_LINT_RULES,
@@ -22,20 +18,14 @@ import {
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
-  PROJECT_NAME_MAX_LENGTH,
   PROVIDERS,
   SETUP_STEPS,
   UI_SCALES,
   type AgentCapabilities,
   type AgentMode,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 } from './constants'
-
-export { PROJECT_NAME_MAX_LENGTH }
 
 /** Wraps a plain `issue(value)` rule (from ./project-name) as a zod check. */
 const rule =
@@ -46,8 +36,6 @@ const rule =
   }
 /** User-facing project display name, trimmed. */
 export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameIssue))
-/** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
-export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
 // plain constants live in ./constants so the renderer can use them without loading zod
 export {
@@ -59,16 +47,13 @@ export {
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
   PROVIDERS,
   SETUP_STEPS,
   UI_SCALES,
   type AgentCapabilities,
   type AgentMode,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
@@ -79,7 +64,6 @@ export const HistoryPageRequestSchema = z.object({
   cursor: z.string().min(1).max(512).nullable().optional(),
   limit: z.number().int().min(1).max(500).optional()
 })
-export type HistoryPageRequest = z.infer<typeof HistoryPageRequestSchema>
 export interface HistoryPage {
   messages: AgentMsg[]
   /** Opaque cursor to request the previous (older) page, or null when at the beginning. */
@@ -108,7 +92,6 @@ export const ToolOutputReadRequestSchema = z.object({
     .max(512 * 1024)
     .optional()
 })
-export type ToolOutputReadRequest = z.infer<typeof ToolOutputReadRequestSchema>
 export interface ToolOutputChunk {
   text: string
   offset: number
@@ -464,14 +447,10 @@ export interface ReviewRequest {
 
 export {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 }
 
 export const ReviewSaveRequestSchema = z.object({
@@ -1669,10 +1648,9 @@ export interface StudioApi {
     ): Promise<BridgeMethods[M]['result']>
     log(): Promise<string[]>
   }
-  /** Dev performance numbers; main answers only in development or with BS_PERF=1, otherwise it rejects. */
+  /** Dev performance numbers; main answers only in development. */
   perf: {
     sample(): Promise<PerfSample>
-    reset(): Promise<void>
     /** Preload script evaluation timing in the renderer process timeline. */
     preload?: PreloadPerfTiming
   }
@@ -1682,17 +1660,6 @@ export interface PreloadPerfTiming {
   startMs: number
   endMs: number
   durationMs: number
-}
-
-export interface PerfHardware {
-  platform: string
-  arch: string
-  osRelease: string
-  cpuModel: string
-  cpuCores: number
-  totalMemoryMB: number
-  nodeVersion: string
-  electronVersion?: string
 }
 
 export interface PerfIpcChannel {
@@ -1722,9 +1689,7 @@ export interface PerfSample {
   processes: PerfProcess[]
   /** Main process heap, bytes. */
   mainHeapUsed: number
-  /** Host hardware and runtime metadata. */
-  hardware?: PerfHardware
-  /** Per-channel IPC call count, timing and serialized response bytes since launch or reset. */
+  /** Per-channel IPC call count, timing and serialized response bytes since launch. */
   ipc?: Record<string, PerfIpcChannel>
 }
 
@@ -1850,7 +1815,6 @@ export const CHANNELS = [
   'variants:state',
   'variants:pending',
   'variants:permit',
-  'perf:sample',
-  'perf:reset'
+  'perf:sample'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

@@ -4,7 +4,7 @@ import type { BlockInfo } from '@shared/api'
 import { cellBlockId, formatCellState, parseCellState, type EditFluid } from '@shared/hytale-edits'
 import { splitStateBlockId, stateBlockId, verifyRotation } from '@shared/hytale-math'
 
-export type { BlockInfo, BlockProp, FluidInfo, HitboxBox } from '@shared/api'
+export type { BlockInfo, FluidInfo, HitboxBox } from '@shared/api'
 
 export const NAMESPACES = [
   { id: 'starred', label: 'Starred' },

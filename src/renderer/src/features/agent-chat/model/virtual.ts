@@ -52,13 +52,7 @@ export interface ScrollAnchor {
   offset: number
 }
 
-export {
-  clearAllReadingPositions,
-  clearReadingPosition,
-  getReadingPosition,
-  saveReadingPosition,
-  type ReadingPosition
-} from './reading-position'
+export { getReadingPosition, saveReadingPosition, type ReadingPosition } from './reading-position'
 
 function countNewlines(text: string): number {
   let count = 0

@@ -3,7 +3,7 @@
 import { Fragment, type ReactElement } from 'react'
 import { Redo2, Undo2, type LucideIcon } from 'lucide-react'
 import { COMMAND_IDS, editorToolCommandId, useCommandKeys } from '@/shared/lib/commands'
-import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts } from '@/shared/lib/keys'
 import { Tip } from '@/shared/ui/common/Tip'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
 import {

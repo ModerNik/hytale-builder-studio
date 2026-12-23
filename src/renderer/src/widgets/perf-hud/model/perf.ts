@@ -16,7 +16,7 @@ import {
   type PerfRow
 } from './rows'
 
-export type { PerfGroup, PerfRow }
+export type { PerfGroup }
 
 let commits = 0
 let commitMs = 0

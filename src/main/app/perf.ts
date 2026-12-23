@@ -1,7 +1,6 @@
-// Dev performance numbers for the perf HUD and CDP benchmark scripts. Off in normal packaged runs.
+// Dev performance numbers for the perf HUD. Off in normal packaged runs.
 import * as electron from 'electron'
-import { arch, cpus, platform, release, totalmem } from 'os'
-import type { PerfHardware, PerfIpcChannel, PerfSample } from '@shared/api'
+import type { PerfIpcChannel, PerfSample } from '@shared/api'
 
 function detectDev(): boolean {
   try {
@@ -11,29 +10,10 @@ function detectDev(): boolean {
   }
 }
 
-/** On in development, or in any build started with BS_PERF=1 (to benchmark the production bundle). */
-export const perfEnabled = detectDev() || process.env['BS_PERF'] === '1'
+export const perfEnabled = detectDev()
 
 const marks: Record<string, number> = {}
 const ipcStats = new Map<string, PerfIpcChannel>()
-let cachedHardware: PerfHardware | undefined
-
-export function perfHardware(): PerfHardware {
-  if (!cachedHardware) {
-    const list = cpus()
-    cachedHardware = {
-      platform: platform(),
-      arch: arch(),
-      osRelease: release(),
-      cpuModel: list[0]?.model?.trim() || 'unknown',
-      cpuCores: list.length,
-      totalMemoryMB: Math.round(totalmem() / 1048576),
-      nodeVersion: process.versions.node,
-      ...(process.versions.electron ? { electronVersion: process.versions.electron } : {})
-    }
-  }
-  return cachedHardware
-}
 
 /** Records a boot milestone once, in ms since the main process started. */
 export function perfMark(name: string): void {
@@ -77,10 +57,6 @@ export function perfRecordIpc(channel: string, durationMs: number, responseBytes
   }
 }
 
-export function perfResetIpc(): void {
-  ipcStats.clear()
-}
-
 export function perfSample(): PerfSample {
   const ipc: Record<string, PerfIpcChannel> = {}
   for (const [channel, stat] of ipcStats) ipc[channel] = { ...stat }
@@ -96,7 +72,6 @@ export function perfSample(): PerfSample {
       privateKB: m.memory.privateBytes
     })),
     mainHeapUsed: process.memoryUsage().heapUsed,
-    hardware: perfHardware(),
     ipc
   }
 }

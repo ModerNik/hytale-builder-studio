@@ -32,7 +32,7 @@ const RADII = [
     token: '4xl',
     px: '24px',
     cls: 'rounded-t-4xl',
-    use: 'Bottom drawers and touch sheets (top corners)'
+    use: 'Touch sheets (top corners)'
   },
   {
     token: 'full',

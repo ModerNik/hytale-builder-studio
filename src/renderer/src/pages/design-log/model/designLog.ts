@@ -47,29 +47,6 @@ export function refusal(error: unknown): Refusal | null {
 
 export const roundId = (n: number): string => `round-${n}`
 
-/** The round number of a `### Round N…` heading's text. */
-export const roundOf = (heading: string): number | null => {
-  const n = /^Round\s+(\d+)/i.exec(heading)?.[1]
-  return n ? Number(n) : null
-}
-
-/** Where the `### Round n` heading starts in the raw markdown, or -1. */
-export function roundLine(md: string, n: number): number {
-  const m = new RegExp(String.raw`^###\s+Round\s+${n}\b`, 'im').exec(md)
-  return m ? m.index : -1
-}
-
-/** The Status bullets as label/value rows: `Label: value` splits, a line without a colon is all value. */
-export function statusItems(lines: string[]): { label: string; value: string }[] {
-  return lines.map((raw, i) => {
-    const line = raw.replace(/\*\*|__|`/g, '').trim()
-    const at = line.indexOf(':')
-    return at > 0 && at < 40
-      ? { label: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
-      : { label: `${i + 1}`, value: line }
-  })
-}
-
 /** Strips the agent-owned `## Status` block out of the text shown in the raw editor. */
 export function splitForEdit(md: string): { body: string; hasStatus: boolean } {
   const block = statusBlock(md)

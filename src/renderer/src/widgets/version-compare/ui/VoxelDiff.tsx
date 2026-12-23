@@ -17,7 +17,7 @@ import { BuildViewer } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { DEFAULT_HYTALE_PATCHLINE, HYTALE_PATCHLINE_LABELS } from '@shared/hytale'
 import type { ComparedVersion } from '@/widgets/version-compare/model/comparison'
-import { useVoxelDiff } from '../model/diff'
+import { useVoxelDiff } from '@/entities/build/model/diff'
 
 const KINDS = [
   ['added', 'var(--diff-added-mark)'],

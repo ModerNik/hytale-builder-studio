@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger
 } from '@/shared/ui/primitives/dropdown-menu'
 import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
-import { ariaKeyShortcuts, formatKeysText } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts, formatKeysText } from '@/shared/lib/keys'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { useProjection } from '@/entities/viewer/model/projection'
 import type { ComparisonMode } from '@/widgets/version-compare/ui/Compare'

@@ -4,7 +4,7 @@ import { forwardRef, type ComponentProps, type ReactElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { executeCommand, useCommand, useCommandKeys } from '@/shared/lib/commands'
-import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/keys'
 import { Tip } from './Tip'
 import { chromeButton } from './styles'
 

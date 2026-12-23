@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils'
 import { Tip } from '@/shared/ui/common/Tip'
 import { TabBadge } from '@/shared/ui/common/parts'
 import { chromeButton, menuItem } from '@/shared/ui/common/styles'
-import { ariaKeyShortcuts, formatKeys, formatKeysText } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts, formatKeys, formatKeysText } from '@/shared/lib/keys'
 
 export interface ActivityTriggerProps extends Omit<ComponentProps<'button'>, 'children'> {
   runningCount: number

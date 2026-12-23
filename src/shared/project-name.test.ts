@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { BuildFolderNameSchema, ProjectNameSchema } from './api'
-import { PROJECT_NAME_MAX_LENGTH, normalizeProjectName, slugFromProjectName } from './project-name'
+import { ProjectNameSchema } from './api'
+import {
+  buildFolderIssue,
+  PROJECT_NAME_MAX_LENGTH,
+  normalizeProjectName,
+  slugFromProjectName
+} from './project-name'
 
 describe('ProjectNameSchema', () => {
   it('allows spaces, numbers, Unicode and printable symbols up to the length limit', () => {
@@ -49,9 +54,7 @@ describe('slugFromProjectName', () => {
     expect(slugFromProjectName('My Build', ['my_build', 'my_build_2'])).toBe('my_build_3')
     expect(slugFromProjectName('My Build', ['MY_BUILD'])).toBe('my_build_2')
     expect(slugFromProjectName('Showcase', ['_examples/showcase'])).toBe('showcase')
-    expect(BuildFolderNameSchema.safeParse(slugFromProjectName('Castle: Part 1?')).success).toBe(
-      true
-    )
+    expect(buildFolderIssue(slugFromProjectName('Castle: Part 1?'))).toBe('')
   })
 
   it('normalizes display names for case-insensitive duplicate checks', () => {

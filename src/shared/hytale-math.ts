@@ -119,39 +119,6 @@ export function matrixToRotationIndex(m: Mat3): number {
   return rotationIndex(yaw, pitch, 0)
 }
 
-/** Compose two 0..63 RotationTuple indices (a * b). */
-export function composeRotation(a: number, b: number): number {
-  const ia = a & 63
-  const ib = b & 63
-  if (ib === 0) return ia
-  if (ia === 0) return ib
-  return matrixToRotationIndex(multiply3x3(MATRICES[ia], MATRICES[ib]))
-}
-
-/** Rotate a vector (vx, vy, vz) by RotationTuple `index`. */
-export function applyRotationVec(index: number, vx: number, vy: number, vz: number): Vec3 {
-  const m = MATRICES[index & 63]
-  return [
-    m[0] * vx + m[1] * vy + m[2] * vz + 0,
-    m[3] * vx + m[4] * vy + m[5] * vz + 0,
-    m[6] * vx + m[7] * vy + m[8] * vz + 0
-  ]
-}
-
-/** Rotate a unit-cell point around block center (0.5, 0.5, 0.5) matching BlockBoundingBoxes.rotate. */
-export function applyRotationPoint(index: number, x: number, y: number, z: number): Vec3 {
-  if ((index & 63) === 0) return [x, y, z]
-  const m = MATRICES[index & 63]
-  const dx = x - 0.5
-  const dy = y - 0.5
-  const dz = z - 0.5
-  return [
-    m[0] * dx + m[1] * dy + m[2] * dz + 0.5,
-    m[3] * dx + m[4] * dy + m[5] * dz + 0.5,
-    m[6] * dx + m[7] * dy + m[8] * dz + 0.5
-  ]
-}
-
 function rotateXVec(steps: number, x: number, y: number, z: number): Vec3 {
   const s = steps & 3
   if (s === 0) return [x, y, z]
@@ -271,12 +238,6 @@ const VALID_ROTATION_SETS: Record<VariantRotationName, ReadonlySet<number>> = {
 /** All valid RotationTuple indices for a VariantRotation (0 is always first). */
 export function validRotations(variantRotation?: string | null): readonly number[] {
   return VALID_ROTATIONS[parseVariantRotation(variantRotation)]
-}
-
-/** True when `rot` is a valid orientation for `variantRotation`. */
-export function isValidRotation(rot: number, variantRotation?: string | null): boolean {
-  if (!Number.isInteger(rot) || rot < 0 || rot >= 64) return false
-  return VALID_ROTATION_SETS[parseVariantRotation(variantRotation)].has(rot)
 }
 
 function validatePipe(step: number): QuarterTurn {

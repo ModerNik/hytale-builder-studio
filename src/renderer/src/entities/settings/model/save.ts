@@ -147,9 +147,3 @@ export function useLocations(): Partial<Record<PathKey, string>> {
     ...Object.entries(detected).filter(([, path]) => path)
   ])
 }
-
-/** Settings whose saved path doesn't exist on disk: the field says so before anything fails. */
-export function useMissingPaths(): Set<string> {
-  const paths = useQuery({ queryKey: ['paths'], queryFn: () => studio.settings.checkPaths() })
-  return new Set((paths.data ?? []).filter((p) => !p.ok).map((p) => p.name))
-}

@@ -44,15 +44,3 @@
     transform: translateX(100%);
   }
 }
-
-/* the map fits its surface to the stage's height as well as its width (100cqh), so it needs a size
-   container; this keeps the stage's container name */
-.viewer-stage.viewer-map {
-  container-type: size;
-}
-
-/* map selection: pixels stay square at any zoom */
-.viewer-map img,
-.viewer-map canvas {
-  image-rendering: pixelated;
-}

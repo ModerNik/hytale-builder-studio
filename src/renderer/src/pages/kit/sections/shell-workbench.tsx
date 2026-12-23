@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { useContainerWidth } from '@/shared/lib/layout'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { useCommands } from '@/shared/lib/commands'
 import { WorkbenchShell } from '@/widgets/workbench-shell/ui/WorkbenchShell'
 import { TitleBar } from '@/widgets/workbench-shell/ui/TitleBar'
 import { WindowControls } from '@/widgets/workbench-shell/ui/WindowControls'
@@ -225,8 +225,14 @@ export function DemoWorkbench({
   const [screen, setScreen] = useState(review ? 'review' : 'workspace')
   const [build, setBuild] = useState(BUILDS[0])
   const [searched, setSearched] = useState(0)
-  useShortcuts([
-    { keys: 'Ctrl+K', label: 'Command palette', group: 'App', run: () => setSearched((n) => n + 1) }
+  useCommands([
+    {
+      id: 'kit.search',
+      keys: 'Ctrl+K',
+      label: 'Command palette',
+      category: 'App',
+      run: () => setSearched((n) => n + 1)
+    }
   ])
   const panels: WorkbenchPanel[] = [
     ...(screen === 'review'

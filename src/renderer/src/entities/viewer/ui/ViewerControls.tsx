@@ -6,7 +6,7 @@ import { Slider } from '@/shared/ui/primitives/slider'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
 import { Tip } from '@/shared/ui/common/Tip'
 import { COMMAND_IDS, useCommandKeys, useCommands } from '@/shared/lib/commands'
-import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts } from '@/shared/lib/keys'
 import { ViewerOverlay, ViewerSegmented, ViewerToolbarSeparator } from './ViewerOverlay'
 import { viewerToolButton } from '../model/styles'
 

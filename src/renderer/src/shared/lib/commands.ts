@@ -56,8 +56,6 @@ export const COMMAND_IDS = {
   logCancel: 'log.cancel'
 } as const
 
-export type KnownCommandId = (typeof COMMAND_IDS)[keyof typeof COMMAND_IDS]
-
 export const panelCommandId = (panelId: string): string => `panel.toggle.${panelId}`
 export const screenCommandId = (screenId: string): string => `screen.${screenId}`
 export const editorToolCommandId = (toolId: string): string => `editor.tool.${toolId}`
@@ -309,17 +307,9 @@ export function resetAllShortcutOverrides(): ShortcutOverrides {
   return overrides
 }
 
-export function getShortcutOverrides(): Readonly<ShortcutOverrides> {
-  return overrides
-}
-
 /** Temporarily pauses global command key dispatch while recording a new shortcut. */
 export function setShortcutCaptureActive(active: boolean): void {
   captureCount = Math.max(0, captureCount + (active ? 1 : -1))
-}
-
-export function isShortcutCaptureActive(): boolean {
-  return captureCount > 0
 }
 
 const evalActive = (def: CommandDefinition): boolean => (def.when ? Boolean(def.when()) : true)
@@ -504,14 +494,6 @@ export function executeCommand(
 export function getCommand(id: string): ResolvedCommand | null {
   const entry = findEffectiveEntry(id)
   return entry ? resolveEntry(entry.def) : null
-}
-
-/** Returns the effective active keybinding for `id`, honoring persisted overrides even before registration. */
-export function getCommandKeys(id: string, fallback?: string): string | undefined {
-  if (hasOverride(id)) return overrides[id] ?? undefined
-  const cmd = getCommand(id)
-  if (cmd) return cmd.keys
-  return fallback
 }
 
 /** All active commands, deduplicated by ID (newest registration wins), in registration order. */

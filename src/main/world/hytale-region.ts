@@ -8,7 +8,6 @@ import { zstdDecompressSync } from 'zlib'
 export const CHUNK = 32
 export const SECTIONS = 10
 export const HEIGHT = CHUNK * SECTIONS
-export const REGION_BLOCKS = 32 * CHUNK
 export const AIR = 'Empty'
 const SECTION_CELLS = CHUNK * CHUNK * CHUNK
 const MAGIC = 'HytaleIndexedStorage'

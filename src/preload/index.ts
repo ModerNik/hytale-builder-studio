@@ -233,8 +233,7 @@ const studio: StudioApi = {
     log: () => invoke('bridge:log')
   },
   perf: {
-    sample: () => invoke('perf:sample'),
-    reset: () => invoke('perf:reset')
+    sample: () => invoke('perf:sample')
   }
 }
 

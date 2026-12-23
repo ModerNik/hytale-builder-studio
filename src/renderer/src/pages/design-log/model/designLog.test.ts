@@ -7,13 +7,10 @@ import {
   parseDesignDocument,
   refusal,
   restoreStatus,
-  roundLine,
-  roundOf,
   sameEol,
   splitForEdit,
   starterDesign,
-  statusBlock,
-  statusItems
+  statusBlock
 } from './designLog'
 
 const BASE = '# Gate\n\n## Status\n- Round 2 open\n\n## Process log\n\n### Round 1: q\n'
@@ -106,20 +103,6 @@ test('tells the two refusals apart', () => {
   expect(refusal(new Error('DESIGN.md changed on disk since you started editing'))).toBe('disk')
   expect(refusal('Error: The Status block is the agent’s: put it back as it was.')).toBe('status')
   expect(refusal(new Error('EACCES'))).toBeNull()
-})
-
-test('reads round numbers from headings', () => {
-  expect(roundOf('Round 12: taller keep')).toBe(12)
-  expect(roundOf('Notes')).toBeNull()
-})
-
-test('finds a round heading and splits Status lines', () => {
-  expect(roundLine(BASE, 1)).toBe(BASE.indexOf('### Round 1'))
-  expect(roundLine(BASE, 3)).toBe(-1)
-  expect(statusItems(['**Round:** 2 open', 'no colon here'])).toEqual([
-    { label: 'Round', value: '2 open' },
-    { label: '2', value: 'no colon here' }
-  ])
 })
 
 test('keeps the file’s line endings and mixed-ending Status blocks unchanged', () => {

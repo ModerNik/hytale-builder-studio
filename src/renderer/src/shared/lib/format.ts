@@ -1,7 +1,7 @@
 import { type LintRule, type LintRuleToggles } from '@shared/api'
 import { DEFAULT_LINT_RULES, LINT_RULES } from '@shared/constants'
 import { cellDisplayLabel } from '@shared/hytale-edits'
-export { plain, text } from './text'
+export { text } from './text'
 
 // palette is a count of distinct block types, not a problem
 export const INFO = new Set(['palette'])

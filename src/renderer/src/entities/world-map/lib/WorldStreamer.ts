@@ -256,15 +256,6 @@ export class WorldStreamer {
       })
   }
 
-  /** Subscribe to stream stats updates without forcing parent React re-renders. */
-  subscribeStats(listener: (stats: StreamStats) => void): () => void {
-    this.statsListeners.add(listener)
-    if (this.lastStats) listener(this.lastStats)
-    return () => {
-      this.statsListeners.delete(listener)
-    }
-  }
-
   /** Enable frame-budgeted mounting driven by WorldScene's rAF loop. */
   setDeferredMounts(enabled: boolean): void {
     this.deferredMounts = enabled

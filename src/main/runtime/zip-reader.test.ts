@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { zipSync } from 'fflate'
 import { afterEach, describe, expect, it } from 'vitest'
-import { clearZipCache, hasZipEntry, listZipEntries, readZipEntry } from './zip-reader'
+import { clearZipCache, listZipEntries, readZipEntry } from './zip-reader'
 
 const temps: string[] = []
 function tempDir(): string {
@@ -34,8 +34,6 @@ describe('zip-reader', () => {
       'Common/Icons/ItemsGenerated/Rock_Stone.png',
       'catalog.json'
     ])
-    expect(hasZipEntry(zipPath, 'catalog.json')).toBe(true)
-    expect(hasZipEntry(zipPath, 'missing.txt')).toBe(false)
     expect(readZipEntry(zipPath, 'catalog.json')?.toString('utf8')).toBe(jsonBytes.toString('utf8'))
     expect(
       Array.from(readZipEntry(zipPath, 'Common/Icons/ItemsGenerated/Rock_Stone.png')!)

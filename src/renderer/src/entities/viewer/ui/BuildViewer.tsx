@@ -36,7 +36,6 @@ import { ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverl
 import type { BridgeProgress } from '@shared/api'
 
 export type { Cell } from '../model/inspection'
-export type { ViewSync } from '../model/view-sync'
 export interface Marker {
   cell: Cell
   color: string

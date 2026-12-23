@@ -12,12 +12,6 @@ export interface ComparedVersion {
 
 export type VoxelDiffResult = BridgeMethods['diff']['result']
 
-export interface VoxelDiffCounts {
-  added: number
-  removed: number
-  changed: number
-}
-
 /** Pairs where both files are at most this size compute diffs automatically in the background. */
 export const AUTO_DIFF_BYTES = 256 * 1024
 

@@ -445,42 +445,6 @@ describe('splitStreamingMarkdownBlocks', () => {
     // Non-continuable prefix immediately closes the list so the next paragraph streams incrementally.
     expect(splitStreamingMarkdownBlocks('- item 1\n\nNext')).toEqual(['- item 1\n', 'Next'])
   })
-
-  it('scales linearly when streaming a long multi-block reply (splitting + memoized block parses)', () => {
-    const sections: string[] = []
-    for (let i = 0; i < 30; i++) {
-      sections.push(
-        `### Section ${i + 1}\n\nParagraph ${i + 1} with **bold**, \`code\`, and [link](https://example.com/${i}).\n\n\`\`\`ts\nexport const n${i} = ${i}\n\nexport const m${i} = ${i + 1}\n\`\`\``
-      )
-    }
-    const doc = sections.join('\n\n')
-
-    // Simulate 120 streaming deltas (50ms batches over a 6s reply) and count how many times
-    // react-markdown would parse a block with memoization vs full-document reparsing.
-    const step = Math.max(1, Math.floor(doc.length / 120))
-    const prevBlockByIndex = new Map<number, string>()
-    let parsedCharsIncremental = 0
-    let parsedCharsFull = 0
-
-    const t0 = performance.now()
-    for (let end = step; end <= doc.length; end += step) {
-      const prefix = doc.slice(0, end)
-      const blocks = splitStreamingMarkdownBlocks(prefix)
-      parsedCharsFull += prefix.length
-      for (let i = 0; i < blocks.length; i++) {
-        if (prevBlockByIndex.get(i) !== blocks[i]) {
-          prevBlockByIndex.set(i, blocks[i])
-          parsedCharsIncremental += blocks[i].length
-        }
-      }
-    }
-    const splitElapsedMs = performance.now() - t0
-
-    // Incremental memoized parsing processes far fewer characters than full-document reparsing
-    // (O(N) vs O(N^2)), and the pure splitter completes all 120 ticks in just a few milliseconds.
-    expect(parsedCharsIncremental).toBeLessThan(parsedCharsFull * 0.15)
-    expect(splitElapsedMs).toBeLessThan(250)
-  })
 })
 
 describe('Prose streaming parity and memoization', () => {

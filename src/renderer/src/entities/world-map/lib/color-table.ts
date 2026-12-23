@@ -24,14 +24,7 @@ import {
   type WorldBlockShape
 } from '../model/colors'
 
-export {
-  BIOME_TINTS,
-  FALLBACK_COLORS,
-  type BlockAtlasMap,
-  type BlockUvEntry,
-  type Rgb,
-  type WorldBlockShape
-} from '../model/colors'
+export { FALLBACK_COLORS, type BlockAtlasMap, type Rgb } from '../model/colors'
 
 // Temperate grass/foliage default matching tools/block_colors.py (#67b62d) and resources.ts
 const DEFAULT_BIOME_TINT: readonly [number, number, number] = [0x67 / 255, 0xb6 / 255, 0x2d / 255]

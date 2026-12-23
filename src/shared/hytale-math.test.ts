@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyRotationVec,
-  composeRotation,
   flipFiller,
   flipRotation,
   footprintBounds,
   footprintOffsets,
-  isValidRotation,
   matrixToRotationIndex,
   packFiller,
   rotateBox,
@@ -44,22 +41,6 @@ describe('hytale-math: RotationTuple & matrices', () => {
       expect(rotationMatrix(recovered)).toEqual(m)
     }
   })
-
-  it('matches Hytale yaw handedness: 0=North(-Z), 1=West(-X), 2=South(+Z), 3=East(+X)', () => {
-    expect(applyRotationVec(rotationIndex(0), 0, 0, -1)).toEqual([0, 0, -1])
-    expect(applyRotationVec(rotationIndex(1), 0, 0, -1)).toEqual([-1, 0, 0])
-    expect(applyRotationVec(rotationIndex(2), 0, 0, -1)).toEqual([0, 0, 1])
-    expect(applyRotationVec(rotationIndex(3), 0, 0, -1)).toEqual([1, 0, 0])
-  })
-
-  it('composes rotations associatively', () => {
-    const a = rotationIndex(1, 0, 0)
-    const b = rotationIndex(0, 1, 0)
-    const ab = composeRotation(a, b)
-    expect(applyRotationVec(ab, 1, 2, 3)).toEqual(
-      applyRotationVec(a, ...applyRotationVec(b, 1, 2, 3))
-    )
-  })
 })
 
 describe('hytale-math: VariantRotation & BlockRotationUtil', () => {
@@ -81,7 +62,7 @@ describe('hytale-math: VariantRotation & BlockRotationUtil', () => {
       expect(valid[0]).toBe(0)
       for (let i = 0; i < 64; i++) {
         const verified = verifyRotation(i, vr)
-        expect(isValidRotation(verified, vr)).toBe(true)
+        expect(valid).toContain(verified)
         // Idempotent
         expect(verifyRotation(verified, vr)).toBe(verified)
       }

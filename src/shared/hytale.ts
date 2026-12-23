@@ -33,7 +33,6 @@ export const EXPORT_FORMAT_INFO: Record<ExportFormat, ExportFormatInfo> = {
 }
 
 export const HYTALE_EXPORT_MODES = ['world', 'asset-pack', 'folder'] as const
-export type HytaleExportMode = (typeof HYTALE_EXPORT_MODES)[number]
 
 export function isHytalePatchline(value: string): value is HytalePatchline {
   return (HYTALE_PATCHLINES as readonly string[]).includes(value)

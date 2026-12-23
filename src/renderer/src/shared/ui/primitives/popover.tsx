@@ -12,12 +12,6 @@ function PopoverTrigger(
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
-function PopoverAnchor(
-  props: React.ComponentProps<typeof PopoverPrimitive.Anchor>
-): React.ReactElement {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
-}
-
 function PopoverClose(
   props: React.ComponentProps<typeof PopoverPrimitive.Close>
 ): React.ReactElement {
@@ -48,4 +42,4 @@ function PopoverContent({
   )
 }
 
-export { Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger }
+export { Popover, PopoverClose, PopoverContent, PopoverTrigger }

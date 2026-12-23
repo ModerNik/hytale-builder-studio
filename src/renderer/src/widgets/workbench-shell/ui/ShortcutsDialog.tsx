@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { Dialog } from 'radix-ui'
 import { Settings2, X } from 'lucide-react'
-import { useShortcutList } from '@/shared/lib/shortcuts'
+import { useHelpCommands } from '@/shared/lib/commands'
 import { Button } from '@/shared/ui/primitives/button'
 import { IconButton, Kbd } from '@/shared/ui/common/parts'
 import { useModalFocus } from '@/shared/lib/focus'
@@ -34,7 +34,7 @@ export function ShortcutsDialog({
     group: string
     enabled?: boolean
     customized?: boolean
-  }[] = [...useShortcutList(), ...extra]
+  }[] = [...useHelpCommands().map((c) => ({ ...c, keys: c.keys!, group: c.category })), ...extra]
   const groups = [...new Set(list.map((s) => s.group))]
   const modalFocus = useModalFocus({
     // start on the dialog, not Close: a focused Close opens its tooltip and the first Esc only shuts that

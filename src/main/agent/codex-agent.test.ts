@@ -1,13 +1,12 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type AgentMsg, type AgentSend, type Settings } from '@shared/api'
 import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
 import { ReviewQueue } from '../workspace/review'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
-import { fixtureResources } from '../testing/test-agent-resources'
 
 vi.mock('../app/settings', () => ({
   pythonEnv: () => ({
@@ -30,6 +29,21 @@ const cleanups: (() => void)[] = []
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
+
+/** Unit tests use a minimal resource contract, without a private engine distribution. */
+function fixtureResources(root: string): string {
+  const resources = join(root, 'resources')
+  for (const [file, text] of Object.entries({
+    'CLAUDE.md': 'Fixture workflow: docs/pipeline.md',
+    '.claude/skills/hy-build/SKILL.md': 'Fixture build checklist.',
+    '.claude/agents/render-critic.md': '---\nname: fixture\n---\nverdict: ready to show | fix first'
+  })) {
+    const target = join(resources, file)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, text)
+  }
+  return resources
+}
 
 function setup(
   provider: 'codex' | 'ollama' = 'codex',

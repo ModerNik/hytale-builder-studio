@@ -87,7 +87,7 @@ There is no proprietary database and no vendor lock-in: builds are plain files i
 3. Follow the first-run setup guide to choose your workspace, prepare the managed build tools, detect your Hytale installation, and optionally connect an AI assistant.
 4. Click **New build** and press `Ctrl+Enter` to generate your first draft.
 
-Installed copies check for new releases automatically and update in the background. Until 1.0.0, every release is published as a GitHub pre-release, and 0.x installs update from those.
+Installed copies check for new releases automatically and update in the background.
 
 ### Requirements
 
@@ -168,7 +168,7 @@ In **Settings → Advanced**, set **Python runtime** to `out/runtime/engine/runt
 
 Releases ship from `main`: merge the release pull request from `development` (a merge commit titled `release <version>`), then push an annotated `v<version>` tag on that commit. `.github/workflows/release.yml` builds the installer, runs the tests and the runtime acceptance check, and uploads everything to a draft GitHub release. The workflow needs the `BS_ENGINE_TOKEN` secret, a token that can read the private engine releases.
 
-Until 1.0.0, versions are `0.x.y`. The workflow marks every `v0.*` draft as a pre-release, and 0.x installs also update from pre-releases. Publish each draft by hand: as a pre-release while the version is 0.x, and from 1.0.0 as a full release marked latest. Bump the version with `npm version <patch|minor|major>` in the release pull request.
+Publish each draft by hand as a full release marked latest. Bump the version with `npm version <patch|minor|major>` in the release pull request.
 
 ---
 

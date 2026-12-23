@@ -89,5 +89,3 @@ Next: [Building and viewing](building.md).
 Installed copies check for a new release shortly after launch, download it in the background, then show
 **Restart to update** (a toast, and **Settings → General → Updates**). If you don't restart, the update
 installs the next time you quit. **Check now** checks on demand. Development runs never check.
-
-Until 1.0.0, releases are marked as pre-releases on GitHub, and 0.x installs update from them.

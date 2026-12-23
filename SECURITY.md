@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes ship in the latest release of Hytale Builder Studio. Until 1.0.0 that is the newest 0.x pre-release.
+Security fixes ship in the latest release of Hytale Builder Studio.
 
 | Version        | Supported                                |
 | -------------- | ---------------------------------------- |

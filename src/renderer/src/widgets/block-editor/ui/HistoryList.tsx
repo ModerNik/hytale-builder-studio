@@ -96,7 +96,7 @@ export function HistoryList({
               disabled={!handEdits}
               onSelect={() => setAsking(true)}
             >
-              <Trash2 aria-hidden /> Discard hand edits…
+              <Trash2 aria-hidden /> Discard hand edits
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

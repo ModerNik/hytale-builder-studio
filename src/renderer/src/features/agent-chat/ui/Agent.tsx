@@ -203,7 +203,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
             tip="Brief: write DESIGN.md §1 and start a new thread with it"
             icon={FileText}
             disabled={running}
-            onClick={() => void brief.openBrief()}
+            onClick={() => brief.openBrief()}
           />
           <IconAction label="New thread" icon={Plus} onClick={() => void newThread(build)} />
         </span>
@@ -299,7 +299,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
                 disabled={renaming}
               />
               <DialogFooter>
-                <Button type="submit" disabled={!title.trim() || renaming}>
+                <Button type="submit" disabled={!title.trim()} loading={renaming}>
                   Rename
                 </Button>
               </DialogFooter>
@@ -519,7 +519,7 @@ function ActiveTranscript({
           title="The agent stopped"
           action={
             last?.kind === 'user' && !working ? (
-              <Button size="sm" variant="outline" onClick={() => void send(last.text)}>
+              <Button size="sm" variant="outline" onClick={() => send(last.text)}>
                 Retry message
               </Button>
             ) : undefined

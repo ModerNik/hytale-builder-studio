@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { Field, Fieldset } from '@/shared/ui/primitives/field'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/primitives/radio-group'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 
 interface Props {
   position: [number, number, number]
@@ -53,7 +54,13 @@ export function SchematicPlacementControls({
       </Fieldset>
       <Fieldset legend="Overlapping blocks">
         <p role="status" className="text-sm text-fg-secondary empty:hidden">
-          {checking ? 'Checking overlaps…' : overlaps.length === 0 ? 'No overlaps.' : ''}
+          {checking ? (
+            <LoadingText>Checking overlaps…</LoadingText>
+          ) : overlaps.length === 0 ? (
+            'No overlaps.'
+          ) : (
+            ''
+          )}
         </p>
         {!checking &&
           overlaps.map(({ owner, label, count }) => (

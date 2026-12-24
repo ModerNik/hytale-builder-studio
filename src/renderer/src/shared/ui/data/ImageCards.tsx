@@ -48,10 +48,12 @@ export function ImageMedia({
   className?: string
 }): ReactElement {
   const [broken, setBroken] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [seen, setSeen] = useState(src)
   if (src !== seen) {
     setSeen(src)
     setBroken(false)
+    setLoaded(false)
   }
   return (
     <div
@@ -65,11 +67,14 @@ export function ImageMedia({
           loading="lazy"
           decoding="async"
           draggable={false}
+          onLoad={() => setLoaded(true)}
           onError={() => setBroken(true)}
           className={cn(
             'absolute inset-0 size-full',
             fit === 'contain' ? 'object-contain' : 'object-cover',
-            pixelated && '[image-rendering:pixelated]'
+            pixelated && '[image-rendering:pixelated]',
+            // a skeleton until the picture arrives
+            !loaded && 'bg-surface-hover motion-safe:animate-pulse'
           )}
         />
       ) : (

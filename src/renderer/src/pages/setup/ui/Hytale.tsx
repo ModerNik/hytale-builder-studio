@@ -30,13 +30,13 @@ export function Hytale({ form, patch, act, save }: StepProps): ReactElement {
   const resolvedAssetsZip = form.assetsZip || installed?.assetsZip || detected?.assetsZip || ''
   const availability = useAvailability()
 
-  const pickHytaleHome = (): void =>
+  const pickHytaleHome = (): Promise<void> =>
     act(async () => {
       const path = await pickFolder(resolvedHome)
       if (path) patch({ hytaleHome: path })
     })
 
-  const pickAssetsZip = (): void =>
+  const pickAssetsZip = (): Promise<void> =>
     act(async () => {
       const path = await pickFile(resolvedAssetsZip)
       if (path) patch({ assetsZip: path })

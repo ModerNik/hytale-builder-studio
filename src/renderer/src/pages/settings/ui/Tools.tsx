@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Field } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { Progress } from '@/shared/ui/primitives/progress'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { ErrorNotice } from './bits'
@@ -23,6 +24,7 @@ export function Tools(): ReactElement {
   const blocked = state.busy || checks.isFetching
   const percent = state.total ? Math.round((100 * (state.received || 0)) / state.total) : null
   const mb = (n = 0): string => (n / 1048576).toFixed(1)
+  const restoring = state.busy && state.action === 'rollback'
   // the page's one primary action: the first missing tool
   const firstMissing = TOOLS.find(({ key }) => checks.data && !checks.data[key].ok)?.key
   return (
@@ -54,9 +56,13 @@ export function Tools(): ReactElement {
                   Cancel
                 </Button>
               ) : !check ? (
-                <StatusBadge tone="neutral" icon={CircleDashed}>
-                  {checks.isFetching ? 'Checking…' : 'Unknown'}
-                </StatusBadge>
+                checks.isFetching ? (
+                  <StatusBadge state="running">Checking…</StatusBadge>
+                ) : (
+                  <StatusBadge tone="neutral" icon={CircleDashed}>
+                    Unknown
+                  </StatusBadge>
+                )
               ) : check.ok ? (
                 <>
                   <StatusBadge tone="success" icon={CircleCheck}>
@@ -93,7 +99,8 @@ export function Tools(): ReactElement {
         >
           <Button
             variant="outline"
-            disabled={blocked || bootstrap.isPending || !checks.data?.git.ok}
+            disabled={blocked || !checks.data?.git.ok}
+            loading={bootstrap.isPending}
             onClick={() => bootstrap.mutate()}
           >
             {bootstrap.isPending ? 'Initializing…' : 'Initialize workspace Git'}
@@ -109,14 +116,17 @@ export function Tools(): ReactElement {
         <SettingsRow
           title="Build engine rollback"
           detail={
-            state.busy && state.action === 'rollback'
-              ? `Rolling back… ${state.stage}`
-              : 'Go back to the previous build engine version if builds stopped working after an update. The app version stays the same.'
+            restoring ? (
+              <LoadingText>Rolling back… {state.stage}</LoadingText>
+            ) : (
+              'Go back to the previous build engine version if builds stopped working after an update. The app version stays the same.'
+            )
           }
         >
           <Button
             variant="outline"
-            disabled={blocked || !checks.data?.previousRuntime}
+            disabled={!restoring && (blocked || !checks.data?.previousRuntime)}
+            loading={restoring}
             onClick={() => install.mutate('rollback')}
           >
             Roll back
@@ -179,7 +189,8 @@ function Identity({
           <Button
             type="submit"
             variant="outline"
-            disabled={disabled || save.isPending || !name.trim() || !email.trim()}
+            disabled={disabled || !name.trim() || !email.trim()}
+            loading={save.isPending}
           >
             Save name
           </Button>

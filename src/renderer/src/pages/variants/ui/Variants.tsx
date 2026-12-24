@@ -15,6 +15,7 @@ import { Field } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import {
   Select,
   SelectContent,
@@ -382,9 +383,8 @@ function Setup({
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            disabled={
-              !brief.trim() || !okPart || !model || starting || !availability?.features.variants.ok
-            }
+            disabled={!brief.trim() || !okPart || !model || !availability?.features.variants.ok}
+            loading={starting}
             onClick={() => void start()}
           >
             <Columns3 /> Start {count} variants
@@ -395,7 +395,12 @@ function Setup({
             </Button>
           )}
           <p className="wrap-anywhere text-sm text-fg-muted">
-            {modelName ?? (models.isPending ? 'Loading model…' : 'No models available')}
+            {modelName ??
+              (models.isPending ? (
+                <LoadingText>Loading model…</LoadingText>
+              ) : (
+                'No models available'
+              ))}
             {effort && ', ' + effortLabel(effort) + ' effort'}
           </p>
         </div>
@@ -514,7 +519,7 @@ function LaneColumn({
         fileUrl={buildUrl}
         empty={
           <div className="flex flex-col gap-2 p-3">
-            <p className="text-sm text-fg-secondary">Starting the session…</p>
+            <LoadingText className="text-sm text-fg-secondary">Starting the session…</LoadingText>
             <Skeleton className="h-3 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
           </div>

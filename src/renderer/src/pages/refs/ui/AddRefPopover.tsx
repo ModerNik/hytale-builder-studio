@@ -81,7 +81,7 @@ export function AddLinkPopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!url.trim() || busy}>
+            <Button type="submit" disabled={!url.trim()} loading={busy}>
               {busy ? 'Adding…' : 'Add link'}
             </Button>
           </div>
@@ -144,7 +144,7 @@ export function AddNotePopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!note.trim() || busy}>
+            <Button type="submit" disabled={!note.trim()} loading={busy}>
               {busy ? 'Adding…' : 'Add note'}
             </Button>
           </div>

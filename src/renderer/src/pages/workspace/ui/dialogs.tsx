@@ -184,7 +184,7 @@ export function DeleteVersion({
   /** The version to delete; null keeps the dialog closed. */
   path: string | null
   onCancel: () => void
-  onConfirm: (path: string) => void
+  onConfirm: (path: string) => Promise<unknown>
   onClosed: () => void
 }): ReactElement {
   return (
@@ -196,7 +196,7 @@ export function DeleteVersion({
         event.preventDefault()
         onClosed()
       }}
-      onConfirm={() => path && onConfirm(path)}
+      onConfirm={() => (path ? onConfirm(path) : undefined)}
     >
       <p>{path?.split('/').pop()} and its preview images will move to the Recycle Bin.</p>
     </ConfirmDestructive>
@@ -283,7 +283,8 @@ export function UpgradeTarget({
           </Button>
           <Button
             variant="primary"
-            disabled={busy || patchline === current}
+            disabled={patchline === current}
+            loading={busy}
             onClick={() => void upgrade()}
           >
             {busy ? 'Changing…' : 'Change version'}

@@ -1,10 +1,11 @@
 // Settings › Providers: which provider drafts with you, its connection, and how many variants run at once.
 import type { ReactElement } from 'react'
-import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleDashed, CircleX, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Field } from '@/shared/ui/primitives/field'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
@@ -28,9 +29,7 @@ export function ProviderBadge({
 }): ReactElement {
   if (!check)
     return checking ? (
-      <StatusBadge tone="neutral" icon={LoaderCircle}>
-        Checking…
-      </StatusBadge>
+      <StatusBadge state="running">Checking…</StatusBadge>
     ) : (
       <StatusBadge tone="neutral" icon={CircleDashed}>
         Not checked
@@ -145,6 +144,8 @@ export function ProviderDetail({
   const busy = action.isPending
   const login = action.isPending && action.variables === 'login'
   const install = check?.install
+  const installing = busy && action.variables === install
+  const rechecking = checking || (busy && action.variables === 'check')
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -152,21 +153,27 @@ export function ProviderDetail({
           role="status"
           className="min-w-0 flex-[1_1_12rem] text-sm break-words text-fg-secondary"
         >
-          {login
-            ? provider === 'codex'
-              ? 'Finish signing in in your browser.'
-              : 'Finish signing in in the provider window.'
-            : (check?.detail ?? (checking ? 'Checking…' : ''))}
+          {login ? (
+            <LoadingText>
+              {provider === 'codex'
+                ? 'Finish signing in in your browser.'
+                : 'Finish signing in in the provider window.'}
+            </LoadingText>
+          ) : (
+            (check?.detail ?? (checking && <LoadingText>Checking…</LoadingText>))
+          )}
         </span>
         {install && (
-          <Button disabled={busy || checking} onClick={() => action.mutate(install)}>
-            {action.isPending && action.variables === install
-              ? 'Installing…'
-              : 'Install ' + tools[install]}
+          <Button
+            disabled={!installing && (busy || checking)}
+            loading={installing}
+            onClick={() => action.mutate(install)}
+          >
+            {installing ? 'Installing…' : 'Install ' + tools[install]}
           </Button>
         )}
         {login ? (
-          <Button variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+          <Button variant="outline" loading={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel sign-in
           </Button>
         ) : (
@@ -183,7 +190,8 @@ export function ProviderDetail({
         {!login && (
           <Button
             variant="outline"
-            disabled={busy || checking}
+            disabled={busy && !rechecking}
+            loading={rechecking}
             onClick={() => action.mutate('check')}
           >
             Check again

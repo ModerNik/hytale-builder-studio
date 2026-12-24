@@ -66,7 +66,8 @@ export function CanvasState({
         Check your project folder in Settings, then try again.
       </ErrorState>
     )
-  if (loading) return <LoadingState label={`Loading ${name}…`} className="m-auto" />
+  if (loading)
+    return <LoadingState label={`Loading ${name}`} className="m-auto w-full max-w-md p-4" />
   if (missing)
     return (
       <EmptyState

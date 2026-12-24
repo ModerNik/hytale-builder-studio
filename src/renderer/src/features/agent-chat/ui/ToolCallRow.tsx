@@ -322,7 +322,7 @@ function LazyToolResult({
             type="button"
             variant="ghost"
             size="xs"
-            disabled={exporting}
+            loading={exporting}
             onClick={handleExport}
             className="text-xs text-fg-secondary"
           >
@@ -372,13 +372,10 @@ function LazyToolResult({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={state.status === 'loading-more'}
+                loading={state.status === 'loading-more'}
                 onClick={loadMore}
                 className="text-xs"
               >
-                {state.status === 'loading-more' && (
-                  <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" />
-                )}
                 {state.status === 'loading-more'
                   ? 'Loading more…'
                   : `Load more (${formatOutputBytes(remainingChars)} remaining)`}

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
+import { trackPending } from '@/shared/lib/pending'
 import { cn } from '@/shared/lib/utils'
 import { Spinner } from '@/shared/ui/primitives/spinner'
 
@@ -46,7 +47,7 @@ const buttonVariants = cva(
 type ButtonProps = React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
-    /** Shows a spinner, sets aria-busy and ignores clicks while keeping focus and width. */
+    /** Shows the spinner and ignores clicks. An onClick that returns a promise does this by itself. */
     loading?: boolean
   }
 
@@ -56,26 +57,45 @@ function Button({
   size = 'default',
   asChild = false,
   loading = false,
+  disabled,
   onClick,
   children,
   'aria-disabled': ariaDisabled,
   ...props
 }: ButtonProps): React.ReactElement {
   const Comp = asChild ? Slot.Root : 'button'
+  const [pending, setPending] = React.useState<false | 'quiet' | 'shown'>(false)
+  const busy = loading || !!pending
+  const spins = !asChild && (loading || pending === 'shown')
+
+  // a busy button keeps focus and its full color (no native disabled) but does nothing
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>): void => {
+    if (busy) return e.preventDefault()
+    const running = trackPending(
+      onClick?.(e),
+      () => setPending('shown'),
+      () => setPending(false)
+    )
+    if (running) setPending('quiet')
+  }
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      aria-busy={loading || undefined}
-      aria-disabled={loading || ariaDisabled || undefined}
-      className={cn(buttonVariants({ variant, size, className }))}
-      // a busy button keeps focus (no native disabled) but does nothing
-      onClick={loading ? (e: React.MouseEvent<HTMLButtonElement>) => e.preventDefault() : onClick}
+      disabled={disabled && !busy}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || ariaDisabled || undefined}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        // the spinner takes the place of the button's own icon
+        spins && '[&>svg:not([data-slot=spinner])]:hidden'
+      )}
+      onClick={handleClick}
       {...props}
     >
-      {loading && !asChild ? (
+      {spins ? (
         <>
           <Spinner label="Working" />
           {children}

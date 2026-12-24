@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { DownloadIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { forceFocus, Guidance, LONG, RTL_TEXT, Specimen, Specimens } from '../specimen'
@@ -25,7 +25,6 @@ const pressed: Record<(typeof variants)[number], string> = {
 }
 
 export default function ButtonSection(): ReactElement {
-  const [busy, setBusy] = useState(false)
   return (
     <div className="flex flex-col gap-6">
       <div className="overflow-x-auto">
@@ -109,15 +108,9 @@ export default function ButtonSection(): ReactElement {
             Delete build
           </Button>
         </Specimen>
-        <Specimen label="loading, live (click)">
-          <Button
-            loading={busy}
-            onClick={() => {
-              setBusy(true)
-              setTimeout(() => setBusy(false), 2000)
-            }}
-          >
-            {busy ? 'Exporting…' : 'Export'}
+        <Specimen label="loading by itself: onClick returns a promise (click)">
+          <Button onClick={() => new Promise((r) => setTimeout(r, 2000))}>
+            <DownloadIcon /> Export
           </Button>
         </Specimen>
       </Specimens>
@@ -143,8 +136,9 @@ export default function ButtonSection(): ReactElement {
       </Specimens>
       <Guidance>
         One primary button per view (the Primary Budget Rule). Press is color-only; only primary
-        scales to 0.97. Loading keeps the button focusable and its width, sets aria-busy and ignores
-        clicks. Name the action: “Generate draft”, not “OK”.
+        scales to 0.97. Loading keeps the button focusable, sets aria-busy, ignores clicks and swaps
+        its icon for the spinner. Return the promise from onClick to get it. Name the action:
+        “Generate draft”, not “OK”.
       </Guidance>
     </div>
   )

@@ -20,13 +20,14 @@ export async function renameThread(
 }
 
 export async function forkThread(ref: SessionRef, build: string, point?: string): Promise<void> {
+  const id = toast.loading('Forking conversation…')
   try {
     const fork = await studio.agent.fork(ref, build, point)
     await openSession(fork, build)
     void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
-    toast.success(point ? 'Forked conversation from this turn.' : 'Forked conversation.')
+    toast.success(point ? 'Forked conversation from this turn.' : 'Forked conversation.', { id })
   } catch (e) {
-    toast.error(errorMessage(e))
+    toast.error(errorMessage(e), { id })
   }
 }
 

@@ -271,7 +271,7 @@ function Log({ name }: { name: string }): ReactElement {
       <ErrorState
         title="Can’t read design log"
         error={md.error}
-        onRetry={() => void md.refetch()}
+        onRetry={() => md.refetch()}
         retryLabel="Try again"
       />
     )
@@ -467,7 +467,7 @@ function Log({ name }: { name: string }): ReactElement {
               <Button variant="ghost" onClick={cancel}>
                 Cancel
               </Button>
-              <Button onClick={() => void save()} disabled={saving || !dirty}>
+              <Button onClick={() => void save()} disabled={!dirty} loading={saving}>
                 {saving ? 'Saving…' : 'Save'}
               </Button>
             </>
@@ -586,7 +586,7 @@ function Log({ name }: { name: string }): ReactElement {
         open={activeSheetIndex >= 0}
         onOpenChange={(o) => !o && setActiveSheet(null)}
         actions={(it) => (
-          <Button size="sm" variant="outline" onClick={() => void copySheetImage(it.src)}>
+          <Button size="sm" variant="outline" onClick={() => copySheetImage(it.src)}>
             <Copy aria-hidden />
             Copy image
           </Button>
@@ -619,7 +619,7 @@ function Log({ name }: { name: string }): ReactElement {
         action="Reload and drop my edit"
         onConfirm={() => {
           postCloseFocus.current = 'editor'
-          void reload()
+          return reload()
         }}
         onCloseAutoFocus={(e) => {
           if (postCloseFocus.current !== 'editor') return

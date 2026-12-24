@@ -24,7 +24,7 @@ import { Field } from '@/shared/ui/primitives/field'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Progress } from '@/shared/ui/primitives/progress'
-import { Spinner } from '@/shared/ui/primitives/spinner'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import {
   Collapsible,
   CollapsibleContent,
@@ -205,11 +205,10 @@ function ImportForm({
             )}
             <p className="text-sm text-fg-muted">Cancel import removes everything copied so far.</p>
           </div>
-        ) : checking ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-fg-secondary">
-            <Spinner />
-            {`Counting files in ${source.trim()}…`}
-          </p>
+        ) : checking || busy ? (
+          <LoadingText role="status" className="text-sm text-fg-secondary">
+            {checking ? `Counting files in ${source.trim()}…` : 'Working on your workspace…'}
+          </LoadingText>
         ) : preview ? (
           <>
             <KeyValueList
@@ -317,14 +316,15 @@ function ImportForm({
               <Button
                 variant="primary"
                 disabled={busy || !!short || !!empty}
-                onClick={() => void copy(preview.id)}
+                onClick={() => copy(preview.id)}
               >
                 Copy and open workspace
               </Button>
             ) : (
               <Button
                 variant="primary"
-                disabled={!ready || checking || busy}
+                disabled={!ready || busy}
+                loading={checking}
                 onClick={triggerPreview}
               >
                 {checking ? 'Checking…' : error ? 'Try again' : 'Preview import'}

@@ -50,6 +50,7 @@ export default function StatusIndicators(): ReactElement {
               </StatusBadge>
               <StatusBadge tone="danger">lint 3 problems</StatusBadge>
               <StatusBadge tone="info">dry run</StatusBadge>
+              <StatusBadge state="running">Checking…</StatusBadge>
             </div>
           </Cell>
           <Cell label="Long text in a narrow cell" className="w-48">

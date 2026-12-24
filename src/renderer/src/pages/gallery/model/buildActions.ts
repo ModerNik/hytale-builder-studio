@@ -8,8 +8,8 @@ import { studio } from '@/shared/api/studio'
 import { useRunOptions } from '@/entities/job/model/run'
 
 /** No workspace yet: reopen first-run setup at the workspace step. */
-export const openSetup = (): void =>
-  void studio.setup
+export const openSetup = (): Promise<void> =>
+  studio.setup
     .progress({ step: 'workspace', completed: false })
     .then(() => window.location.reload())
 
@@ -29,19 +29,24 @@ export function useRenameBuild(
     : otherTaken.has(normalizeProjectName(clean))
       ? 'Taken. Pick another name.'
       : ''
+  const [saving, setSaving] = useState(false)
   const submit = (): void => {
-    if (error) return
+    if (error || saving) return
     if (clean === build.displayName) return onClose()
-    studio.builds.rename(build.name, clean).then(
-      (now) => {
-        if (now !== build.name) rename(build.name, now)
-        onClose()
-      },
-      (e) => toast.error(errorMessage(e))
-    )
+    setSaving(true)
+    void studio.builds
+      .rename(build.name, clean)
+      .then(
+        (now) => {
+          if (now !== build.name) rename(build.name, now)
+          onClose()
+        },
+        (e) => toast.error(errorMessage(e))
+      )
+      .finally(() => setSaving(false))
   }
 
-  return { to, setTo, error, submit }
+  return { to, setTo, error, saving, submit }
 }
 
 /** Delete keeps the knowledge: the size of out/ for the confirm text, and the archive call. */
@@ -52,8 +57,8 @@ export function useDeleteBuild(name: string | null) {
     queryFn: () => studio.builds.outSize(name!),
     enabled: !!name
   })
-  const archive = (): void =>
-    void studio.builds.archive(name!).then(
+  const archive = (): Promise<unknown> =>
+    studio.builds.archive(name!).then(
       (to) => toast.success(`Archived to ${to.replaceAll('/', '\\')}`),
       (e) => toast.error(errorMessage(e))
     )

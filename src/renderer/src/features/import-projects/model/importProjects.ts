@@ -168,8 +168,8 @@ export function useImportForm(state: ImportState, into: string | undefined, onCl
       if (mountedRef.current) setPending(false)
     }
   }
-  const pick = (kind: 'source' | 'destination'): void =>
-    void studio.workspace
+  const pick = (kind: 'source' | 'destination'): Promise<void> =>
+    studio.workspace
       .pick(kind === 'source' ? source : destination)
       .then((path) => {
         if (!mountedRef.current || !path) return

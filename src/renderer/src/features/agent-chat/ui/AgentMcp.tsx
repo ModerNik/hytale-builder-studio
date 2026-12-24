@@ -9,6 +9,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { type McpStatus } from '@shared/api'
 import { MCP_URL } from '@shared/constants'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { Switch } from '@/shared/ui/primitives/switch'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
@@ -72,6 +73,8 @@ export function McpPopoverContent({
   workspace,
   live,
   servers,
+  loading = false,
+  toggling,
   error,
   canToggle = false,
   onToggle,
@@ -81,6 +84,9 @@ export function McpPopoverContent({
   workspace?: string | null
   live: boolean
   servers: McpStatus[]
+  loading?: boolean
+  /** The server whose switch is being applied. */
+  toggling?: string | null
   error?: string
   canToggle?: boolean
   onToggle?: (name: string, on: boolean) => void
@@ -162,6 +168,11 @@ export function McpPopoverContent({
           )}
         </div>
         {error && <InlineNotice tone="danger">{error}</InlineNotice>}
+        {loading && (
+          <LoadingText role="status" className="text-xs text-fg-secondary">
+            Reading the thread’s servers…
+          </LoadingText>
+        )}
         {servers.length > 0 && (
           <ul className="flex flex-col gap-1">
             {servers.map((s) => (
@@ -170,7 +181,14 @@ export function McpPopoverContent({
                 className="flex flex-col gap-0.5 rounded-md bg-surface-raised px-2 py-1"
               >
                 <div className="flex min-h-(--density-control-sm) items-center gap-2">
-                  <StatusDot state={STATE[s.status] ?? 'idle'} label="" />
+                  <StatusDot
+                    state={
+                      s.name === toggling || s.status === 'pending'
+                        ? 'running'
+                        : (STATE[s.status] ?? 'idle')
+                    }
+                    label=""
+                  />
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg">
                     {s.name}
                   </span>
@@ -189,6 +207,7 @@ export function McpPopoverContent({
                       <Switch
                         aria-label={`Enable ${s.name}`}
                         checked={s.status !== 'disabled'}
+                        disabled={!!toggling}
                         onCheckedChange={(on) => onToggle?.(s.name, on)}
                       />
                     ))}
@@ -198,7 +217,7 @@ export function McpPopoverContent({
             ))}
           </ul>
         )}
-        {servers.every((s) => s.name === 'studio') && (
+        {!loading && servers.every((s) => s.name === 'studio') && (
           <div className="flex flex-col gap-1">
             <p className="text-2xs text-fg-muted">
               {live
@@ -229,6 +248,7 @@ export function McpButton({
   const toggle = useThread((t) => t.state.capabilities.mcpToggle)
   const workspace = useSettings().data?.workspace
   const list = useMcpServers(id, open && live)
+  const [toggling, setToggling] = useState<string | null>(null)
   const servers = live ? (list.data ?? []) : []
 
   const hasFailed = servers.some((s) => s.status === 'failed')
@@ -263,9 +283,16 @@ export function McpButton({
           workspace={workspace}
           live={live}
           servers={servers}
+          loading={live && list.isPending}
+          toggling={toggling}
           error={list.error ? String(list.error) : undefined}
           canToggle={toggle}
-          onToggle={(name, on) => void toggleMcp(id, name, on).then(() => list.refetch())}
+          onToggle={(name, on) => {
+            setToggling(name)
+            void toggleMcp(id, name, on)
+              .then(() => list.refetch())
+              .finally(() => setToggling(null))
+          }}
           onOpenSettings={() => {
             setOpen(false)
             void navigate({ to: '/settings', search: { section: 'agents' } })

@@ -159,9 +159,9 @@ export async function installRuntime(action: RuntimeAction): Promise<void> {
   }
 }
 
-export const cancelRuntime = (): void => {
+export const cancelRuntime = (): Promise<void> => {
   useRuntime.setState((prev) =>
     prev.status === 'running' ? { ...prev, canceledByUser: true } : prev
   )
-  void studio.runtime.cancel()
+  return studio.runtime.cancel()
 }

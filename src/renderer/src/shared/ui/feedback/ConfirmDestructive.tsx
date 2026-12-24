@@ -1,7 +1,6 @@
 import { useId, useState, type ReactElement, type ReactNode } from 'react'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -9,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/shared/ui/primitives/alert-dialog'
+import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
 
 /**
@@ -34,20 +34,30 @@ export function ConfirmDestructive({
   action?: string
   /** Text the user must type to enable the action, usually the build's name. */
   confirmText?: string
-  onConfirm: () => void
+  /** Return the promise of slow work: the dialog stays open, busy, until it settles. */
+  onConfirm: () => void | Promise<unknown>
   onCloseAutoFocus?: React.ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus']
 }): ReactElement {
   const [typed, setTyped] = useState('')
   const id = useId()
+  const [busy, setBusy] = useState(false)
   const locked = confirmText !== undefined && typed.trim() !== confirmText
+  const setOpen = (o: boolean): void => {
+    if (!o) setTyped('')
+    onOpenChange(o)
+  }
+  const confirm = (): void => {
+    if (locked || busy) return
+    const result = onConfirm()
+    if (!(result instanceof Promise)) return setOpen(false)
+    setBusy(true)
+    void result.finally(() => {
+      setBusy(false)
+      setOpen(false)
+    })
+  }
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) setTyped('')
-        onOpenChange(o)
-      }}
-    >
+    <AlertDialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-balance">{title}</AlertDialogTitle>
@@ -60,10 +70,7 @@ export function ConfirmDestructive({
             className="flex flex-col gap-1.5"
             onSubmit={(e) => {
               e.preventDefault()
-              if (locked) return
-              onConfirm()
-              onOpenChange(false)
-              setTyped('')
+              confirm()
             }}
           >
             <label htmlFor={id} className="text-base text-fg-secondary">
@@ -80,17 +87,10 @@ export function ConfirmDestructive({
           </form>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={locked}
-            onClick={() => {
-              onConfirm()
-              setTyped('')
-            }}
-          >
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <Button variant="destructive" disabled={locked} loading={busy} onClick={confirm}>
             {action}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

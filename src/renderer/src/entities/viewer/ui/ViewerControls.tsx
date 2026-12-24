@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'
 import { Focus, Layers, LocateFixed, X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -134,6 +134,7 @@ export function ClipHeightControl({
   orientation?: 'horizontal' | 'vertical'
   className?: string
 }): ReactElement {
+  const [open, setOpen] = useState(false)
   const clamp = (y: number): number => Math.min(max, Math.max(min, y))
   useCommands(
     shortcuts
@@ -169,7 +170,7 @@ export function ClipHeightControl({
   const readout = (
     <output
       className={cn(
-        'min-w-0 shrink-0 font-mono text-xs text-fg tabular-nums',
+        'min-w-0 shrink-0 font-mono text-xs whitespace-nowrap text-fg tabular-nums',
         vertical ? 'text-center' : 'text-right'
       )}
       style={{ width: `${Math.max(3, 2 + Math.max(String(min).length, String(max).length))}ch` }}
@@ -195,13 +196,25 @@ export function ClipHeightControl({
   return vertical ? (
     <ViewerOverlay
       className={cn(
-        'flex min-w-(--density-control) flex-col items-center gap-2 px-1.5 py-2.5',
+        'flex min-w-(--density-control) flex-col items-center gap-1 px-1 pt-1',
+        open ? 'pb-2.5' : 'self-start pb-1',
         className
       )}
     >
-      <Layers aria-hidden="true" className="size-4 shrink-0 text-fg-secondary" />
-      {readout}
-      {slider}
+      <Tip side="left" label={open ? 'Hide clip height' : 'Show clip height'}>
+        <button
+          type="button"
+          aria-label="Clip height"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={viewerToolButton}
+        >
+          <Layers aria-hidden="true" />
+        </button>
+      </Tip>
+      {/* a clipped build keeps its readout, so hidden layers are never a surprise */}
+      {(open || !all) && readout}
+      {open && slider}
     </ViewerOverlay>
   ) : (
     <ViewerOverlay

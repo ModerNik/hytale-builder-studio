@@ -587,7 +587,7 @@ function Location({ name }: { name: string }): ReactElement {
           </ViewerToolbar>
 
           {loc.mode === 'build' && buildSrc && loc.buildHeight > 1 && (
-            <div className="absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex">
+            <div className="pointer-events-none absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex *:pointer-events-auto">
               <ClipHeightControl
                 orientation="vertical"
                 value={loc.clipY === null ? topLayer : Math.min(loc.clipY, topLayer)}

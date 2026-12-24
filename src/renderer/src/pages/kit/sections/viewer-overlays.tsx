@@ -78,12 +78,12 @@ export default function ViewerOverlaysDemo(): ReactElement {
         </ViewerStage>
       </Specimen>
       <Specimen
-        label="Clip height, vertical beside the viewer (Workspace A): readout on top, all layers at the top end"
+        label="Clip height, vertical beside the viewer (Workspace A): hidden until the layers button opens it; readout on top, all layers at the top end; a clipped build keeps its readout while hidden"
         className="h-80 w-[30rem] max-w-full p-0"
       >
         <ViewerStage aria-label="3D view, vertical clip">
           <BridgeSketch clip={clip} />
-          <div className="absolute top-(--viewer-inset) right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex">
+          <div className="pointer-events-none absolute top-(--viewer-inset) right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex *:pointer-events-auto">
             <ClipHeightControl
               orientation="vertical"
               value={clip}

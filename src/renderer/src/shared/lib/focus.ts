@@ -1,5 +1,30 @@
 import { useRef, type FocusEventHandler } from 'react'
 
+const QUIET = 'data-quiet-focus'
+/**
+ * The element a dialog, sheet or popover focuses as it opens shows no focus ring (main.css hides it)
+ * until focus moves or Tab is pressed. Listens on the document, so every layer gets it.
+ */
+export function quietOpeningFocus(doc: Document): void {
+  const entered = new WeakSet<Element>()
+  let quiet: Element | null = null
+  const clear = (): void => {
+    quiet?.removeAttribute(QUIET)
+    quiet = null
+  }
+  doc.addEventListener('focusin', (e) => {
+    const el = e.target as Element
+    if (el === quiet) return // the window got focus back
+    clear()
+    const layer = el.closest('[role=dialog], [role=alertdialog]')
+    if (!layer || entered.has(layer)) return
+    entered.add(layer)
+    quiet = el
+    el.setAttribute(QUIET, '')
+  })
+  doc.addEventListener('keydown', (e) => e.key === 'Tab' && clear(), true)
+}
+
 /** For dialogs opened by a key or a toggle, not a trigger: on close, focus goes back where it was. */
 export function useReturnFocus(): {
   onOpenAutoFocus: () => void

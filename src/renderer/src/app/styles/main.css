@@ -194,6 +194,12 @@
     outline-offset: var(--focus-offset);
   }
 }
+/* set by quietOpeningFocus; the parent is the input group or number field that draws its input's ring */
+[data-quiet-focus],
+[data-quiet-focus]::after,
+:has(> [data-quiet-focus]) {
+  outline-color: transparent !important;
+}
 @utility rounded-concentric {
   border-radius: max(var(--radius-xs), calc(var(--r-outer) - var(--r-pad)));
 }

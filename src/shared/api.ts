@@ -1081,7 +1081,15 @@ export const RefSchema = z.object({
   missing: z.boolean().optional() // runtime-only: true when an image file is absent from refs/
 })
 export type Ref = z.infer<typeof RefSchema>
-export const RefsIndexSchema = z.object({ refs: z.array(RefSchema) })
+// Agents write index.json by hand: often a bare array, without `id` or `added`.
+const StoredRefSchema = RefSchema.extend({
+  id: z.string().optional(),
+  added: z.string().default('')
+}).transform((r): Ref => ({ ...r, id: r.id ?? r.file ?? r.url ?? r.note }))
+export const RefsIndexSchema = z.preprocess(
+  (v) => (Array.isArray(v) ? { refs: v } : v),
+  z.object({ refs: z.array(StoredRefSchema) })
+)
 export const RefAddSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('image'),

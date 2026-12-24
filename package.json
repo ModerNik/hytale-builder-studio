@@ -2,7 +2,7 @@
   "name": "hytale-builder-studio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Desktop workstation for the Hytale AI build engine",
   "main": "./out/main/index.js",
   "author": "ModerNik",

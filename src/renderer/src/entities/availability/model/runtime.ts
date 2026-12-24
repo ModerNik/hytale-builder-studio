@@ -31,7 +31,7 @@ export const RUNTIME_ACTION_LABEL: Record<RuntimeAction, string> = {
   engine: 'Build engine',
   browser: 'Preview browser',
   git: 'Git',
-  rollback: 'Restore previous runtime'
+  rollback: 'Build engine rollback'
 }
 
 const isCancelMessage = (msg: string | undefined): boolean => !!msg && /\bcancel/i.test(msg)

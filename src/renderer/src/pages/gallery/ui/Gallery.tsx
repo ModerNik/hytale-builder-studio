@@ -473,13 +473,13 @@ function Card({
     <>
       <Item onSelect={onOpen}>Open</Item>
       <Item disabled={!b.versions.length} onSelect={onRender}>
-        Render images…
+        Render images
       </Item>
       <Item disabled={busy} onSelect={onRename}>
-        Rename…
+        Rename
       </Item>
       <Item variant="destructive" disabled={busy} onSelect={onDelete}>
-        Delete…
+        Delete
       </Item>
       {busy && <Label className="max-w-60 text-xs font-normal text-fg-muted">{busyReason}</Label>}
     </>

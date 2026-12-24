@@ -67,17 +67,17 @@ The MCP server address and copyable setup snippets for Claude Code, Codex CLI an
 
 Tools Hytale Builder Studio installs and manages in its own folder.
 
-| Tool            | Does                                   | Actions                                       |
-| --------------- | -------------------------------------- | --------------------------------------------- |
-| Build engine    | Generates and checks builds            | **Install**, **Repair**, **Restore previous** |
-| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)     |
-| Git             | Keeps a history of every build version | **Install** (an installed Git is used first)  |
+| Tool            | Does                                   | Actions                                      |
+| --------------- | -------------------------------------- | -------------------------------------------- |
+| Build engine    | Generates and checks builds            | **Install**, **Repair**, **Roll back**       |
+| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)    |
+| Git             | Keeps a history of every build version | **Install** (an installed Git is used first) |
 
 - **Install** and **Repair** use included archives or download the engine for the app's exact version,
   check its SHA-256 and length, extract it into a new folder, and test its imports and the engine
   bridge before switching to it. A failed or canceled install keeps the working version.
 - **Repair** always creates a new folder; older versions are kept.
-- **Restore previous** checks and reactivates the version that was active before.
+- **Roll back** checks and reactivates the previous build engine version. The app version stays the same.
 - Setup preserves an existing Git identity and fills missing values locally with
   `Hytale Builder Studio User <user@hytale-builder-studio.invalid>`. The identity form intentionally changes the
   workspace's name and email; global Git configuration is never changed.
@@ -118,7 +118,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `resources`       | path                                                      | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                             |
 | `runtime`         | path                                                      | `""`                                    | Active build tools folder                                                         |
 | `runtimeHome`     | path                                                      | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                              |
-| `previousRuntime` | path                                                      | `""`                                    | Last working tools folder, for **Restore previous**                               |
+| `previousRuntime` | path                                                      | `""`                                    | Previous build engine folder, for **Roll back**                                   |
 | `browser`         | path                                                      | `""`                                    | Managed preview browser folder                                                    |
 | `git`             | path                                                      | `""`                                    | Managed Git; an installed Git takes precedence                                    |
 | `cache`           | path                                                      | `""` (`<userData>/cache`)               | Slim render packs, temporary renders and export staging                           |

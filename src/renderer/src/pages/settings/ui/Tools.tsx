@@ -107,11 +107,11 @@ export function Tools(): ReactElement {
           />
         )}
         <SettingsRow
-          title="Restore previous tools"
+          title="Build engine rollback"
           detail={
             state.busy && state.action === 'rollback'
-              ? `Restoring… ${state.stage}`
-              : 'Go back to the tools you had before the last update, if builds stopped working after it.'
+              ? `Rolling back… ${state.stage}`
+              : 'Go back to the previous build engine version if builds stopped working after an update. The app version stays the same.'
           }
         >
           <Button
@@ -119,7 +119,7 @@ export function Tools(): ReactElement {
             disabled={blocked || !checks.data?.previousRuntime}
             onClick={() => install.mutate('rollback')}
           >
-            Restore previous
+            Roll back
           </Button>
         </SettingsRow>
       </SettingsPanel>

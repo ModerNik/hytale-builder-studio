@@ -3,7 +3,7 @@
 > Connect an AI agent running outside Hytale Builder Studio, such as Claude Code in a terminal, Codex CLI or
 > Claude Desktop, so it can open builds in the app and ask you to review them.
 
-To work in the built-in chat instead, choose a provider under [AI assistant](ai-assistant.md).
+To work in the built-in chat instead, choose a provider under [Providers](ai-assistant.md).
 
 ## The server
 

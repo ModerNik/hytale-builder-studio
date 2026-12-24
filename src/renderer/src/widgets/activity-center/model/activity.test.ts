@@ -32,6 +32,7 @@ const baseAgentState = (overrides: Partial<AgentState> = {}): AgentState => ({
   mode: 'default',
   model: 'sonnet',
   effort: 'medium',
+  speed: null,
   context: null,
   cost: 0,
   auth: null,

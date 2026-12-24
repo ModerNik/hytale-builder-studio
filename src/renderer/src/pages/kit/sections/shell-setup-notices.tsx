@@ -52,7 +52,7 @@ export default function SetupNoticesDemo(): ReactElement {
             notices={[
               {
                 id: 'ai',
-                label: 'AI assistant',
+                label: 'Provider',
                 detail: 'Sign in to Claude Code',
                 icon: Bot,
                 action: 'Set up',

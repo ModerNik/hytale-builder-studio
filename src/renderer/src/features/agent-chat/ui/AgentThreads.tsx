@@ -34,13 +34,18 @@ import {
   useAgentSessions
 } from '@/features/agent-chat/model/threads'
 import type { AgentSession } from '@shared/api'
+import { CAPABILITIES } from '@shared/constants'
+import { PROVIDER_TEXT } from '../model/providers'
+import { ProviderIcon } from './ProviderIcon'
 
 /** The session's stored title, else the thread's first message. */
 const label = (t: Thread, sessions: AgentSession[] = []): string =>
-  sessions.find((s) => s.id === t.session)?.title ||
+  sessions.find((s) => s.id === t.session && s.provider === t.state.provider)?.title ||
   t.title ||
   t.items.find((i) => i.kind === 'user')?.text.slice(0, 60) ||
   'New thread'
+const verbOf = (s: AgentSession | null): 'Delete' | 'Archive' =>
+  s && CAPABILITIES[s.provider].sessionRemove === 'archive' ? 'Archive' : 'Delete'
 const err = (e: unknown): void => void toast.error(errorMessage(e))
 
 export function AgentThreads({
@@ -54,8 +59,6 @@ export function AgentThreads({
   const drafts = useDrafts((s) => (open ? s.byId : null))
   const active = useThread((t) => t)
   const threads = Object.values(useAgent((s) => s.threads))
-  const provider = useAgent((s) => s.primary.provider)
-  const capabilities = useAgent((s) => s.primary.capabilities)
   const sibling = useSiblingBusy()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -65,7 +68,7 @@ export function AgentThreads({
   const labelOf = (id: string): string => builds.find((b) => b.name === id)?.displayName || id
   const build = active.build
   const buildLabel = labelOf(build)
-  const list = useAgentSessions(provider, build)
+  const list = useAgentSessions(build)
   const refresh = (): void => void list.refetch()
   const running = threads.filter((t) => busy(t.state)).length
   const q = query.trim().toLowerCase()
@@ -74,7 +77,6 @@ export function AgentThreads({
     hit(label(t, list.data), drafts?.[t.id]?.text ?? '', labelOf(t.build), t.build)
   )
   const shownSessions = (list.data ?? []).filter((s) => hit(s.title, s.id))
-  const verb = capabilities.sessionRemove === 'delete' ? 'Delete' : 'Archive'
 
   const show = (t: Thread): void => {
     activate(t.id)
@@ -153,6 +155,7 @@ export function AgentThreads({
                     : label(t, list.data)
                 }
                 build={labelOf(t.build)}
+                provider={t.state.provider}
                 state={busy(t.state) ? 'busy' : t.state.status === 'off' ? 'off' : 'live'}
                 awaiting={t.asks.length > 0}
                 active={t.id === active.id}
@@ -213,8 +216,10 @@ export function AgentThreads({
                         }
                         className="flex min-h-(--density-row) min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left focus-visible:outline-2 focus-visible:outline-focus"
                       >
+                        <ProviderIcon provider={s.provider} className="size-3.5" />
                         <span className="min-w-0 flex-1 truncate text-fg-secondary">
                           {s.title || s.id.slice(0, 8)}
+                          <span className="sr-only">, {PROVIDER_TEXT[s.provider].name}</span>
                         </span>
                         <time
                           dateTime={new Date(s.modified).toISOString()}
@@ -231,7 +236,7 @@ export function AgentThreads({
                           icon={Pencil}
                           onClick={() => setRenaming({ s, title: s.title })}
                         />
-                        {capabilities.fork && (
+                        {CAPABILITIES[s.provider].fork && (
                           <IconAction
                             size="xs"
                             label={`Fork ${s.title || 'session'}`}
@@ -245,8 +250,8 @@ export function AgentThreads({
                         )}
                         <IconAction
                           size="xs"
-                          label={`${verb} ${s.title || 'session'}`}
-                          tip={verb}
+                          label={`${verbOf(s)} ${s.title || 'session'}`}
+                          tip={verbOf(s)}
                           icon={Trash2}
                           onClick={() => setRemoving(s)}
                         />
@@ -289,12 +294,12 @@ export function AgentThreads({
       <ConfirmDestructive
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
-        title={`${verb} ${removing?.title || 'this session'}?`}
-        action={verb}
+        title={`${verbOf(removing)} ${removing?.title || 'this session'}?`}
+        action={verbOf(removing)}
         onConfirm={() => void remove(removing!).catch(err)}
       >
         <p>
-          {capabilities.sessionRemove === 'delete'
+          {verbOf(removing) === 'Delete'
             ? 'Its transcript is deleted for good.'
             : 'The thread is archived and leaves this list.'}{' '}
           Its draft is discarded. The build&apos;s files stay as they are.

@@ -22,12 +22,6 @@ afterEach(() => {
 })
 
 describe('loading settings', () => {
-  it('uses the local Claude Code account on a fresh install', async () => {
-    vi.resetModules()
-    state.dir = mkdtempSync(join(tmpdir(), 'studio-first-run-'))
-    const { getSettings } = await import('./settings')
-    expect(getSettings().claudeAuth).toBe('cli')
-  })
   it('adds provider defaults without resetting existing version 2 settings or credentials', async () => {
     vi.resetModules()
     state.dir = mkdtempSync(join(tmpdir(), 'studio provider settings '))
@@ -38,21 +32,24 @@ describe('loading settings', () => {
       agentAllow: { tower: ['Read'] },
       variantCap: 4
     }
+    // versions up to 1.2.1 could store API key billing; the setting no longer exists
+    const old = { ...raw, claudeAuth: 'apiKey' }
     const file = join(state.dir, 'settings.json')
-    writeFileSync(file, JSON.stringify(raw))
+    writeFileSync(file, JSON.stringify(old))
     const { getSettings, setSettings } = await import('./settings')
     const s = getSettings()
     expect(s).toMatchObject({
       ...raw,
       provider: 'claude',
-      claudeAuth: 'apiKey',
       codex: '',
       gitBash: '',
       ollamaEndpoint: 'http://127.0.0.1:11434',
       ollamaModel: ''
     })
     setSettings({ ...s, provider: 'codex' })
-    expect(JSON.parse(readFileSync(file, 'utf8')).agentAllow).toEqual(raw.agentAllow)
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    expect(saved.agentAllow).toEqual(raw.agentAllow)
+    expect(saved).not.toHaveProperty('claudeAuth')
     expect(existsSync(file + '.v1.bak')).toBe(false)
   })
   it('loads a version 1 file as is: compatible fields kept, unknown keys ignored, file untouched', async () => {

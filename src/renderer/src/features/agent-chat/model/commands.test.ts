@@ -18,7 +18,7 @@ describe('provider capability command matrix', () => {
 
     expect(names('claude')).toEqual(Object.keys(CHAT_COMMANDS))
     expect(names('codex')).toEqual(Object.keys(CHAT_COMMANDS))
-    expect(names('ollama')).toEqual(Object.keys(CHAT_COMMANDS).filter((c) => c !== 'model'))
+    expect(names('ollama')).toEqual(Object.keys(CHAT_COMMANDS))
     expect(names('antigravity')).toEqual(['clear', 'mcp', 'context', 'resume', 'rename', 'model'])
 
     expect(skillSigils(CAPABILITIES.claude)).toEqual(['/'])

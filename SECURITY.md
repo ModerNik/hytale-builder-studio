@@ -29,7 +29,6 @@ We will acknowledge receipt and work with you on a fix and coordinated disclosur
 
 Hytale Builder Studio is designed around the following local safety boundaries:
 
-- **API keys:** Anthropic API keys for the embedded Claude assistant are encrypted with Windows DPAPI via Electron's `safeStorage` in a separate file, never stored in `settings.json`, and never logged.
 - **Local MCP server:** The external-agent MCP server (`http://127.0.0.1:7342/mcp`) binds to loopback only and rejects requests with an `Origin` header or non-loopback `Host` header so web pages cannot reach it.
 - **Read-only Hytale world data:** The Location world map only reads `.region.bin` chunk files, world `config.json` and player files. The only write into a save is an exported prefab in its `prefabs/` folder, and only when you choose World Save export.
 - **Electron hardening:** Packaged builds enable ASAR integrity validation and disable `RunAsNode`, `NODE_OPTIONS`, and Node CLI inspect arguments via Electron fuses.

@@ -11,6 +11,7 @@ const OFF: AgentState = {
   mode: 'default',
   model: null,
   effort: null,
+  speed: null,
   context: null,
   usage: null,
   cost: 0,
@@ -37,7 +38,12 @@ vi.mock('@/shared/api/studio', () => ({
     invalidateQueries: vi.fn(),
     getQueryData: vi.fn(),
     ensureQueryData: async () => [
-      { value: 'fixture-codex', name: 'Fixture Codex', isDefault: true }
+      {
+        value: 'fixture-codex',
+        name: 'Fixture Codex',
+        isDefault: true,
+        speeds: [{ value: 'priority', name: 'Fast' }]
+      }
     ]
   },
   studio: {
@@ -91,13 +97,15 @@ it('gives stable reads while no thread is active', async () => {
   expect(activeThread(s).build).toBe('')
 })
 
-it('clears threads on provider switch, restores provider model preferences and sends native references', async () => {
-  const { useAgent, useAgentPrefs, send, openSession, follow, startMode } = await import('./agent')
+it('keeps started threads on their provider and moves an unstarted one with the primary', async () => {
+  const { useAgent, setPick, send, openSession, follow, newThread, startMode, useAgentPrefs } =
+    await import('./agent')
   await Promise.resolve()
   follow('tower')
   const old = useAgent.getState().active
   state.onMsg({ thread: old, data: { type: 'user', id: 'u', text: 'Claude history' } })
-  useAgentPrefs.setState({ model: 'opus', effort: 'high' })
+  setPick('claude', { model: 'opus', effort: 'high' })
+  setPick('codex', { effort: 'low', speed: 'priority' })
   const codex: AgentState = {
     ...OFF,
     provider: 'codex',
@@ -105,10 +113,19 @@ it('clears threads on provider switch, restores provider model preferences and s
     cost: null
   }
   state.onState({ thread: null, data: codex })
-  const { active, threads } = useAgent.getState()
-  expect(active).not.toBe(old)
-  expect(Object.values(threads)).toMatchObject([{ build: 'tower', session: null, items: [] }])
-  expect(useAgentPrefs.getState()).toMatchObject({ model: null, effort: null })
+  expect(useAgent.getState().active).toBe(old)
+  expect(useAgent.getState().threads[old]).toMatchObject({
+    state: { provider: 'claude' },
+    items: [{ text: 'Claude history' }]
+  })
+  const next = newThread('tower')
+  expect(useAgent.getState().threads[next].state.provider).toBe('codex')
+  state.onState({ thread: null, data: OFF })
+  expect(useAgent.getState().threads[next].state.provider).toBe('claude')
+  // main reporting that the thread's earlier provider let go of it
+  state.onState({ thread: next, data: codex })
+  expect(useAgent.getState().threads[next].state.provider).toBe('claude')
+
   const ref = { provider: 'codex' as const, id: '019abcde-1234-7000-8000-000000000001' }
   await openSession(ref)
   expect(state.api.history).toHaveBeenCalledWith(ref)
@@ -122,25 +139,72 @@ it('clears threads on provider switch, restores provider model preferences and s
       resume: ref,
       mode: 'auto',
       model: 'fixture-codex',
-      effort: 'medium'
+      effort: 'low',
+      speed: 'priority'
     })
   )
-  // a remembered mode the provider lacks starts threads in Manual
-  useAgentPrefs.setState({ mode: 'acceptEdits' })
-  expect(startMode(codex)).toBe('default')
-  useAgentPrefs.setState({ mode: 'auto' })
   expect(useAgent.getState().threads[thread].items.at(-1)).toMatchObject({
     kind: 'user',
     attachments: ['builds/tower/attachments/a.png'],
     point: 'turn-point-1'
   })
-  useAgentPrefs.setState({ model: 'fixture-codex' })
-  state.onState({
-    thread: null,
-    data: { ...codex, provider: 'claude', capabilities: CAPABILITIES.claude }
+  expect(useAgentPrefs.getState().picks.claude).toEqual({ model: 'opus', effort: 'high' })
+  // a remembered mode the provider lacks starts threads in Manual
+  useAgentPrefs.setState({ mode: 'acceptEdits' })
+  expect(startMode('codex')).toBe('default')
+})
+
+it('switches provider in place before the first message and in a new thread after it', async () => {
+  const { a, d, active } = await boot()
+  const first = active()
+  d.changeDraft(first, { text: 'wall', refIds: ['x'] })
+  expect(a.switchProvider('codex')).toBe(true)
+  expect(active()).toMatchObject({ id: first.id, state: { provider: 'codex' } })
+  expect(d.getDraft(first.id)).toMatchObject({ text: 'wall', provider: 'codex' })
+
+  state.onMsg({ thread: first.id, data: { type: 'user', id: 'u', text: 'hi' } })
+  const [upload] = d.beginUploads(active(), ['a.png'])
+  expect(a.switchProvider('claude')).toBe(false)
+  expect(active().id).toBe(first.id)
+  d.finishUpload(active(), upload, 'builds/castle/attachments/a.png')
+  expect(a.switchProvider('claude')).toBe(true)
+  expect(active()).toMatchObject({ build: 'castle', items: [], state: { provider: 'claude' } })
+  expect(active().id).not.toBe(first.id)
+  expect(d.getDraft(active().id)).toMatchObject({
+    text: 'wall',
+    refIds: ['x'],
+    files: ['builds/castle/attachments/a.png']
   })
-  expect(useAgentPrefs.getState()).toMatchObject({ model: 'opus', effort: 'high' })
-  expect(Object.values(useAgent.getState().threads)).toMatchObject([{ items: [] }])
+  expect(d.getDraft(first.id)).toBeUndefined()
+  expect(a.useAgent.getState().threads[first.id].state.provider).toBe('codex')
+})
+
+it('reads the preferences saved by earlier versions', async () => {
+  localStorage.setItem(
+    'agent-prefs',
+    JSON.stringify({
+      state: {
+        open: true,
+        provider: 'codex',
+        model: 'gpt',
+        effort: 'high',
+        picks: { claude: { model: 'opus', effort: 'max' } },
+        mode: 'plan'
+      },
+      version: 0
+    })
+  )
+  const { useAgentPrefs, toggleFavorite, modelKey } = await import('./agent')
+  expect(useAgentPrefs.getState()).toEqual({
+    open: true,
+    picks: { claude: { model: 'opus', effort: 'max' }, codex: { model: 'gpt', effort: 'high' } },
+    favorites: [],
+    mode: 'plan'
+  })
+  toggleFavorite(modelKey('claude', 'opus'))
+  expect(useAgentPrefs.getState().favorites).toEqual(['claude:opus'])
+  toggleFavorite('claude:opus')
+  expect(useAgentPrefs.getState().favorites).toEqual([])
 })
 
 it('resolves provider defaults without overwriting saved choices', async () => {
@@ -351,10 +415,11 @@ it('keeps unsent threads, selections, context and late uploads in their workspac
     thread: null,
     data: { ...OFF, provider: 'antigravity', capabilities: CAPABILITIES.antigravity }
   })
-  expect(d.getDraft(active().id)).toBeUndefined()
+  // unsent work follows the provider picked for new threads
+  expect(d.getDraft(first.id)).toMatchObject({ provider: 'antigravity', text: 'castle' })
   state.onState({ thread: null, data: OFF })
-  expect(d.matchingDrafts('castle', 'claude')).toHaveLength(2)
-  expect((await boot('two')).d.matchingDrafts('castle', 'claude')).toEqual([])
+  expect(d.matchingDrafts('castle')).toHaveLength(2)
+  expect((await boot('two')).d.matchingDrafts('castle')).toEqual([])
   const restored = await boot()
   expect(restored.d.getDraft(first.id)).toMatchObject({
     text: 'castle',
@@ -394,7 +459,7 @@ it('associates the first session once, including edits made before acceptance, a
   const restored = await boot()
   await restored.a.openSession({ id: session, provider: 'claude' })
   expect(restored.active().id).toBe(t.id)
-  expect(restored.d.matchingDrafts('castle', 'claude')).toMatchObject([
+  expect(restored.d.matchingDrafts('castle')).toMatchObject([
     {
       text: 'next',
       session,
@@ -405,7 +470,7 @@ it('associates the first session once, including edits made before acceptance, a
   await restored.d.submitDraft(restored.active(), () => restored.a.send('next'))
   expect(restored.d.getDraft(t.id)).toMatchObject({ text: '', plans: [{ note: 'change' }] })
   await restored.a.closeThread(t.id)
-  expect((await boot()).d.matchingDrafts('castle', 'claude')).toEqual([])
+  expect((await boot()).d.matchingDrafts('castle')).toEqual([])
 })
 
 it('keeps rejected prompts for explicit retry and only clears the submitted revision', async () => {
@@ -476,7 +541,7 @@ it('isolates malformed records, rejects foreign files and survives unavailable s
     ])
   )
   const restored = await boot()
-  expect(restored.d.matchingDrafts('castle', 'claude')).toHaveLength(1)
+  expect(restored.d.matchingDrafts('castle')).toHaveLength(1)
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
     throw Error('quota')
   })
@@ -504,12 +569,23 @@ it('ignores unsupported modes in setMode and respects modelSelect/effort capabil
     resolveAgentPrefs('ollama', { model: 'ignored', effort: 'high' }, [
       { value: 'qwen3:8b', name: 'qwen3:8b' }
     ])
-  ).toEqual({ model: 'qwen3:8b', effort: null, efforts: [] })
+  ).toMatchObject({ model: 'qwen3:8b', effort: null, efforts: [] })
   expect(
     resolveAgentPrefs('antigravity', { model: null, effort: 'high' }, [
       { value: 'gemini', name: 'Gemini', isDefault: true }
     ])
-  ).toEqual({ model: 'gemini', effort: null, efforts: [] })
+  ).toMatchObject({ model: 'gemini', effort: null, efforts: [] })
+  // a speed the model no longer offers falls back to standard
+  const speeds = [{ value: 'fast', name: 'Fast' }]
+  const models = [
+    { value: 'opus', name: 'Opus', speeds },
+    { value: 'haiku', name: 'Haiku' }
+  ]
+  expect(resolveAgentPrefs('claude', { model: 'opus', speed: 'fast' }, models).speed).toBe('fast')
+  expect(resolveAgentPrefs('claude', { model: 'haiku', speed: 'fast' }, models)).toMatchObject({
+    speed: null,
+    speeds: []
+  })
 })
 
 it('hydrates stored session history via indexed builder in both openSession and restoreHistory', async () => {

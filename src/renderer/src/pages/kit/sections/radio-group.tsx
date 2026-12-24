@@ -53,11 +53,11 @@ export default function RadioGroupSection(): ReactElement {
           </RadioGroup>
         </Fieldset>
         <Fieldset
-          legend="AI assistant"
+          legend="Providers"
           description="Card variant: the whole card is the radio. The chosen card shows its check."
           className="md:col-span-2"
         >
-          <RadioGroup defaultValue="claude" aria-label="AI assistant" className="gap-2">
+          <RadioGroup defaultValue="claude" aria-label="Providers" className="gap-2">
             <RadioCard
               value="claude"
               title="Claude Code"

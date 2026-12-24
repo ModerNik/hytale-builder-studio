@@ -46,6 +46,8 @@ import {
   exportToolOutput,
   readToolOutput,
   resolveAgentPrefs,
+  startMode,
+  useAgent,
   useAgentPrefs,
   useThread
 } from '@/features/agent-chat/model/agent'
@@ -200,11 +202,11 @@ function Setup({
 }): ReactElement {
   const cap = useSettings().data?.variantCap ?? 3
   const availability = useAvailability().data
-  const prefs = useAgentPrefs()
-  const { mode, provider } = prefs
+  const provider = useAgent((s) => s.primary.provider)
+  const pick = useAgentPrefs((s) => s.picks[provider])
   const capabilities = CAPABILITIES[provider]
   const models = useAgentModels(provider)
-  const { model, effort } = resolveAgentPrefs(provider, prefs, models.data)
+  const { model, effort } = resolveAgentPrefs(provider, pick, models.data)
   const modelName =
     models.data?.find((option) => option.value === model)?.name ??
     (model === 'sonnet' ? 'Sonnet' : model)
@@ -215,7 +217,13 @@ function Setup({
   const [picked, setPicked] = useState<string[]>([])
   const refs = useRefs(build).data ?? []
   const forkable = useThread((t) =>
-    capabilities.fork && t.build === build && t.session && !busy(t.state) ? t.session : null
+    capabilities.fork &&
+    t.state.provider === provider &&
+    t.build === build &&
+    t.session &&
+    !busy(t.state)
+      ? t.session
+      : null
   )
   const [fork, setFork] = useState(true)
   const { starting, start: startRound } = useStartVariants(build, onStarted)
@@ -235,13 +243,13 @@ function Setup({
       fork,
       forkable,
       provider,
-      mode
+      mode: startMode(provider)
     })
 
   if (!capabilities.variants)
     return (
       <p className="p-6 text-fg-secondary">
-        {PROVIDER_TEXT[provider].name} cannot isolate parallel edits. Choose another assistant in
+        {PROVIDER_TEXT[provider].name} cannot isolate parallel edits. Choose another provider in
         Settings to draft variants.
       </p>
     )

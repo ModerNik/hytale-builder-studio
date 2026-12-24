@@ -2,11 +2,17 @@ import { useState, type ReactElement } from 'react'
 import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
 import { Composer, ContextRing, type Option } from '@/features/agent-chat/ui/Composer'
 import { McpPopoverContent } from '@/features/agent-chat/ui/AgentMcp'
-import { ModelEffortPicker } from '@/features/agent-chat/ui/ModelEffortPicker'
+import { ModelPicker } from '@/features/agent-chat/ui/ModelPicker'
+import { ProviderIcon } from '@/features/agent-chat/ui/ProviderIcon'
+import { resolveAgentPrefs, type ModelPick } from '@/features/agent-chat/model/agent'
+import type { ProviderModels } from '@/features/agent-chat/model/composer'
+import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
 import { Button } from '@/shared/ui/primitives/button'
+import type { Provider } from '@shared/api'
+import { PROVIDERS } from '@shared/constants'
 import hero from '../../../../../../.github/assets/hero.png?url'
 import { Cell, Grid, Narrow, Sub, Touch } from '../composites-demo'
 
@@ -38,17 +44,48 @@ const MODES: Option[] = [
     icon: <Compass aria-hidden className="size-3.5 text-primary-text" />
   }
 ]
-const MODELS: Option[] = [
-  { value: 'opus', label: 'Opus' },
-  { value: 'sonnet', label: 'Sonnet' },
-  { value: 'gpt-5.4-mini', label: 'GPT-5.4 mini (Codex)' }
-]
-const EFFORTS: Option[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' }
+const FAST = [{ value: 'fast', name: 'Fast', description: 'Quicker replies, higher usage rate' }]
+const PROVIDER_MODELS: ProviderModels[] = [
+  {
+    provider: 'claude',
+    check: { provider: 'claude', ok: true, detail: '' },
+    models: [
+      {
+        value: 'opus',
+        name: 'Opus',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        speeds: FAST
+      },
+      { value: 'sonnet', name: 'Sonnet', efforts: ['low', 'medium', 'high'] },
+      { value: 'haiku', name: 'Haiku', efforts: [] }
+    ],
+    error: null
+  },
+  {
+    provider: 'codex',
+    check: { provider: 'codex', ok: true, detail: '' },
+    models: [
+      { value: 'gpt-5.4', name: 'GPT-5.4', efforts: ['low', 'medium', 'high'], speeds: FAST },
+      { value: 'gpt-5.4-mini', name: 'GPT-5.4 mini', efforts: ['low', 'medium'] }
+    ],
+    error: null
+  },
+  {
+    provider: 'antigravity',
+    check: {
+      provider: 'antigravity',
+      ok: false,
+      signIn: true,
+      detail: 'Sign in through Antigravity CLI with your Google account.'
+    },
+    error: null
+  },
+  {
+    provider: 'ollama',
+    check: { provider: 'ollama', ok: true, detail: '' },
+    models: [{ value: 'qwen3-coder', name: 'Qwen3 Coder' }],
+    error: null
+  }
 ]
 const COMMANDS = [
   { name: 'compact', description: 'Summarize the conversation to free context' },
@@ -56,6 +93,47 @@ const COMMANDS = [
   { name: 'review', hint: '[question]', description: 'Open Review and wait for the review' },
   { name: 'log-round', description: 'Append a Round gist to DESIGN.md' }
 ]
+
+function ModelPickerDemo({
+  start,
+  started,
+  disabled
+}: {
+  start: Provider
+  started?: boolean
+  disabled?: boolean
+}): ReactElement {
+  const [open, setOpen] = useState(false)
+  const [provider, setProvider] = useState(start)
+  const [picks, setPicks] = useState<Partial<Record<Provider, Partial<ModelPick>>>>({
+    claude: { model: 'opus', effort: 'high', speed: 'fast' }
+  })
+  const [favorites, setFavorites] = useState(['codex:gpt-5.4'])
+  return (
+    <ModelPicker
+      provider={provider}
+      current={resolveAgentPrefs(
+        provider,
+        picks[provider],
+        PROVIDER_MODELS.find((p) => p.provider === provider)?.models
+      )}
+      providers={PROVIDER_MODELS}
+      favorites={favorites}
+      onPick={(to, pick) => {
+        setProvider(to)
+        setPicks((p) => ({ ...p, [to]: { ...p[to], ...pick } }))
+      }}
+      onFavorite={(key) =>
+        setFavorites((f) => (f.includes(key) ? f.filter((k) => k !== key) : [...f, key]))
+      }
+      onSetUp={() => setOpen(false)}
+      started={started}
+      disabled={disabled}
+      open={open}
+      onOpenChange={setOpen}
+    />
+  )
+}
 
 function LiveComposer({
   running: startRunning = false,
@@ -67,8 +145,6 @@ function LiveComposer({
   initialSuggestion?: string | null
 }): ReactElement {
   const [mode, setMode] = useState(narrow ? 'acceptEdits' : 'default')
-  const [model, setModel] = useState(narrow ? 'gpt-5.4-mini' : 'sonnet')
-  const [effort, setEffort] = useState('medium')
   const [running, setRunning] = useState(startRunning)
   const [sent, setSent] = useState('')
   const [suggestion, setSuggestion] = useState<string | null>(initialSuggestion)
@@ -90,7 +166,7 @@ function LiveComposer({
         commands={COMMANDS}
         onCommand={(name) => {
           setSent('/' + name)
-          return name === 'skills' || name === 'model' ? name : undefined
+          return name === 'skills' ? name : undefined
         }}
         attachments={files}
         onAttach={(fs) => setFiles((f) => [...f, ...fs.map((x) => ({ path: x.name }))])}
@@ -129,12 +205,7 @@ function LiveComposer({
         modes={MODES}
         mode={mode}
         onModeChange={setMode}
-        models={MODELS}
-        model={model}
-        onModelChange={setModel}
-        efforts={EFFORTS}
-        effort={effort}
-        onEffortChange={setEffort}
+        modelPicker={<ModelPickerDemo start={narrow ? 'codex' : 'claude'} disabled={running} />}
         suggestion={suggestion}
         onDismissSuggestion={() => setSuggestion(null)}
         meter={<ContextRing context={{ tokens: 62_000, max: 200_000 }} onClick={() => undefined} />}
@@ -221,27 +292,6 @@ const REFS = [
   { id: 'r3', label: 'https://example.com/keep-reference' }
 ]
 
-function ModelEffortDemo(): ReactElement {
-  const [model, setModel] = useState('sonnet')
-  const [effort, setEffort] = useState('high')
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <ModelEffortPicker
-        models={MODELS}
-        model={model}
-        onModelChange={setModel}
-        efforts={EFFORTS}
-        effort={effort}
-        onEffortChange={setEffort}
-      />
-      <ModelEffortPicker
-        models={[{ value: 'qwen3-coder', label: 'Qwen3 Coder' }]}
-        model="qwen3-coder"
-      />
-    </div>
-  )
-}
-
 function McpPopoverDemo(): ReactElement {
   const [servers, setServers] = useState([
     { name: 'studio', status: 'connected', scope: 'sdk', error: null },
@@ -316,10 +366,9 @@ export default function AgentComposer(): ReactElement {
             <Composer
               onSend={() => undefined}
               onStop={() => undefined}
-              models={[{ value: 'llama', label: 'Llama 3.1 8B Instruct' }]}
-              model="llama"
+              modelPicker={<ModelPickerDemo start="ollama" />}
               sigils={['$', '/']}
-              disabledReason="The AI assistant needs setup."
+              disabledReason="Ollama needs setup."
               disabledAction={{ label: 'Set up', onClick: () => undefined }}
               modes={MODES.slice(0, 3)}
               mode="auto"
@@ -340,12 +389,32 @@ export default function AgentComposer(): ReactElement {
         </Grid>
       </Sub>
       <Sub
-        title="Model & Effort picker"
-        note="Popover with clean model list and stepped Reasoning effort slider (5 stops vs. Ollama without effort)."
+        title="Model picker"
+        note="Provider rail with favorites, models with search, reasoning levels and speed. Antigravity is not set up here; Haiku and Ollama have no levels."
       >
-        <Cell label="Interactive triggers">
-          <ModelEffortDemo />
-        </Cell>
+        <Grid min="16rem">
+          <Cell label="Fast, new thread">
+            <ModelPickerDemo start="claude" />
+          </Cell>
+          <Cell label="Started thread: another provider opens a new one">
+            <ModelPickerDemo start="codex" started />
+          </Cell>
+          <Cell label="No levels or speeds">
+            <ModelPickerDemo start="ollama" />
+          </Cell>
+          <Cell label="Disabled while a turn runs">
+            <ModelPickerDemo start="claude" disabled />
+          </Cell>
+          <Cell label="Provider marks">
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {PROVIDERS.map((p) => (
+                <span key={p} className="flex items-center gap-1.5 text-sm">
+                  <ProviderIcon provider={p} /> {PROVIDER_TEXT[p].name}
+                </span>
+              ))}
+            </span>
+          </Cell>
+        </Grid>
       </Sub>
       <Sub
         title="MCP quick-connect popover"
@@ -370,6 +439,7 @@ export default function AgentComposer(): ReactElement {
             <div className="flex flex-col">
               <ThreadListItem
                 title="Taller keep, darker roof"
+                provider="claude"
                 build="stone_watchtower"
                 state="busy"
                 active
@@ -386,6 +456,7 @@ export default function AgentComposer(): ReactElement {
               />
               <ThreadListItem
                 title="Bridge railings"
+                provider="codex"
                 build="river_bridge"
                 state="live"
                 unread
@@ -395,6 +466,7 @@ export default function AgentComposer(): ReactElement {
               />
               <ThreadListItem
                 title="First draft of the windmill with a very long title that has to truncate"
+                provider="antigravity"
                 build="windmill_on_the_hill"
                 state="off"
                 updated="Oct 30"

@@ -20,6 +20,7 @@ import {
   type Permit
 } from '@shared/api'
 import type { AgentDeps } from './agent'
+import { offState } from '@shared/constants'
 import { agentResources } from './agent-resources'
 import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
@@ -50,7 +51,7 @@ type Thread = {
   id: string
   turns: { id: string; items: CodexItem[]; status: string; error: { message: string } | null }[]
 }
-type ThreadResult = { thread: Thread; model: string }
+type ThreadResult = { thread: Thread; model: string; serviceTier?: string | null }
 // Auto and Plan never ask: the workspace-write sandbox (no network) still bounds what it can do, and Plan's
 // collaboration mode keeps it from editing. A variant lane asks for every edit and every non-read-only command
 // ('untrusted'), so laneGuard sees each one before it runs.
@@ -99,6 +100,7 @@ export class CodexAgent {
   private loginStarting = false
   private disabled = new Set<string>() // MCP servers switched off for this thread (mcpToggle)
   private edits = new Map<string, string[]>() // fileChange item id -> its paths, for laneGuard
+  private tier: string | null = null // the live Codex thread's sticky service tier
   private threadPlanMode = false // true while the live Codex thread may be in sticky plan collaboration mode
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
@@ -108,26 +110,9 @@ export class CodexAgent {
     readonly lane: string | null = null
   ) {
     this.capabilities = CAPABILITIES[this.provider]
-    this.state = this.off()
+    this.state = offState(this.provider)
   }
 
-  private off(): AgentState {
-    return {
-      provider: this.provider,
-      capabilities: this.capabilities,
-      build: null,
-      sessionId: null,
-      status: 'off',
-      mode: 'default',
-      model: null,
-      effort: null,
-      context: null,
-      usage: null,
-      cost: this.capabilities.cost ? 0 : null,
-      auth: null,
-      error: null
-    }
-  }
   get authenticating(): boolean {
     return this.loginStarting || !!this.loginId || !!this.finishLogin
   }
@@ -341,6 +326,7 @@ export class CodexAgent {
     if (a.resume) this.owned(a.resume.id, tag)
     if (this.provider === 'ollama' && a.effort)
       throw new Error('Reasoning effort is unavailable with Ollama.')
+    const speed = a.speed ?? null
     if (this.rpc && this.patchline !== s.patchline) this.close()
     this.patchline = s.patchline
     const epoch = this.epoch
@@ -384,6 +370,7 @@ export class CodexAgent {
         this.remember(id, tag, title)
         // A resumed thread may still carry sticky plan collaboration mode from an earlier session.
         this.threadPlanMode = !!a.resume
+        this.tier = result.serviceTier ?? null
         this.set({ build: a.build, sessionId: id, model: result.model, context: null, usage: null })
         this.emit({
           type: 'note',
@@ -416,7 +403,7 @@ export class CodexAgent {
       this.lastCompletedTurn = null
       this.abort = new AbortController()
       this.threadPlanMode = mode === 'plan'
-      this.set({ status: 'running', effort: a.effort, mode })
+      this.set({ status: 'running', effort: a.effort, speed, mode })
       const result = await rpc.request<{ turn: { id: string } }>('turn/start', {
         threadId: this.state.sessionId,
         input: [
@@ -437,8 +424,11 @@ export class CodexAgent {
           excludeSlashTmp: true
         },
         model: this.provider === 'ollama' ? s.ollamaModel : a.model,
-        effort: a.effort
+        effort: a.effort,
+        // the tier sticks to the thread, and "default" is how Codex names standard speed
+        ...(speed !== this.tier && { serviceTier: speed ?? 'default' })
       })
+      this.tier = speed
       if (epoch === this.epoch && !this.abort.signal.aborted) this.turn = result.turn.id
       return result.turn.id
     } catch (e) {
@@ -496,7 +486,7 @@ export class CodexAgent {
     this.loginStarting = false
     this.edits.clear()
     this.threadPlanMode = false
-    this.set(this.off())
+    this.set(offState(this.provider))
   }
   async interrupt(): Promise<void> {
     this.abort.abort()
@@ -509,7 +499,11 @@ export class CodexAgent {
       })
     } else if (this.state.status === 'starting' || this.state.status === 'running') this.close()
   }
-  async configure(model: string | null, effort: Effort | null): Promise<void> {
+  async configure(
+    model: string | null,
+    effort: Effort | null,
+    speed: string | null = null
+  ): Promise<void> {
     if (this.state.status === 'running' || this.state.status === 'starting')
       throw new Error('Wait for the agent before changing its model.')
     if (
@@ -517,7 +511,7 @@ export class CodexAgent {
       (effort || (model && model !== this.d.settings().ollamaModel))
     )
       throw new Error('Configure the installed Ollama model in Settings; effort is unavailable.')
-    this.set({ model, effort })
+    this.set({ model, effort, speed })
   }
   /** Takes effect with the next turn's collaboration mode. */
   async setMode(mode: AgentMode): Promise<void> {
@@ -995,7 +989,7 @@ export class CodexAgent {
 
   /** Codex starts MCP servers with the thread, so the thread is reopened with the server on or off. */
   async mcpToggle(name: string, enabled: boolean): Promise<void> {
-    const { sessionId, build, mode, model, effort, status } = this.state
+    const { sessionId, build, mode, model, effort, speed, status } = this.state
     if (!sessionId || !build)
       throw new Error('Send a message first: MCP servers start with the session.')
     if (status === 'running' || status === 'starting')
@@ -1017,7 +1011,8 @@ export class CodexAgent {
       })
       if (epoch !== this.epoch) throw new Error('Agent start canceled')
       this.threadPlanMode = wasPlan
-      this.set({ status: 'idle', build, sessionId, mode, model: result.model, effort })
+      this.tier = result.serviceTier ?? null
+      this.set({ status: 'idle', build, sessionId, mode, model: result.model, effort, speed })
     } catch (e) {
       if (epoch === this.epoch) this.fail(e)
       throw e
@@ -1092,6 +1087,7 @@ export class CodexAgent {
         isDefault?: boolean
         supportedReasoningEfforts?: { reasoningEffort: string }[]
         defaultReasoningEffort?: string
+        serviceTiers?: { id: string; name: string; description?: string }[]
       }[]
     }>('model/list', {})
     return result.data
@@ -1105,7 +1101,16 @@ export class CodexAgent {
           EFFORTS.filter((e) =>
             m.supportedReasoningEfforts?.some((option) => option.reasoningEffort === e)
           ),
-        defaultEffort: EFFORTS.find((e) => e === m.defaultReasoningEffort)
+        defaultEffort: EFFORTS.find((e) => e === m.defaultReasoningEffort),
+        ...(m.serviceTiers?.length
+          ? {
+              speeds: m.serviceTiers.map((t) => ({
+                value: t.id,
+                name: t.name,
+                description: t.description
+              }))
+            }
+          : {})
       }))
   }
 }

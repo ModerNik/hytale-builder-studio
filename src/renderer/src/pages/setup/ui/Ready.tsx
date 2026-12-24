@@ -34,7 +34,7 @@ export function Ready({
         {ready
           ? hytaleReady
             ? aiReady
-              ? 'Your workspace, build tools, Hytale assets, and AI assistant are ready.'
+              ? 'Your workspace, build tools, Hytale assets, and AI provider are ready.'
               : 'Your workspace, build tools, and Hytale assets are ready. AI can be connected later in Settings.'
             : 'Your folders and tools are ready. You can create and export prefabs; connect Hytale Assets.zip whenever you want the 3D view. AI can be connected later in Settings.'
           : 'Return to any step that needs attention. We check everything required before opening Hytale Builder Studio.'}

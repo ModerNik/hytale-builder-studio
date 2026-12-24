@@ -55,9 +55,9 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
     lead: 'Choose whether build checks run and which lint rules are active. Highlighting in 3D is toggled from the Checks tab.'
   },
   ai: {
-    label: 'AI assistant',
+    label: 'Providers',
     icon: Bot,
-    lead: 'Choose who drafts and revises builds with you. Builds work without AI too.'
+    lead: 'Connect the AI providers that draft and revise builds with you. Builds work without AI too.'
   },
   agents: {
     label: 'External agents',

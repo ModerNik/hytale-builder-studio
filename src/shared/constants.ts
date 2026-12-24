@@ -1,5 +1,5 @@
 // Plain constants shared by main and renderer. No zod here: the renderer imports this at boot.
-import type { LinterSettings, LintRuleToggles } from './api'
+import type { AgentState, LinterSettings, LintRuleToggles } from './api'
 
 export const PROJECT_NAME_MAX_LENGTH = 100
 
@@ -24,6 +24,7 @@ export interface AgentCapabilities {
   compactArgs: boolean
   cost: boolean
   effort: boolean
+  speed: boolean // a model may offer a faster tier
   modelSelect: boolean
   mcpToggle: boolean // MCP servers switch on and off in a live session
   skillPrefix: SkillPrefix | null // null when the provider has no discoverable skills
@@ -43,6 +44,7 @@ const CLAUDE: AgentCapabilities = {
   compactArgs: true,
   cost: true,
   effort: true,
+  speed: true,
   modelSelect: true,
   mcpToggle: true,
   skillPrefix: '/',
@@ -63,6 +65,7 @@ const CODEX: AgentCapabilities = {
   compactArgs: false,
   cost: false,
   effort: true,
+  speed: true,
   modelSelect: true,
   mcpToggle: true,
   skillPrefix: '$',
@@ -84,12 +87,33 @@ export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
     checkpoints: false,
     compact: false,
     effort: false,
+    speed: false,
     mcpToggle: false,
     skillPrefix: null,
     planRevision: false,
     modes: CLAUDE.modes
   },
-  ollama: { ...CODEX, effort: false, modelSelect: false }
+  ollama: { ...CODEX, effort: false, speed: false, modelSelect: false }
+}
+/** A thread or lane of this provider with no live session. */
+export function offState(provider: Provider): AgentState {
+  const capabilities = CAPABILITIES[provider]
+  return {
+    provider,
+    capabilities,
+    build: null,
+    sessionId: null,
+    status: 'off',
+    mode: 'default',
+    model: null,
+    effort: null,
+    speed: null,
+    context: null,
+    cost: capabilities.cost ? 0 : null,
+    usage: null,
+    auth: null,
+    error: null
+  }
 }
 export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'hytale', 'ai', 'verify'] as const
 /** UI scale steps for Ctrl - and Ctrl +, as in browsers. */

@@ -110,9 +110,9 @@ export function AgentPanel(): ReactElement {
 function BuildAgent({ build }: { build: string }): ReactElement {
   const brief = useBriefDialog(build)
   const running = useThread((t) => busy(t.state))
-  const [panel, setPanel] = useState<'threads' | 'mcp' | 'context' | 'rename' | 'rewind' | null>(
-    null
-  )
+  const [panel, setPanel] = useState<
+    'threads' | 'mcp' | 'context' | 'rename' | 'rewind' | 'model' | null
+  >(null)
   const [rewindPoint, setRewindPoint] = useState<string | undefined>(undefined)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
@@ -130,7 +130,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     if (!name.trim() || renaming) return
     setRenaming(true)
     // promise chains, not try/finally: React Compiler skips components with a finally block
-    await renameThread(ref, id, state.provider, build, name.trim())
+    await renameThread(ref, id, build, name.trim())
       .then(close, (e) => void toast.error(errorMessage(e)))
       .finally(() => setRenaming(false))
   }
@@ -156,6 +156,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         break
       case 'context':
         setPanel('context')
+        break
+      case 'model':
+        if (running) toast.info('Wait for the current turn to finish before choosing a model.')
+        else setPanel('model')
         break
       case 'rename':
         if (args) void rename(args)
@@ -241,6 +245,8 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         key={`composer:${id}`}
         onCommand={command}
         inputRef={inputRef}
+        modelOpen={panel === 'model'}
+        setModelOpen={(open) => setPanel(open ? 'model' : null)}
         meter={
           state.context && (
             <ContextRing context={state.context} onClick={() => setPanel('context')} />

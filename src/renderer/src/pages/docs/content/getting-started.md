@@ -27,14 +27,14 @@ and AI can be skipped. Tools and Hytale assets must be ready before setup finish
 Run it again any time from **Settings → General → Setup guide**.
 Your builds and settings are kept.
 
-| Step            | What you do                                                                                                                                                       | Where to change it later      |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| 1. Welcome      | Overview                                                                                                                                                          | —                             |
-| 2. Workspace    | Keep `%APPDATA%\hytale-builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
-| 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                               | Settings → Build tools        |
-| 4. Hytale       | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                     | Settings → Hytale             |
-| 5. AI assistant | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                          | Settings → AI assistant       |
-| 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                           | —                             |
+| Step           | What you do                                                                                                                                                       | Where to change it later      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| 1. Welcome     | Overview                                                                                                                                                          | —                             |
+| 2. Workspace   | Keep `%APPDATA%\hytale-builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
+| 3. Build tools | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                               | Settings → Build tools        |
+| 4. Hytale      | Check detected `Assets.zip`, patchline (`release` / `pre-release`), optional mod Asset Packs, and default export destination.                                     | Settings → Hytale             |
+| 5. Providers   | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                          | Settings → Providers          |
+| 6. Ready       | Required checks must pass before opening the app; AI can be added later                                                                                           | —                             |
 
 ### Build tools
 
@@ -57,17 +57,17 @@ A failed or canceled install keeps the tools that already worked. See
   Hytale's Creative Paste Tool `E`), a **Custom Asset Pack** (`<Mods>/<Pack>/Server/Prefabs/<Build>/`),
   or a **Custom folder**.
 
-### AI assistant
+### Providers
 
 Select **Install** if a CLI is missing. Studio uses Windows Package Manager (WinGet) and checks again after installation.
 
-- **Claude** uses the account signed in to Claude Code when you choose **Use Claude Code account**. You can also choose separately billed API access with **Use API key**.
+- **Claude** uses the account signed in to Claude Code on this PC.
 - **Antigravity** uses **Sign in with Google** through Antigravity CLI.
 - **Codex** signs in with **Sign in with ChatGPT**, which opens your browser.
 - **Ollama** uses a server you already run and a model you already installed. Hytale Builder Studio never
   downloads models.
 
-Details: [AI assistant](ai-assistant.md).
+Details: [Providers](ai-assistant.md).
 
 ## Your first build
 

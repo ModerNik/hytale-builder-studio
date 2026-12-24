@@ -97,7 +97,7 @@ export default function TabsSection(): ReactElement {
             <TabsList variant="pill" aria-label="Settings">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="hytale">Hytale</TabsTrigger>
-              <TabsTrigger value="ai">AI assistant</TabsTrigger>
+              <TabsTrigger value="ai">Providers</TabsTrigger>
             </TabsList>
           </Tabs>
         </Specimen>

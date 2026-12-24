@@ -29,10 +29,10 @@ const fake = vi.hoisted(() => ({
   remove: vi.fn<(id: string) => Promise<void>>(async () => undefined)
 }))
 vi.mock('./agent', () => ({
-  NO_KEY: 'Claude needs your own Anthropic API key.',
   AgentService: class {
     readonly capabilities = CAPABILITIES.claude
     state = {
+      provider: 'claude',
       status: 'off',
       sessionId: null as string | null,
       build: null as string | null,
@@ -54,6 +54,7 @@ vi.mock('./agent', () => ({
     }
     async send(a: { build: string; resume: { id: string } | null }): Promise<string> {
       this.state = {
+        provider: 'claude',
         status: 'running',
         build: a.build,
         sessionId: a.resume?.id ?? crypto.randomUUID(),
@@ -82,6 +83,7 @@ vi.mock('./agent', () => ({
     configure = vi.fn(async () => undefined)
     close(): void {
       this.state = {
+        provider: 'claude',
         status: 'off',
         build: null,
         sessionId: null,
@@ -99,40 +101,11 @@ vi.mock('./agent', () => ({
 let root = ''
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it('requires a key when Claude API billing is selected', async () => {
-  root = mkdtempSync(join(tmpdir(), 'studio claude key '))
-  const claude = join(root, 'claude.exe')
-  const gitBash = join(root, 'bash.exe')
-  writeFileSync(claude, '')
-  writeFileSync(gitBash, '')
-  const s = SettingsSchema.parse({
-    workspace: root,
-    python: '',
-    pack: '',
-    jar: '',
-    schematics: '',
-    claude,
-    gitBash
-  })
-  const { ProviderAgent } = await import('./provider-agent')
-  let key: string | null = null
-  const agent = new ProviderAgent(
-    { settings: () => s, emit: () => {}, apiKey: () => key } as unknown as AgentDeps,
-    root,
-    async () => {}
-  )
-  expect((await agent.diagnose('claude'))[0]).toMatchObject({
-    ok: false,
-    detail: expect.stringContaining('Anthropic API key')
-  })
-  key = 'sk-ant-api03-fixture'
-  expect((await agent.diagnose('claude'))[0].ok).toBe(true)
-  expect(() => agent.login()).toThrow(/API key/)
-})
-
 const S1 = '00000000-0000-4000-8000-000000000001'
 type Emitted = { channel: string; payload: ThreadEvent<AgentState> }
-const pool = async (): Promise<{
+const pool = async (
+  selected: { provider: Provider } = { provider: 'claude' }
+): Promise<{
   agent: import('./provider-agent').ProviderAgent
   emitted: Emitted[]
   send(thread: string, resume?: string): Promise<string | undefined>
@@ -150,7 +123,7 @@ const pool = async (): Promise<{
   const { ProviderAgent } = await import('./provider-agent')
   const agent = new ProviderAgent(
     {
-      settings: () => s,
+      settings: () => ({ ...s, provider: selected.provider }),
       emit: (channel, payload) => void emitted.push({ channel, payload } as Emitted)
     } as Partial<AgentDeps> as AgentDeps,
     root,
@@ -189,7 +162,7 @@ it('keeps at most four live threads, closing the oldest idle one', async () => {
     channel: 'agent:state',
     payload: { thread: 't2', data: expect.objectContaining({ status: 'off' }) }
   })
-  agent.select()
+  agent.reset()
   expect(agent.state().threads).toEqual({})
   expect(agent.busy()).toBe(false)
   expect(emitted.at(-1)?.payload.thread).toBeNull()
@@ -204,6 +177,38 @@ it('opens a stored session in one thread only', async () => {
   agent.close('t1')
   await send('t2', S1)
   expect(Object.keys(agent.state().threads)).toEqual(['t2'])
+})
+
+it('keeps threads on their provider when another one is selected', async () => {
+  const selected: { provider: Provider } = { provider: 'claude' }
+  const { agent, emitted, send } = await pool(selected)
+  await send('t1', S1)
+  selected.provider = 'antigravity'
+  agent.select()
+  expect(emitted.at(-1)).toMatchObject({
+    payload: { thread: null, data: { provider: 'antigravity', status: 'off' } }
+  })
+  expect(agent.state()).toMatchObject({
+    primary: { provider: 'antigravity' },
+    threads: { t1: { provider: 'claude', status: 'running' } }
+  })
+  // Antigravity has no reasoning effort, but this thread is Claude's
+  await expect(agent.configure('t1', 'opus', 'high')).resolves.toBeUndefined()
+  await expect(send('t2')).resolves.toBe('turn-1')
+  await expect(
+    agent.send('t3', {
+      provider: 'codex',
+      build: 'tower',
+      text: 'go',
+      resume: { provider: 'claude', id: S1 },
+      model: null,
+      effort: null
+    })
+  ).rejects.toThrow(/another provider/)
+  // stored sessions of every provider are listed; Codex and Antigravity have none here
+  fake.sessions.mockResolvedValueOnce([{ id: S1 }])
+  await expect(agent.sessions('tower')).resolves.toEqual([{ id: S1 }])
+  agent.closeAll()
 })
 
 it('refuses targeted fork while session is busy and forwards point when idle', async () => {
@@ -234,7 +239,7 @@ it('enforces capabilities consistently across providers, modes and unavailable a
       provider
     })
     return new ProviderAgent(
-      { settings: () => s, emit: () => {}, apiKey: () => null } as unknown as AgentDeps,
+      { settings: () => s, emit: () => {} } as unknown as AgentDeps,
       root,
       async () => {}
     )
@@ -251,7 +256,7 @@ it('enforces capabilities consistently across providers, modes and unavailable a
   // Antigravity rejects unavailable operations consistently in main
   const agy = makeAgent('antigravity')
   const agyRef = { provider: 'antigravity' as const, id: S1 }
-  expect(() => agy.lane('A', () => {})).toThrow(/isolate parallel variant/)
+  expect(() => agy.lane('A', 'antigravity', () => {})).toThrow(/isolate parallel variant/)
   await expect(agy.fork(agyRef, 'tower')).rejects.toThrow(/Forking/)
   await expect(agy.rewindPoints(agyRef)).rejects.toThrow(/Rewinding/)
   await expect(agy.rewind(agyRef, 'tower', 'u1', null, () => {})).rejects.toThrow(/Rewinding/)
@@ -260,7 +265,7 @@ it('enforces capabilities consistently across providers, modes and unavailable a
     unavailable: expect.stringMatching(/Rewinding/)
   })
   await expect(agy.mcpToggle('t1', 'docs', false)).rejects.toThrow(/Switching MCP/)
-  await expect(agy.commands('t1')).resolves.toEqual([])
+  await expect(agy.commands('antigravity', 't1')).resolves.toEqual([])
   await expect(agy.configure('t1', 'model-a', 'high')).rejects.toThrow(/Reasoning effort/)
   await expect(
     agy.send('t1', {

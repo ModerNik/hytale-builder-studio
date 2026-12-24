@@ -1,6 +1,7 @@
 // The Agent panel's store: one thread per conversation, several live at once, each with its transcript, open
 // permission asks and agent state, fed by main's agent:* events. A thread belongs to `build`; `session` is the
-// stored session its next send resumes. `primary` is the provider's own state (login, models, provider switch).
+// stored session its next send resumes. `primary` is the state of the provider picked for new threads (login).
+// A started thread keeps the provider it began with.
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -16,7 +17,7 @@ import {
   type ToolOutputChunk,
   type ToolOutputExportRequest
 } from '@shared/api'
-import { CAPABILITIES, EFFORTS } from '@shared/constants'
+import { CAPABILITIES, EFFORTS, offState } from '@shared/constants'
 import { queryClient, studio } from '@/shared/api/studio'
 import {
   associate,
@@ -24,7 +25,8 @@ import {
   flushDrafts,
   getDraft,
   loadDrafts,
-  matchingDrafts
+  matchingDrafts,
+  reassignDraft
 } from './drafts'
 import {
   appendTranscriptItem,
@@ -76,101 +78,102 @@ export const useAgent = create<AgentStore>(() => ({
   active: '',
   threads: {},
   loading: true,
-  primary: {
-    provider: 'claude',
-    capabilities: CAPABILITIES.claude,
-    usage: null,
-    build: null,
-    sessionId: null,
-    status: 'off',
-    mode: 'default',
-    model: null,
-    effort: null,
-    context: null,
-    cost: 0,
-    auth: null,
-    error: null
-  }
+  primary: offState('claude')
 }))
 
-/** What the user picked and keeps across restarts. */
+/** What was last picked for a provider; null (or absent) is the default, for speed standard. */
+export type ModelPick = { model: string | null; effort: Effort | null; speed: string | null }
 type Prefs = {
   open: boolean
-  model: string | null
-  effort: Effort | null
-  provider: Provider
-  picks: Partial<Record<Provider, { model: string | null; effort: Effort | null }>>
+  picks: Partial<Record<Provider, Partial<ModelPick>>>
+  favorites: string[] // modelKey()s, listed under the picker's star
   mode: AgentMode // the last mode picked other than plan; new threads start in it
 }
 export const useAgentPrefs = create<Prefs>()(
-  persist<Prefs>(
-    () => ({
-      open: false,
-      model: null,
-      effort: null,
-      provider: 'claude',
-      picks: {},
-      mode: 'auto'
-    }),
-    {
-      name: 'agent-prefs'
+  persist<Prefs>(() => ({ open: false, picks: {}, favorites: [], mode: 'auto' }), {
+    name: 'agent-prefs',
+    version: 1,
+    // version 0 kept the current provider's pick beside the others'
+    migrate: (saved) => {
+      const { provider, model, effort, ...prefs } = saved as Prefs &
+        ModelPick & { provider?: Provider }
+      return provider
+        ? { ...prefs, picks: { ...prefs.picks, [provider]: { model, effort } } }
+        : prefs
     }
-  )
+  })
 )
+export const modelKey = (provider: Provider, model: string): string => `${provider}:${model}`
+
+export function setPick(provider: Provider, pick: Partial<ModelPick>): void {
+  useAgentPrefs.setState((s) => ({
+    picks: { ...s.picks, [provider]: { ...s.picks[provider], ...pick } }
+  }))
+}
+export function toggleFavorite(key: string): void {
+  useAgentPrefs.setState(({ favorites }) => ({
+    favorites: favorites.includes(key) ? favorites.filter((k) => k !== key) : [...favorites, key]
+  }))
+}
 
 export const agentModelsQuery = (
   provider: Provider
 ): { queryKey: readonly ['agent-models', Provider]; queryFn: () => Promise<AgentModel[]> } => ({
   queryKey: ['agent-models', provider],
-  queryFn: () => studio.agent.models()
+  queryFn: () => studio.agent.models(provider)
 })
 
 export function resolveAgentPrefs(
   provider: Provider,
-  prefs: Pick<Prefs, 'model' | 'effort'>,
+  pick: Partial<ModelPick> = {},
   models: AgentModel[] = []
-): Pick<Prefs, 'model' | 'effort'> & { efforts: readonly Effort[] } {
+): ModelPick & {
+  efforts: readonly Effort[]
+  defaultEffort: Effort | null
+  speeds: NonNullable<AgentModel['speeds']>
+} {
   const caps = CAPABILITIES[provider]
   const model = !caps.modelSelect
     ? (models[0]?.value ?? null)
-    : (prefs.model ??
+    : (pick.model ??
       (provider === 'claude'
         ? 'sonnet'
         : (models.find((option) => option.isDefault)?.value ?? models[0]?.value ?? null)))
   const option = models.find((option) => option.value === model)
   const efforts = caps.effort ? (option?.efforts ?? EFFORTS) : []
-  const candidates = [prefs.effort, 'medium', option?.defaultEffort] as const
-  const effort = candidates.find((e) => e && efforts.includes(e)) ?? efforts[0] ?? null
-  return { model, effort, efforts }
+  const defaultEffort =
+    (['medium', option?.defaultEffort] as const).find((e) => e && efforts.includes(e)) ??
+    efforts[0] ??
+    null
+  const effort = pick.effort && efforts.includes(pick.effort) ? pick.effort : defaultEffort
+  const speeds = (caps.speed && option?.speeds) || []
+  const speed = speeds.find((s) => s.value === pick.speed)?.value ?? null
+  return { model, effort, speed, efforts, defaultEffort, speeds }
 }
 
 export const effortLabel = (effort: Effort): string =>
   effort === 'xhigh' ? 'Extra high' : effort[0].toUpperCase() + effort.slice(1)
 
-export async function requestAgentPrefs(
-  provider: Provider
-): Promise<Pick<Prefs, 'model' | 'effort'>> {
-  const prefs = useAgentPrefs.getState()
-  const query = agentModelsQuery(provider)
-  const models =
-    provider === 'claude'
-      ? queryClient.getQueryData<AgentModel[]>(query.queryKey)
-      : await queryClient.ensureQueryData(query)
-  const resolved = resolveAgentPrefs(provider, prefs, models)
-  if (!resolved.model)
-    throw new Error('No models are available. Check your AI provider in Settings.')
-  return resolved
+export async function requestAgentPrefs(provider: Provider): Promise<ModelPick> {
+  const models = await queryClient.ensureQueryData(agentModelsQuery(provider))
+  const { model, effort, speed } = resolveAgentPrefs(
+    provider,
+    useAgentPrefs.getState().picks[provider],
+    models
+  )
+  if (!model) throw new Error('No models are available. Check your provider in Settings.')
+  return { model, effort, speed }
 }
 
 export const busy = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
 /** The remembered mode, where this provider offers it. */
-export const startMode = (primary: AgentState): AgentMode => {
+export const startMode = (provider: Provider): AgentMode => {
   const { mode } = useAgentPrefs.getState()
-  return primary.capabilities.modes.includes(mode) ? mode : 'default'
+  return CAPABILITIES[provider].modes.includes(mode) ? mode : 'default'
 }
 
-const blank = (id: string, build: string, primary: AgentState): Thread => ({
+const blank = (id: string, build: string, provider: Provider): Thread => ({
   id,
   build,
   session: null,
@@ -178,32 +181,23 @@ const blank = (id: string, build: string, primary: AgentState): Thread => ({
   items: [],
   asks: [],
   suggestion: null,
-  mode: startMode(primary),
-  state: {
-    ...primary,
-    build,
-    sessionId: null,
-    status: 'off',
-    mode: 'default',
-    context: null,
-    usage: null,
-    error: null
-  }
+  mode: startMode(provider),
+  state: { ...offState(provider), build }
 })
+/** No message sent yet, so the thread can still change its provider. */
+export const unstarted = (t: Thread): boolean =>
+  !t.sending && !t.session && t.state.status === 'off' && !t.items.some((i) => i.kind === 'user')
 /** A thread nothing has happened in yet; switching away drops it. */
 const pristine = (t: Thread | undefined): boolean =>
   !!t && !getDraft(t.id) && !t.sending && !t.session && !t.items.length && t.state.status === 'off'
 
 // the stand-in while no thread is active, cached so selectors that return it stay stable
-// (keyed on primary itself: blank() copies it into a new state object)
-let none: { primary: AgentState; thread: Thread } | null = null
-const empty = (primary: AgentState): Thread =>
-  none?.primary === primary
-    ? none.thread
-    : (none = { primary, thread: blank('', '', primary) }).thread
+const none: Partial<Record<Provider, Thread>> = {}
+const empty = (provider: Provider): Thread => (none[provider] ??= blank('', '', provider))
 
 /** The active thread (an empty stand-in, build '', while there is none). */
-export const activeThread = (s: AgentStore): Thread => s.threads[s.active] ?? empty(s.primary)
+export const activeThread = (s: AgentStore): Thread =>
+  s.threads[s.active] ?? empty(s.primary.provider)
 /** Reads the active thread, see activeThread. */
 export const useThread = <T>(selector: (t: Thread) => T): T =>
   useAgent((s) => selector(activeThread(s)))
@@ -285,27 +279,41 @@ export function activate(id: string, extra: Thread[] = []): void {
 }
 
 function receivePrimary(state: AgentState): void {
-  const prefs = useAgentPrefs.getState()
-  if (prefs.provider !== state.provider) {
-    const picks = { ...prefs.picks, [prefs.provider]: { model: prefs.model, effort: prefs.effort } }
-    useAgentPrefs.setState({
-      provider: state.provider,
-      picks,
-      ...(picks[state.provider] ?? { model: null, effort: null })
-    })
-  }
   const s = useAgent.getState()
-  if (s.primary.provider === state.provider) return useAgent.setState({ primary: state })
-  // main closed every thread on the switch; restore the new provider’s drafts for this build
-  const build = s.threads[s.active]?.build
-  useAgent.setState({ primary: state, threads: {}, active: '' })
-  if (build) follow(build)
+  useAgent.setState({ primary: state })
+  const t = s.threads[s.active]
+  if (t && s.primary.provider !== state.provider && unstarted(t)) reprovide(t, state.provider)
+}
+
+function reprovide(t: Thread, provider: Provider): void {
+  patch(t.id, () => ({
+    state: { ...offState(provider), build: t.build },
+    mode: CAPABILITIES[provider].modes.includes(t.mode) ? t.mode : 'default'
+  }))
+  reassignDraft(t.id, { ...t, state: { provider } })
+}
+
+/**
+ * Moves the composer to another provider: the same thread before its first message, otherwise a new
+ * thread that takes the draft along. False while an upload or a send still belongs to the thread.
+ */
+export function switchProvider(provider: Provider): boolean {
+  const t = activeThread(useAgent.getState())
+  if (!t.build || t.state.provider === provider) return true
+  if (t.sending || getDraft(t.id)?.uploads.length) return false
+  if (unstarted(t)) reprovide(t, provider)
+  else {
+    const id = newThread(t.build, null, provider)
+    reassignDraft(t.id, useAgent.getState().threads[id])
+  }
+  return true
 }
 const interruptedThreads = new Set<string>()
 
 function receiveState(id: string, state: AgentState): void {
-  if (state.provider !== useAgent.getState().primary.provider) return
   const t = useAgent.getState().threads[id]
+  // main dropping what the thread had on its earlier provider
+  if (t && t.state.provider !== state.provider) return
   if (state.sessionId && state.build && (!t || state.build === t.build))
     associate(t ?? { id, build: state.build, state, session: null }, state.sessionId)
   if (!t) {
@@ -315,7 +323,7 @@ function receiveState(id: string, state: AgentState): void {
         threads: {
           ...s.threads,
           [id]: {
-            ...blank(id, state.build!, s.primary),
+            ...blank(id, state.build!, state.provider),
             session: state.sessionId,
             state,
             mode: state.mode,
@@ -326,9 +334,6 @@ function receiveState(id: string, state: AgentState): void {
       }))
     }
     return
-  }
-  if (state.provider === 'claude' && state.sessionId && !t.session) {
-    void queryClient.invalidateQueries({ queryKey: agentModelsQuery(state.provider).queryKey })
   }
   patch(id, (cur) => {
     const wasBusy = busy(cur.state)
@@ -427,9 +432,13 @@ void studio.agent
   .finally(() => useAgent.setState({ loading: false }))
 
 /** A new empty thread on `build`, now active; its first send starts a new session titled `title`. */
-export function newThread(build: string, title: string | null = null): string {
+export function newThread(
+  build: string,
+  title: string | null = null,
+  provider = useAgent.getState().primary.provider
+): string {
   const id = crypto.randomUUID()
-  activate(id, [{ ...blank(id, build, useAgent.getState().primary), title }])
+  activate(id, [{ ...blank(id, build, provider), title }])
   return id
 }
 
@@ -437,7 +446,7 @@ export function newThread(build: string, title: string | null = null): string {
 export function follow(build: string): void {
   const s = useAgent.getState()
   if (s.threads[s.active]?.build === build) return
-  const drafts = matchingDrafts(build, s.primary.provider)
+  const drafts = matchingDrafts(build)
   for (const d of drafts) {
     const live = s.threads[d.id]
     if (live?.session && !live.items.length && !live.asks.length && !busy(live.state))
@@ -447,7 +456,7 @@ export function follow(build: string): void {
   const restored = drafts
     .filter((d) => !s.threads[d.id])
     .map((d) => ({
-      ...blank(d.id, build, s.primary),
+      ...blank(d.id, build, d.provider),
       session: d.session,
       restoreHistory: !!d.session
     }))
@@ -465,7 +474,7 @@ let openSessionSeq = 0
 export async function openSession(ref: SessionRef, onBuild?: string): Promise<void> {
   const s = useAgent.getState()
   const build = onBuild ?? s.threads[s.active]?.build
-  if (!build || ref.provider !== s.primary.provider) return
+  if (!build) return
   const findLive = (): Thread | undefined =>
     Object.values(useAgent.getState().threads).find(
       (t) => t.build === build && t.session === ref.id && t.state.provider === ref.provider
@@ -480,14 +489,15 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
   } finally {
     if (seq === openSessionSeq) useAgent.setState({ loading: false })
   }
-  if (seq !== openSessionSeq || ref.provider !== useAgent.getState().primary.provider) return
+  if (seq !== openSessionSeq) return
   const existing = findLive()
   if (existing) return activate(existing.id)
   const id =
-    matchingDrafts(build, ref.provider).find((d) => d.session === ref.id)?.id ?? crypto.randomUUID()
+    matchingDrafts(build).find((d) => d.provider === ref.provider && d.session === ref.id)?.id ??
+    crypto.randomUUID()
   activate(id, [
     {
-      ...blank(id, build, useAgent.getState().primary),
+      ...blank(id, build, ref.provider),
       session: ref.id,
       historyCursor: page.cursor,
       hasOlderHistory: page.hasMore,
@@ -544,7 +554,7 @@ export async function send(
   text: string,
   opts: { title?: string; attachments?: string[]; command?: boolean; thread?: string } = {}
 ): Promise<boolean> {
-  const { active, threads, primary } = useAgent.getState()
+  const { active, threads } = useAgent.getState()
   const t = threads[active]
   if (!t || t.sending || (opts.thread && opts.thread !== active)) return false
   patch(active, () => ({ sending: true }))
@@ -564,20 +574,16 @@ export async function send(
       })
     }))
   } else patch(active, () => ({ suggestion: null }))
-  return requestAgentPrefs(primary.provider)
-    .then(({ model, effort }) => {
-      if (
-        useAgent.getState().primary.provider !== primary.provider ||
-        !useAgent.getState().threads[active]
-      )
-        throw Error('The conversation was closed.')
+  const { provider } = t.state
+  return requestAgentPrefs(provider)
+    .then((pick) => {
+      if (!useAgent.getState().threads[active]) throw Error('The conversation was closed.')
       return studio.agent.send(active, {
-        provider: primary.provider,
+        provider,
         build: t.build,
         text,
-        resume: t.session ? { provider: primary.provider, id: t.session } : null,
-        model,
-        effort,
+        resume: t.session ? { provider, id: t.session } : null,
+        ...pick,
         title: t.session ? undefined : (opts.title ?? t.title ?? undefined),
         mode: t.mode,
         attachments
@@ -620,8 +626,7 @@ export function dismissSuggestion(): void {
 /** Implements a Codex plan (with optional user edits), switching back to the remembered working mode. */
 export async function implementPlan(editedPlan?: string): Promise<boolean> {
   const thread = useAgent.getState().active
-  const mode = startMode(useAgent.getState().primary)
-  await setMode(mode)
+  await setMode(startMode(activeThread(useAgent.getState()).state.provider))
   return send(
     editedPlan !== undefined
       ? `Implement this updated plan:\n\n${editedPlan}`

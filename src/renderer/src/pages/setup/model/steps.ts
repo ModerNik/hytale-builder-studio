@@ -43,9 +43,9 @@ export const STEPS: Record<
     needs: ['export']
   },
   ai: {
-    label: 'AI assistant',
+    label: 'Providers',
     optional: true,
-    keys: ['provider', 'claudeAuth', 'ollamaEndpoint', 'ollamaModel'],
+    keys: ['provider', 'ollamaEndpoint', 'ollamaModel'],
     needs: ['ai']
   },
   verify: { label: 'Ready', optional: false, keys: [], needs: [] }

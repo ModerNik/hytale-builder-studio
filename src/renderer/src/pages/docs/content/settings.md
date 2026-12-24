@@ -52,11 +52,11 @@ skips automatic checks in the workspace and the lint step in **Export**. Lint re
 export. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
-## AI assistant
+## Providers
 
-The provider (Claude, Codex, Antigravity or Ollama), its installation and sign-in status, the Claude Code account option, the Anthropic API key for Claude (saved
-encrypted, shown only as set or not set), Ollama's server address and model,
-and **Variants drafted at once** (2–6, default 3). See [AI assistant](ai-assistant.md).
+The provider for new threads and variants (Claude, Codex, Antigravity or Ollama), each one's
+installation and sign-in status, Ollama's server address and model, and **Variants drafted at once**
+(2–6, default 3). See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -136,8 +136,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `exportModsDir`   | path                                                      | `""` (detected)                         | Optional `Mods/` folder override when `exportMode === "asset-pack"`               |
 | `prefabs`         | path                                                      | `""`                                    | Custom export folder when `exportMode === "folder"` (`HYB_PREFABS`)               |
 | `claude`          | path                                                      | `""` (detected)                         | `claude.exe`                                                                      |
-| `provider`        | `"claude"` \| `"codex"` \| `"antigravity"` \| `"ollama"`  | `"claude"`                              | AI assistant                                                                      |
-| `claudeAuth`      | `"cli"` \| `"apiKey"`                                     | `"cli"` on new installs                 | Claude Code account or API key. A settings file without this key uses `"apiKey"`  |
+| `provider`        | `"claude"` \| `"codex"` \| `"antigravity"` \| `"ollama"`  | `"claude"`                              | Provider for new threads                                                          |
 | `codex`           | path                                                      | `""` (detected)                         | `codex.exe`                                                                       |
 | `gitBash`         | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                        |
 | `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                     |

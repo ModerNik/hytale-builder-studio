@@ -1,5 +1,6 @@
 import '@/app/styles/main.css'
 import '@/shared/lib/theme'
+import { quietOpeningFocus } from '@/shared/lib/focus'
 import { STARTUP_MARKS, markStartupOnce } from '@/shared/lib/startup'
 
 markStartupOnce(STARTUP_MARKS.rendererEntry)
@@ -114,6 +115,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
+quietOpeningFocus(document)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import type { Permit, Provider, SessionRef } from '@shared/api'
+import type { Permit, SessionRef } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { newThread, openSession, send, setThreadTitle, useAgent } from './agent'
@@ -11,20 +11,19 @@ import { newThread, openSession, send, setThreadTitle, useAgent } from './agent'
 export async function renameThread(
   ref: SessionRef | null,
   id: string,
-  provider: Provider,
   build: string,
   name: string
 ): Promise<void> {
   if (ref) await studio.agent.rename(ref, name)
   setThreadTitle(id, name)
-  void queryClient.invalidateQueries({ queryKey: ['agent-sessions', provider, build] })
+  void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
 }
 
 export async function forkThread(ref: SessionRef, build: string, point?: string): Promise<void> {
   try {
     const fork = await studio.agent.fork(ref, build, point)
     await openSession(fork, build)
-    void queryClient.invalidateQueries({ queryKey: ['agent-sessions', ref.provider, build] })
+    void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
     toast.success(point ? 'Forked conversation from this turn.' : 'Forked conversation.')
   } catch (e) {
     toast.error(errorMessage(e))
@@ -44,7 +43,7 @@ export async function editMessageTurn(
   if (useAgent.getState().active !== origin) return
   if (fork) await openSession(fork, build)
   else newThread(build)
-  void queryClient.invalidateQueries({ queryKey: ['agent-sessions', ref.provider, build] })
+  void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
   const { active, threads } = useAgent.getState()
   if (fork && threads[active]?.session !== fork.id) return
   await send(text, { attachments, thread: active })
@@ -96,7 +95,7 @@ export function useRewind(
       const fork = await studio.agent.rewind(refId, build, resolvedPoint, files)
       if (fork) await openSession(fork, build)
       else newThread(build)
-      void queryClient.invalidateQueries({ queryKey: ['agent-sessions', refId.provider, build] })
+      void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
       onClose()
     } catch (e) {
       setError(errorMessage(e))

@@ -71,9 +71,9 @@ export const ISSUES: Record<
     section: 'hytale'
   },
   ai: {
-    name: 'AI assistant',
+    name: 'Provider',
     why: 'Not connected. Builds work without it.',
-    effect: 'The AI assistant isn’t connected',
+    effect: 'The AI provider isn’t connected',
     action: 'Set up',
     section: 'ai'
   },

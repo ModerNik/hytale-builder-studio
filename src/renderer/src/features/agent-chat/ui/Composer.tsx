@@ -31,7 +31,6 @@ import {
   type ChatCommandResult
 } from '../model/commands'
 import { AttachmentChip, type Attachment } from './Messages'
-import { ModelEffortPicker } from './ModelEffortPicker'
 
 /** A picker choice; `description` is its second line in the open list (not in the trigger). */
 export type Option = { value: string; label: string; description?: string; icon?: ReactNode }
@@ -172,12 +171,7 @@ export function Composer({
   modes,
   mode,
   onModeChange,
-  models,
-  model = '',
-  onModelChange,
-  efforts,
-  effort = '',
-  onEffortChange,
+  modelPicker,
   suggestion = null,
   onDismissSuggestion,
   draft,
@@ -213,13 +207,7 @@ export function Composer({
   modes?: Option[]
   mode?: string
   onModeChange?: (mode: string) => void
-  models?: Option[]
-  model?: string
-  onModelChange?: (model: string) => void
-  /** Omit when the provider has no effort setting (Ollama). */
-  efforts?: Option[]
-  effort?: string
-  onEffortChange?: (effort: string) => void
+  modelPicker?: ReactNode
   /** Provider-predicted next prompt rendered as ghost text when empty (Tab edits, Enter sends, Escape dismisses). */
   suggestion?: string | null
   onDismissSuggestion?: () => void
@@ -261,7 +249,6 @@ export function Composer({
   const [active, setActive] = useState(0)
   const [drag, setDrag] = useState(false)
   const [skillPicker, setSkillPicker] = useState(false)
-  const [modelOpen, setModelOpen] = useState(false)
   const toCommands = useRef(false) // the + menu closed on Commands: focus goes to the message
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = draft?.inputRef ?? ownRef
@@ -323,7 +310,6 @@ export function Composer({
     setText(result === 'skills' ? sigil : '')
     setHidden(false)
     setActive(0)
-    if (result === 'model') setModelOpen(true)
   }
   const send = (): void => {
     if (!canSend) return
@@ -691,17 +677,7 @@ export function Composer({
                 className={cn(MODE_TONE[mode])}
               />
             )}
-            <ModelEffortPicker
-              models={models}
-              model={model}
-              onModelChange={onModelChange}
-              efforts={efforts}
-              effort={effort}
-              onEffortChange={onEffortChange}
-              disabled={running}
-              open={modelOpen}
-              onOpenChange={setModelOpen}
-            />
+            {modelPicker}
             <span className="flex-1" />
             {meter}
             {running ? (

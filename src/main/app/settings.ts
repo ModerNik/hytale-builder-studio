@@ -45,7 +45,6 @@ const EMPTY: Settings = {
   prefabs: '',
   claude: '',
   provider: 'claude',
-  claudeAuth: 'apiKey',
   codex: '',
   gitBash: '',
   ollamaEndpoint: 'http://127.0.0.1:11434',
@@ -80,8 +79,7 @@ export function getSettings(): Settings {
         backupCorruptSettings(settingsPath)
       }
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') raw.claudeAuth = 'cli'
-      else {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
         if (e instanceof SyntaxError) backupCorruptSettings(settingsPath)
         else throw e
       }

@@ -1,9 +1,8 @@
-// Settings › AI assistant: which provider drafts with you, its connection, and how many variants run at once.
+// Settings › Providers: which provider drafts with you, its connection, and how many variants run at once.
 import type { ReactElement } from 'react'
 import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Field } from '@/shared/ui/primitives/field'
-import { Input } from '@/shared/ui/primitives/input'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
@@ -14,7 +13,8 @@ import { PROVIDERS } from '@shared/constants'
 import { ErrorNotice, SettingInput } from './bits'
 import { clampCap } from '@/entities/settings/model/cap'
 import { useSaveSettings } from '@/entities/settings/model/save'
-import { useApiKey, useProviderActions, useProviderBusy, useProviderChecks } from '../model/ai'
+import { useProviderChecks } from '@/features/agent-chat/model/composer'
+import { useProviderActions, useProviderBusy } from '../model/ai'
 
 /** A provider's check as a badge: Ready, API key needed, Sign-in needed, Not connected, Not reachable (Ollama), Checking…. */
 export function ProviderBadge({
@@ -45,13 +45,7 @@ export function ProviderBadge({
   if (check.ok)
     return (
       <StatusBadge tone="success" icon={CircleCheck}>
-        {provider === 'ollama' || check.detail.includes('API key') ? 'Ready' : 'Signed in'}
-      </StatusBadge>
-    )
-  if (/API key/.test(check.detail))
-    return (
-      <StatusBadge tone="warning" icon={TriangleAlert}>
-        API key needed
+        {provider === 'ollama' ? 'Ready' : 'Signed in'}
       </StatusBadge>
     )
   if (check.signIn)
@@ -80,7 +74,7 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <RadioGroup
-          aria-label="AI assistant"
+          aria-label="Providers"
           data-issue="ai claude"
           value={settings.provider}
           disabled={save.isPending || active}
@@ -97,18 +91,15 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
                 badge={<ProviderBadge provider={id} check={check} checking={checks.isFetching} />}
               >
                 {id === 'ollama' && <OllamaFields settings={settings} />}
-                <ProviderDetail
-                  settings={settings}
-                  provider={id}
-                  check={check}
-                  checking={checks.isFetching}
-                  recheck={() => void checks.refetch()}
-                />
+                <ProviderDetail provider={id} check={check} checking={checks.isFetching} />
               </RadioCard>
             )
           })}
         </RadioGroup>
-        <p className="text-sm text-fg-secondary">Switching the assistant reloads the window.</p>
+        <p className="text-sm text-fg-secondary">
+          New threads and variants use this provider. You can pick another one, its model and
+          reasoning in the message box at any time.
+        </p>
         <ErrorNotice error={save.error ?? checks.error} />
       </div>
       <SettingsPanel>
@@ -140,50 +131,22 @@ const tools = {
   gitBash: 'Git for Windows'
 }
 export function ProviderDetail({
-  settings,
   provider,
   check,
   checking,
-  recheck,
   before
 }: {
-  settings: Settings
   provider: Provider
   check?: ProviderDiagnostic
   checking: boolean
-  recheck: () => void
   before?: () => Promise<void>
 }): ReactElement {
   const { action, cancel } = useProviderActions(before)
-  const save = useSaveSettings()
-  const busy = action.isPending || save.isPending
+  const busy = action.isPending
   const login = action.isPending && action.variables === 'login'
-  const local = settings.claudeAuth === 'cli'
   const install = check?.install
   return (
     <>
-      {provider === 'claude' && !install && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">
-              {local ? 'Claude Code account' : 'Anthropic API billing'}
-            </span>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() =>
-                save.mutate({
-                  ...(before ? { provider } : {}),
-                  claudeAuth: local ? 'apiKey' : 'cli'
-                })
-              }
-            >
-              {local ? 'Use API key' : 'Use Claude Code account'}
-            </Button>
-          </div>
-          {!local && <ApiKey recheck={recheck} />}
-        </>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <span
           role="status"
@@ -227,53 +190,8 @@ export function ProviderDetail({
           </Button>
         )}
       </div>
-      <ErrorNotice error={action.error ?? cancel.error ?? save.error} />
+      <ErrorNotice error={action.error ?? cancel.error} />
     </>
-  )
-}
-
-/** The key is write-only here: main keeps it encrypted and only says whether one is saved. */
-export function ApiKey({ recheck }: { recheck: () => void }): ReactElement {
-  const { saved, key, setKey, save } = useApiKey(recheck)
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate(key)
-      }}
-    >
-      <Field
-        label={saved.data ? 'Anthropic API key · saved' : 'Anthropic API key'}
-        hint="Usage is billed to your Anthropic Console account. Your key is stored encrypted on this PC."
-      >
-        <span className="flex flex-wrap gap-2">
-          <Input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            className="min-w-0 flex-[1_1_14rem] font-mono text-sm"
-            value={key}
-            placeholder={saved.data ? 'Enter a new key to replace the saved one' : 'sk-ant-…'}
-            onChange={(e) => setKey(e.target.value)}
-          />
-          <Button type="submit" variant="secondary" disabled={!key.trim() || save.isPending}>
-            Save key
-          </Button>
-          {saved.data && (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={save.isPending}
-              onClick={() => save.mutate('')}
-            >
-              Remove
-            </Button>
-          )}
-        </span>
-      </Field>
-      <ErrorNotice error={save.error ?? saved.error} />
-    </form>
   )
 }
 

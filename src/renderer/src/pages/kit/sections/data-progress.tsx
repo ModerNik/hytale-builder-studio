@@ -14,7 +14,7 @@ const STEPS: Step[] = [
   { id: 'workspace', label: 'Workspace', status: 'done', detail: 'D:\\Hytale\\workspace' },
   { id: 'tools', label: 'Build tools', status: 'error', detail: 'Python not found' },
   { id: 'hytale', label: 'Hytale', status: 'current' },
-  { id: 'assistant', label: 'AI assistant', status: 'upcoming', optional: true },
+  { id: 'assistant', label: 'Providers', status: 'upcoming', optional: true },
   { id: 'ready', label: 'Ready', status: 'upcoming' }
 ]
 const SKIPPED: Step[] = STEPS.map((s) =>
@@ -264,7 +264,7 @@ export default function DataProgress(): ReactElement {
                   </Button>
                 }
               />
-              <ChecklistRow label="AI assistant" status="running" />
+              <ChecklistRow label="Provider" status="running" />
             </Checklist>
           </Cell>
           <Cell label="Narrow">

@@ -13,7 +13,6 @@ const TTL = 60_000 // a failure: re-checked soon, so a repair outside the app sh
 const PASS_TTL = 15 * 60_000
 const AI_SETTINGS = [
   'provider',
-  'claudeAuth',
   'claude',
   'codex',
   'gitBash',
@@ -54,7 +53,7 @@ export class AvailabilityService {
       if (!keepAi || !requirement.startsWith('ai:')) this.cache.delete(requirement)
     if (notify) this.d.changed()
   }
-  /** Sign-in or API key changes: only the AI provider check can change. */
+  /** Sign-in changes: only the AI provider check can change. */
   invalidateAi(): void {
     this.generation++
     for (const requirement of this.cache.keys())
@@ -65,6 +64,7 @@ export class AvailabilityService {
   private signature(s: Settings): string {
     return JSON.stringify({
       ...s,
+      provider: undefined, // only the AI check depends on it, and keys itself
       agentAllow: undefined,
       setup: undefined,
       appearance: undefined,
@@ -179,13 +179,14 @@ export class AvailabilityService {
   async get(refresh = false): Promise<Availability> {
     if (refresh) this.invalidate(false)
     const s = this.d.settings()
-    const key = this.signature(s)
+    const key = this.signature(s) + s.provider
     const generation = this.generation
     const names = Object.keys(REQUIREMENT_REPAIR) as Requirement[]
     const entries = await Promise.all(
       names.map(async (name) => [name, await this.check(name, s)] as const)
     )
-    if (key !== this.signature(this.d.settings()) || generation !== this.generation)
+    const now = this.d.settings()
+    if (key !== this.signature(now) + now.provider || generation !== this.generation)
       throw new Error('Configuration changed; re-check availability')
     const requirements = Object.fromEntries(entries) as Availability['requirements']
     const features = Object.fromEntries(

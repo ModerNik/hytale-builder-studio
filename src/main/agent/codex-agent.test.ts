@@ -47,7 +47,8 @@ function fixtureResources(root: string): string {
 
 function setup(
   provider: 'codex' | 'ollama' = 'codex',
-  lane: string | null = null
+  lane: string | null = null,
+  replies: Record<string, unknown> = {}
 ): {
   agent: CodexAgent
   settings: Settings
@@ -85,6 +86,7 @@ function setup(
     respond: vi.fn(),
     reject: vi.fn(),
     request: vi.fn(async (method: string) => {
+      if (method in replies) return replies[method]
       switch (method) {
         case 'thread/start':
         case 'thread/resume':
@@ -162,7 +164,6 @@ function setup(
     openAuth: vi.fn(async () => {}),
     emit: (channel, payload) => events.push({ channel, payload }),
     addRule: vi.fn(),
-    apiKey: () => null,
     tools: {
       show: vi.fn(),
       sheet: vi.fn(),
@@ -518,6 +519,37 @@ describe('Codex app-server provider', () => {
     expect(vi.mocked(t.conn.request).mock.calls.filter(([m]) => m === 'skills/list')).toHaveLength(
       1
     )
+  })
+
+  it('sends the service tier only when it changes and offers the tiers of each model', async () => {
+    const t = setup('codex', null, {
+      'model/list': {
+        data: [
+          {
+            model: 'gpt',
+            displayName: 'GPT',
+            supportedReasoningEfforts: [],
+            serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Quicker' }]
+          }
+        ],
+        nextCursor: null
+      }
+    })
+    for (const speed of [null, 'priority', 'priority', null]) {
+      await t.agent.send({ ...t.send, speed })
+      expect(t.agent.state.speed).toBe(speed)
+      t.complete()
+    }
+    const turns = vi.mocked(t.conn.request).mock.calls.filter(([m]) => m === 'turn/start')
+    expect(turns.map(([, p]) => (p as { serviceTier?: string }).serviceTier)).toEqual([
+      undefined,
+      'priority',
+      undefined,
+      'default'
+    ])
+    expect(await t.agent.models()).toMatchObject([
+      { speeds: [{ value: 'priority', name: 'Fast', description: 'Quicker' }] }
+    ])
   })
 
   it('lists skills and MCP servers, archives sessions and passes .mcp.json secrets in env', async () => {

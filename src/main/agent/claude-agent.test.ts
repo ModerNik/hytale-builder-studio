@@ -11,7 +11,12 @@ const sdk = vi.hoisted(() => ({
   tools: new Map<string, (args: unknown) => Promise<unknown>>(),
   canUseTool: null as CanUseTool | null,
   env: {} as Record<string, string | undefined>,
-  source: 'ANTHROPIC_API_KEY' as string | undefined, // accountInfo's apiKeySource
+  source: undefined as string | undefined, // accountInfo's apiKeySource
+  plan: 'pro' as string | undefined,
+  options: {} as { settings?: unknown; persistSession?: boolean },
+  flags: vi.fn(),
+  models: vi.fn(),
+  close: vi.fn(),
   messages: [] as unknown[], // yielded before the query waits
   queries: [] as {
     resume: string | undefined
@@ -48,7 +53,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       canUseTool: CanUseTool
       env: Record<string, string | undefined>
       resume?: string
-    }
+    } & typeof sdk.options
   }) => {
     sdk.canUseTool = options.canUseTool
     sdk.env = options.env
@@ -59,13 +64,14 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       fail = reject
       sdk.fail = reject
     })
-    const close = vi.fn()
+    const close = vi.fn(() => sdk.close())
     sdk.queries.push({ resume: options.resume, finish, fail, close })
+    sdk.options = options
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
         apiProvider: 'firstParty',
-        subscriptionType: 'pro'
+        subscriptionType: sdk.plan
       }),
       async *[Symbol.asyncIterator]() {
         yield* sdk.messages.splice(0)
@@ -73,12 +79,14 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       },
       interrupt: vi.fn(),
       close,
-      setPermissionMode: sdk.setPermissionMode
+      setPermissionMode: sdk.setPermissionMode,
+      setModel: vi.fn(),
+      applyFlagSettings: sdk.flags,
+      supportedModels: sdk.models
     }
   }
 }))
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({ ...process.env }) }))
-const KEY = 'sk-ant-api03-fixture'
 vi.mock('./provider-config', () => ({ claudePrerequisites: () => null }))
 vi.mock('./agent-resources', () => ({ agentResources: () => ({ instructions: '', critic: '' }) }))
 
@@ -98,7 +106,6 @@ it.each(['interrupt', 'close', 'failure'] as const)(
       settings: () => settings,
       emit: vi.fn(),
       addRule: vi.fn(),
-      apiKey: () => KEY,
       tools: {
         show: vi.fn(),
         sheet: vi.fn(),
@@ -145,7 +152,7 @@ it.each(['interrupt', 'close', 'failure'] as const)(
   }
 )
 
-const planner = (key: string | null = KEY): AgentService =>
+const planner = (): AgentService =>
   new AgentService({
     settings: () =>
       SettingsSchema.parse({
@@ -158,7 +165,6 @@ const planner = (key: string | null = KEY): AgentService =>
       }),
     emit: vi.fn(),
     addRule: vi.fn(),
-    apiKey: () => key,
     tools: {} as never
   })
 const turn = {
@@ -223,78 +229,88 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
   await expect(agent.fork('source', 'tower', 'missing')).rejects.toThrow(/no longer/)
 })
 
-it('uses only the selected account in Claude Code mode', async () => {
-  const agent = new AgentService({
-    settings: () =>
-      SettingsSchema.parse({
-        workspace: 'workspace',
-        claudeAuth: 'cli',
-        claude: '',
-        python: '',
-        pack: '',
-        jar: '',
-        schematics: ''
-      }),
-    apiKey: () => {
-      throw new Error('must not read the API key')
-    },
-    tools: {} as never,
-    addRule: vi.fn(),
-    emit: vi.fn()
-  })
+it('runs only on the account signed in to Claude Code', async () => {
+  const agent = planner()
+  const ambient = {
+    ANTHROPIC_API_KEY: 'ambient',
+    ANTHROPIC_BASE_URL: 'http://127.0.0.1:1/proxy',
+    CLAUDE_CODE_OAUTH_TOKEN: 'ambient'
+  }
+  const refused = { status: 'off', error: expect.stringMatching(/different billing source/) }
   try {
-    sdk.source = undefined
-    vi.stubEnv('ANTHROPIC_API_KEY', 'ambient')
-    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'ambient')
+    for (const [name, value] of Object.entries(ambient)) vi.stubEnv(name, value)
     await agent.send(turn)
-    expect(sdk.env.ANTHROPIC_API_KEY).toBeUndefined()
-    expect(sdk.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    for (const name of Object.keys(ambient)) expect(sdk.env[name]).toBeUndefined()
     agent.close()
+
     sdk.source = 'ANTHROPIC_API_KEY'
     await expect(agent.send(turn)).rejects.toThrow(/different billing source/)
+    expect(agent.state).toMatchObject(refused)
+
+    sdk.source = undefined
+    sdk.plan = undefined
+    await expect(agent.send(turn)).rejects.toThrow(/Sign in to Claude Code/)
+
+    // the session itself reports a key after the account check passed
+    sdk.plan = 'pro'
+    sdk.messages.push({
+      type: 'system',
+      subtype: 'init',
+      apiKeySource: 'ANTHROPIC_API_KEY',
+      session_id: 's'
+    })
+    await agent.send(turn)
+    await vi.waitFor(() => expect(agent.state).toMatchObject(refused))
   } finally {
-    agent.close()
-    sdk.source = 'ANTHROPIC_API_KEY'
+    sdk.source = undefined
+    sdk.plan = 'pro'
     vi.unstubAllEnvs()
+    agent.close()
   }
 })
-it('refuses a subscription login when API key billing is selected', async () => {
-  await expect(planner(null).send(turn)).rejects.toThrow(/Anthropic API key/)
 
+it('starts in the picked speed and changes it in the live session', async () => {
   const agent = planner()
   try {
-    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'subscription'
-    process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:1/subscription-proxy'
-    await agent.send(turn)
-    expect(sdk.env.ANTHROPIC_API_KEY).toBe(KEY)
-    expect(sdk.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
-    expect(sdk.env.ANTHROPIC_BASE_URL).toBeUndefined()
-    agent.close()
-
-    // the account check before the first turn
-    sdk.source = 'none'
-    await expect(agent.send(turn)).rejects.toThrow(/subscription login/)
-    expect(agent.state).toMatchObject({
-      status: 'off',
-      error: expect.stringMatching(/subscription/)
-    })
-
-    // and the init message, should the CLI report a subscription after the check
-    sdk.source = 'ANTHROPIC_API_KEY'
-    sdk.messages.push({ type: 'system', subtype: 'init', apiKeySource: 'none', session_id: 's' })
-    await agent.send(turn)
-    await vi.waitFor(() =>
-      expect(agent.state).toMatchObject({
-        status: 'off',
-        error: expect.stringMatching(/subscription/)
-      })
-    )
+    await agent.send({ ...turn, speed: 'fast' })
+    expect(sdk.options.settings).toEqual({ fastMode: true })
+    expect(agent.state.speed).toBe('fast')
+    sdk.flags.mockClear()
+    await agent.configure(null, null, null)
+    expect(sdk.flags.mock.calls).toEqual([[{ fastMode: false }]])
+    expect(agent.state.speed).toBeNull()
   } finally {
-    delete process.env.CLAUDE_CODE_OAUTH_TOKEN
-    delete process.env.ANTHROPIC_BASE_URL
-    sdk.source = 'ANTHROPIC_API_KEY'
     agent.close()
   }
+})
+
+it('asks Claude Code for its models without a session, and falls back when it cannot', async () => {
+  sdk.close.mockClear()
+  sdk.models.mockResolvedValueOnce([
+    { value: 'default', displayName: 'Default' },
+    {
+      value: 'fable',
+      displayName: 'Fable 5.2',
+      supportsEffort: true,
+      supportedEffortLevels: ['low', 'high'],
+      supportsFastMode: true
+    },
+    { value: 'haiku', displayName: 'Haiku 4.5' }
+  ])
+  const agent = planner()
+  await expect(agent.models()).resolves.toEqual([
+    {
+      value: 'fable',
+      name: 'Fable 5.2',
+      efforts: ['low', 'high'],
+      speeds: [expect.objectContaining({ value: 'fast' })]
+    },
+    { value: 'haiku', name: 'Haiku 4.5', efforts: [] }
+  ])
+  expect(sdk.options).toMatchObject({ persistSession: false })
+  expect(sdk.close).toHaveBeenCalledOnce()
+  sdk.models.mockRejectedValueOnce(new Error('not signed in'))
+  expect((await agent.models()).map((m) => m.value)).toEqual(['opus', 'sonnet', 'haiku'])
 })
 
 it.each([
@@ -571,7 +587,6 @@ it('forwards prompt_suggestion messages as normalized suggestion events', async 
       }),
     emit: (channel, payload) => events.push({ channel, payload }),
     addRule: vi.fn(),
-    apiKey: () => KEY,
     tools: {} as never
   })
   try {
@@ -638,7 +653,7 @@ it('waits across AgentService instances when resuming a session learned from ini
     sdk.messages.push({
       type: 'system',
       subtype: 'init',
-      apiKeySource: 'ANTHROPIC_API_KEY',
+      apiKeySource: 'none',
       session_id: 'sess-cross-instance',
       model: 'opus'
     })

@@ -1,17 +1,18 @@
-# AI assistant
+# Providers
 
-> The embedded assistant: which AI providers work, how the Agent panel works, what it may do without
+> The embedded assistant: which AI providers work, how to switch between them and their models, how the Agent panel works, what it may do without
 > asking, and the tools it gets inside Hytale Builder Studio.
 
 AI is optional. Everything else in Hytale Builder Studio works without it.
 
-## Providers
+## Choose a provider
 
-Choose one in **Settings → AI assistant** (or setup step 5).
+Connect one or more in **Settings → Providers** (or setup step 5). The one picked there starts new threads;
+switch provider and model at any time in the [message box](#provider-model-reasoning-and-speed).
 
 | Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                                    |
 | --------------- | ------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude**      | Online (Anthropic) | Claude Code account or Anthropic API key    | Uses the installed Claude Code CLI                                                                                                                                                                       |
+| **Claude**      | Online (Anthropic) | Claude Code account                         | Uses the installed Claude Code CLI                                                                                                                                                                       |
 | **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                           |
 | **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                                     |
 | **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Hytale Builder Studio never downloads models |
@@ -20,7 +21,7 @@ Studio detects installed CLIs. Choose **Install** to run WinGet for the missing 
 
 ### Credentials and isolation
 
-- **Claude** on new installs uses your local Claude Code account. Existing settings keep API billing until you choose **Use Claude Code account**. Complete sign-in in Claude Code itself. The Agent SDK runs your unmodified CLI locally. Studio does not collect Claude login codes or tokens. **Use API key** selects separate Anthropic Console billing. The key stays encrypted on this PC and is omitted from account sessions. On Windows, install Git for Windows if the card asks for Git Bash.
+- **Claude** uses the account signed in to Claude Code on this PC, within your plan's limits. Anthropic API keys are not used. Complete sign-in in Claude Code itself. The Agent SDK runs your unmodified CLI locally. Studio does not collect Claude login codes or tokens. On Windows, install Git for Windows if the card asks for Git Bash.
 - **Antigravity** uses the Google account managed by the local CLI. Sign-in changes there also affect Studio. Studio connects over ACP and supplies the workspace, build instructions and local MCP server. Antigravity applies its own permissions and settings. Studio asks for one-time decisions when the CLI requests approval. Threads and transcripts are indexed locally. Archiving hides the thread without deleting its native conversation. Parallel variants, fork, rewind and compact are unavailable with this provider.
 - **Codex and Ollama** run with an app-owned `CODEX_HOME` and command-line overrides only. Your
   global `~/.codex/config.toml` is never written. The sandbox is `workspace-write`: only the workspace
@@ -39,8 +40,21 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
   the build's References board.
 - Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
-- Pickers in the message box: **permission mode**, **model** and **effort**. Changing them also changes
-  the live session. Ollama has no effort setting and uses the model chosen in Settings.
+- Pickers in the message box: **permission mode** and the model picker below.
+
+### Provider, model, reasoning and speed
+
+The model button in the message box (or `/model`) opens one picker for all of them:
+
+- The left rail lists your **favorites** and each provider. A dimmed provider needs setup; open it to see why.
+- Type to search the models of every connected provider. The star on a model keeps it under favorites.
+- **Reasoning** sets how long the model thinks. The levels depend on the model.
+- **Speed** shows for models with a faster tier. **Fast** answers sooner and uses more of your plan.
+
+Changes apply to the open thread from its next message, and each provider remembers its last choice.
+A thread stays with the provider it started on: picking another one opens a new thread and takes your
+unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
+setting and uses the model chosen in Settings.
 
 ### Permission modes
 
@@ -79,7 +93,7 @@ cards with their own steps nested inside.
 - Several **threads** can work at once, on the same or different builds; up to 4 hold a live session,
   and a new one closes the oldest idle thread. A warning appears when two threads work on the same
   build, since their edits can collide.
-- The thread picker lists this build's stored **sessions**. Open one to read and continue it,
+- The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
   list). **+** starts a new thread.
 
@@ -104,7 +118,7 @@ add arguments. Claude skills appear in the same menu. Use `$` for Codex and Olla
 | `/mcp`           | Open the MCP server panel.                                                                                                                                       |
 | `/resume`        | Open the thread and saved conversation picker.                                                                                                                   |
 | `/rename [name]` | Name the current conversation. With no name, opens the rename dialog.                                                                                            |
-| `/model`         | Open the model and effort menu. Choose the Ollama model in AI settings.                                                                                          |
+| `/model`         | Choose the provider, model, reasoning and speed.                                                                                                                 |
 
 File rewind uses durable checkpoints stored in Hytale Builder Studio’s local app data outside your
 workspace and Git history, deduplicated by content so repeated turns share unchanged file snapshots.

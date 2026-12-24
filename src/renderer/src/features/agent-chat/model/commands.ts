@@ -11,11 +11,11 @@ export const CHAT_COMMANDS = {
   context: 'Inspect context usage',
   resume: 'Open a saved conversation',
   rename: 'Rename this conversation',
-  model: 'Open the model and effort menu'
+  model: 'Choose the provider, model, reasoning and speed'
 } as const
 
 export type ChatCommand = keyof typeof CHAT_COMMANDS
-export type ChatCommandResult = 'skills' | 'model' | void
+export type ChatCommandResult = 'skills' | void
 
 export const chatCommands: Command[] = Object.entries(CHAT_COMMANDS).map(([name, description]) => ({
   name,
@@ -38,10 +38,6 @@ export function chatCommandUnavailableReason(
       return capabilities.fork ? null : 'Forking is unavailable for this provider.'
     case 'skills':
       return capabilities.skillPrefix !== null ? null : 'Skills are unavailable for this provider.'
-    case 'model':
-      return capabilities.modelSelect || capabilities.effort
-        ? null
-        : 'Choose the model in Settings → AI assistant.'
     default:
       return null
   }

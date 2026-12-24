@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme, net, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, net, shell } from 'electron'
 import { delimiter, join, relative, resolve } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -13,7 +13,7 @@ import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
 import { createBuildDeltaEvent, draftPatchline, ProjectService } from './workspace/projects'
 import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
-import { existsSync, constants, readFileSync, statSync, writeFileSync } from 'fs'
+import { existsSync, constants, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { access, stat } from 'fs/promises'
 import { ReviewQueue } from './workspace/review'
 import { ReviewService } from './services/review-service'
@@ -27,7 +27,6 @@ import { agentResources } from './agent/agent-resources'
 import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
-import { ApiKeyStore } from './agent/api-key'
 import { toolPath, under } from './workspace/paths'
 import {
   browserCheck,
@@ -196,12 +195,9 @@ const toolDeps: McpDeps = {
     await reviewService.logRound({ build, markdown })
   }
 }
-// the user's Anthropic API key: encrypted, apart from settings.json, never sent to the renderer
-const apiKey = new ApiKeyStore(join(app.getPath('userData'), 'anthropic-key.bin'), safeStorage)
 const agentDeps = {
   settings: () => resolved(),
   projectSettings,
-  apiKey: () => apiKey.get(),
   addRule: (build: string, rule: string) => {
     const s = getSettings()
     const rules = s.agentAllow[build] ?? []
@@ -210,7 +206,7 @@ const agentDeps = {
   },
   tools: toolDeps
 }
-let authState = ''
+const authStates = new Map<string, string>()
 const streamed = batchDeltas(broadcast)
 const agent = new ProviderAgent(
   {
@@ -220,11 +216,10 @@ const agent = new ProviderAgent(
       const { thread, data } = payload as { thread: string | null; data: unknown }
       if (channel === 'agent:state' && thread === null) {
         const state = data as { provider: string; auth: string | null; error: string | null }
-        const next = JSON.stringify([state.provider, state.auth, state.error])
-        if (authState !== next) {
-          authState = next
-          availability.invalidateAi()
-        }
+        const next = JSON.stringify([state.auth, state.error])
+        const before = authStates.get(state.provider) ?? JSON.stringify([null, null])
+        authStates.set(state.provider, next)
+        if (before !== next) availability.invalidateAi()
       }
     }
   },
@@ -232,7 +227,7 @@ const agent = new ProviderAgent(
   (url) => shell.openExternal(url)
 )
 const variants = new VariantService(
-  (lane, emit) => agent.lane(lane, emit),
+  (lane, provider, emit) => agent.lane(lane, provider, emit),
   () => agent.selected,
   streamed,
   () => getSettings().variantCap
@@ -306,7 +301,7 @@ const runtime = new RuntimeService({
       if (s[key] !== before[key]) next[key] = s[key]
     setSettings(next)
     disposeBridges()
-    agent.select()
+    agent.reset()
     availability.invalidate(true, true)
   },
   idle: servicesIdle,
@@ -457,17 +452,19 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     ).some((key) => old[key] !== next[key]) ||
     JSON.stringify(old.extraPacks) !== JSON.stringify(next.extraPacks)
   if (changed && !checked) servicesIdle()
-  const providerChanged = (
-    ['provider', 'claudeAuth', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
-  ).some((key) => old[key] !== next[key])
+  // choosing another provider only decides where the next thread runs
+  const providerChanged = old.provider !== next.provider
+  const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
+    (key) => old[key] !== next[key]
+  )
   if (
-    providerChanged &&
+    programChanged &&
     (agent.busy() ||
       Object.values(variants.state()).some((a) => a.status !== 'off') ||
       reviews.list().length)
   )
     throw new Error(
-      'Stop the agent, close variants and finish reviews/login before changing providers.'
+      'Stop the agent, close variants and finish reviews/login before changing provider programs.'
     )
   // the Always rules change while the form is open: the form never owns them
   const saved = setSettings({
@@ -477,9 +474,10 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   applyTheme()
   // paths and the Hytale patchline key every check; the provider settings key the AI check
   if (changed) availability.invalidate(true, true)
-  else if (providerChanged) broadcast('availability:changed')
+  else if (providerChanged || programChanged) broadcast('availability:changed')
   const now = resolved()
-  if (providerChanged || changed) agent.select()
+  if (programChanged || changed) agent.reset()
+  else if (providerChanged) agent.select()
   if (changed) disposeBridges()
   if (old.workspace !== now.workspace) {
     agent.closeAll()
@@ -510,7 +508,6 @@ const ctx = {
   projects,
   reviews,
   reviewService,
-  apiKey,
   agent,
   variants,
   servicesIdle,
@@ -650,6 +647,8 @@ app.whenReady().then(() => {
   electronApp.setAppUserModelId('dev.hytale-builder-studio')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
+  // versions up to 1.0.0 kept an Anthropic API key here; nothing can use or remove it any more
+  rmSync(join(app.getPath('userData'), 'anthropic-key.bin'), { force: true })
   registerIpc()
   perfMark('ipc-ready')
   applyTheme()

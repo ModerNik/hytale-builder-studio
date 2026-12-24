@@ -39,7 +39,7 @@ is writing at that moment may show as missing until you reopen the world.
 ## Variants
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
-Works with Claude, Codex and Ollama, not with Antigravity.
+Works with Claude, Codex or Ollama, on the provider picked in Settings, not with Antigravity.
 
 - Each lane (A, B, C…) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.
@@ -48,7 +48,7 @@ Works with Claude, Codex and Ollama, not with Antigravity.
   whatever the prompt says.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
-- **Settings → AI assistant → Variants drafted at once** sets how many run at once (2–6, default 3).
+- **Settings → Providers → Variants drafted at once** sets how many run at once (2–6, default 3).
   More is faster but uses more of your plan; the meter adds up their cost.
 
 Why not a Git worktree per lane: an editable engine install would ignore its edits, it would miss

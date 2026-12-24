@@ -91,21 +91,21 @@ export function Setup(): ReactElement {
             steps={steps}
             orientation="vertical"
             className="max-lg:hidden"
-            onSelect={(id) => go(id as Step, 'move')}
+            onSelect={(id) => void go(id as Step, 'move')}
           />
           <Stepper
             label="Setup progress"
             steps={steps}
             compact
             className="max-md:hidden lg:hidden"
-            onSelect={(id) => go(id as Step, 'move')}
+            onSelect={(id) => void go(id as Step, 'move')}
           />
           <Stepper
             label="Setup progress"
             steps={steps}
             orientation="horizontal"
             className="md:hidden"
-            onSelect={(id) => go(id as Step, 'move')}
+            onSelect={(id) => void go(id as Step, 'move')}
           />
           <p className="mt-auto text-sm text-fg-muted max-lg:hidden">
             Your choices are saved each time you continue. Everything here can be changed later in

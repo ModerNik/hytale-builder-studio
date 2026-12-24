@@ -22,8 +22,8 @@ export function updateText(state: UpdateState): string {
   }
 }
 
-export const installUpdate = (): void => void studio.updater.install()
-export const checkForUpdates = (): void => void studio.updater.check()
+export const installUpdate = (): Promise<void> => studio.updater.install()
+export const checkForUpdates = (): Promise<void> => studio.updater.check()
 
 /** The running version and the updater's live state; null until the first answer. */
 export function useUpdates(): { version: string; state: UpdateState } | null {

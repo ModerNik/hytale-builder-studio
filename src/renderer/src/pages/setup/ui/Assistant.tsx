@@ -71,7 +71,7 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
                     </Field>
                     <Button
                       variant="outline"
-                      disabled={checks.isFetching}
+                      loading={checks.isFetching}
                       onClick={() =>
                         act(async () => {
                           await save()

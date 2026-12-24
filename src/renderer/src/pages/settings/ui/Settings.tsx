@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Wrench
 } from 'lucide-react'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { SideNavLayout } from '@/shared/ui/layout/SideNavLayout'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
@@ -80,7 +81,13 @@ function SaveStatus(): ReactElement {
   const { saving, last } = useSaveStatus()
   return (
     <span role="status" className={last === 'error' && !saving ? 'text-danger-text' : undefined}>
-      {saving ? 'Saving…' : last === 'error' ? 'Couldn’t save' : 'All changes saved'}
+      {saving ? (
+        <LoadingText>Saving…</LoadingText>
+      ) : last === 'error' ? (
+        'Couldn’t save'
+      ) : (
+        'All changes saved'
+      )}
     </span>
   )
 }
@@ -96,10 +103,10 @@ export function SettingsPage(): ReactElement {
       <ErrorState
         title="Settings can’t be read"
         error={settings.error}
-        onRetry={() => void settings.refetch()}
+        onRetry={() => settings.refetch()}
       />
     )
-  if (!settings.data) return <LoadingState label="Loading settings…" />
+  if (!settings.data) return <LoadingState label="Loading settings" />
   const items = SECTIONS.map((id) => {
     const needs = missing.filter((issue) => ISSUES[issue].section === id)
     return {

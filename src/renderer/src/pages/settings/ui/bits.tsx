@@ -77,7 +77,7 @@ export function SettingInput({
             variant="outline"
             aria-label={label ? `Browse for ${label}` : undefined}
             onClick={() =>
-              void pickPath(browse, value || placeholder || '').then((path) => path && commit(path))
+              pickPath(browse, value || placeholder || '').then((path) => path && commit(path))
             }
           >
             Browse…

@@ -7,8 +7,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
-import { Spinner } from '@/shared/ui/primitives/spinner'
 import { Alert } from '@/shared/ui/feedback/Alert'
+import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { Checklist, ChecklistRow } from '@/shared/ui/data/progress'
@@ -59,11 +59,15 @@ export function AvailabilityChecks({
       lead={`Check every requirement again, or copy a report to share when asking for help.${data ? ` Last checked ${time(data.checkedAt)}.` : ''}`}
     >
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={running} onClick={() => recheck.mutate()}>
-          {running && <Spinner />}
+        <Button variant="outline" loading={running} onClick={() => recheck.mutate()}>
           {running ? 'Checking…' : 'Run checks'}
         </Button>
-        <Button variant="ghost" disabled={!data || copy.isPending} onClick={() => copy.mutate()}>
+        <Button
+          variant="ghost"
+          disabled={!data}
+          loading={copy.isPending}
+          onClick={() => copy.mutate()}
+        >
           {copy.isSuccess ? 'Report copied' : 'Copy report'}
         </Button>
       </div>
@@ -80,6 +84,7 @@ export function AvailabilityChecks({
           {errorMessage(error)}
         </Alert>
       )}
+      {!data && running && <LoadingState label="Checking requirements" rows={8} />}
       {data && readyCount === names.length && available === features.length && (
         <Alert tone="success">
           {`All ${names.length} requirements pass. Every feature is available.`}

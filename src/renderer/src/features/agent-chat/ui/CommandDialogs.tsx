@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { AgentRewindPoint, AgentRewindPreview, AgentState } from '@shared/api'
 import { Button } from '@/shared/ui/primitives/button'
 import {
@@ -10,6 +10,7 @@ import {
   DialogTitle
 } from '@/shared/ui/primitives/dialog'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/primitives/radio-group'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 
@@ -40,6 +41,8 @@ export function RewindDialog({
 }): ReactElement {
   const selectedRef = useRef<HTMLLabelElement>(null)
   const scrolled = useRef(false)
+  // which of the two buttons shows the spinner while the rewind runs
+  const [withFiles, setWithFiles] = useState(false)
   useEffect(() => {
     if (!scrolled.current && point && points.length > 0 && selectedRef.current) {
       scrolled.current = true
@@ -62,9 +65,9 @@ export function RewindDialog({
           </DialogDescription>
         </DialogHeader>
         {loading && (
-          <p role="status" className="text-sm text-fg-secondary">
+          <LoadingText role="status" className="text-sm text-fg-secondary">
             Loading turns…
-          </p>
+          </LoadingText>
         )}
         {error && <InlineNotice tone="danger">{error}</InlineNotice>}
         {!loading && !error && points.length === 0 && (
@@ -112,7 +115,7 @@ export function RewindDialog({
         {point && (
           <div aria-live="polite" className="space-y-1 text-sm text-fg-secondary">
             {!preview ? (
-              <p>Checking file checkpoints…</p>
+              <LoadingText>Checking file checkpoints…</LoadingText>
             ) : preview.unavailable ? (
               <p>{formatUnavailablePreview(preview.unavailable)}</p>
             ) : preview.files.length > 0 ? (
@@ -130,14 +133,25 @@ export function RewindDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={!point || running} onClick={() => onRewind(null)}>
+          <Button
+            variant="outline"
+            disabled={!point || running}
+            loading={running && !withFiles}
+            onClick={() => {
+              setWithFiles(false)
+              onRewind(null)
+            }}
+          >
             Conversation only
           </Button>
           <Button
             variant="destructive"
             disabled={!point || !preview || !!preview.unavailable || running}
+            loading={running && withFiles}
             onClick={() => {
-              if (preview) onRewind(preview.files)
+              if (!preview) return
+              setWithFiles(true)
+              onRewind(preview.files)
             }}
           >
             Conversation and files

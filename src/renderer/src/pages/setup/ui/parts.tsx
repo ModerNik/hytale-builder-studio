@@ -6,7 +6,7 @@ import type { Settings } from '@shared/api'
 export interface StepProps {
   form: Settings
   patch: (p: Partial<Settings>) => void
-  act: (fn: () => Promise<void>) => void
+  act: (fn: () => Promise<void>) => Promise<void>
   save: () => Promise<void>
 }
 

@@ -1,10 +1,10 @@
 // Settings › Hytale: refreshing availability and Hytale discovery queries after changes.
 import { queryClient } from '@/shared/api/studio'
 
-export const refreshHytaleState = (): void => {
-  void queryClient.invalidateQueries({ queryKey: ['availability'] })
-  void queryClient.invalidateQueries({ queryKey: ['detected'] })
-  void queryClient.invalidateQueries({ queryKey: ['hytale-installations'] })
-  void queryClient.invalidateQueries({ queryKey: ['hytale-worlds'] })
-  void queryClient.invalidateQueries({ queryKey: ['hytale-mods'] })
-}
+/** Settles when the open queries have their new results, so the button can show the wait. */
+export const refreshHytaleState = (): Promise<unknown> =>
+  Promise.all(
+    ['availability', 'detected', 'hytale-installations', 'hytale-worlds', 'hytale-mods'].map(
+      (key) => queryClient.invalidateQueries({ queryKey: [key] })
+    )
+  )

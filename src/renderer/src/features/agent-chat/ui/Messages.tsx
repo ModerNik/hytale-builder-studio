@@ -18,6 +18,7 @@ import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 
 export type Attachment = { path: string; url?: string; uploading?: boolean }
@@ -201,7 +202,7 @@ function MessageBubbleEditor({
       ) : null}
       <div aria-live="polite" className="space-y-1 text-xs text-fg-secondary">
         {!preview ? (
-          <p className="text-fg-muted">Checking build file changes…</p>
+          <LoadingText className="text-fg-muted">Checking build file changes…</LoadingText>
         ) : preview.unavailable ? (
           <p className="text-fg-muted">
             Build file undo unavailable —{' '}
@@ -249,6 +250,7 @@ function MessageBubbleEditor({
           size="sm"
           variant={effectiveUndo ? 'destructive' : 'default'}
           disabled={!canSubmit}
+          loading={editing.submitting}
           onClick={submit}
         >
           {editing.submitting

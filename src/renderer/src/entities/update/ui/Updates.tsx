@@ -39,7 +39,8 @@ export function Updates(): ReactElement | null {
       ) : state.s !== 'off' ? (
         <Button
           variant="outline"
-          disabled={state.s !== 'idle' && state.s !== 'error'}
+          disabled={state.s === 'downloading'}
+          loading={state.s === 'checking'}
           onClick={checkForUpdates}
         >
           Check now

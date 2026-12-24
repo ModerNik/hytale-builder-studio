@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/shared/ui/primitives/select'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
@@ -77,8 +78,7 @@ const ImportDialog = lazy(() =>
   import('@/features/import-projects/ui/ImportProjects').then((m) => ({ default: m.ImportDialog }))
 )
 
-const TONE: Record<BuildState, 'accent' | 'warning' | 'neutral' | 'success'> = {
-  running: 'accent',
+const TONE: Record<Exclude<BuildState, 'running'>, 'warning' | 'neutral' | 'success'> = {
   review: 'warning',
   progress: 'neutral',
   exported: 'success'
@@ -155,7 +155,7 @@ export function Gallery(): ReactElement {
         workspace && (
           <span className="text-sm text-fg-secondary">
             {builds.isLoading ? (
-              <>Scanning builds… in {path}</>
+              <LoadingText>Scanning builds in {path}</LoadingText>
             ) : all.length ? (
               <>
                 {all.length} {all.length === 1 ? 'build' : 'builds'} in {path}
@@ -200,7 +200,7 @@ export function Gallery(): ReactElement {
         layout="centered"
         title="Can’t open the workspace folder"
         error={builds.error}
-        onRetry={() => void builds.refetch()}
+        onRetry={() => builds.refetch()}
         action={
           <Button
             variant="primary"
@@ -497,8 +497,12 @@ function Card({
           badge={
             (state !== 'progress' || failed) && (
               <span className="flex flex-wrap gap-1">
-                {state !== 'progress' && (
-                  <StatusBadge tone={TONE[state]}>{job?.stage ?? STATE_LABEL[state]}</StatusBadge>
+                {state === 'running' ? (
+                  <StatusBadge state="running">{job?.stage ?? STATE_LABEL.running}</StatusBadge>
+                ) : (
+                  state !== 'progress' && (
+                    <StatusBadge tone={TONE[state]}>{STATE_LABEL[state]}</StatusBadge>
+                  )
                 )}
                 {failed && <StatusBadge state="failed">Last job failed</StatusBadge>}
               </span>
@@ -538,7 +542,7 @@ function RenameDialog({
   onClose: () => void
 }): ReactElement {
   const displayName = build.displayName || build.name
-  const { to, setTo, error, submit } = useRenameBuild(
+  const { to, setTo, error, saving, submit } = useRenameBuild(
     { name: build.name, displayName },
     takenDisplayNames,
     onClose
@@ -573,7 +577,13 @@ function RenameDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="rename-build" variant="primary" aria-disabled={!!error}>
+          <Button
+            type="submit"
+            form="rename-build"
+            variant="primary"
+            aria-disabled={!!error}
+            loading={saving}
+          >
             Rename
           </Button>
         </DialogFooter>

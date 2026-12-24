@@ -203,11 +203,11 @@ export function Hytale({ settings }: { settings: Settings }): ReactElement {
             )
           }
         >
-          <Button variant="outline" onClick={() => void addExtraPack('folder')}>
+          <Button variant="outline" onClick={() => addExtraPack('folder')}>
             <FolderPlus className="size-4" aria-hidden />
             Add folder…
           </Button>
-          <Button variant="outline" onClick={() => void addExtraPack('file')}>
+          <Button variant="outline" onClick={() => addExtraPack('file')}>
             <PackagePlus className="size-4" aria-hidden />
             Add ZIP…
           </Button>
@@ -254,17 +254,17 @@ export function Hytale({ settings }: { settings: Settings }): ReactElement {
               detectedModsDir={detected?.mods ?? ''}
               defaultFolderDir={detected?.prefabs ?? ''}
               onPickWorld={() =>
-                void pickPath('folder', settings.exportWorld || detected?.saves || '').then(
+                pickPath('folder', settings.exportWorld || detected?.saves || '').then(
                   (picked) => picked && patchExport({ exportWorld: picked })
                 )
               }
               onPickModsDir={() =>
-                void pickPath('folder', settings.exportModsDir || detected?.mods || '').then(
+                pickPath('folder', settings.exportModsDir || detected?.mods || '').then(
                   (picked) => picked && patchExport({ exportModsDir: picked })
                 )
               }
               onPickFolder={() =>
-                void pickPath('folder', settings.prefabs || detected?.prefabs || '').then(
+                pickPath('folder', settings.prefabs || detected?.prefabs || '').then(
                   (picked) => picked && patchExport({ prefabs: picked })
                 )
               }

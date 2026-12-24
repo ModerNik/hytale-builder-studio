@@ -94,9 +94,10 @@ export function TreeList({
             onClick={(e) => onSelect?.(item.id, e.ctrlKey || e.metaKey || e.shiftKey)}
             style={{ paddingLeft: `calc(${level - 1} * 1rem + var(--space-1))` }}
             className={cn(
-              'group flex min-h-(--density-row) cursor-default items-center gap-1.5 rounded-md pr-2 select-none',
+              'group flex min-h-(--density-row) items-center gap-1.5 rounded-md pr-2 select-none',
               'transition-colors duration-(--dur-fast) hover:bg-surface-hover',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+              onSelect ? 'cursor-pointer' : 'cursor-default',
               isSelected && 'bg-primary-subtle text-fg hover:bg-primary-subtle'
             )}
           >
@@ -107,7 +108,7 @@ export function TreeList({
                   e.stopPropagation()
                   toggle(item.id)
                 }}
-                className="grid size-5 shrink-0 place-items-center rounded-sm text-fg-muted hover:text-fg"
+                className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-muted hover:text-fg"
               >
                 <ChevronRight
                   className={cn(

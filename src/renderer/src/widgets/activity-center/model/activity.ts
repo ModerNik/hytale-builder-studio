@@ -25,7 +25,7 @@ const RUNTIME_LABELS: Record<RuntimeAction, string> = {
   engine: 'Build engine',
   browser: 'Preview browser',
   git: 'Git',
-  rollback: 'Restore previous runtime'
+  rollback: 'Build engine rollback'
 }
 
 export type ActivityKind =

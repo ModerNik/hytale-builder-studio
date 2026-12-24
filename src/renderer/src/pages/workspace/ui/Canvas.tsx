@@ -66,7 +66,8 @@ export function CanvasState({
         Check your project folder in Settings, then try again.
       </ErrorState>
     )
-  if (loading) return <LoadingState label={`Loading ${name}…`} className="m-auto" />
+  if (loading)
+    return <LoadingState label={`Loading ${name}`} className="m-auto w-full max-w-md p-4" />
   if (missing)
     return (
       <EmptyState
@@ -202,17 +203,19 @@ export function Stage3D({
           )}
         </div>
       )}
-      {height > 1 && (
-        <div className="absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex">
-          <ClipHeightControl
-            orientation="vertical"
-            value={clipY ?? top}
-            min={0}
-            max={top}
-            onChange={(y) => onClip(y >= top ? null : y)}
-          />
-        </div>
-      )}
+      {/* hidden, not unmounted, while a version loads: the bar stays open across versions */}
+      <div
+        hidden={height <= 1}
+        className="pointer-events-none absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex *:pointer-events-auto"
+      >
+        <ClipHeightControl
+          orientation="vertical"
+          value={clipY ?? top}
+          min={0}
+          max={Math.max(top, 1)}
+          onChange={(y) => onClip(y >= top ? null : y)}
+        />
+      </div>
     </ViewerStage>
   )
 }

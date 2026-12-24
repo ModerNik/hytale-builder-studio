@@ -12,7 +12,7 @@ import {
 } from '@shared/api'
 import { buildDir } from './projects'
 import { under } from './paths'
-import { appendDesignEntry, writeAtomic } from './review'
+import { writeAtomic } from './review'
 
 /** A fresh staging folder for one ship job's finalize. */
 export const stagingDir = (cache: string, build: string): string =>
@@ -125,16 +125,6 @@ export function formatResultsTable(title: string, rows: readonly [string, string
     '| --- | --- |',
     ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
   ].join('\n')
-}
-
-/** The results table, added at the end of the DESIGN.md log like a review gist (Status untouched). */
-export async function appendResults(
-  repo: string,
-  build: string,
-  title: string,
-  rows: [string, string][]
-): Promise<void> {
-  await appendDesignEntry(repo, build, formatResultsTable(title, rows))
 }
 
 const git = promisify(execFile)

@@ -1,10 +1,9 @@
 // Hand edits drawn over a loaded prefab: the cells to set so the viewer shows an edit layer.
-import { EMPTY_BLOCK, parseCellState, type EditFluid } from '@shared/hytale-edits'
+import { parseCellState, type EditFluid } from '@shared/hytale-edits'
 import type { Cell } from './inspection'
 
 /** Edited cells by "x,y,z" in the viewer's coordinates: a canonical cell-state string, or null where removed. */
 export type EditLayer = ReadonlyMap<string, string | null>
-export const AIR = EMPTY_BLOCK
 export const cellKey = (c: readonly number[]): string => c.join(',')
 export const keyCell = (key: string): Cell => key.split(',').map(Number) as Cell
 

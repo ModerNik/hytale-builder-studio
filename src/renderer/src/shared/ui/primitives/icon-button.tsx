@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { executeCommand, useCommand, useCommandKeys } from '@/shared/lib/commands'
-import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
+import { ariaKeyShortcuts } from '@/shared/lib/keys'
 import { Button, type ButtonProps } from '@/shared/ui/primitives/button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'

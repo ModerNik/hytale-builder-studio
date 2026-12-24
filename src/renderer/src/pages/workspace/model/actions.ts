@@ -20,8 +20,8 @@ export function useReportWorkspace(
   }, [build, version, tab, pick, parts])
 }
 
-export const deleteVersion = (path: string, onDeleted: () => void): void =>
-  void studio.builds.deleteVersion(path).then(onDeleted, (error) => toast.error(errorText(error)))
+export const deleteVersion = (path: string, onDeleted: () => void): Promise<unknown> =>
+  studio.builds.deleteVersion(path).then(onDeleted, (error) => toast.error(errorText(error)))
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the dialog reads all of it
 export function useUpgradeTarget(

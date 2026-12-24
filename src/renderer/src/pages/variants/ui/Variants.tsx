@@ -15,6 +15,7 @@ import { Field } from '@/shared/ui/primitives/field'
 import { Input } from '@/shared/ui/primitives/input'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import {
   Select,
   SelectContent,
@@ -46,6 +47,8 @@ import {
   exportToolOutput,
   readToolOutput,
   resolveAgentPrefs,
+  startMode,
+  useAgent,
   useAgentPrefs,
   useThread
 } from '@/features/agent-chat/model/agent'
@@ -200,11 +203,11 @@ function Setup({
 }): ReactElement {
   const cap = useSettings().data?.variantCap ?? 3
   const availability = useAvailability().data
-  const prefs = useAgentPrefs()
-  const { mode, provider } = prefs
+  const provider = useAgent((s) => s.primary.provider)
+  const pick = useAgentPrefs((s) => s.picks[provider])
   const capabilities = CAPABILITIES[provider]
   const models = useAgentModels(provider)
-  const { model, effort } = resolveAgentPrefs(provider, prefs, models.data)
+  const { model, effort } = resolveAgentPrefs(provider, pick, models.data)
   const modelName =
     models.data?.find((option) => option.value === model)?.name ??
     (model === 'sonnet' ? 'Sonnet' : model)
@@ -215,7 +218,13 @@ function Setup({
   const [picked, setPicked] = useState<string[]>([])
   const refs = useRefs(build).data ?? []
   const forkable = useThread((t) =>
-    capabilities.fork && t.build === build && t.session && !busy(t.state) ? t.session : null
+    capabilities.fork &&
+    t.state.provider === provider &&
+    t.build === build &&
+    t.session &&
+    !busy(t.state)
+      ? t.session
+      : null
   )
   const [fork, setFork] = useState(true)
   const { starting, start: startRound } = useStartVariants(build, onStarted)
@@ -235,13 +244,13 @@ function Setup({
       fork,
       forkable,
       provider,
-      mode
+      mode: startMode(provider)
     })
 
   if (!capabilities.variants)
     return (
       <p className="p-6 text-fg-secondary">
-        {PROVIDER_TEXT[provider].name} cannot isolate parallel edits. Choose another assistant in
+        {PROVIDER_TEXT[provider].name} cannot isolate parallel edits. Choose another provider in
         Settings to draft variants.
       </p>
     )
@@ -345,7 +354,7 @@ function Setup({
           </Field>
         </div>
         {forkable && (
-          <label className="flex items-start gap-2">
+          <label className="flex cursor-pointer items-start gap-2">
             <Checkbox
               checked={fork}
               onCheckedChange={(on) => setFork(on === true)}
@@ -374,9 +383,8 @@ function Setup({
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            disabled={
-              !brief.trim() || !okPart || !model || starting || !availability?.features.variants.ok
-            }
+            disabled={!brief.trim() || !okPart || !model || !availability?.features.variants.ok}
+            loading={starting}
             onClick={() => void start()}
           >
             <Columns3 /> Start {count} variants
@@ -387,7 +395,12 @@ function Setup({
             </Button>
           )}
           <p className="wrap-anywhere text-sm text-fg-muted">
-            {modelName ?? (models.isPending ? 'Loading model…' : 'No models available')}
+            {modelName ??
+              (models.isPending ? (
+                <LoadingText>Loading model…</LoadingText>
+              ) : (
+                'No models available'
+              ))}
             {effort && ', ' + effortLabel(effort) + ' effort'}
           </p>
         </div>
@@ -506,7 +519,7 @@ function LaneColumn({
         fileUrl={buildUrl}
         empty={
           <div className="flex flex-col gap-2 p-3">
-            <p className="text-sm text-fg-secondary">Starting the session…</p>
+            <LoadingText className="text-sm text-fg-secondary">Starting the session…</LoadingText>
             <Skeleton className="h-3 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
           </div>

@@ -8,7 +8,10 @@ import {
   type Channel,
   type Feature,
   type IpcContract,
-  type IpcPathPolicy
+  type IpcPathPolicy,
+  type Provider,
+  type SessionRef,
+  type Settings
 } from '@shared/api'
 import { getSettings, projectSettings, resolved } from '../app/settings'
 import { jobFeature } from '@shared/availability'
@@ -129,6 +132,18 @@ export function enforceContractPaths<TRequest>(
 export function createHandle(ctx: IpcContext): Handle {
   const { state, servicesIdle, workspaceReady, runtime, availability } = ctx
 
+  /** Agent work is checked against the provider it runs on, not the one selected for new threads. */
+  function agentSettings(channel: Channel, request: unknown): Settings | undefined {
+    let provider: Provider | undefined
+    if (channel === 'agent:send')
+      provider = (request as { send: { provider: Provider } }).send.provider
+    else if (channel === 'agent:fork' || channel === 'agent:rewind')
+      provider = (request as { ref: SessionRef }).ref.provider
+    else if (channel === 'variants:send')
+      provider = ctx.variants.state()[(request as { lane: string }).lane]?.provider
+    return provider && { ...resolved(), provider }
+  }
+
   function handle<S extends z.ZodTypeAny>(
     channel: Channel,
     schema: S,
@@ -169,8 +184,7 @@ export function createHandle(ctx: IpcContext): Handle {
           'review:pending',
           'updater:get',
           'bridge:log',
-          'perf:sample',
-          'perf:reset'
+          'perf:sample'
         ].includes(channel)
       )
         throw new Error('Wait for the workspace operation to finish, or cancel the import')
@@ -194,7 +208,7 @@ export function createHandle(ctx: IpcContext): Handle {
             ? projectSettings(jobSpec.build)
             : bridgeSpec?.patchline
               ? resolved(getSettings(), bridgeSpec.patchline)
-              : undefined
+              : agentSettings(channel, parsed)
         await availability.requireFor(
           scoped,
           feature,
@@ -204,7 +218,7 @@ export function createHandle(ctx: IpcContext): Handle {
         if ((runtime.state.busy || state.preparing) && RUNTIME_EXCLUSIVE_CHANNELS.has(channel))
           throw new Error('Wait for runtime installation to finish')
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         return fn(parsed)
       }
       const started = performance.now()
@@ -248,7 +262,7 @@ export function createHandle(ctx: IpcContext): Handle {
       if (auth.paths) {
         enforceContractPaths(resolved().workspace, auth.paths, parsed)
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         const rawResult = await fn(parsed)
         return response.parse(rawResult)
       }

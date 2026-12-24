@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { ArrowDown, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { cn } from '@/shared/lib/utils'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { IconAction } from '@/shared/ui/common/Tip'
@@ -171,7 +172,7 @@ export function LogViewer({
         )}
         {shown.length === 0 && (
           <div className="px-3 text-fg-muted">
-            {streaming ? 'Waiting for output…' : 'No output.'}
+            {streaming ? <LoadingText>Waiting for output…</LoadingText> : 'No output.'}
           </div>
         )}
         {shown.map((line, i) => {

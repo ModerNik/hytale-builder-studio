@@ -134,7 +134,7 @@ function Location({ name }: { name: string }): ReactElement {
         {!loc.world ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-3 text-sm text-fg-secondary">
             <p>Choose a Hytale world to inspect terrain and configure placement settings.</p>
-            <Button size="sm" variant="outline" onClick={() => void loc.pickWorldFolder()}>
+            <Button size="sm" variant="outline" onClick={() => loc.pickWorldFolder()}>
               <FolderOpen /> Choose world folder…
             </Button>
           </div>
@@ -158,7 +158,7 @@ function Location({ name }: { name: string }): ReactElement {
               size="sm"
               variant="outline"
               className="self-start"
-              onClick={() => void loc.pickWorldFolder()}
+              onClick={() => loc.pickWorldFolder()}
             >
               <FolderOpen /> Choose world folder…
             </Button>
@@ -320,7 +320,8 @@ function Location({ name }: { name: string }): ReactElement {
       <div className="border-t border-border-subtle p-3.5">
         <Button
           className="w-full"
-          disabled={!loc.world || !loc.activeBox || loc.save.isPending || !!loc.worldInfo.error}
+          disabled={!loc.world || !loc.activeBox || !!loc.worldInfo.error}
+          loading={loc.save.isPending}
           onClick={() => loc.save.mutate(false)}
         >
           {loc.save.isPending ? 'Saving…' : 'Save location'}
@@ -335,13 +336,13 @@ function Location({ name }: { name: string }): ReactElement {
 
       {loadingWorlds ? (
         <div className="grid size-full place-items-center p-6">
-          <LoadingState label="Loading worlds…" />
+          <LoadingState label="Loading worlds" className="w-full max-w-md" />
         </div>
       ) : noWorlds ? (
         <div className="grid size-full place-items-center p-6">
           <EmptyState icon={Globe} size="panel" title="No Hytale worlds found">
             <div className="mt-2 flex flex-wrap justify-center gap-2">
-              <Button variant="default" onClick={() => void loc.pickWorldFolder()}>
+              <Button variant="default" onClick={() => loc.pickWorldFolder()}>
                 <FolderOpen /> Choose world folder…
               </Button>
               <Button
@@ -373,7 +374,7 @@ function Location({ name }: { name: string }): ReactElement {
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="outline" onClick={() => void loc.pickWorldFolder()}>
+              <Button variant="outline" onClick={() => loc.pickWorldFolder()}>
                 <FolderOpen /> Choose world folder…
               </Button>
             </div>
@@ -398,7 +399,7 @@ function Location({ name }: { name: string }): ReactElement {
                   </SelectContent>
                 </Select>
               )}
-              <Button variant="outline" onClick={() => void loc.pickWorldFolder()}>
+              <Button variant="outline" onClick={() => loc.pickWorldFolder()}>
                 <FolderOpen /> Choose world folder…
               </Button>
             </div>
@@ -586,7 +587,7 @@ function Location({ name }: { name: string }): ReactElement {
           </ViewerToolbar>
 
           {loc.mode === 'build' && buildSrc && loc.buildHeight > 1 && (
-            <div className="absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex">
+            <div className="pointer-events-none absolute top-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] right-(--viewer-inset) bottom-(--viewer-inset) z-floating flex *:pointer-events-auto">
               <ClipHeightControl
                 orientation="vertical"
                 value={loc.clipY === null ? topLayer : Math.min(loc.clipY, topLayer)}

@@ -99,7 +99,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
             }
           >
             {settings.workspace && (
-              <Button variant="ghost" onClick={() => open.mutate()}>
+              <Button variant="ghost" loading={open.isPending} onClick={() => open.mutate()}>
                 Open folder
               </Button>
             )}
@@ -107,7 +107,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
               variant="outline"
               disabled={save.isPending || running.length > 0}
               onClick={() =>
-                void pickPath('folder', settings.workspace).then(
+                pickPath('folder', settings.workspace).then(
                   (workspace) => workspace && save.mutate({ workspace })
                 )
               }
@@ -141,7 +141,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
             detail="Walk through first-run setup again. Your builds and settings are kept."
             below={<ErrorNotice error={rerun.error} />}
           >
-            <Button variant="outline" disabled={rerun.isPending} onClick={() => rerun.mutate()}>
+            <Button variant="outline" loading={rerun.isPending} onClick={() => rerun.mutate()}>
               Run setup again
             </Button>
           </SettingsRow>

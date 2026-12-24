@@ -17,7 +17,7 @@ book icon in the title bar.
 | [Building and viewing](building.md)                   | Gallery, the build workspace, 3D view, Render Studio, Compare, Diff, Parts, Checks, materials, background activity, keys |
 | [Review, design log and export](review-and-export.md) | Reviews, pins and picks, the Design log, one-click Export                                                                |
 | [Planning tools](planning-tools.md)                   | Build location (site picker), References board, Variants, Labs                                                           |
-| [AI assistant](ai-assistant.md)                       | Claude Code, Codex, Antigravity and Ollama; the Agent panel, permissions, sessions, studio tools                         |
+| [Providers](ai-assistant.md)                          | Claude Code, Codex, Antigravity and Ollama; the Agent panel, permissions, sessions, studio tools                         |
 | [External agents (MCP)](external-agents.md)           | The local MCP server and how to connect Claude Code, Codex or Claude Desktop                                             |
 | [Settings reference](settings.md)                     | Every Settings section, every `settings.json` key and its default                                                        |
 

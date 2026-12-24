@@ -37,13 +37,18 @@ import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   busy,
   dismissSuggestion,
-  effortLabel,
   interrupt,
   resolveAgentPrefs,
   send,
   setMode,
+  setPick,
+  switchProvider,
+  toggleFavorite,
+  unstarted,
+  useAgent,
   useAgentPrefs,
-  useThread
+  useThread,
+  type ModelPick
 } from '@/features/agent-chat/model/agent'
 import { partsContext } from '@/entities/parts/model/parts'
 import { refPath, refsText, useRefs } from '@/entities/ref/model/refs'
@@ -52,9 +57,13 @@ import {
   useDraftFiles,
   configureModel,
   useAgentCommands,
-  useAgentModels
+  useAgentModels,
+  useProviderModels
 } from '@/features/agent-chat/model/composer'
-import type { AgentMode, Effort, Ref } from '@shared/api'
+import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
+import { ModelPicker } from '@/features/agent-chat/ui/ModelPicker'
+import { useSaveSettings } from '@/entities/settings/model/save'
+import type { AgentMode, Provider, Ref } from '@shared/api'
 
 const MAX_FILES = 10 // AgentSendSchema's cap
 const MODES: Record<AgentMode, Option> = {
@@ -92,11 +101,15 @@ const fileName = (f: File): string =>
 export function AgentComposer({
   onCommand,
   inputRef,
-  meter
+  meter,
+  modelOpen,
+  setModelOpen
 }: {
   onCommand(name: ChatCommand, args: string): ChatCommandResult
   inputRef: React.RefObject<HTMLTextAreaElement | null>
   meter?: ReactNode
+  modelOpen: boolean
+  setModelOpen(open: boolean): void
 }): ReactElement {
   const navigate = useNavigate()
   const availability = useAvailability().data
@@ -118,9 +131,14 @@ export function AgentComposer({
   const live = useThread((t) => t.state.status !== 'off')
   const suggestion = useThread((t) => (t.asks.length ? null : t.suggestion))
   const capabilities = useThread((t) => t.state.capabilities)
-  const prefs = useAgentPrefs()
+  const picks = useAgentPrefs((s) => s.picks)
+  const favorites = useAgentPrefs((s) => s.favorites)
+  const primary = useAgent((s) => s.primary.provider)
+  const started = useThread((t) => !unstarted(t))
+  const providers = useProviderModels(modelOpen)
+  const saveSettings = useSaveSettings()
   const models = useAgentModels(provider)
-  const resolved = resolveAgentPrefs(provider, prefs, models.data)
+  const resolved = resolveAgentPrefs(provider, picks[provider], models.data)
   const board = useRefs(build)
   // what the board has now, so a ref deleted or re-noted there goes as it is
   const refs = (board.data ?? []).filter((r) => refIds.includes(r.id))
@@ -151,17 +169,23 @@ export function AgentComposer({
       send([text, ...context].filter(Boolean).join('\n\n'), { attachments: files, thread: id })
     )
   }
-  const pick = (p: { model?: string | null; effort?: Effort | null }): void => {
-    useAgentPrefs.setState(p)
-    const { model, effort } = resolveAgentPrefs(provider, useAgentPrefs.getState(), models.data)
-    if (live && model) configureModel(id, model, effort)
+  const pick = (to: Provider, p: Partial<ModelPick>): void => {
+    if (!switchProvider(to)) {
+      toast.info('Wait for the attachments to finish uploading.')
+      return
+    }
+    setPick(to, p)
+    // new threads and the setup checks follow the provider used last
+    if (to !== primary) saveSettings.mutate({ provider: to })
+    if (!live || to !== provider) return
+    const { model, effort, speed } = resolveAgentPrefs(
+      to,
+      useAgentPrefs.getState().picks[to],
+      models.data
+    )
+    if (model) configureModel(id, { model, effort, speed })
   }
-  const modelOptions: Option[] = [
-    ...(resolved.model && !models.data?.some((m) => m.value === resolved.model)
-      ? [{ value: resolved.model, label: resolved.model === 'sonnet' ? 'Sonnet' : resolved.model }]
-      : []),
-    ...(models.data ?? []).map((m) => ({ value: m.value, label: m.name }))
-  ]
+  const openSettings = (): void => void navigate({ to: '/settings', search: { section: 'ai' } })
   const attachments: Attachment[] = [
     ...files.map((path) => ({ path, url: buildUrl(path) })),
     ...uploads.map(({ name }) => ({ path: name, uploading: true }))
@@ -182,10 +206,11 @@ export function AgentComposer({
               : ask && version?.mtime !== ask.mtime
                 ? 'The selected version changed or is missing. Remove the parts and select them again.'
                 : undefined
-  const needsSetup = !!availability && !availability.features.ai.ok
+  // the check covers the provider in Settings; another one's trouble shows in its picker entry
+  const needsSetup = provider === primary && !!availability && !availability.features.ai.ok
   const loadingModels = !resolved.model && models.isPending
   const setupReason = needsSetup
-    ? 'The AI assistant needs setup.'
+    ? `${PROVIDER_TEXT[provider].name} needs setup.`
     : resolved.model || loadingModels
       ? undefined
       : models.error
@@ -193,6 +218,8 @@ export function AgentComposer({
         : 'No models are available.'
   const disabledReason =
     draftReason ?? setupReason ?? (loadingModels ? 'Loading models…' : undefined)
+  // every reason that ends by itself reads "…ing…"; the others need the user
+  const waiting = disabledReason !== setupReason && !!disabledReason?.endsWith('…')
 
   return (
     <Composer
@@ -200,11 +227,12 @@ export function AgentComposer({
       onStop={() => void interrupt()}
       running={running}
       disabledReason={disabledReason}
+      waiting={waiting}
       disabledAction={
         !draftReason && setupReason
           ? {
-              label: needsSetup ? 'Set up' : 'AI settings',
-              onClick: () => void navigate({ to: '/settings', search: { section: 'ai' } })
+              label: needsSetup ? 'Set up' : 'Provider settings',
+              onClick: openSettings
             }
           : undefined
       }
@@ -236,14 +264,6 @@ export function AgentComposer({
                 ? 'Skills are loading. Try again shortly.'
                 : 'No skills are available.'
             )
-          return
-        }
-        if (name === 'model') {
-          const unavailable = chatCommandUnavailableReason('model', capabilities)
-          if (running) toast.info('Wait for the current turn to finish before choosing a model.')
-          else if (unavailable) toast.info(unavailable)
-          else if (modelOptions.length) return 'model'
-          else toast.info(setupReason ?? 'Models are loading. Try again shortly.')
           return
         }
         return onCommand(name, args)
@@ -302,12 +322,21 @@ export function AgentComposer({
       modes={capabilities.modes.map((m) => MODES[m])}
       mode={mode}
       onModeChange={(m) => void setMode(m as AgentMode)}
-      models={modelOptions}
-      model={resolved.model ?? undefined}
-      onModelChange={capabilities.modelSelect ? (model) => pick({ model }) : undefined}
-      efforts={resolved.efforts.map((e) => ({ value: e, label: effortLabel(e) }))}
-      effort={resolved.effort ?? undefined}
-      onEffortChange={(effort) => pick({ effort: effort as Effort })}
+      modelPicker={
+        <ModelPicker
+          provider={provider}
+          current={resolved}
+          providers={providers}
+          favorites={favorites}
+          onPick={pick}
+          onFavorite={toggleFavorite}
+          onSetUp={openSettings}
+          started={started}
+          disabled={running}
+          open={modelOpen}
+          onOpenChange={setModelOpen}
+        />
+      }
       suggestion={suggestion}
       onDismissSuggestion={dismissSuggestion}
       placeholder={composerPlaceholder(capabilities)}

@@ -2,17 +2,13 @@
 import { z } from 'zod'
 import {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 } from './ipc-contract'
 import { EXPORT_FORMATS, HYTALE_EXPORT_MODES, HYTALE_PATCHLINES } from './hytale'
-import { buildFolderIssue, projectNameIssue } from './project-name'
+import { projectNameIssue } from './project-name'
 import {
   CAPABILITIES,
   DEFAULT_LINT_RULES,
@@ -22,20 +18,14 @@ import {
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
-  PROJECT_NAME_MAX_LENGTH,
   PROVIDERS,
   SETUP_STEPS,
   UI_SCALES,
   type AgentCapabilities,
   type AgentMode,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 } from './constants'
-
-export { PROJECT_NAME_MAX_LENGTH }
 
 /** Wraps a plain `issue(value)` rule (from ./project-name) as a zod check. */
 const rule =
@@ -46,8 +36,6 @@ const rule =
   }
 /** User-facing project display name, trimmed. */
 export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameIssue))
-/** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
-export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
 // plain constants live in ./constants so the renderer can use them without loading zod
 export {
@@ -59,16 +47,13 @@ export {
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
   PROVIDERS,
   SETUP_STEPS,
   UI_SCALES,
   type AgentCapabilities,
   type AgentMode,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
@@ -79,7 +64,6 @@ export const HistoryPageRequestSchema = z.object({
   cursor: z.string().min(1).max(512).nullable().optional(),
   limit: z.number().int().min(1).max(500).optional()
 })
-export type HistoryPageRequest = z.infer<typeof HistoryPageRequestSchema>
 export interface HistoryPage {
   messages: AgentMsg[]
   /** Opaque cursor to request the previous (older) page, or null when at the beginning. */
@@ -108,7 +92,6 @@ export const ToolOutputReadRequestSchema = z.object({
     .max(512 * 1024)
     .optional()
 })
-export type ToolOutputReadRequest = z.infer<typeof ToolOutputReadRequestSchema>
 export interface ToolOutputChunk {
   text: string
   offset: number
@@ -267,7 +250,6 @@ export const SettingsSchema = z.object({
   exportModsDir: z.string().default(''), // optional Mods/ folder override when exportMode === 'asset-pack'
   prefabs: z.string().default(''), // custom export folder when exportMode === 'folder' (HYB_PREFABS)
   claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
-  claudeAuth: z.enum(['cli', 'apiKey']).default('apiKey'),
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
@@ -464,14 +446,10 @@ export interface ReviewRequest {
 
 export {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 }
 
 export const ReviewSaveRequestSchema = z.object({
@@ -1103,7 +1081,15 @@ export const RefSchema = z.object({
   missing: z.boolean().optional() // runtime-only: true when an image file is absent from refs/
 })
 export type Ref = z.infer<typeof RefSchema>
-export const RefsIndexSchema = z.object({ refs: z.array(RefSchema) })
+// Agents write index.json by hand: often a bare array, without `id` or `added`.
+const StoredRefSchema = RefSchema.extend({
+  id: z.string().optional(),
+  added: z.string().default('')
+}).transform((r): Ref => ({ ...r, id: r.id ?? r.file ?? r.url ?? r.note }))
+export const RefsIndexSchema = z.preprocess(
+  (v) => (Array.isArray(v) ? { refs: v } : v),
+  z.object({ refs: z.array(StoredRefSchema) })
+)
 export const RefAddSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('image'),
@@ -1130,7 +1116,11 @@ export type AgentModel = {
   isDefault?: boolean
   efforts?: Effort[]
   defaultEffort?: Effort
+  speeds?: { value: string; name: string; description?: string }[] // tiers besides standard speed
 }
+
+// one of the model's speeds; null = standard
+const SpeedSchema = z.string().min(1).max(64).nullable().optional()
 
 /** One user turn for the embedded agent. A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({
@@ -1140,6 +1130,7 @@ export const AgentSendSchema = z.object({
   resume: SessionRefSchema.nullable(),
   model: z.string().nullable(), // null = the CLI's default
   effort: z.enum(EFFORTS).nullable(),
+  speed: SpeedSchema,
   title: z.string().optional(), // a new session's title
   mode: z.enum(MODES).optional(), // the permission mode; 'plan': the agent plans and asks before it edits
   attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
@@ -1191,6 +1182,7 @@ export interface AgentState {
   mode: AgentMode
   model: string | null
   effort: Effort | null
+  speed: string | null // null = standard
   context: { tokens: number; max: number; categories?: { name: string; tokens: number }[] } | null
   cost: number | null // provider-reported USD; unavailable stays null
   usage: {
@@ -1200,7 +1192,7 @@ export interface AgentState {
     cacheWrite: number | null
     reasoning: number | null
   } | null
-  auth: string | null // Claude: init apiKeySource; Codex: the account type
+  auth: string | null // Claude: the sign-in Claude Code reports; Codex: the account type
   error: string | null
 }
 
@@ -1258,6 +1250,7 @@ export const VariantStartSchema = z.object({
   from: z.uuid().nullable(), // the Agent panel's session to fork per lane; null = fresh sessions
   model: z.string().nullable(),
   effort: z.enum(EFFORTS).nullable(),
+  speed: SpeedSchema,
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
@@ -1581,17 +1574,21 @@ export interface StudioApi {
     install(tool: ProviderInstall): Promise<void>
     login(): Promise<void>
     cancelLogin(): Promise<void>
-    hasApiKey(): Promise<boolean> // whether an Anthropic API key is saved; the key is never sent back
-    setApiKey(key: string): Promise<void> // '' removes it
     send(thread: string, a: AgentSend): Promise<string | undefined>
     interrupt(thread: string): Promise<void>
     close(thread: string): Promise<void> // ends the thread's live session; it stays resumable
-    configure(thread: string, model: string | null, effort: Effort | null): Promise<void> // its live session too
+    // changes the live session too
+    configure(
+      thread: string,
+      model: string | null,
+      effort: Effort | null,
+      speed: string | null
+    ): Promise<void>
     setMode(thread: string, mode: AgentMode): Promise<void>
     state(): Promise<{ primary: AgentState; threads: Record<string, AgentState> }>
     pending(): Promise<{ thread: string; ask: PermissionAsk }[]>
     permit(thread: string, p: Permit): Promise<void>
-    sessions(build: string): Promise<AgentSession[]> // tagged with the build, newest first
+    sessions(build: string): Promise<AgentSession[]> // every provider's, tagged with the build, newest first
     history(ref: SessionRef): Promise<AgentMsg[]>
     historyPage(
       ref: SessionRef,
@@ -1611,8 +1608,8 @@ export interface StudioApi {
     ): Promise<SessionRef | null>
     rename(ref: SessionRef, title: string): Promise<void>
     remove(ref: SessionRef): Promise<void> // Claude deletes the transcript, Codex archives the thread
-    models(): Promise<AgentModel[]>
-    commands(thread: string | null): Promise<AgentCommand[]>
+    models(provider: Provider): Promise<AgentModel[]>
+    commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
     attach(build: string, name: string, data: Uint8Array): Promise<string> // builds/<b>/attachments/…
@@ -1669,10 +1666,9 @@ export interface StudioApi {
     ): Promise<BridgeMethods[M]['result']>
     log(): Promise<string[]>
   }
-  /** Dev performance numbers; main answers only in development or with BS_PERF=1, otherwise it rejects. */
+  /** Dev performance numbers; main answers only in development. */
   perf: {
     sample(): Promise<PerfSample>
-    reset(): Promise<void>
     /** Preload script evaluation timing in the renderer process timeline. */
     preload?: PreloadPerfTiming
   }
@@ -1682,17 +1678,6 @@ export interface PreloadPerfTiming {
   startMs: number
   endMs: number
   durationMs: number
-}
-
-export interface PerfHardware {
-  platform: string
-  arch: string
-  osRelease: string
-  cpuModel: string
-  cpuCores: number
-  totalMemoryMB: number
-  nodeVersion: string
-  electronVersion?: string
 }
 
 export interface PerfIpcChannel {
@@ -1722,9 +1707,7 @@ export interface PerfSample {
   processes: PerfProcess[]
   /** Main process heap, bytes. */
   mainHeapUsed: number
-  /** Host hardware and runtime metadata. */
-  hardware?: PerfHardware
-  /** Per-channel IPC call count, timing and serialized response bytes since launch or reset. */
+  /** Per-channel IPC call count, timing and serialized response bytes since launch. */
   ipc?: Record<string, PerfIpcChannel>
 }
 
@@ -1817,8 +1800,6 @@ export const CHANNELS = [
   'agent:install',
   'agent:login',
   'agent:cancelLogin',
-  'agent:hasApiKey',
-  'agent:setApiKey',
   'agent:interrupt',
   'agent:close',
   'agent:configure',
@@ -1850,7 +1831,6 @@ export const CHANNELS = [
   'variants:state',
   'variants:pending',
   'variants:permit',
-  'perf:sample',
-  'perf:reset'
+  'perf:sample'
 ] as const
 export type Channel = (typeof CHANNELS)[number]

@@ -2,11 +2,13 @@ import { join } from 'path'
 import type {
   AgentCapabilities,
   AgentCommand,
+  AgentModel,
   AgentMode,
   AgentMsg,
   AgentRewindPoint,
   AgentRewindPreview,
   AgentSend,
+  AgentSession,
   AgentState,
   Effort,
   HistoryPage,
@@ -18,7 +20,7 @@ import type {
   SessionRef,
   ToolOutputChunk
 } from '@shared/api'
-import { AgentService, NO_KEY, type AgentDeps } from './agent'
+import { AgentService, type AgentDeps } from './agent'
 import { CodexAgent } from './codex-agent'
 import { claudePrerequisites, ollamaModels, providerExecutable } from './provider-config'
 import { CliLogin, signedIn } from './provider-setup'
@@ -27,58 +29,35 @@ import { AntigravityAgent } from './antigravity-agent'
 import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
-import {
-  ReplayServiceProxy,
-  resolveReplayEnv,
-  type ReplayConfig,
-  type ReplayStoreHandle
-} from './replay-proxy'
 
 /** At most this many threads hold a live session; a new one closes the oldest idle thread. */
 const MAX_LIVE = 4
-export type Service = AgentService | CodexAgent | AntigravityAgent | ReplayServiceProxy
+export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
-export interface ProviderAgentOptions {
-  /** Must be false in packaged builds so `BS_PROVIDER_REPLAY` can never activate in production. */
-  allowReplay?: boolean
-  /** Explicit development/test replay configuration overriding `BS_PROVIDER_REPLAY`. */
-  replay?: ReplayConfig | null
-}
-
 /** Dispatch at the process boundary, one service per Agent panel thread (like VariantService lanes).
- * The primary service never sends: it owns Codex sign-in, stored sessions and models. VariantService lanes are
- * made here too (lane()), so they run on whichever provider is selected. */
+ * Every thread runs on the provider it started with, whichever one is selected for new threads. */
 export class ProviderAgent {
   private cliLogin = new CliLogin()
-  private primary: Service
-  private provider: Provider
+  // one per provider, made when first needed. They never send: they own Codex sign-in, stored sessions and models
+  private primaries = new Map<Provider, Service>()
   // least recently sent first, so eviction takes the first idle one
   private threads = new Map<string, Service>()
   private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
   private toolOutputs: ToolOutputStore
-  private replayConfig: ReplayConfig | null
-  private replayStore: ReplayStoreHandle = {}
 
   constructor(
     private d: AgentDeps,
     private home: string,
-    private openAuth: (url: string) => Promise<void>,
-    options?: ProviderAgentOptions
+    private openAuth: (url: string) => Promise<void>
   ) {
-    this.provider = d.settings().provider
-    const allowReplay = options?.allowReplay ?? false
-    this.replayConfig = allowReplay
-      ? (options?.replay ?? resolveReplayEnv(process.env, true))
-      : null
     this.checkpoints = new AgentCheckpoints({ storeDir: join(home, 'checkpoints') })
     void this.checkpoints.recoverInterruptedRestores().catch(() => undefined)
     this.toolOutputs = new ToolOutputStore({
       spillDir: join(home, 'tool-outputs'),
       reloadFromSession: async (ref, toolId) => {
-        if (ref.provider !== this.provider) return null
-        const raw = await this.primary.history(ref.id)
+        const raw = await this.primaryOf(ref.provider).history(ref.id)
         for (let i = raw.length - 1; i >= 0; i--) {
           const m = raw[i]
           if (m.type === 'tool-result' && m.id === toolId) return m.text
@@ -86,46 +65,48 @@ export class ProviderAgent {
         return null
       }
     })
-    this.primary = this.create(null)
+  }
+  private primaryOf(provider: Provider): Service {
+    let primary = this.primaries.get(provider)
+    if (!primary) this.primaries.set(provider, (primary = this.create(provider, null)))
+    return primary
+  }
+  private get codex(): CodexAgent | undefined {
+    const primary = this.primaries.get('codex')
+    return primary instanceof CodexAgent ? primary : undefined
   }
   // shortcut: one app-server per thread, multiplex one connection if memory becomes a problem
   private make(
+    provider: Provider,
     emit: AgentDeps['emit'],
     lane: string | null,
     checkpoint?: AgentDeps['checkpoint']
   ): Service {
-    if (lane && !CAPABILITIES[this.provider].variants)
+    if (lane && !CAPABILITIES[provider].variants)
       throw new Error('The selected provider cannot isolate parallel variant edits.')
-    if (this.replayConfig) {
-      return new ReplayServiceProxy(
-        { ...this.d, emit, checkpoint },
-        this.provider,
-        join(this.home, 'replay'),
-        lane,
-        this.replayConfig,
-        this.replayStore
-      )
-    }
-    if (this.provider === 'antigravity')
+    if (provider === 'antigravity')
       return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
-    return this.provider === 'claude'
+    return provider === 'claude'
       ? new AgentService({ ...this.d, emit, checkpoint }, lane)
       : new CodexAgent(
           {
             ...this.d,
             emit,
             checkpoint,
-            home: join(this.home, this.provider),
+            home: join(this.home, provider),
             openAuth: this.openAuth
           },
-          this.provider,
+          provider,
           lane
         )
   }
-  private create(thread: string | null): Service {
+  private create(provider: Provider, thread: string | null): Service {
     let wasWorking = false
     const service: Service = this.make(
+      provider,
       (ch, data) => {
+        // the renderer follows one provider-wide state: the selected one's
+        if (!thread && provider !== this.selected) return
         if (thread && ch === 'agent:state') {
           const state = data as AgentState
           if (state.status === 'off' && wasWorking) this.checkpoints.cancel(thread)
@@ -136,7 +117,7 @@ export class ProviderAgent {
             ? this.toolOutputs.compactMessage(data as AgentMsg, {
                 scope: thread ? `thread:${thread}` : 'primary',
                 sessionRef: service.state.sessionId
-                  ? { provider: this.provider, id: service.state.sessionId }
+                  ? { provider, id: service.state.sessionId }
                   : undefined
               })
             : data
@@ -147,41 +128,41 @@ export class ProviderAgent {
     )
     return service
   }
-  /** A parallel variant lane (main/variants.ts) on the selected provider, held to its own files. */
-  lane(lane: string, emit: AgentDeps['emit']): Service {
-    const service: Service = this.make((ch, data) => {
-      const out =
-        ch === 'agent:msg'
-          ? this.toolOutputs.compactMessage(data as AgentMsg, {
-              scope: `lane:${lane}`,
-              sessionRef: service.state.sessionId
-                ? { provider: this.provider, id: service.state.sessionId }
-                : undefined
-            })
-          : data
-      emit(ch, out)
-    }, lane)
+  /** A parallel variant lane (main/variants.ts), held to its own files. */
+  lane(lane: string, provider: Provider, emit: AgentDeps['emit']): Service {
+    const service: Service = this.make(
+      provider,
+      (ch, data) => {
+        const out =
+          ch === 'agent:msg'
+            ? this.toolOutputs.compactMessage(data as AgentMsg, {
+                scope: `lane:${lane}`,
+                sessionRef: service.state.sessionId
+                  ? { provider, id: service.state.sessionId }
+                  : undefined
+              })
+            : data
+        emit(ch, out)
+      },
+      lane
+    )
     return service
   }
+  /** The provider of new threads and variants. */
   get selected(): Provider {
-    return this.provider
-  }
-  get isReplay(): boolean {
-    return this.replayConfig !== null
+    return this.d.settings().provider
   }
   get capabilities(): AgentCapabilities {
-    return this.primary.capabilities ?? CAPABILITIES[this.provider]
+    return CAPABILITIES[this.selected]
   }
   state(): { primary: AgentState; threads: Record<string, AgentState> } {
     return {
-      primary: this.primary.state,
+      primary: this.primaryOf(this.selected).state,
       threads: Object.fromEntries([...this.threads].map(([id, t]) => [id, t.state]))
     }
   }
   get authenticating(): boolean {
-    return (
-      this.cliLogin.active || (this.primary instanceof CodexAgent && this.primary.authenticating)
-    )
+    return this.cliLogin.active || !!this.codex?.authenticating
   }
   busy(): boolean {
     return (
@@ -190,16 +171,20 @@ export class ProviderAgent {
       [...this.threads.values()].some((t) => working(t.state))
     )
   }
+  /** Announces the selected provider; running threads keep theirs. */
   select(): void {
-    this.closeAll()
-    this.primary.close()
-    this.provider = this.d.settings().provider
-    this.primary = this.create(null)
-    this.d.emit('agent:state', { thread: null, data: this.primary.state })
+    this.d.emit('agent:state', { thread: null, data: this.primaryOf(this.selected).state })
   }
-  private check(ref: SessionRef): void {
-    if (ref.provider !== this.provider)
-      throw new Error('Select this session’s provider in Settings before opening it.')
+  /** Program or location changes: every live session and connection used the old ones. */
+  reset(): void {
+    this.closeAll()
+    this.closePrimaries()
+    this.select()
+  }
+  private closePrimaries(): void {
+    const primaries = [...this.primaries.values()]
+    this.primaries.clear()
+    for (const p of primaries) p.close()
   }
   private liveIn(id: string): string | undefined {
     return [...this.threads].find(
@@ -207,29 +192,35 @@ export class ProviderAgent {
     )?.[0]
   }
   async send(thread: string, a: AgentSend): Promise<string | undefined> {
-    if (a.provider !== this.provider)
-      throw new Error('Provider changed. Reopen the Agent panel before sending.')
-    if (a.resume) this.check(a.resume)
+    if (a.resume && a.resume.provider !== a.provider)
+      throw new Error('Cannot resume another provider’s session.')
+    const capabilities = CAPABILITIES[a.provider]
     if (this.authenticating) throw new Error('Finish or cancel provider sign-in before sending.')
     if (this.rewinding.has(a.build)) throw new Error('Wait for the conversation rewind to finish.')
     const mode = a.mode ?? 'default'
-    if (!this.capabilities.modes.includes(mode))
+    if (!capabilities.modes.includes(mode))
       throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
-    if (a.effort && !this.capabilities.effort)
+    if (a.effort && !capabilities.effort)
       throw new Error('Reasoning effort is unavailable for this provider.')
-    if (a.attachments?.length && !this.capabilities.attachments)
+    if (a.speed && !capabilities.speed) throw new Error('Speed is unavailable for this provider.')
+    if (a.attachments?.length && !capabilities.attachments)
       throw new Error('Attachments are unavailable for this provider.')
     const isCompact = /^\/compact(?:\s|$)/.test(a.text)
     if (isCompact) {
-      if (!this.capabilities.compact)
+      if (!capabilities.compact)
         throw new Error('Conversation compaction is unavailable for this provider.')
-      if (a.text.trim() !== '/compact' && !this.capabilities.compactArgs)
+      if (a.text.trim() !== '/compact' && !capabilities.compactArgs)
         throw new Error('Compact instructions are unavailable for this provider.')
     }
     const holder = a.resume && this.liveIn(a.resume.id)
     if (holder && holder !== thread)
       throw new Error('This session is already open in another thread. Switch to that thread.')
     let s = this.threads.get(thread)
+    if (s && s.state.provider !== a.provider) {
+      if (s.state.sessionId) throw new Error('This thread belongs to another provider.')
+      this.close(thread)
+      s = undefined
+    }
     if (s && working(s.state)) {
       if (s instanceof AgentService) {
         this.checkpoints.invalidate(
@@ -241,10 +232,10 @@ export class ProviderAgent {
       return s.send(a)
     }
     if (!s || s.state.status === 'off') this.makeRoom()
-    s ??= this.create(thread)
+    s ??= this.create(a.provider, thread)
     this.threads.delete(thread)
     this.threads.set(thread, s)
-    if (this.capabilities.checkpoints && !isCompact) {
+    if (capabilities.checkpoints && !isCompact) {
       const isolated = ![...this.threads].some(
         ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
       )
@@ -282,21 +273,33 @@ export class ProviderAgent {
   }
   dispose(): void {
     for (const id of [...this.threads.keys()]) this.close(id)
+    this.closePrimaries()
     this.toolOutputs.dispose()
   }
-  async configure(thread: string, model: string | null, effort: Effort | null): Promise<void> {
-    if (effort && !this.capabilities.effort)
-      throw new Error('Reasoning effort is unavailable for this provider.')
+  private capabilitiesOf(s: Service | undefined): AgentCapabilities {
+    return s ? CAPABILITIES[s.state.provider] : this.capabilities
+  }
+  async configure(
+    thread: string,
+    model: string | null,
+    effort: Effort | null,
+    speed: string | null = null
+  ): Promise<void> {
     const s = this.threads.get(thread)
-    if (model !== null && !this.capabilities.modelSelect && model !== s?.state.model)
+    const capabilities = this.capabilitiesOf(s)
+    if (effort && !capabilities.effort)
+      throw new Error('Reasoning effort is unavailable for this provider.')
+    if (speed && !capabilities.speed) throw new Error('Speed is unavailable for this provider.')
+    if (model !== null && !capabilities.modelSelect && model !== s?.state.model)
       throw new Error('Changing the model here is unavailable for this provider.')
-    await s?.configure(model, effort)
+    await s?.configure(model, effort, speed)
   }
   async setMode(thread: string, mode: AgentMode): Promise<void> {
-    if (!this.capabilities.modes.includes(mode))
-      throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
     const s = this.threads.get(thread)
-    if (s && working(s.state) && !this.capabilities.liveModeSwitch)
+    const capabilities = this.capabilitiesOf(s)
+    if (!capabilities.modes.includes(mode))
+      throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
+    if (s && working(s.state) && !capabilities.liveModeSwitch)
       throw new Error('Wait for the current turn to finish before changing the mode.')
     await s?.setMode(mode)
   }
@@ -307,27 +310,31 @@ export class ProviderAgent {
     this.threads.get(thread)?.permit(p)
   }
   /** Claude asks the thread's live session; Codex lists the workspace skills, the same for every thread. */
-  commands(thread: string | null): Promise<AgentCommand[]> {
-    if (!this.capabilities.skillPrefix) return Promise.resolve([])
-    const live = thread && this.provider === 'claude' ? this.threads.get(thread) : undefined
-    return (live ?? this.primary).commands()
+  commands(provider: Provider, thread: string | null): Promise<AgentCommand[]> {
+    if (!CAPABILITIES[provider].skillPrefix) return Promise.resolve([])
+    const live = thread && provider === 'claude' ? this.threads.get(thread) : undefined
+    return (live?.state.provider === provider ? live : this.primaryOf(provider)).commands()
   }
   async mcp(thread: string | null): Promise<McpStatus[]> {
-    return (await (thread ? this.threads.get(thread) : this.primary)?.mcp()) ?? []
+    return (await (thread ? this.threads.get(thread) : undefined)?.mcp()) ?? []
   }
   async mcpToggle(thread: string, name: string, enabled: boolean): Promise<void> {
-    if (!this.capabilities.mcpToggle)
-      throw new Error('Switching MCP servers is unavailable for this provider.')
     const s = this.threads.get(thread)
+    if (!this.capabilitiesOf(s).mcpToggle)
+      throw new Error('Switching MCP servers is unavailable for this provider.')
     if (!s) throw new Error('Send a message first: MCP servers start with the session.')
     return s.mcpToggle(name, enabled)
   }
-  sessions(build: string): ReturnType<AgentService['sessions']> {
-    return this.primary.sessions(build)
+  /** Every provider's sessions; one unreadable list does not hide the others. */
+  async sessions(build: string): Promise<AgentSession[]> {
+    const lists = await Promise.allSettled(PROVIDERS.map((p) => this.primaryOf(p).sessions(build)))
+    const read = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+    const failed = lists.find((l) => l.status === 'rejected')
+    if (!read.length && failed) throw failed.reason
+    return read.sort((a, b) => b.modified - a.modified)
   }
   async history(ref: SessionRef): Promise<AgentMsg[]> {
-    this.check(ref)
-    const msgs = await this.primary.history(ref.id)
+    const msgs = await this.primaryOf(ref.provider).history(ref.id)
     return this.toolOutputs.compactMessages(msgs, {
       scope: `session:${ref.provider}:${ref.id}`,
       sessionRef: ref
@@ -337,8 +344,7 @@ export class ProviderAgent {
     ref: SessionRef,
     opts?: { cursor?: string | null; limit?: number }
   ): Promise<HistoryPage> {
-    this.check(ref)
-    const page = await this.primary.historyPage(ref.id, opts)
+    const page = await this.primaryOf(ref.provider).historyPage(ref.id, opts)
     return {
       ...page,
       messages: this.toolOutputs.compactMessages(page.messages, {
@@ -355,17 +361,18 @@ export class ProviderAgent {
   }
   /** tag: the build, or `<build>#<lane>` for a variant lane, so lanes stay out of the panel's list. */
   async fork(ref: SessionRef, tag: string, point?: string): Promise<SessionRef> {
-    this.check(ref)
-    if (!this.capabilities.fork)
+    const capabilities = CAPABILITIES[ref.provider]
+    if (!capabilities.fork)
       throw new Error('Forking conversations is unavailable for this provider.')
     if (point) this.assertIdleSession(ref, 'forking')
+    const primary = this.primaryOf(ref.provider)
     const sourcePoints =
-      this.capabilities.checkpoints && !tag.includes('#') && !point
-        ? await this.primary.rewindPoints(ref.id).catch(() => null)
+      capabilities.checkpoints && !tag.includes('#') && !point
+        ? await primary.rewindPoints(ref.id).catch(() => null)
         : null
-    const id = await this.primary.fork(ref.id, tag, point)
+    const id = await primary.fork(ref.id, tag, point)
     if (sourcePoints?.length) {
-      const forkedPoints = await this.primary.rewindPoints(id).catch(() => null)
+      const forkedPoints = await primary.rewindPoints(id).catch(() => null)
       if (forkedPoints && forkedPoints.length === sourcePoints.length) {
         await this.checkpoints
           .aliasSessionTurns(
@@ -378,16 +385,16 @@ export class ProviderAgent {
           .catch(() => undefined)
       }
     }
-    return { provider: this.provider, id }
+    return { provider: ref.provider, id }
   }
 
   async rewindPoints(ref: SessionRef, build?: string): Promise<AgentRewindPoint[]> {
-    this.check(ref)
-    if (!this.capabilities.rewind)
+    const capabilities = CAPABILITIES[ref.provider]
+    if (!capabilities.rewind)
       throw new Error('Rewinding conversations is unavailable for this provider.')
     this.assertIdleSession(ref)
-    const points = await this.primary.rewindPoints(ref.id)
-    if (!build || !this.capabilities.checkpoints || !points.length) return points
+    const points = await this.primaryOf(ref.provider).rewindPoints(ref.id)
+    if (!build || !capabilities.checkpoints || !points.length) return points
     const statusByTurn = await this.checkpoints.describeTurns(
       this.d.settings().workspace,
       build,
@@ -420,9 +427,10 @@ export class ProviderAgent {
   }
 
   async rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview> {
-    if (!this.capabilities.rewind)
+    const capabilities = CAPABILITIES[ref.provider]
+    if (!capabilities.rewind)
       return { files: [], unavailable: 'Rewinding conversations is unavailable for this provider.' }
-    if (!this.capabilities.checkpoints)
+    if (!capabilities.checkpoints)
       return { files: [], unavailable: 'File checkpoints are unavailable for this provider.' }
     try {
       const { turns } = await this.rewindTurns(ref, point)
@@ -445,19 +453,19 @@ export class ProviderAgent {
     files: string[] | null,
     assertIdle: () => void
   ): Promise<SessionRef | null> {
-    this.check(ref)
-    if (!this.capabilities.rewind)
+    const capabilities = CAPABILITIES[ref.provider]
+    if (!capabilities.rewind)
       throw new Error('Rewinding conversations is unavailable for this provider.')
-    if (files && !this.capabilities.checkpoints)
+    if (files && !capabilities.checkpoints)
       throw new Error('File checkpoints are unavailable for this provider.')
     this.assertIdleSession(ref)
     if (this.rewinding.has(build)) throw new Error('A rewind is already running on this build.')
-    const owned = (await this.sessions(build)).some((session) => session.id === ref.id)
+    const service = this.primaryOf(ref.provider)
+    const owned = (await service.sessions(build)).some((session) => session.id === ref.id)
     if (!owned) throw new Error('This conversation does not belong to the open build.')
     this.assertIdleSession(ref)
     if (this.rewinding.has(build)) throw new Error('A rewind is already running on this build.')
     this.rewinding.add(build)
-    const service = this.primary
     try {
       const workspace = this.d.settings().workspace
       const { turns, keptTurns } = files
@@ -503,49 +511,35 @@ export class ProviderAgent {
     }
   }
   rename(ref: SessionRef, title: string): Promise<void> {
-    this.check(ref)
-    return this.primary.rename(ref.id, title)
+    return this.primaryOf(ref.provider).rename(ref.id, title)
   }
   async remove(ref: SessionRef): Promise<void> {
-    this.check(ref)
     if (this.liveIn(ref.id)) throw new Error('Close the thread using this session first.')
-    await this.primary.remove(ref.id)
+    await this.primaryOf(ref.provider).remove(ref.id)
     this.toolOutputs.clearScope(`session:${ref.provider}:${ref.id}`)
     await this.checkpoints.removeSession(ref.id).catch(() => undefined)
   }
-  models(): ReturnType<AgentService['models']> {
-    return this.primary.models()
+  models(provider: Provider): Promise<AgentModel[]> {
+    return this.primaryOf(provider).models()
   }
   login(): Promise<void> {
-    if (this.replayConfig) return Promise.resolve()
     if (this.busy()) throw new Error('Finish active turns or sign-in first.')
     const s = this.d.settings()
-    if (this.provider === 'claude') {
-      if (s.claudeAuth !== 'cli')
-        throw new Error('Select Claude Code instead of API key billing first.')
-      return this.cliLogin.start(s.claude, true, claudePrerequisites(s))
-    }
-    if (this.provider === 'antigravity') {
+    if (s.provider === 'claude') return this.cliLogin.start(s.claude, true, claudePrerequisites(s))
+    if (s.provider === 'antigravity') {
       const file = findAntigravity()
       if (!file) throw new Error('Install Antigravity CLI first.')
       return this.cliLogin.start(file, false)
     }
-    if (this.primary instanceof CodexAgent) return this.primary.loginAndWait()
+    const primary = this.primaryOf(s.provider)
+    if (primary instanceof CodexAgent) return primary.loginAndWait()
     throw new Error('This provider has no sign-in.')
   }
   cancelLogin(): Promise<void> {
-    if (this.replayConfig) return Promise.resolve()
     this.cliLogin.cancel()
-    return this.primary instanceof CodexAgent ? this.primary.cancelLogin() : Promise.resolve()
+    return this.codex?.cancelLogin() ?? Promise.resolve()
   }
   async diagnose(only?: Provider): Promise<ProviderDiagnostic[]> {
-    if (this.replayConfig) {
-      return (only ? [only] : PROVIDERS).map((provider) => ({
-        provider,
-        ok: true,
-        detail: 'Replay fixture active (development only; no live agent account).'
-      }))
-    }
     const s = this.d.settings()
     return Promise.all(
       (only ? [only] : PROVIDERS).map(async (provider) => {
@@ -586,22 +580,14 @@ export class ProviderAgent {
                 detail: 'Install Git for Windows with WinGet for Git Bash.'
               }
             const bash = claudePrerequisites(s)
-            if (s.claudeAuth === 'cli') {
-              const ok = await signedIn(s.claude, true, bash)
-              return {
-                provider,
-                ok,
-                signIn: !ok,
-                detail: ok
-                  ? 'Signed in through Claude Code. Your Claude plan limits apply.'
-                  : 'Sign in to Claude Code on this PC.'
-              }
-            }
-            if (!this.d.apiKey()) throw new Error(NO_KEY)
+            const ok = await signedIn(s.claude, true, bash)
             return {
               provider,
-              ok: true,
-              detail: `Claude Code found and your Anthropic API key is set${bash ? `; Git Bash: ${bash}` : ''}. The key is verified by a real turn.`
+              ok,
+              signIn: !ok,
+              detail: ok
+                ? 'Signed in through Claude Code. Your Claude plan limits apply.'
+                : 'Sign in to Claude Code on this PC.'
             }
           }
           if (!s.codex && !findCodex())

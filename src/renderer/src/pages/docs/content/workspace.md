@@ -73,7 +73,7 @@ drafts and exports use the new patchline. Existing drafts keep theirs.
 | `hytale.json`                    | **New build** and **⋯ → Change version**                                      |
 | `data/edits.json`                | The **Editor** (hand block edits, rotations, fillers, fluids)                 |
 | `data/terrain.npz`               | **Build location → Write terrain.npz** (confirms before overwriting)          |
-| `data/schematics/`               | **New build → Start from a prefab** and **Import prefab…**                    |
+| `data/schematics/`               | **New build → Start from a prefab** and **Import prefab**                     |
 | `out/`                           | Build jobs run by the engine                                                  |
 
 ### DESIGN.md

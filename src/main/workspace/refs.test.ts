@@ -79,6 +79,23 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
   expect(existsSync(join(dir, 'index.json'))).toBe(true)
 })
 
+it('reads an index an agent wrote by hand and saves it in the full format', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-refs-'))
+  writeFileSync(
+    join(dir, 'index.json'),
+    JSON.stringify([
+      { kind: 'image', file: 'front.webp', note: 'red stripes' },
+      { kind: 'note', note: 'darker roofs' }
+    ])
+  )
+  expect(listRefs(dir).map((r) => r.id)).toEqual(['front.webp', 'darker roofs'])
+  updateRef(dir, 'darker roofs', { note: 'lighter roofs' })
+  expect(JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).refs).toEqual([
+    { id: 'front.webp', kind: 'image', added: '', file: 'front.webp', note: 'red stripes' },
+    { id: 'darker roofs', kind: 'note', added: '', note: 'lighter roofs' }
+  ])
+})
+
 it('stores any attachment under a stamped, safe name and caps it at 25 MB', () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'studio-attach-')), 'attachments')
   const now = new Date('2026-11-01T12:34:56Z')

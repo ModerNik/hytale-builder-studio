@@ -88,7 +88,7 @@ A full build (finalized, with all checks) runs from [Export](review-and-export.m
 
 To export high-resolution renders or multi-angle contact sheets with sun shadows, physical sky,
 emissive block glow, bloom, water sheen, or transparent cutouts, click **Render** (`Ctrl Shift E`)
-in the Workspace toolbar, **Render images…** on the Export screen, or **Render images…** in a
+in the Workspace toolbar, **Render images…** on the Export screen, or **Render images** in a
 build card's menu.
 
 Pick the older version in **Compare with**. In **Highlight changes**, the bridge writes added (lime),
@@ -152,7 +152,7 @@ the Edit tab shows how many blocks you changed and whether they are saved.
   the block to **Starred**.
 - **History** lists every edit. Click a row to undo or redo to it; **Start** is the build as you
   opened it. **Ctrl Z** undoes and **Ctrl Y** (or Ctrl Shift Z) redoes; in a text field they edit
-  the text instead. History lasts until you close the Workspace. **Discard hand edits…** in its ⋯
+  the text instead. History lasts until you close the Workspace. **Discard hand edits** in its ⋯
   menu removes them all, and Undo still brings them back until then.
 - Every tool action is one History entry. The tool HUD in the bottom-left corner of the 3D view
   shows the tool's settings, or what Select selected; `-` and `=` change the size of Brush, Paint

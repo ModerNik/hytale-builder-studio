@@ -85,9 +85,9 @@ export function PlanCard({
     else setLocal(next)
   }
   const [submitting, setSubmitting] = useState(false)
-  const submit = (result: PlanResult): void => {
+  const submit = (result: PlanResult): Promise<void> => {
     setSubmitting(true)
-    void Promise.resolve(result)
+    return Promise.resolve(result)
       .then((accepted) => {
         if (accepted === false) return
         if (!owner) setLocal(undefined)
@@ -144,12 +144,12 @@ export function PlanCard({
     })
   }
 
-  const submitRevision = (): void => {
+  const submitRevision = (): void | Promise<void> => {
     if (submitting || !onRevise || !canRevise) return
     const feedback = formatPlanRevision(comments, note)
     if (!feedback) return
-    submit(onRevise(feedback))
     setSelection(null)
+    return submit(onRevise(feedback))
   }
 
   return (

@@ -82,10 +82,6 @@ export function latestRenderOf(
   return null
 }
 
-/** The preview sheet of a version: the one it recorded, else the renderer's default next to the file. */
-export const sheetOf = (version: BuildVersion): string =>
-  version.sheet ?? `${version.path.replace(/\.(?:prefab\.json|lpf)$/, '')}_3d/sheet.png`
-
 export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   iso_se: 'Southeast',
   iso_ne: 'Northeast',

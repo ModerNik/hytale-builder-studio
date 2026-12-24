@@ -1,11 +1,4 @@
-import {
-  CAPABILITIES,
-  type AgentCapabilities,
-  type AgentState,
-  type PermissionAsk,
-  type Permit,
-  type Provider
-} from '@shared/api'
+import type { PermissionAsk, Permit } from '@shared/api'
 
 export class AskQueue {
   private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
@@ -38,27 +31,6 @@ export class AskQueue {
 
   denyAll(): void {
     for (const [id, { done }] of [...this.asks]) done({ id, decision: 'deny' })
-  }
-}
-
-export function offState(
-  provider: Provider,
-  capabilities: AgentCapabilities = CAPABILITIES[provider]
-): AgentState {
-  return {
-    provider,
-    capabilities,
-    build: null,
-    sessionId: null,
-    status: 'off',
-    mode: 'default',
-    model: null,
-    effort: null,
-    context: null,
-    cost: capabilities.cost ? 0 : null,
-    usage: null,
-    auth: null,
-    error: null
   }
 }
 

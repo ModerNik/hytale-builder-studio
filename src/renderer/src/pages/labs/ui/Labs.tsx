@@ -13,6 +13,7 @@ import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import {
   Card,
   CardContent,
@@ -237,12 +238,12 @@ function Palette(): ReactElement {
             className="min-w-60 flex-1 font-mono"
             list="blocks"
           />
-          <label className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-2">
             <Checkbox checked={lightFirst} onCheckedChange={(v) => setLightFirst(v === true)} />
             Light first
           </label>
           <Button
-            disabled={r.isFetching}
+            loading={r.isFetching}
             onClick={() => setRampQ({ blocks: words(ramp), light_first: lightFirst })}
           >
             {r.isFetching ? 'Ramping…' : 'Ramp'}
@@ -276,7 +277,7 @@ function Palette(): ReactElement {
               onKeyDown={(e) => e.key === 'Enter' && nearest()}
               className="w-48 font-mono"
             />
-            <Button disabled={nr.isFetching} onClick={nearest}>
+            <Button loading={nr.isFetching} onClick={nearest}>
               {nr.isFetching ? 'Looking…' : 'Nearest'}
             </Button>
           </div>
@@ -319,7 +320,7 @@ function Palette(): ReactElement {
               }
             />
             <Button
-              disabled={bl.isFetching}
+              loading={bl.isFetching}
               onClick={() =>
                 setBlendQ({ a: short(blend.a.trim()), b: short(blend.b.trim()), n: blend.n })
               }
@@ -417,7 +418,7 @@ function Catalog(): ReactElement {
       <ErrorState
         title="Can’t read the kit catalog"
         error={cat.error}
-        onRetry={() => void cat.refetch()}
+        onRetry={() => cat.refetch()}
         retryLabel="Try again"
       />
     )
@@ -432,7 +433,7 @@ function Catalog(): ReactElement {
           <ErrorState
             title="Can’t read docs/catalog.md"
             error={md.error}
-            onRetry={() => void md.refetch()}
+            onRetry={() => md.refetch()}
             retryLabel="Try again"
           />
         ) : md.data ? (
@@ -508,7 +509,7 @@ function Prefabs(): ReactElement {
       <ErrorState
         title="Can’t read the prefab index assets/index.json"
         error={index.error}
-        onRetry={() => void index.refetch()}
+        onRetry={() => index.refetch()}
         retryLabel="Try again"
       />
     )
@@ -549,7 +550,9 @@ function Prefabs(): ReactElement {
           className="w-72"
         />
         <span className="text-sm text-fg-secondary tabular-nums">
-          {hits.length} of {index.data?.pieces.length ?? '…'} · click a piece to copy its id
+          {index.data
+            ? `${hits.length} of ${index.data.pieces.length} · click a piece to copy its id`
+            : index.isPending && <LoadingText>Reading the prefab index…</LoadingText>}
         </span>
       </div>
       {index.isPending ? (

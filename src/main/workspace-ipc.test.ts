@@ -41,6 +41,7 @@ const state = vi.hoisted(() => ({
   cancel: vi.fn(),
   recover: vi.fn(async () => {}),
   select: vi.fn(),
+  reset: vi.fn(),
   clear: vi.fn(),
   unavailable: new Set<Requirement>(),
   validate: vi.fn<(workspace: string, protectedPaths?: string[]) => Promise<void>>(),
@@ -161,6 +162,7 @@ vi.mock('./agent/provider-agent', () => ({
     }
     busy = (): boolean => state.agent === 'running' || state.auth
     select = state.select
+    reset = state.reset
     close = vi.fn()
     closeAll = vi.fn()
     send = state.send
@@ -418,7 +420,7 @@ it('guards concurrent IPC and companion requests, permits cancellation, then act
   })
   expect(state.bootstrap).toHaveBeenCalledWith('D:/new workspace', '')
   expect(state.watch).toHaveBeenLastCalledWith('D:/new workspace')
-  expect(state.select).toHaveBeenCalled()
+  expect(state.reset).toHaveBeenCalled()
   expect(state.clear).toHaveBeenCalled()
 })
 

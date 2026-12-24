@@ -1,9 +1,12 @@
 import type { ReactElement } from 'react'
 import { X } from 'lucide-react'
+import type { Provider } from '@shared/api'
 import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
 import { IconAction } from '@/shared/ui/common/Tip'
+import { PROVIDER_TEXT } from '../model/providers'
+import { ProviderIcon } from './ProviderIcon'
 
 /**
  * A thread in the thread picker: its state (working, live, closed), title, build, and whether it waits
@@ -12,6 +15,7 @@ import { IconAction } from '@/shared/ui/common/Tip'
 export function ThreadListItem({
   title,
   build,
+  provider,
   state,
   awaiting = false,
   unread = false,
@@ -22,6 +26,7 @@ export function ThreadListItem({
 }: {
   title: string
   build: string
+  provider?: Provider
   /** busy: on a turn; live: holds a session; off: closed. */
   state: 'busy' | 'live' | 'off'
   awaiting?: boolean
@@ -51,6 +56,7 @@ export function ThreadListItem({
         ) : (
           <StatusDot state="idle" label="Closed" />
         )}
+        {provider && <ProviderIcon provider={provider} className="size-3.5" />}
         <span
           className={cn(
             'min-w-0 flex-1 truncate',
@@ -59,6 +65,7 @@ export function ThreadListItem({
           )}
         >
           {title}
+          {provider && <span className="sr-only">, {PROVIDER_TEXT[provider].name}</span>}
         </span>
         {unread && (
           <span className="size-1.5 shrink-0 rounded-full bg-primary-solid">

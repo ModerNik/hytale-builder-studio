@@ -14,7 +14,7 @@ Open **Variants**, **Location** and **Refs** from a build's screen tabs (`Ctrl 3
 2. Navigate freely in **3D**, **Iso**, or **2D** (`1 / 2 / 3`, drag to orbit, right-drag to pan, WASD to fly, or jump to **Spawn** / **Player** / coordinates).
 3. The right rail adapts automatically:
    - **Scout terrain** _(before a draft exists)_: click the terrain to position the area, drag the corner handles (or Shift-drag) to resize, and set the terrain margin.
-   - **Place build** _(once a `.prefab.json` or `.lpf` draft exists)_: previews your 3D build directly on the terrain; move it with the 3D X/Y/Z handles, click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
+   - **Place build** _(once a `.prefab.json` or `.lpf` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D), click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
 4. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
 Hytale Builder Studio only reads the world's `chunks/*.region.bin` files and never writes to a world save. Chunks the game
@@ -39,7 +39,7 @@ is writing at that moment may show as missing until you reopen the world.
 ## Variants
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
-Works with Claude, Codex and Ollama, not with Antigravity.
+Works with Claude, Codex or Ollama, on the provider picked in Settings, not with Antigravity.
 
 - Each lane (A, B, C…) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.
@@ -48,7 +48,7 @@ Works with Claude, Codex and Ollama, not with Antigravity.
   whatever the prompt says.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
-- **Settings → AI assistant → Variants drafted at once** sets how many run at once (2–6, default 3).
+- **Settings → Providers → Variants drafted at once** sets how many run at once (2–6, default 3).
   More is faster but uses more of your plan; the meter adds up their cost.
 
 Why not a Git worktree per lane: an editable engine install would ignore its edits, it would miss

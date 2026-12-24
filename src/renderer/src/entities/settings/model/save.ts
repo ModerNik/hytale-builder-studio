@@ -7,14 +7,7 @@ import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
 /** Settings that only take effect after the window reloads. */
-const RELOAD_KEYS = [
-  'provider',
-  'claudeAuth',
-  'codex',
-  'gitBash',
-  'ollamaEndpoint',
-  'ollamaModel'
-] as const
+const RELOAD_KEYS = ['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
 const HYTALE_ASSET_KEYS = ['hytaleHome', 'patchline', 'assetsZip', 'pack', 'extraPacks'] as const
 const EXPORT_WORLD_KEYS = [
   'saves',
@@ -106,7 +99,9 @@ export function useSaveSettings(): UseMutationResult<
       queue = run.catch(() => undefined)
       return run
     },
-    onSuccess: ({ prev, next }) => {
+    onSuccess: ({ prev, next }, patch) => {
+      // where the next thread runs; main announces what else depends on it
+      if (Object.keys(patch).every((key) => key === 'provider')) return
       if (next.workspace !== prev.workspace) reloadWorkspace()
       else if (RELOAD_KEYS.some((key) => next[key] !== prev[key])) window.location.reload()
       else {
@@ -129,7 +124,6 @@ export type PathKey = Exclude<
   | 'importSource'
   | 'setup'
   | 'provider'
-  | 'claudeAuth'
   | 'previousRuntime'
   | 'browser'
   | 'git'
@@ -146,10 +140,4 @@ export function useLocations(): Partial<Record<PathKey, string>> {
     ...(paths.data ?? []).map((p) => [p.name, p.path]),
     ...Object.entries(detected).filter(([, path]) => path)
   ])
-}
-
-/** Settings whose saved path doesn't exist on disk: the field says so before anything fails. */
-export function useMissingPaths(): Set<string> {
-  const paths = useQuery({ queryKey: ['paths'], queryFn: () => studio.settings.checkPaths() })
-  return new Set((paths.data ?? []).filter((p) => !p.ok).map((p) => p.name))
 }

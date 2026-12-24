@@ -117,10 +117,11 @@ export default function DialogSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Focus moves into the dialog (to autoFocus, else the first control), Tab cycles inside it,
-        Esc or the close button closes it and focus returns to what had it before, trigger or not.
-        It is aria-modal, so app shortcuts other than Ctrl+K wait until it closes. Footer order:
-        Cancel, then the primary action last; on phones the primary action stacks on top.
+        Focus moves into the dialog (to autoFocus, else the first control) without showing the focus
+        ring; the ring shows once focus moves or Tab is pressed. Tab cycles inside the dialog, Esc
+        or the close button closes it and focus returns to what had it before, trigger or not. It is
+        aria-modal, so app shortcuts other than Ctrl+K wait until it closes. Footer order: Cancel,
+        then the primary action last; on phones the primary action stacks on top.
       </Guidance>
     </div>
   )

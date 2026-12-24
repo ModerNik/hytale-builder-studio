@@ -1,6 +1,5 @@
 // Kept apart from perf.ts so tests load without window.studio.
 import type { PerfSample } from '@shared/api'
-import { percentile } from '@shared/perf-bench'
 
 export interface PerfRow {
   label: string
@@ -25,6 +24,13 @@ export interface FrameWindowStats {
   worstMs: number
   dropped16: number
   dropped33: number
+}
+
+/** Linear-interpolated percentile (p in 0..100) of an ascending array. */
+function percentile(sorted: readonly number[], p: number): number {
+  const rank = (p / 100) * (sorted.length - 1)
+  const lo = Math.floor(rank)
+  return sorted[lo] + (sorted[Math.ceil(rank)] - sorted[lo]) * (rank - lo)
 }
 
 /** Summarizes a window of requestAnimationFrame frame deltas (ms). */

@@ -59,7 +59,7 @@ export function BuildTools({
               status={
                 item?.ok
                   ? 'done'
-                  : busy && state.action === key
+                  : (busy && state.action === key) || (!item && checks.isFetching)
                     ? 'running'
                     : !busy && failed
                       ? 'failed'

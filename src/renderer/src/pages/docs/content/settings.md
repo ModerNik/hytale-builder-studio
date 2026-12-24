@@ -52,11 +52,11 @@ skips automatic checks in the workspace and the lint step in **Export**. Lint re
 export. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
-## AI assistant
+## Providers
 
-The provider (Claude, Codex, Antigravity or Ollama), its installation and sign-in status, the Claude Code account option, the Anthropic API key for Claude (saved
-encrypted, shown only as set or not set), Ollama's server address and model,
-and **Variants drafted at once** (2–6, default 3). See [AI assistant](ai-assistant.md).
+The provider for new threads and variants (Claude, Codex, Antigravity or Ollama), each one's
+installation and sign-in status, Ollama's server address and model, and **Variants drafted at once**
+(2–6, default 3). See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -67,17 +67,17 @@ The MCP server address and copyable setup snippets for Claude Code, Codex CLI an
 
 Tools Hytale Builder Studio installs and manages in its own folder.
 
-| Tool            | Does                                   | Actions                                       |
-| --------------- | -------------------------------------- | --------------------------------------------- |
-| Build engine    | Generates and checks builds            | **Install**, **Repair**, **Restore previous** |
-| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)     |
-| Git             | Keeps a history of every build version | **Install** (an installed Git is used first)  |
+| Tool            | Does                                   | Actions                                      |
+| --------------- | -------------------------------------- | -------------------------------------------- |
+| Build engine    | Generates and checks builds            | **Install**, **Repair**, **Roll back**       |
+| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)    |
+| Git             | Keeps a history of every build version | **Install** (an installed Git is used first) |
 
 - **Install** and **Repair** use included archives or download the engine for the app's exact version,
   check its SHA-256 and length, extract it into a new folder, and test its imports and the engine
   bridge before switching to it. A failed or canceled install keeps the working version.
 - **Repair** always creates a new folder; older versions are kept.
-- **Restore previous** checks and reactivates the version that was active before.
+- **Roll back** checks and reactivates the previous build engine version. The app version stays the same.
 - Setup preserves an existing Git identity and fills missing values locally with
   `Hytale Builder Studio User <user@hytale-builder-studio.invalid>`. The identity form intentionally changes the
   workspace's name and email; global Git configuration is never changed.
@@ -118,7 +118,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `resources`       | path                                                      | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                             |
 | `runtime`         | path                                                      | `""`                                    | Active build tools folder                                                         |
 | `runtimeHome`     | path                                                      | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                              |
-| `previousRuntime` | path                                                      | `""`                                    | Last working tools folder, for **Restore previous**                               |
+| `previousRuntime` | path                                                      | `""`                                    | Previous build engine folder, for **Roll back**                                   |
 | `browser`         | path                                                      | `""`                                    | Managed preview browser folder                                                    |
 | `git`             | path                                                      | `""`                                    | Managed Git; an installed Git takes precedence                                    |
 | `cache`           | path                                                      | `""` (`<userData>/cache`)               | Slim render packs, temporary renders and export staging                           |
@@ -136,8 +136,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `exportModsDir`   | path                                                      | `""` (detected)                         | Optional `Mods/` folder override when `exportMode === "asset-pack"`               |
 | `prefabs`         | path                                                      | `""`                                    | Custom export folder when `exportMode === "folder"` (`HYB_PREFABS`)               |
 | `claude`          | path                                                      | `""` (detected)                         | `claude.exe`                                                                      |
-| `provider`        | `"claude"` \| `"codex"` \| `"antigravity"` \| `"ollama"`  | `"claude"`                              | AI assistant                                                                      |
-| `claudeAuth`      | `"cli"` \| `"apiKey"`                                     | `"cli"` on new installs                 | Claude Code account or API key. A settings file without this key uses `"apiKey"`  |
+| `provider`        | `"claude"` \| `"codex"` \| `"antigravity"` \| `"ollama"`  | `"claude"`                              | Provider for new threads                                                          |
 | `codex`           | path                                                      | `""` (detected)                         | `codex.exe`                                                                       |
 | `gitBash`         | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                        |
 | `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                     |

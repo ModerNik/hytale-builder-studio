@@ -229,7 +229,7 @@ function Board({ name }: { name: string }): ReactElement {
       <ErrorState
         title="Can’t read references"
         error={refs.error}
-        onRetry={() => void refs.refetch()}
+        onRetry={() => refs.refetch()}
         retryLabel="Try again"
       />
     )
@@ -460,7 +460,7 @@ function Board({ name }: { name: string }): ReactElement {
                 {isAttached ? <Check aria-hidden /> : <MessageSquarePlus aria-hidden />}
                 {isAttached ? 'In chat' : 'Attach to chat'}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => void copyRefImage(it.src)}>
+              <Button size="sm" variant="outline" onClick={() => copyRefImage(it.src)}>
                 <Copy aria-hidden />
                 Copy image
               </Button>

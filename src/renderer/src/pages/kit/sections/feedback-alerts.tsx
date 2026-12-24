@@ -106,7 +106,7 @@ export default function FeedbackAlerts(): ReactElement {
       </Sub>
       <Sub
         title="ConfirmDestructive"
-        note="Names the action and the object, says what happens to which files, and repeats the verb on the button. Typed confirm for what cannot be undone."
+        note="Names the action and the object, says what happens to which files, and repeats the verb on the button. Typed confirm for what cannot be undone; this one also stays open while its work runs."
       >
         <Grid min="16rem">
           <Cell label="Plain confirm">
@@ -142,7 +142,11 @@ export default function FeedbackAlerts(): ReactElement {
           onOpenChange={(o) => !o && setConfirm(null)}
           title="Delete stone_watchtower?"
           confirmText="stone_watchtower"
-          onConfirm={() => setDone('stone_watchtower archived (demo).')}
+          onConfirm={() =>
+            new Promise((r) => setTimeout(r, 1500)).then(() =>
+              setDone('stone_watchtower archived (demo).')
+            )
+          }
         >
           <p>
             Its sources move to <span className="font-mono">builds/_archive/</span> and only{' '}

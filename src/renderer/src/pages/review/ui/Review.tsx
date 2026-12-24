@@ -513,12 +513,12 @@ function ReviewScreen({ name }: { name: string }): ReactElement {
         </div>
       )}
       <footer className="flex shrink-0 flex-col gap-2 border-t border-border-subtle p-3">
-        <Button onClick={() => void save()} disabled={saving || !files.length}>
+        <Button onClick={() => void save()} disabled={!files.length} loading={saving}>
           {saving ? `Saving review ${nextRound}…` : d.requestId ? 'Save and send' : 'Save review'}
         </Button>
         <div className="flex gap-2">
           {d.requestId && (
-            <Button variant="ghost" className="flex-1" onClick={() => void decline()}>
+            <Button variant="ghost" className="flex-1" onClick={() => decline()}>
               Decline
             </Button>
           )}

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { Toaster } from '@/shared/ui/primitives/sonner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
+import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { WorkbenchShell } from '@/widgets/workbench-shell/ui/WorkbenchShell'
 import { TitleBar, type Crumb } from '@/widgets/workbench-shell/ui/TitleBar'
 import {
@@ -57,7 +58,7 @@ import { useVariants } from '@/features/agent-chat/model/variants'
 import { activate, useAgent, useAgentPrefs } from '@/features/agent-chat/model/agent'
 import { nextPendingApproval, totalPendingApprovals } from '@/features/agent-chat/model/approvals'
 import { COMMAND_IDS, executeCommand, useCommandKeys, useCommands } from '@/shared/lib/commands'
-import { formatKeysText } from '@/shared/lib/shortcuts'
+import { formatKeysText } from '@/shared/lib/keys'
 import { hasEnabledLintRule } from '@/shared/lib/format'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { useScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
@@ -454,7 +455,9 @@ export function Shell(): ReactElement {
     badgeLabel: `${needsYou} ${needsYou === 1 ? 'ask needs' : 'asks need'} you`,
     badgeTone: 'attention',
     content: (
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={<LoadingState label="Loading the chat" layout="transcript" className="p-3" />}
+      >
         <AgentPanel />
       </Suspense>
     )
@@ -717,7 +720,7 @@ function ActivityDesktopPopover({
         className="w-104 max-w-[calc(100vw-2rem)] p-0"
       >
         {loaded && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<LoadingState label="Loading activity" className="p-3" />}>
             <ActivityCenterPanel currentBuild={currentBuild} chatEnabled={chatEnabled} />
           </Suspense>
         )}

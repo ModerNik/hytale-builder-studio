@@ -1,16 +1,13 @@
 // The thread switcher's stored sessions: the build's session list, and renaming, forking and removing a session.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import type { AgentSession, Provider } from '@shared/api'
+import type { AgentSession } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import { matchingDrafts, discardDraft } from './drafts'
 import { closeThread, openSession, type Thread } from './agent'
 
-export const useAgentSessions = (
-  provider: Provider,
-  build: string
-): UseQueryResult<AgentSession[]> =>
+export const useAgentSessions = (build: string): UseQueryResult<AgentSession[]> =>
   useQuery({
-    queryKey: ['agent-sessions', provider, build],
+    queryKey: ['agent-sessions', build],
     queryFn: () => studio.agent.sessions(build),
     enabled: !!build
   })
@@ -33,5 +30,6 @@ export async function removeSession(
   )
   if (live) await closeThread(live.id, true)
   await studio.agent.remove({ provider: s.provider, id: s.id })
-  for (const d of matchingDrafts(build, s.provider)) if (d.session === s.id) discardDraft(d.id)
+  for (const d of matchingDrafts(build))
+    if (d.provider === s.provider && d.session === s.id) discardDraft(d.id)
 }

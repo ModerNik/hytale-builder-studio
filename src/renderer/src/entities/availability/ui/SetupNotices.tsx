@@ -19,7 +19,7 @@ export interface SetupNotice {
   /** The fix's verb: "Install", "Set up". */
   action: string
   onFix: () => void
-  /** Set while the fix runs, e.g. "Installing…"; the button shows it and is off. */
+  /** Set while the fix runs, e.g. "Installing…"; the button shows it with a spinner. */
   busy?: string
 }
 
@@ -80,7 +80,7 @@ export function SetupNoticesChip({
                   size="sm"
                   variant="outline"
                   className="shrink-0"
-                  disabled={!!n.busy}
+                  loading={!!n.busy}
                   aria-label={`${n.action}: ${n.label}`}
                   onClick={() => {
                     n.onFix()

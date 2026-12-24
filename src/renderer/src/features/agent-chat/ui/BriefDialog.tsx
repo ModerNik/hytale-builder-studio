@@ -51,7 +51,7 @@ export function useBriefDialog(build: string): {
           <Button variant="ghost" onClick={() => setBriefOpen(null)}>
             Cancel
           </Button>
-          <Button disabled={!brief?.text.trim()} onClick={() => void saveBrief()}>
+          <Button disabled={!brief?.text.trim()} onClick={() => saveBrief()}>
             Save and start
           </Button>
         </DialogFooter>

@@ -9,18 +9,19 @@ import { PROVIDERS } from '@shared/constants'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { ProviderDetail, ProviderBadge } from '@/pages/settings/ui/Ai'
 import { StepHeader, type StepProps } from './parts'
-import { useProviderBusy, useProviderChecks } from '@/pages/settings/model/ai'
+import { useProviderChecks } from '@/features/agent-chat/model/composer'
+import { useProviderBusy } from '@/pages/settings/model/ai'
 
 export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
   const checks = useProviderChecks()
   const active = useProviderBusy()
   return (
     <div className="flex flex-col gap-6">
-      <StepHeader eyebrow="Step 5 of 6 · Optional" title="Pick an AI assistant">
-        The assistant drafts and revises builds with you. You can switch at any time.
+      <StepHeader eyebrow="Step 5 of 6 · Optional" title="Pick a provider">
+        It drafts and revises builds with you. You can switch at any time.
       </StepHeader>
       <RadioGroup
-        aria-label="AI assistant"
+        aria-label="Providers"
         value={form.provider}
         disabled={active}
         onValueChange={(id) => patch({ provider: id as Provider })}
@@ -37,12 +38,10 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
             >
               {(id !== 'ollama' || check?.install) && (
                 <ProviderDetail
-                  settings={form}
                   provider={id}
                   check={check}
                   checking={checks.isFetching}
                   before={save}
-                  recheck={() => void checks.refetch()}
                 />
               )}
               {id === 'ollama' && (
@@ -72,7 +71,7 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
                     </Field>
                     <Button
                       variant="outline"
-                      disabled={checks.isFetching}
+                      loading={checks.isFetching}
                       onClick={() =>
                         act(async () => {
                           await save()

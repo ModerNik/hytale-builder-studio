@@ -88,7 +88,7 @@ export function LinkCard({
           <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
           </Button>
-          <Button type="button" disabled={saving || !url.trim()} onClick={() => void save()}>
+          <Button type="button" disabled={!url.trim()} loading={saving} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -226,7 +226,12 @@ export function NoteCard({
           >
             Cancel
           </Button>
-          <Button type="button" disabled={saving || !draft.trim()} onClick={() => void save()}>
+          <Button
+            type="button"
+            disabled={!draft.trim()}
+            loading={saving}
+            onClick={() => void save()}
+          >
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>

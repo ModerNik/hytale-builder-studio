@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { AgentMode, Provider, Ref } from '@shared/api'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { studio } from '@/shared/api/studio'
-import { requestAgentPrefs, useAgentPrefs } from '@/features/agent-chat/model/agent'
+import { requestAgentPrefs, useAgent } from '@/features/agent-chat/model/agent'
 import { addError, addUser, begin, stopVariantLane } from '@/features/agent-chat/model/variants'
 import { refsText } from '@/entities/ref/model/refs'
 import { lanePrompt, type LETTERS } from './lanes'
@@ -51,9 +51,9 @@ export function useStartVariants(
     setStarting(true)
     let began = false
     try {
-      const { model, effort } = await requestAgentPrefs(provider)
+      const { model, effort, speed } = await requestAgentPrefs(provider)
       await studio.variants.close()
-      if (useAgentPrefs.getState().provider !== provider)
+      if (useAgent.getState().primary.provider !== provider)
         throw new Error('The provider changed. Start variants again.')
       begin(build, prompts, { part, brief: brief.trim(), forked: fork && !!forkable, tries })
       began = true
@@ -64,6 +64,7 @@ export function useStartVariants(
         from: fork ? forkable : null,
         model,
         effort,
+        speed,
         mode
       })
     } catch (e) {

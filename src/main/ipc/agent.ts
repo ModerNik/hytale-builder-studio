@@ -10,6 +10,7 @@ import {
   HistoryPageRequestSchema,
   MODES,
   PermitSchema,
+  ProviderSchema,
   SessionRefSchema,
   ThreadSendSchema,
   ToolOutputExportRequestSchema,
@@ -23,7 +24,7 @@ import type { Handle } from './guard'
 
 /** The embedded assistant: threads, sessions, rewind, login and attachments. */
 export function registerAgent(ctx: IpcContext, handle: Handle): void {
-  const { apiKey, agent, variants, availability, idle } = ctx
+  const { agent, variants, availability, idle } = ctx
   const none = z.undefined()
   const thread = z.uuid()
   handle('agent:send', ThreadSendSchema, (a) => agent.send(a.thread, a.send))
@@ -44,18 +45,17 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     }
   })
   handle('agent:cancelLogin', none, () => agent.cancelLogin())
-  handle('agent:hasApiKey', none, () => apiKey.has())
-  // an empty key removes it; the key itself never travels back to the renderer
-  handle('agent:setApiKey', z.string().max(1000), (key) => {
-    apiKey.set(key)
-    availability.invalidateAi()
-  })
   handle('agent:interrupt', thread, (t) => agent.interrupt(t))
   handle('agent:close', thread, (t) => agent.close(t))
   handle(
     'agent:configure',
-    z.object({ thread, model: z.string().nullable(), effort: z.enum(EFFORTS).nullable() }),
-    (a) => agent.configure(a.thread, a.model, a.effort)
+    z.object({
+      thread,
+      model: z.string().nullable(),
+      effort: z.enum(EFFORTS).nullable(),
+      speed: z.string().min(1).max(64).nullable()
+    }),
+    (a) => agent.configure(a.thread, a.model, a.effort, a.speed)
   )
   handle('agent:setMode', z.object({ thread, mode: z.enum(MODES) }), (a) =>
     agent.setMode(a.thread, a.mode)
@@ -133,8 +133,10 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     agent.rename(a.ref, a.title)
   )
   handle('agent:remove', SessionRefSchema, (ref) => agent.remove(ref))
-  handle('agent:models', none, () => agent.models())
-  handle('agent:commands', thread.nullable(), (t) => agent.commands(t))
+  handle('agent:models', ProviderSchema, (provider) => agent.models(provider))
+  handle('agent:commands', z.object({ provider: ProviderSchema, thread: thread.nullable() }), (a) =>
+    agent.commands(a.provider, a.thread)
+  )
   handle('agent:mcp', thread.nullable(), (t) => agent.mcp(t))
   handle(
     'agent:mcpToggle',

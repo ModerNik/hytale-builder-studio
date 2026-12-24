@@ -15,6 +15,7 @@ import { focusRing } from '@/shared/ui/common/styles'
 import { COMMAND_IDS } from '@/shared/lib/commands'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
+import { Spinner } from '@/shared/ui/primitives/spinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,7 +97,7 @@ export function HistoryList({
               disabled={!handEdits}
               onSelect={() => setAsking(true)}
             >
-              <Trash2 aria-hidden /> Discard hand edits…
+              <Trash2 aria-hidden /> Discard hand edits
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -110,7 +111,11 @@ export function HistoryList({
             save === 'failed' ? 'text-danger-text' : 'text-fg-secondary'
           )}
         >
-          <PencilLine aria-hidden="true" className="size-3.5 shrink-0" />
+          {save === 'saving' ? (
+            <Spinner label="" className="size-3.5" />
+          ) : (
+            <PencilLine aria-hidden="true" className="size-3.5 shrink-0" />
+          )}
           <span className="tabular-nums">
             {handEdits.toLocaleString()} hand {handEdits === 1 ? 'edit' : 'edits'}
           </span>

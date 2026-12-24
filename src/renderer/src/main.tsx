@@ -1,5 +1,6 @@
 import '@/app/styles/main.css'
 import '@/shared/lib/theme'
+import { quietOpeningFocus } from '@/shared/lib/focus'
 import { STARTUP_MARKS, markStartupOnce } from '@/shared/lib/startup'
 
 markStartupOnce(STARTUP_MARKS.rendererEntry)
@@ -21,6 +22,7 @@ import { SetupGate } from '@/app/ui/SetupGate'
 import { Shell } from '@/app/ui/Shell'
 import { Gallery } from '@/pages/gallery/ui/Gallery'
 import { SECTIONS, type Section } from '@/entities/availability/model/setupIssues'
+import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { Crashed, CrashedWindow } from '@/app/ui/Crashed'
 
 // a page's error shows inside the shell (defaultErrorComponent); the shell's own error replaces it
@@ -105,7 +107,12 @@ const routes = [
 const router = createRouter({
   routeTree: root.addChildren(routes),
   history: createHashHistory(),
-  defaultErrorComponent: Crashed
+  defaultErrorComponent: Crashed,
+  // a page's code usually arrives before this shows
+  defaultPendingMs: 300,
+  defaultPendingComponent: () => (
+    <LoadingState label="Loading the page" layout="detail" className="p-4" />
+  )
 })
 
 declare module '@tanstack/react-router' {
@@ -114,6 +121,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
+quietOpeningFocus(document)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

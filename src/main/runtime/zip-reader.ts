@@ -238,11 +238,6 @@ export function listZipEntries(zipPath: string): string[] {
   return [...getIndex(zipPath).keys()]
 }
 
-export function hasZipEntry(zipPath: string, entryName: string): boolean {
-  const norm = entryName.replace(/\\/g, '/').replace(/^\/+/, '')
-  return getIndex(zipPath).has(norm)
-}
-
 /** Reads and decompresses a single entry from `zipPath`, or returns null when absent. */
 export function readZipEntry(
   zipPath: string,

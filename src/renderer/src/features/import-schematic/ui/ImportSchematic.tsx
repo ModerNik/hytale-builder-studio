@@ -13,6 +13,7 @@ import {
   DialogTitle
 } from '@/shared/ui/primitives/dialog'
 import { Field } from '@/shared/ui/primitives/field'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { SchematicPlacementControls } from '@/entities/viewer/ui/SchematicPlacementControls'
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import {
@@ -59,7 +60,8 @@ export function SchematicFileField({
           <Button
             type="button"
             variant="outline"
-            disabled={choosing || disabled}
+            disabled={disabled}
+            loading={choosing}
             onClick={() => void choose()}
           >
             {choosing ? 'Reading prefab…' : source ? 'Choose another file' : 'Choose prefab…'}
@@ -138,9 +140,11 @@ export function ImportSchematicDialog({
         <DialogHeader>
           <DialogTitle>Import prefab</DialogTitle>
           <DialogDescription>
-            {buildInfo && target
-              ? `Place the prefab as a part of this build using Hytale (${HYTALE_PATCHLINE_LABELS[target]}).`
-              : 'Loading this build’s Hytale patchline…'}
+            {buildInfo && target ? (
+              `Place the prefab as a part of this build using Hytale (${HYTALE_PATCHLINE_LABELS[target]}).`
+            ) : (
+              <LoadingText>Loading this build’s Hytale patchline…</LoadingText>
+            )}
           </DialogDescription>
         </DialogHeader>
         {file.source ? (
@@ -298,7 +302,12 @@ function Placement({
         <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" disabled={busy || !canImport} onClick={() => void confirm()}>
+        <Button
+          variant="primary"
+          disabled={!canImport}
+          loading={busy}
+          onClick={() => void confirm()}
+        >
           {busy ? 'Importing…' : 'Import part'}
         </Button>
       </DialogFooter>

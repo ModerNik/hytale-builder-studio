@@ -31,7 +31,7 @@ export const RUNTIME_ACTION_LABEL: Record<RuntimeAction, string> = {
   engine: 'Build engine',
   browser: 'Preview browser',
   git: 'Git',
-  rollback: 'Restore previous runtime'
+  rollback: 'Build engine rollback'
 }
 
 const isCancelMessage = (msg: string | undefined): boolean => !!msg && /\bcancel/i.test(msg)
@@ -159,9 +159,9 @@ export async function installRuntime(action: RuntimeAction): Promise<void> {
   }
 }
 
-export const cancelRuntime = (): void => {
+export const cancelRuntime = (): Promise<void> => {
   useRuntime.setState((prev) =>
     prev.status === 'running' ? { ...prev, canceledByUser: true } : prev
   )
-  void studio.runtime.cancel()
+  return studio.runtime.cancel()
 }

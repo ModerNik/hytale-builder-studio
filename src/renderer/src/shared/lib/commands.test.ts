@@ -4,7 +4,6 @@ import {
   dispatchCommandKey,
   executeCommand,
   getCommand,
-  getCommandKeys,
   getHelpCommands,
   getPaletteCommands,
   registerCommand,
@@ -102,6 +101,20 @@ describe('unified command registry', () => {
     offWorkspace()
     expect(executeCommand(COMMAND_IDS.buildRender, 'menu')).toBe(true)
     expect(shellRender).toHaveBeenCalledOnce()
+  })
+
+  it('runs the newest command bound to a key and falls back to the older one when it unregisters', () => {
+    const older = vi.fn()
+    const newer = vi.fn()
+    const command = { category: 'App', keys: 'Ctrl+J' } as const
+    offs.push(registerCommand({ ...command, id: 'older', label: 'Older', run: older }))
+    const off = registerCommand({ ...command, id: 'newer', label: 'Newer', run: newer })
+    expect(dispatchCommandKey(key('j', { ctrlKey: true }))).toBe(true)
+    expect(newer).toHaveBeenCalledOnce()
+    expect(older).not.toHaveBeenCalled()
+    off()
+    dispatchCommandKey(key('j', { ctrlKey: true }))
+    expect(older).toHaveBeenCalledOnce()
   })
 
   it('distinguishes context predicates (when) from availability predicates (enabled)', () => {
@@ -321,7 +334,6 @@ describe('unified command registry', () => {
     setShortcutOverride(COMMAND_IDS.editorRedo, 'alt+r', 'Ctrl+Y')
     expect(getCommand(COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
     expect(getCommand(COMMAND_IDS.editorRedo)?.customized).toBe(true)
-    expect(getCommandKeys(COMMAND_IDS.editorRedo, 'Ctrl+Y')).toBe('Alt+R')
     expect(getPaletteCommands().find((c) => c.id === COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
     expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.editorRedo)?.keys).toBe('Alt+R')
 
@@ -333,7 +345,6 @@ describe('unified command registry', () => {
     // Unbind explicitly (null): hidden from help, hint returns undefined (not fallback), palette still runs it
     setShortcutOverride(COMMAND_IDS.editorRedo, null, 'Ctrl+Y')
     expect(getCommand(COMMAND_IDS.editorRedo)?.keys).toBeUndefined()
-    expect(getCommandKeys(COMMAND_IDS.editorRedo, 'Ctrl+Y')).toBeUndefined()
     expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.editorRedo)).toBeUndefined()
     expect(dispatchCommandKey(key('r', { altKey: true }))).toBe(false)
     expect(executeCommand(COMMAND_IDS.editorRedo, 'palette')).toBe(true)

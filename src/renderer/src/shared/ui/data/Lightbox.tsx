@@ -18,6 +18,7 @@ import {
   DialogDescription,
   DialogTitle
 } from '@/shared/ui/primitives/dialog'
+import { Spinner } from '@/shared/ui/primitives/spinner'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { IconAction } from '@/shared/ui/common/Tip'
 
@@ -132,12 +133,18 @@ export function Lightbox({
                       className="max-h-full max-w-full object-contain select-none"
                     />
                   </TransformComponent>
+                  {dims?.src !== item.src && (
+                    <Spinner
+                      label="Loading the image"
+                      className="absolute inset-0 m-auto size-6 text-fg-muted"
+                    />
+                  )}
                   <div className="absolute end-2 bottom-2 z-1 flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-overlay/90 p-0.5 shadow-md backdrop-blur-xs [&_button]:rounded-md">
                     <IconAction
                       icon={ZoomOut}
                       label="Zoom out"
                       size="xs"
-                      onClick={() => zoomOut(0.35)}
+                      onClick={() => void zoomOut(0.35)}
                     />
                     <span className="min-w-11 text-center font-mono text-xs text-fg-secondary tabular-nums">
                       {Math.round(scale * 100)}%
@@ -146,14 +153,14 @@ export function Lightbox({
                       icon={ZoomIn}
                       label="Zoom in"
                       size="xs"
-                      onClick={() => zoomIn(0.35)}
+                      onClick={() => void zoomIn(0.35)}
                     />
                     <IconAction
                       icon={RotateCcw}
                       label="Reset zoom"
                       size="xs"
                       disabled={Math.abs(scale - 1) < 0.02}
-                      onClick={() => resetTransform()}
+                      onClick={() => void resetTransform()}
                     />
                   </div>
                 </>

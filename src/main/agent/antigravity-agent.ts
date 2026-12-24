@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
-import { CAPABILITIES, MCP_URL } from '@shared/constants'
+import { CAPABILITIES, MCP_URL, offState } from '@shared/constants'
 import {
   type AgentCapabilities,
   type AgentCommand,
@@ -26,7 +26,7 @@ import { toolPath, writeAtomic } from '../workspace/paths'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import type { AgentDeps } from './agent'
 import { agentResources } from './agent-resources'
-import { AskQueue, offState, targetInstruction } from './ask-queue'
+import { AskQueue, targetInstruction } from './ask-queue'
 import { StdioRpc, type RpcMessage } from './codex-rpc'
 import { accountEnv } from './provider-setup'
 import { sliceHistoryMessages } from './history-page'
@@ -84,7 +84,7 @@ const unsupported = (): never => {
 // ACP v1. The CLI owns Google sign-in, model execution, workspace permissions and native sessions.
 export class AntigravityAgent {
   readonly capabilities: AgentCapabilities = CAPABILITIES.antigravity
-  state = offState('antigravity', this.capabilities)
+  state = offState('antigravity')
   private rpc?: StdioRpc
   private asks: AskQueue
   private abort = new AbortController()
@@ -401,7 +401,7 @@ export class AntigravityAgent {
     this.abort.abort()
     this.rpc?.close()
     this.rpc = undefined
-    this.set(offState('antigravity', this.capabilities))
+    this.set(offState('antigravity'))
   }
   async interrupt(): Promise<void> {
     if (this.state.status === 'starting') return this.close()

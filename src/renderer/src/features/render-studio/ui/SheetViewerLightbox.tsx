@@ -10,6 +10,7 @@ import {
   DialogDescription,
   DialogTitle
 } from '@/shared/ui/primitives/dialog'
+import { Spinner } from '@/shared/ui/primitives/spinner'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { copyUrlImageToClipboard, useSheetViewerState } from '../model/useRenderExport'
 
@@ -27,6 +28,7 @@ export function SheetViewerLightbox({
   onCopy?: () => void
 }): ReactElement {
   const [failed, setFailed] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState<string | null>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -67,12 +69,19 @@ export function SheetViewerLightbox({
                 <img
                   src={src}
                   alt={title}
+                  onLoad={() => setLoaded(src)}
                   onError={() => setFailed(src)}
                   style={{ imageRendering: 'pixelated' }}
                   draggable={false}
                 />
               </TransformComponent>
             </TransformWrapper>
+          )}
+          {src && loaded !== src && failed !== src && (
+            <Spinner
+              label="Loading the image"
+              className="absolute inset-0 m-auto size-6 text-fg-muted"
+            />
           )}
         </div>
       </DialogContent>

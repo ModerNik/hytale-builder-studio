@@ -707,6 +707,10 @@
     @apply bg-surface text-base text-fg antialiased;
     user-select: none;
   }
+  /* Tailwind leaves buttons with the arrow; a cursor-* utility still overrides this */
+  :is(button, [role='button']):not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
+  }
   pre,
   code,
   input,

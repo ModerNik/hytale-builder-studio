@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils'
 import { Tip } from '@/shared/ui/common/Tip'
 
 const captionButton = cn(
-  'inline-flex h-full w-[46px] shrink-0 items-center justify-center bg-transparent text-fg transition-colors duration-fast ease-standard',
+  'inline-flex h-full w-[46px] shrink-0 cursor-default items-center justify-center bg-transparent text-fg transition-colors duration-fast ease-standard',
   'outline-none focus-visible:outline-(length:--focus-width) focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid'
 )
 const neutralButton = cn(captionButton, 'can-hover:bg-surface-hover can-press:bg-surface-active')

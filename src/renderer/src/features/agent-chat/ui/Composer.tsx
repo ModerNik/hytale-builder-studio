@@ -434,7 +434,7 @@ export function Composer({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => insert(c)}
                 className={cn(
-                  'flex min-h-(--density-row) cursor-default items-baseline gap-2 rounded-md px-2.5 py-1 transition-colors duration-fast ease-standard',
+                  'flex min-h-(--density-row) cursor-pointer items-baseline gap-2 rounded-md px-2.5 py-1 transition-colors duration-fast ease-standard',
                   i === at && 'bg-surface-hover'
                 )}
               >

@@ -16,6 +16,6 @@ export const chromeButton = cn(
 export const menuContent =
   'z-dropdown max-h-[min(26.25rem,70vh)] min-w-48 overflow-y-auto rounded-xl border border-border-default bg-surface-overlay p-1.5 text-fg shadow-lg'
 export const menuItem = cn(
-  'flex min-h-(--density-row) cursor-default items-center gap-2 rounded-md px-2.5 outline-none select-none',
-  'data-highlighted:bg-surface-hover data-disabled:text-fg-disabled [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-secondary'
+  'flex min-h-(--density-row) cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none select-none',
+  'data-highlighted:bg-surface-hover data-disabled:cursor-not-allowed data-disabled:text-fg-disabled [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-secondary'
 )

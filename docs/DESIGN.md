@@ -337,6 +337,8 @@ M1 Calm. Durations: `duration-fast` 120ms (hover, press, color), `duration-base`
 
 ## Components
 
+**Cursor.** Everything that acts on a click shows the pointer: buttons (a base rule in `main.css` covers every enabled `button` and `role="button"`), menu items, options, selectable rows and checkbox labels. Disabled controls never show it. The window caption buttons keep the arrow, as in native Windows apps, and so does text that only has a tooltip.
+
 The kit lives in `src/renderer/src/shared/ui/` (plus the presentational `ui/` components of each slice) and is shown, every state in both themes, at the `/kit` route (development builds only). A component is designed here first, then added to the kit, then used in a screen; see "Working with the kit" below.
 
 ### Inventory

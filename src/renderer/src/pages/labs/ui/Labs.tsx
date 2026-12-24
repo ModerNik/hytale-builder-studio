@@ -237,7 +237,7 @@ function Palette(): ReactElement {
             className="min-w-60 flex-1 font-mono"
             list="blocks"
           />
-          <label className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-2">
             <Checkbox checked={lightFirst} onCheckedChange={(v) => setLightFirst(v === true)} />
             Light first
           </label>

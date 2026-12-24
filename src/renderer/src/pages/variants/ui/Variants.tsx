@@ -345,7 +345,7 @@ function Setup({
           </Field>
         </div>
         {forkable && (
-          <label className="flex items-start gap-2">
+          <label className="flex cursor-pointer items-start gap-2">
             <Checkbox
               checked={fork}
               onCheckedChange={(on) => setFork(on === true)}

@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
     send: vi.fn(async () => 'turn-point-1' as string | undefined),
     history: vi.fn(async () => [] as AgentMsg[]),
     close: vi.fn(async () => {}),
+    interrupt: vi.fn(async () => {}),
     setMode: vi.fn(async () => {})
   }
 }))
@@ -492,6 +493,20 @@ it('keeps rejected prompts for explicit retry and only clears the submitted revi
   await d.submitDraft(t, () => a.send('retry'))
   expect(state.api.send).toHaveBeenCalledTimes(2)
   expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('returns a message stopped before it was accepted to the composer without an error', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  d.changeDraft(t, { text: 'too early' })
+  const sent = Promise.withResolvers<string>()
+  state.api.send.mockReturnValueOnce(sent.promise)
+  const submitted = d.submitDraft(t, () => a.send('too early'))
+  await a.interrupt()
+  sent.reject(Error('Agent start canceled'))
+  await submitted
+  expect(active().items).toEqual([])
+  expect(d.getDraft(t.id)).toMatchObject({ text: 'too early' })
 })
 
 it('returns an unaccepted message to the composer after a failure or a restart, not after a close', async () => {

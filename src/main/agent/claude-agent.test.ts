@@ -4,7 +4,13 @@ import { join } from 'path'
 import { expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import { AgentService, CLAUDE_EXIT_WAIT_MS, ClaudeExitTracker, diskSkills } from './agent'
+import {
+  AgentService,
+  CLAUDE_EXIT_WAIT_MS,
+  ClaudeExitTracker,
+  diskSkills,
+  type AgentDeps
+} from './agent'
 import { ReviewQueue } from '../workspace/review'
 
 const sdk = vi.hoisted(() => ({
@@ -28,6 +34,8 @@ const sdk = vi.hoisted(() => ({
   fork: vi.fn(),
   tag: vi.fn(),
   setPermissionMode: vi.fn(),
+  interrupt: vi.fn(async () => {}),
+  wake: (): void => {}, // yields what was added to messages since
   fail: (error: Error): void => {
     throw error
   }
@@ -74,10 +82,16 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
         subscriptionType: sdk.plan
       }),
       async *[Symbol.asyncIterator]() {
-        yield* sdk.messages.splice(0)
-        await exit
+        for (;;) {
+          yield* sdk.messages.splice(0)
+          const woken = new Promise<boolean>((resolve) => {
+            sdk.wake = () => resolve(true)
+          })
+          if (!(await Promise.race([woken, exit.then(() => false)]))) return
+        }
       },
-      interrupt: vi.fn(),
+      getContextUsage: async () => null,
+      interrupt: sdk.interrupt,
       close,
       setPermissionMode: sdk.setPermissionMode,
       setModel: vi.fn(),
@@ -152,7 +166,7 @@ it.each(['interrupt', 'close', 'failure'] as const)(
   }
 )
 
-const planner = (): AgentService =>
+const planner = (emit: AgentDeps['emit'] = vi.fn()): AgentService =>
   new AgentService({
     settings: () =>
       SettingsSchema.parse({
@@ -163,7 +177,7 @@ const planner = (): AgentService =>
         pack: '',
         schematics: ''
       }),
-    emit: vi.fn(),
+    emit,
     addRule: vi.fn(),
     tools: {} as never
   })
@@ -175,6 +189,80 @@ const turn = {
   model: null,
   effort: null
 }
+
+const MARKER = {
+  type: 'user',
+  uuid: 'marker',
+  message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] }
+}
+const aborted = (uuid: string): unknown => ({
+  type: 'result',
+  subtype: 'error_during_execution',
+  is_error: true,
+  uuid,
+  total_cost_usd: 0,
+  usage: {}
+})
+
+it('ends a stopped turn as stopped, and reports the same result as an error otherwise', async () => {
+  const emit = vi.fn()
+  const agent = planner(emit)
+  const events = (): unknown[] =>
+    emit.mock.calls.filter(([channel]) => channel === 'agent:msg').map(([, e]) => e)
+  try {
+    await agent.send(turn)
+    await agent.interrupt()
+    sdk.messages.push(MARKER, aborted('r1'))
+    sdk.wake()
+    await vi.waitFor(() => expect(agent.state).toMatchObject({ status: 'idle', error: null }))
+    expect(events()).toEqual([
+      { type: 'turn-end', id: 'r1:stopped', text: 'Stopped', error: false }
+    ])
+
+    // the session stays live, and the stop does not leak into the next turn
+    await agent.send(turn)
+    sdk.messages.push(aborted('r2'))
+    sdk.wake()
+    await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+    expect(events().at(-1)).toMatchObject({ id: 'r2', error: true })
+  } finally {
+    agent.close()
+  }
+})
+
+it('closes a session that ignores the stop or is still starting', async () => {
+  let stopStart = false
+  const agent: AgentService = planner(() => {
+    if (stopStart && agent.state.status === 'starting') void agent.interrupt()
+  })
+  vi.useFakeTimers()
+  try {
+    await agent.send(turn)
+    sdk.interrupt.mockReturnValueOnce(new Promise(() => {}))
+    void agent.interrupt()
+    vi.advanceTimersByTime(9_999)
+    expect(agent.state.status).toBe('running')
+    vi.advanceTimersByTime(1)
+    expect(agent.state).toMatchObject({ status: 'off', error: null })
+  } finally {
+    vi.useRealTimers()
+  }
+  stopStart = true
+  await expect(agent.send(turn)).rejects.toThrow('canceled')
+  expect(agent.state).toMatchObject({ status: 'off', error: null })
+})
+
+it('shows a stop in stored history as a note, not as a user message', async () => {
+  sdk.history.mockResolvedValue([
+    { uuid: 'u', type: 'user', message: { content: 'Build it' } },
+    MARKER
+  ])
+  await expect(planner().history('source')).resolves.toEqual([
+    { type: 'user', id: 'u:0', text: 'Build it', point: 'u' },
+    { type: 'turn-end', id: 'marker:stopped', text: 'Stopped', error: false }
+  ])
+  await expect(planner().rewindPoints('source')).resolves.toHaveLength(1)
+})
 
 it('rewinds to the message immediately before a Claude prompt', async () => {
   sdk.history.mockResolvedValue([

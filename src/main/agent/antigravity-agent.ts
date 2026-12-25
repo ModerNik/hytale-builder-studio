@@ -371,7 +371,7 @@ export class AntigravityAgent {
           this.emit({
             type: 'turn-end',
             id: randomUUID(),
-            text: error ?? stopReason,
+            text: error ?? (stopReason === 'cancelled' ? 'Stopped' : stopReason),
             error: !!error
           })
           this.save()
@@ -412,7 +412,9 @@ export class AntigravityAgent {
     const signal = this.abort.signal
     this.rpc?.notify('session/cancel', { sessionId: this.state.sessionId })
     setTimeout(() => {
-      if (this.abort.signal === signal && this.state.status === 'running') this.close()
+      if (this.abort.signal !== signal || this.state.status !== 'running') return
+      this.emit({ type: 'turn-end', id: randomUUID(), text: 'Stopped', error: false })
+      this.close()
     }, 5000).unref()
   }
   pending(): PermissionAsk[] {

@@ -26,16 +26,16 @@ describe('configurable shortcuts catalog and scope conflict detection', () => {
   })
 
   it('detects conflicts across overlapping scopes and ignores disjoint screens', () => {
-    // Rebinding design-log Save to F does NOT conflict with workspace Focus part (F)
-    const noConflict = resolveConfigurableCommands({ [COMMAND_IDS.logSave]: 'F' })
-    expect(findShortcutConflicts(noConflict, COMMAND_IDS.logSave, 'F')).toEqual([])
+    // Rebinding design-log Save to Shift+I does NOT conflict with workspace Isolate parts (Shift+I)
+    const noConflict = resolveConfigurableCommands({ [COMMAND_IDS.logSave]: 'Shift+I' })
+    expect(findShortcutConflicts(noConflict, COMMAND_IDS.logSave, 'Shift+I')).toEqual([])
 
-    // Rebinding workspace Focus part to S DOES conflict with editor Select tool (S)
+    // Rebinding workspace Isolate parts to S DOES conflict with editor Select tool (S)
     const workspaceVsEditor = resolveConfigurableCommands({
-      [COMMAND_IDS.workspaceFocusPart]: 'S'
+      [COMMAND_IDS.workspaceIsolatePart]: 'S'
     })
     expect(
-      findShortcutConflicts(workspaceVsEditor, COMMAND_IDS.workspaceFocusPart, 'S').map(
+      findShortcutConflicts(workspaceVsEditor, COMMAND_IDS.workspaceIsolatePart, 'S').map(
         (c) => c.commandId
       )
     ).toEqual([editorToolCommandId('select')])
@@ -53,11 +53,13 @@ describe('configurable shortcuts catalog and scope conflict detection', () => {
     expect(panelConflicts).toContain(panelCommandId('review'))
     expect(panelConflicts).toContain(panelCommandId('site-inspector'))
 
-    // Rebinding global Settings to F conflicts with workspace Focus part
-    const globalVsWorkspace = resolveConfigurableCommands({ [COMMAND_IDS.appSettings]: 'F' })
+    // Rebinding global Settings to Shift+I conflicts with workspace Isolate parts
+    const globalVsWorkspace = resolveConfigurableCommands({ [COMMAND_IDS.appSettings]: 'Shift+I' })
     expect(
-      findShortcutConflicts(globalVsWorkspace, COMMAND_IDS.appSettings, 'F').map((c) => c.commandId)
-    ).toEqual([COMMAND_IDS.workspaceFocusPart])
+      findShortcutConflicts(globalVsWorkspace, COMMAND_IDS.appSettings, 'Shift+I').map(
+        (c) => c.commandId
+      )
+    ).toEqual([COMMAND_IDS.workspaceIsolatePart])
   })
 
   it('detects conflicts against default altKeys and resolves them when unbound or overridden', () => {

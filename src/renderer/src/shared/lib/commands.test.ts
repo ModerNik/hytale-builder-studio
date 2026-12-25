@@ -120,41 +120,41 @@ describe('unified command registry', () => {
   it('distinguishes context predicates (when) from availability predicates (enabled)', () => {
     let hasPart = false
     let inWorkspace = true
-    const focusRun = vi.fn()
+    const isolateRun = vi.fn()
     offs.push(
       registerCommand({
-        id: COMMAND_IDS.workspaceFocusPart,
-        label: 'Focus selected part',
+        id: COMMAND_IDS.workspaceIsolatePart,
+        label: 'Isolate selected parts',
         category: 'Workspace',
         scope: 'workspace',
         keys: 'F',
         when: () => inWorkspace,
         enabled: () => hasPart,
-        run: focusRun
+        run: isolateRun
       })
     )
 
     // Active context, disabled predicate: visible in palette & help as disabled, does not run.
-    expect(getCommand(COMMAND_IDS.workspaceFocusPart)?.enabled).toBe(false)
-    expect(getPaletteCommands().find((c) => c.id === COMMAND_IDS.workspaceFocusPart)?.enabled).toBe(
-      false
-    )
-    expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.workspaceFocusPart)?.enabled).toBe(
+    expect(getCommand(COMMAND_IDS.workspaceIsolatePart)?.enabled).toBe(false)
+    expect(
+      getPaletteCommands().find((c) => c.id === COMMAND_IDS.workspaceIsolatePart)?.enabled
+    ).toBe(false)
+    expect(getHelpCommands().find((c) => c.id === COMMAND_IDS.workspaceIsolatePart)?.enabled).toBe(
       false
     )
     expect(dispatchCommandKey(key('f'))).toBe(false)
-    expect(executeCommand(COMMAND_IDS.workspaceFocusPart, 'palette')).toBe(false)
-    expect(focusRun).not.toHaveBeenCalled()
+    expect(executeCommand(COMMAND_IDS.workspaceIsolatePart, 'palette')).toBe(false)
+    expect(isolateRun).not.toHaveBeenCalled()
 
     // Enabled predicate becomes true: runs via shortcut and palette.
     hasPart = true
     expect(dispatchCommandKey(key('f'))).toBe(true)
-    expect(executeCommand(COMMAND_IDS.workspaceFocusPart, 'palette')).toBe(true)
-    expect(focusRun).toHaveBeenCalledTimes(2)
+    expect(executeCommand(COMMAND_IDS.workspaceIsolatePart, 'palette')).toBe(true)
+    expect(isolateRun).toHaveBeenCalledTimes(2)
 
     // Out of context: hidden from palette & help, does not fire.
     inWorkspace = false
-    expect(getCommand(COMMAND_IDS.workspaceFocusPart)).toBeNull()
+    expect(getCommand(COMMAND_IDS.workspaceIsolatePart)).toBeNull()
     expect(dispatchCommandKey(key('f'))).toBe(false)
   })
 
@@ -193,7 +193,7 @@ describe('unified command registry', () => {
     const modalTarget = new MockElement(false, true)
     const openPalette = vi.fn()
     const openApprovals = vi.fn()
-    const focusPart = vi.fn()
+    const isolatePart = vi.fn()
     offs.push(
       registerCommand({
         id: COMMAND_IDS.appPalette,
@@ -212,11 +212,11 @@ describe('unified command registry', () => {
         run: openApprovals
       }),
       registerCommand({
-        id: COMMAND_IDS.workspaceFocusPart,
-        label: 'Focus selected part',
+        id: COMMAND_IDS.workspaceIsolatePart,
+        label: 'Isolate selected parts',
         category: 'Workspace',
         keys: 'F',
-        run: focusPart
+        run: isolatePart
       })
     )
 
@@ -230,7 +230,7 @@ describe('unified command registry', () => {
     expect(
       dispatchCommandKey({ ...key('k', { ctrlKey: true }), target: modalTarget as never })
     ).toBe(true)
-    expect(focusPart).not.toHaveBeenCalled()
+    expect(isolatePart).not.toHaveBeenCalled()
     expect(openApprovals).not.toHaveBeenCalled()
     expect(openPalette).toHaveBeenCalledOnce()
   })
@@ -238,17 +238,17 @@ describe('unified command registry', () => {
   it('respects editable text input focus for plain keys, chords, and inFields opt-outs', () => {
     vi.stubGlobal('Element', MockElement)
     const inputTarget = new MockElement(true, false)
-    const focusPart = vi.fn()
+    const isolatePart = vi.fn()
     const undo = vi.fn()
     const approvals = vi.fn()
     const saveLog = vi.fn()
     offs.push(
       registerCommand({
-        id: COMMAND_IDS.workspaceFocusPart,
-        label: 'Focus selected part',
+        id: COMMAND_IDS.workspaceIsolatePart,
+        label: 'Isolate selected parts',
         category: 'Workspace',
         keys: 'F',
-        run: focusPart
+        run: isolatePart
       }),
       registerCommand({
         id: COMMAND_IDS.editorUndo,
@@ -291,7 +291,7 @@ describe('unified command registry', () => {
     expect(
       dispatchCommandKey({ ...key('s', { ctrlKey: true }), target: inputTarget as never })
     ).toBe(true)
-    expect(focusPart).not.toHaveBeenCalled()
+    expect(isolatePart).not.toHaveBeenCalled()
     expect(undo).not.toHaveBeenCalled()
     expect(approvals).toHaveBeenCalledOnce()
     expect(saveLog).toHaveBeenCalledOnce()

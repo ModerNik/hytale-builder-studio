@@ -109,7 +109,6 @@ export function Stage3D({
   onClip,
   height,
   focus,
-  onFocusSelected,
   onStats,
   edit
 }: {
@@ -121,7 +120,6 @@ export function Stage3D({
   /** Layers in the build, once loaded; 0 while loading. */
   height: number
   focus: { cell: Cell; t: number } | null
-  onFocusSelected: () => void
   onStats: (stats: ViewerStats) => void
   edit: BlockEditor
 }): ReactElement {
@@ -186,7 +184,6 @@ export function Stage3D({
             onColorBy={(v) => a.setPartsView(v === 'parts')}
             isolate={a.isolate}
             onIsolate={a.setIsolate}
-            onFocus={onFocusSelected}
             selected={a.names.length}
             onClear={() => a.setSelected([])}
           />

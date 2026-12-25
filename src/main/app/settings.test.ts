@@ -155,17 +155,17 @@ describe('loading settings', () => {
 
     setSettings({
       ...initial,
-      shortcuts: { 'workspace.focusPart': 'Alt+F', 'help.shortcuts': null }
+      shortcuts: { 'workspace.isolatePart': 'Alt+I', 'help.shortcuts': null }
     })
     expect(JSON.parse(readFileSync(file, 'utf8')).shortcuts).toEqual({
-      'workspace.focusPart': 'Alt+F',
+      'workspace.isolatePart': 'Alt+I',
       'help.shortcuts': null
     })
 
     vi.resetModules()
     const reloaded = await import('./settings')
     expect(reloaded.getSettings().shortcuts).toEqual({
-      'workspace.focusPart': 'Alt+F',
+      'workspace.isolatePart': 'Alt+I',
       'help.shortcuts': null
     })
   })

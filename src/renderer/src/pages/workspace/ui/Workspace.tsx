@@ -14,7 +14,6 @@ import {
   Download,
   Focus,
   Image,
-  LocateFixed,
   PencilRuler,
   Play,
   Pyramid,
@@ -41,7 +40,7 @@ import { COMMAND_IDS, executeCommand, useCommands } from '@/shared/lib/commands'
 import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
 import { useResolvedTheme } from '@/shared/lib/theme'
 import { useVersionAnalysis } from '@/pages/workspace/model/analysis'
-import { JOB_LABELS, latestRenderOf, selectedPartsCenter } from '@/entities/build/model/workspace'
+import { JOB_LABELS, latestRenderOf } from '@/entities/build/model/workspace'
 import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { useProjection } from '@/entities/viewer/model/projection'
@@ -292,11 +291,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     if (!latestRender) return
     openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
   }
-  const selectedCenter = selectedPartsCenter(a.chosen)
-  const focusSelectedParts = (): void => {
-    if (!selectedCenter) return
-    ping(setFocus, selectedCenter)
-  }
   const perspective = useProjection((s) => s.projection === 'perspective')
   const toggleProjection = (): void => {
     useProjection.setState({ projection: perspective ? 'isometric' : 'perspective' })
@@ -335,18 +329,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       icon: ChangesIcon,
       order: 3,
       run: () => showView('compare', 'changes')
-    },
-    {
-      id: COMMAND_IDS.workspaceFocusPart,
-      keys: 'F',
-      label: 'Focus selected part',
-      category: 'Workspace',
-      scope: 'workspace',
-      keywords: ['focus', 'part', 'locate', 'camera', 'center', 'zoom'],
-      icon: LocateFixed,
-      order: 4,
-      enabled: () => !!selectedCenter,
-      run: focusSelectedParts
     },
     {
       id: COMMAND_IDS.workspaceIsolatePart,
@@ -498,7 +480,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       canCheck={canCheck}
       onCheck={() => void executeCommand(COMMAND_IDS.buildCheck, 'button')}
       onLocate={(cell) => ping(setFocus, cell)}
-      onFocusSelected={() => void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')}
       onAsk={askAgent}
     />
   )
@@ -572,9 +553,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onClip={setClipY}
                   height={height}
                   focus={focus}
-                  onFocusSelected={() =>
-                    void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')
-                  }
                   onStats={setStats}
                   edit={edit}
                 />

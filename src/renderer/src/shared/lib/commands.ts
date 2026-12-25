@@ -32,7 +32,6 @@ export const COMMAND_IDS = {
   workspaceView3d: 'workspace.view3d',
   workspaceCompare: 'workspace.compare',
   workspaceCompareChanges: 'workspace.compareChanges',
-  workspaceFocusPart: 'workspace.focusPart',
   workspaceIsolatePart: 'workspace.isolatePart',
   workspaceToggleProjection: 'workspace.toggleProjection',
   agentOpenApprovals: 'agent.openApprovals',

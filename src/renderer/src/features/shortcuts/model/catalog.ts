@@ -168,14 +168,6 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     keywords: ['compare', 'diff', 'voxel', 'changes']
   },
   {
-    id: COMMAND_IDS.workspaceFocusPart,
-    label: 'Focus selected part',
-    category: 'Workspace',
-    scope: 'workspace',
-    defaultKeys: 'F',
-    keywords: ['focus', 'part', 'locate', 'camera']
-  },
-  {
     id: COMMAND_IDS.workspaceIsolatePart,
     label: 'Isolate selected parts',
     category: 'Workspace',

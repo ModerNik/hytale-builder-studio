@@ -235,7 +235,7 @@ current screen.
 | Esc                       | Stop the running job (with a confirm)                                           |
 | `[` / `]`                 | Lower / raise the visible height                                                |
 | Ctrl Shift L              | Open the latest render                                                          |
-| `F` / Shift I             | Focus / isolate the selected parts                                              |
+| Shift I                   | Isolate the selected parts                                                      |
 | Ctrl Shift E              | Open Render Studio lightbox                                                     |
 | `1`                       | 3D                                                                              |
 | `2`                       | Compare side by side                                                            |

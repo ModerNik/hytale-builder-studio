@@ -45,31 +45,6 @@ export const partSources = (p: PartInfo): string[] =>
 export const partCenter = (p: PartInfo): Cell =>
   p.box[0].map((lo, i) => Math.round((lo + p.box[1][i]) / 2)) as Cell
 
-/** Returns the center of the combined bounding box of one or more selected parts. */
-export function selectedPartsCenter(parts: readonly PartInfo[]): Cell | null {
-  if (!parts.length) return null
-  if (parts.length === 1) return partCenter(parts[0])
-  let minX = Infinity
-  let minY = Infinity
-  let minZ = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  let maxZ = -Infinity
-  for (const p of parts) {
-    minX = Math.min(minX, p.box[0][0])
-    minY = Math.min(minY, p.box[0][1])
-    minZ = Math.min(minZ, p.box[0][2])
-    maxX = Math.max(maxX, p.box[1][0])
-    maxY = Math.max(maxY, p.box[1][1])
-    maxZ = Math.max(maxZ, p.box[1][2])
-  }
-  return [
-    Math.round((minX + maxX) / 2),
-    Math.round((minY + maxY) / 2),
-    Math.round((minZ + maxZ) / 2)
-  ]
-}
-
 /** Resolves the newest available render image (version sheet, build sheet, or build preview). */
 export function latestRenderOf(
   build: Pick<BuildSummary, 'sheet' | 'preview' | 'previewMtime' | 'mtime'> | undefined,

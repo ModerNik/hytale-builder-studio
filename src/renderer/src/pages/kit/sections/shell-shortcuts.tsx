@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Keyboard, LocateFixed, RotateCw } from 'lucide-react'
+import { Focus, Keyboard, RotateCw } from 'lucide-react'
 import {
   executeCommand,
   resetShortcutOverride,
@@ -30,7 +30,7 @@ const ORDER = [
 ]
 
 const DEMO_ROTATE = 'kit.demo.rotate'
-const DEMO_FOCUS = 'kit.demo.focus'
+const DEMO_ISOLATE = 'kit.demo.isolate'
 const DEMO_LOG_SAVE = 'kit.demo.logSave'
 
 const DEMO_CATALOG: readonly CommandCatalogEntry[] = [
@@ -43,12 +43,12 @@ const DEMO_CATALOG: readonly CommandCatalogEntry[] = [
     keywords: ['rotate', 'camera']
   },
   {
-    id: DEMO_FOCUS,
-    label: 'Focus selected part',
+    id: DEMO_ISOLATE,
+    label: 'Isolate selected part',
     category: 'Kit demo',
     scope: 'workspace',
-    defaultKeys: 'Alt+F',
-    keywords: ['focus', 'part']
+    defaultKeys: 'Alt+I',
+    keywords: ['isolate', 'part']
   },
   {
     id: DEMO_LOG_SAVE,
@@ -79,20 +79,20 @@ export default function ShortcutsDemo(): ReactElement {
       run: ({ source }) => setLast(`Rotate the view a quarter turn (${source})`)
     },
     {
-      id: DEMO_FOCUS,
-      keys: 'Alt+F',
-      label: 'Focus selected part',
+      id: DEMO_ISOLATE,
+      keys: 'Alt+I',
+      label: 'Isolate selected part',
       category: 'Kit demo',
       scope: 'workspace',
-      keywords: ['focus', 'part', 'kit'],
-      icon: LocateFixed,
+      keywords: ['isolate', 'part', 'kit'],
+      icon: Focus,
       enabled: () => hasSelection,
-      run: ({ source }) => setLast(`Focus selected part (${source})`)
+      run: ({ source }) => setLast(`Isolate selected part (${source})`)
     }
   ])
 
   const rotateCmd = useCommand(DEMO_ROTATE)
-  const focusCmd = useCommand(DEMO_FOCUS)
+  const isolateCmd = useCommand(DEMO_ISOLATE)
   const mergedOverrides: ShortcutOverrides = { ...liveOverrides, ...demoOverrides }
 
   const onSetDemoOverride = (id: string, keys: string | null, defaultKeys?: string): void => {
@@ -140,11 +140,11 @@ export default function ShortcutsDemo(): ReactElement {
         </Button>
         <Button
           variant="outline"
-          disabled={!focusCmd?.enabled}
-          onClick={() => void executeCommand(DEMO_FOCUS, 'button')}
+          disabled={!isolateCmd?.enabled}
+          onClick={() => void executeCommand(DEMO_ISOLATE, 'button')}
         >
-          <LocateFixed aria-hidden="true" />
-          Focus part {focusCmd?.keys && <Shortcut keys={focusCmd.keys} />}
+          <Focus aria-hidden="true" />
+          Isolate part {isolateCmd?.keys && <Shortcut keys={isolateCmd.keys} />}
         </Button>
         <span className="text-fg-secondary">
           Try{' '}
@@ -154,8 +154,8 @@ export default function ShortcutsDemo(): ReactElement {
             'unbound'
           )}{' '}
           or{' '}
-          {focusCmd?.keys ? (
-            <Kbd keys={focusCmd.keys} className="pointer-coarse:inline-flex" />
+          {isolateCmd?.keys ? (
+            <Kbd keys={isolateCmd.keys} className="pointer-coarse:inline-flex" />
           ) : (
             'unbound'
           )}

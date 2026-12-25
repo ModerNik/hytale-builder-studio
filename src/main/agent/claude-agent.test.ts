@@ -21,6 +21,7 @@ const sdk = vi.hoisted(() => ({
   plan: 'pro' as string | undefined,
   options: {} as { settings?: unknown; persistSession?: boolean },
   flags: vi.fn(),
+  setModel: vi.fn<(model?: string) => Promise<void>>(async () => undefined),
   models: vi.fn(),
   usage: vi.fn(),
   close: vi.fn(),
@@ -100,7 +101,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       interrupt: sdk.interrupt,
       close,
       setPermissionMode: sdk.setPermissionMode,
-      setModel: vi.fn(),
+      setModel: sdk.setModel,
       applyFlagSettings: sdk.flags,
       supportedModels: sdk.models,
       usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage
@@ -435,6 +436,39 @@ it('drops unread steers on Stop and on a refusal, so none runs afterwards', asyn
     expect(t.seen.at(-1)).toEqual({ type: 'steer', id: STEER2, state: 'dropped' })
     await t.result(t.first)
     expect(t.agent.state.status).toBe('idle')
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('applies reasoning and speed to the running turn, and another model with the next message', async () => {
+  const t = await steering()
+  sdk.flags.mockClear()
+  sdk.setModel.mockClear()
+  try {
+    // Claude Code reports a full id, which is not another model
+    await t.feed({ type: 'system', subtype: 'init', session_id: 'session', model: 'claude-x' })
+    await Promise.all([
+      t.agent.configure(null, 'high', 'fast'),
+      t.agent.configure(null, null, 'fast') // picked before the first one was applied
+    ])
+    expect(sdk.flags.mock.calls).toEqual([
+      [{ effortLevel: 'high' }],
+      [{ fastMode: true }],
+      [{ effortLevel: null }]
+    ])
+    sdk.flags.mockClear()
+    await t.agent.configure('opus', 'max', 'fast')
+    expect(sdk.setModel).not.toHaveBeenCalled()
+    expect(sdk.flags).not.toHaveBeenCalled()
+
+    const pick = { ...turn, model: 'opus', effort: 'max' as const, speed: 'fast' }
+    sdk.setModel.mockRejectedValueOnce(new Error('restricted'))
+    await expect(t.agent.steer({ ...pick, steer: STEER })).rejects.toThrow('restricted')
+    await t.agent.steer({ ...pick, steer: STEER })
+    expect(sdk.setModel.mock.calls).toEqual([['opus'], ['opus']])
+    expect(sdk.flags.mock.calls).toEqual([[{ effortLevel: 'max' }]])
+    expect(t.agent.state).toMatchObject({ model: 'opus', effort: 'max', speed: 'fast' })
   } finally {
     t.agent.close()
   }

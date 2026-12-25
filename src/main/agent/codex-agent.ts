@@ -454,6 +454,7 @@ export class CodexAgent {
       throw new Error(
         'Skills start with a new turn. Wait for this one to finish or stop it, then send again.'
       )
+    await this.applySpeed(a.speed ?? null)
     this.steers.set(a.steer, false)
     try {
       await rpc.request('turn/steer', {
@@ -541,19 +542,36 @@ export class CodexAgent {
       })
     } else if (this.state.status === 'starting' || this.state.status === 'running') this.close()
   }
+  /** While a turn runs only the thread's speed is set; the next turn starts with the model and reasoning. */
   async configure(
     model: string | null,
     effort: Effort | null,
     speed: string | null = null
   ): Promise<void> {
-    if (this.state.status === 'running' || this.state.status === 'starting')
-      throw new Error('Wait for the agent before changing its model.')
     if (
       this.provider === 'ollama' &&
       (effort || (model && model !== this.d.settings().ollamaModel))
     )
       throw new Error('Configure the installed Ollama model in Settings; effort is unavailable.')
-    this.set({ model, effort, speed })
+    if (this.state.status === 'running') return this.applySpeed(speed)
+    if (this.state.status !== 'starting') this.set({ model, effort, speed })
+  }
+  private async applySpeed(speed: string | null): Promise<void> {
+    const { rpc, epoch } = this
+    if (!rpc || speed === this.tier) return
+    try {
+      await rpc.request('thread/settings/update', {
+        threadId: this.state.sessionId,
+        serviceTier: speed ?? 'default'
+      })
+    } catch (e) {
+      // the next turn sends the speed again
+      console.error(`thread/settings/update: ${e}`)
+      return
+    }
+    if (epoch !== this.epoch) return
+    this.tier = speed
+    this.set({ speed })
   }
   /** Takes effect with the next turn's collaboration mode. */
   async setMode(mode: AgentMode): Promise<void> {

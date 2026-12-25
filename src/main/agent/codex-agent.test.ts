@@ -60,6 +60,7 @@ function setup(
   complete(): void
   queue: ReviewQueue
   messages(): AgentMsg[]
+  callsFor(method: string): Record<string, unknown>[]
   failed(e: Error): void
 } {
   const root = mkdtempSync(join(tmpdir(), 'studio provider сборка '))
@@ -197,6 +198,11 @@ function setup(
     events.filter((e) => e.channel === 'agent:msg').map((e) => e.payload as AgentMsg)
   const complete = (): void =>
     notify('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
+  const callsFor = (method: string): Record<string, unknown>[] =>
+    vi
+      .mocked(conn.request)
+      .mock.calls.filter(([m]) => m === method)
+      .map(([, p]) => p as Record<string, unknown>)
   return {
     agent,
     settings,
@@ -208,6 +214,7 @@ function setup(
     complete,
     queue,
     messages,
+    callsFor,
     failed: (e: Error) => failed(e)
   }
 }
@@ -498,19 +505,25 @@ describe('Codex app-server provider', () => {
   it('settles a steer that crosses the end of its turn by what Codex answers', async () => {
     const t = setup()
     await t.agent.send(t.send)
-    const steer = (id: string): { sent: Promise<void>; answer(error?: Error): void } => {
+    const steer = async (
+      id: string
+    ): Promise<{ sent: Promise<void>; answer(error?: Error): void }> => {
       let answer!: (error?: Error) => void
       vi.mocked(t.conn.request).mockReturnValueOnce(
         new Promise((resolve, reject) => {
           answer = (e) => (e ? reject(e) : resolve({}))
         })
       )
-      return { sent: t.agent.steer({ ...t.send, steer: id }), answer }
+      const sent = t.agent.steer({ ...t.send, steer: id })
+      await vi.waitFor(() =>
+        expect(t.callsFor('turn/steer').at(-1)).toMatchObject({ clientUserMessageId: id })
+      )
+      return { sent, answer }
     }
     const steers = (): AgentMsg[] => t.messages().filter((m) => m.type === 'steer')
 
     // refused: the caller sends it as the next turn, so it must not read as dropped
-    const refused = steer('refused')
+    const refused = await steer('refused')
     t.complete()
     refused.answer(new Error('no active turn to steer'))
     await expect(refused.sent).rejects.toThrow('no active turn')
@@ -518,7 +531,7 @@ describe('Codex app-server provider', () => {
     expect(steers()).toEqual([])
 
     await t.agent.send(t.send)
-    const taken = steer('taken')
+    const taken = await steer('taken')
     t.complete()
     expect(steers()).toEqual([])
     taken.answer()
@@ -617,6 +630,29 @@ describe('Codex app-server provider', () => {
     expect(await t.agent.models()).toMatchObject([
       { speeds: [{ value: 'priority', name: 'Fast', description: 'Quicker' }] }
     ])
+  })
+
+  it('changes only the speed of a running turn, and steers even when Codex refuses that', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await t.agent.configure('gpt', 'high', 'priority')
+    expect(t.callsFor('thread/settings/update')).toEqual([
+      { threadId: ID, serviceTier: 'priority' }
+    ])
+    expect(t.agent.state).toMatchObject({ effort: null, speed: 'priority' })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(t.conn.request).mockRejectedValueOnce(new Error('unknown method'))
+    await t.agent.steer({ ...t.send, steer: 'one' })
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    expect(t.callsFor('turn/steer')).toHaveLength(1)
+    t.complete()
+    await t.agent.send({ ...t.send, model: 'gpt', effort: 'high' })
+    expect(t.callsFor('turn/start').at(-1)).toMatchObject({
+      model: 'gpt',
+      effort: 'high',
+      serviceTier: 'default'
+    })
   })
 
   it('reads plan limits per window, and none for Ollama', async () => {

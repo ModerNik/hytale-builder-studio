@@ -1,6 +1,9 @@
 // The Workspace Activity dock: the job's stages, timing and log, the version's size and paste position.
 import type { ReactElement } from 'react'
-import { History } from 'lucide-react'
+import { History, X } from 'lucide-react'
+import { docked } from '@/shared/lib/layout'
+import { IconAction } from '@/shared/ui/common/Tip'
+import { useWorkbench } from '@/widgets/workbench-shell/model/context'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { useElapsed } from '@/shared/ui/common/time'
 import { LogViewer } from '@/shared/ui/code/LogViewer'
@@ -19,6 +22,7 @@ const stop = (job: Job): void => cancelJob(job.id)
 
 /** The Activity dock: the running or last job with its stages and log, load time and frame rate. */
 export function ActivityPane({ job, stats }: { job?: Job; stats: ViewerStats }): ReactElement {
+  const { tier, dock } = useWorkbench()
   const fps = useFps((s) => s.fps)
   const log = useJobs((s) => (job && s.logs[job.id]) || job?.log || EMPTY_LOG)
   const live = job?.state === 'running'
@@ -47,6 +51,16 @@ export function ActivityPane({ job, stats }: { job?: Job; stats: ViewerStats }):
             Paste at <span className="font-mono tabular-nums">{wrote.paste.join(', ')}</span>
             <CopyButton text={wrote.paste.join(' ')} label="Copy paste position" size="xs" />
           </span>
+        )}
+        {/* on narrow windows the panel is a sheet with its own Close */}
+        {docked(tier) && (
+          <IconAction
+            size="xs"
+            icon={X}
+            label="Close Activity"
+            onClick={() => dock({ type: 'close', id: 'activity' })}
+            className="ml-auto"
+          />
         )}
       </div>
       {job ? (

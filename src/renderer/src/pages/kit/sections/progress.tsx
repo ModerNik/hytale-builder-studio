@@ -28,6 +28,9 @@ export default function ProgressSection(): ReactElement {
         <Specimen label="failed, danger">
           <Progress value={64} label="Download stopped at 64%" showValue tone="danger" />
         </Specimen>
+        <Specimen label="nearly used up, warning">
+          <Progress value={78} label="Weekly limit" showValue tone="warning" />
+        </Specimen>
         <Specimen label="no label (aria-label)">
           <Progress value={40} aria-label="Upload" />
         </Specimen>

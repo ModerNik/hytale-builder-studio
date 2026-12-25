@@ -167,6 +167,7 @@ const studio: StudioApi = {
     rename: (ref, title) => invoke('agent:rename', { ref, title }),
     remove: (ref) => invoke('agent:remove', ref),
     models: (provider) => invoke('agent:models', provider),
+    limits: (provider) => invoke('agent:limits', provider),
     commands: (provider, thread) => invoke('agent:commands', { provider, thread }),
     mcp: (thread) => invoke('agent:mcp', thread),
     mcpToggle: (thread, name, enabled) => invoke('agent:mcpToggle', { thread, name, enabled }),

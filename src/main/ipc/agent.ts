@@ -129,6 +129,7 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   )
   handle('agent:remove', SessionRefSchema, (ref) => agent.remove(ref))
   handle('agent:models', ProviderSchema, (provider) => agent.models(provider))
+  handle('agent:limits', ProviderSchema, (provider) => agent.limits(provider))
   handle('agent:commands', z.object({ provider: ProviderSchema, thread: thread.nullable() }), (a) =>
     agent.commands(a.provider, a.thread)
   )

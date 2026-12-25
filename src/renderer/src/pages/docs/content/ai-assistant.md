@@ -100,10 +100,16 @@ cards with their own steps nested inside.
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
   list). **+** starts a new thread.
 
-### Meter
+### Context usage
 
-Status, context tokens (amber from 150k, red from 200k, with **Compact**), the
-sign-in kind as the CLI reports it, and the session cost as the CLI reports it. A badge shows variant sessions working in parallel.
+The ring beside **Send** shows how much of the model's context this conversation fills: amber from 75%,
+red from 90%, and “–” until the provider reports it. Click it for the details and **Compact**.
+
+### Usage limits
+
+The gauge button next to **Chat** shows how much of your plans you have used, for every connected
+provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
+from 75% and a red one from 90% of a limit. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 

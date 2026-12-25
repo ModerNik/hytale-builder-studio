@@ -552,6 +552,34 @@ describe('Codex app-server provider', () => {
     ])
   })
 
+  it('reads plan limits per window, and none for Ollama', async () => {
+    const plan = {
+      limitId: 'codex',
+      limitName: null,
+      primary: { usedPercent: 43, windowDurationMins: 300, resetsAt: 1_798_164_102 },
+      secondary: { usedPercent: 57, windowDurationMins: 10_080, resetsAt: null },
+      planType: 'plus'
+    }
+    const extra = { ...plan, limitName: 'Spark', secondary: null }
+    const weekly = { name: 'Weekly limit', used: 57, resetsAt: null }
+    const short = { name: '5-hour limit', used: 43, resetsAt: 1_798_164_102_000 }
+    const read = (reply: object): Promise<unknown> =>
+      setup('codex', null, { 'account/rateLimits/read': reply }).agent.limits()
+    await expect(read({ rateLimits: plan, rateLimitsByLimitId: null })).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly]
+    })
+    await expect(
+      read({ rateLimits: plan, rateLimitsByLimitId: { codex: plan, spark: extra } })
+    ).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly, { ...short, name: '5-hour limit, Spark' }]
+    })
+    const ollama = setup('ollama')
+    await expect(ollama.agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+    expect(ollama.conn.request).not.toHaveBeenCalled()
+  })
+
   it('lists skills and MCP servers, archives sessions and passes .mcp.json secrets in env', async () => {
     const t = setup()
     expect(await t.agent.mcp()).toEqual([])

@@ -125,16 +125,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     <div ref={setEditorHost} className="flex h-full min-h-0 flex-col" />
   ))
   const [activityContent] = useState(() => <div ref={setActivityHost} className="h-full min-h-0" />)
-  const activityBadgeTone =
-    job?.state === 'running' ? 'running' : job?.state === 'failed' ? 'danger' : undefined
-  const activityBadgeLabel =
-    job?.state === 'running'
-      ? job.stage
-        ? `${JOB_LABELS[job.spec.part]}: ${job.stage}`
-        : `${JOB_LABELS[job.spec.part]} running`
-      : job?.state === 'failed'
-        ? `${JOB_LABELS[job.spec.part]} failed`
-        : undefined
   const panels = useMemo<WorkbenchPanel[]>(
     () => [
       {
@@ -156,13 +146,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         keys: 'Ctrl+`',
         scope: 'workspace',
         size: '--dock-activity',
-        badge: activityBadgeTone ? 'dot' : undefined,
-        badgeTone: activityBadgeTone,
-        badgeLabel: activityBadgeLabel,
         content: activityContent
       }
     ],
-    [editorContent, activityContent, activityBadgeTone, activityBadgeLabel]
+    [editorContent, activityContent]
   )
   useEffect(() => {
     setScreenPanels(panels)

@@ -404,9 +404,14 @@ studio.agent.onMsg(({ thread, data }) => {
   }
   if (data.type === 'turn-end') void queryClient.invalidateQueries({ queryKey: ['agent-sessions'] })
 })
-studio.agent.onState(({ thread, data }) =>
-  thread ? receiveState(thread, data) : receivePrimary(data)
-)
+studio.agent.onState(({ thread, data }) => {
+  if (!thread) return receivePrimary(data)
+  const before = useAgent.getState().threads[thread]
+  receiveState(thread, data)
+  // a finished turn used some of the plan
+  if (before && busy(before.state) && !busy(data))
+    void queryClient.invalidateQueries({ queryKey: ['agent-limits', data.provider] })
+})
 studio.agent.onAsk(({ thread, data }) => {
   if (thread)
     patch(thread, (t) => ({

@@ -22,6 +22,7 @@ const sdk = vi.hoisted(() => ({
   options: {} as { settings?: unknown; persistSession?: boolean },
   flags: vi.fn(),
   models: vi.fn(),
+  usage: vi.fn(),
   close: vi.fn(),
   messages: [] as unknown[], // yielded before the query waits
   queries: [] as {
@@ -96,7 +97,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       setPermissionMode: sdk.setPermissionMode,
       setModel: vi.fn(),
       applyFlagSettings: sdk.flags,
-      supportedModels: sdk.models
+      supportedModels: sdk.models,
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage
     }
   }
 }))
@@ -389,6 +391,36 @@ it('starts in the picked speed and changes it in the live session', async () => 
   } finally {
     agent.close()
   }
+})
+
+it('reads plan limits without a session and passes a failure on', async () => {
+  sdk.close.mockClear()
+  sdk.usage.mockResolvedValueOnce({
+    subscription_type: 'max',
+    rate_limits_available: true,
+    rate_limits: {
+      five_hour: { utilization: 45.6, resets_at: '2026-12-25T12:00:00Z' },
+      seven_day: { utilization: 78, resets_at: null },
+      seven_day_opus: null,
+      seven_day_sonnet: { utilization: null, resets_at: null },
+      model_scoped: [{ display_name: 'Fable', utilization: 12, resets_at: 'soon' }]
+    }
+  })
+  const agent = planner()
+  await expect(agent.limits()).resolves.toEqual({
+    plan: 'Max',
+    limits: [
+      { name: '5-hour limit', used: 46, resetsAt: Date.UTC(2026, 11, 25, 12) },
+      { name: 'Weekly limit', used: 78, resetsAt: null },
+      { name: 'Weekly limit, Fable', used: 12, resetsAt: null }
+    ]
+  })
+  expect(sdk.options).toMatchObject({ persistSession: false })
+  expect(sdk.close).toHaveBeenCalledOnce()
+  sdk.usage.mockResolvedValueOnce({ subscription_type: null, rate_limits: null })
+  await expect(agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+  sdk.usage.mockRejectedValueOnce(new Error('unknown request'))
+  await expect(agent.limits()).rejects.toThrow('unknown request')
 })
 
 it('asks Claude Code for its models without a session, and falls back when it cannot', async () => {

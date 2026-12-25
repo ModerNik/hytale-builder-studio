@@ -8,6 +8,8 @@ import { resolveAgentPrefs, type ModelPick } from '@/features/agent-chat/model/a
 import type { ProviderModels } from '@/features/agent-chat/model/composer'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
+import { UsageLimitsList } from '@/features/agent-chat/ui/UsageLimitsDialog'
+import type { ProviderLimits } from '@/features/agent-chat/model/limits'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
 import { Button } from '@/shared/ui/primitives/button'
@@ -286,6 +288,39 @@ function CommandDialogsDemo(): ReactElement {
   )
 }
 
+const HOUR = 3_600_000
+const LIMITS: ProviderLimits[] = [
+  {
+    provider: 'claude',
+    check: { provider: 'claude', ok: true, detail: '' },
+    usage: {
+      plan: 'Max',
+      limits: [
+        { name: '5-hour limit', used: 46, resetsAt: Date.now() + 2.2 * HOUR },
+        { name: 'Weekly limit', used: 78, resetsAt: Date.now() + 70 * HOUR },
+        { name: 'Weekly limit, Opus', used: 93, resetsAt: Date.now() + 70 * HOUR }
+      ]
+    },
+    error: null
+  },
+  {
+    provider: 'codex',
+    check: { provider: 'codex', ok: true, detail: '' },
+    error: new Error('Provider connection closed')
+  },
+  {
+    provider: 'antigravity',
+    check: { provider: 'antigravity', ok: false, detail: '' },
+    error: null
+  },
+  {
+    provider: 'ollama',
+    check: { provider: 'ollama', ok: true, detail: '' },
+    usage: { plan: null, limits: [] },
+    error: null
+  }
+]
+
 const REFS = [
   { id: 'r1', label: 'Gatehouse with a portcullis', image: hero },
   { id: 'r2', label: 'Darkwood roof, steep eaves', image: hero },
@@ -411,6 +446,35 @@ export default function AgentComposer(): ReactElement {
                 <span key={p} className="flex items-center gap-1.5 text-sm">
                   <ProviderIcon provider={p} /> {PROVIDER_TEXT[p].name}
                 </span>
+              ))}
+            </span>
+          </Cell>
+        </Grid>
+      </Sub>
+      <Sub
+        title="Usage limits"
+        note="The body of the Usage limits dialog: every provider, the chat's own first. The ring sits beside Send and shows a dash until the provider reports its context."
+      >
+        <Grid min="24rem">
+          <Cell label="Limits, an error, not connected, no limits">
+            <UsageLimitsList providers={LIMITS} />
+          </Cell>
+          <Cell label="Loading">
+            <UsageLimitsList
+              providers={[
+                { provider: 'claude', check: LIMITS[0].check, error: null },
+                { provider: 'codex', error: null }
+              ]}
+            />
+          </Cell>
+          <Cell label="Context ring: nothing reported, 31%, 78%, 93%">
+            <span className="@container flex w-96 gap-2">
+              {[null, 62_000, 156_000, 186_000].map((tokens) => (
+                <ContextRing
+                  key={tokens}
+                  context={tokens === null ? null : { tokens, max: 200_000 }}
+                  onClick={() => undefined}
+                />
               ))}
             </span>
           </Cell>

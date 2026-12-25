@@ -31,6 +31,7 @@ import {
   type ChatCommand,
   type ChatCommandResult
 } from '../model/commands'
+import { usageTone } from '../model/limits'
 import { AttachmentChip, type Attachment } from './Messages'
 
 /** A picker choice; `description` is its second line in the open list (not in the trigger). */
@@ -98,46 +99,54 @@ function Picker({
   )
 }
 
+const RING_TONE = {
+  accent: 'stroke-primary-solid',
+  warning: 'stroke-warning-solid',
+  danger: 'stroke-danger-solid'
+}
+
 /** How full the model's context is; opens the details. */
 export function ContextRing({
   context,
   onClick
 }: {
-  context: { tokens: number; max: number }
+  context: { tokens: number; max: number } | null // null until the provider reports it
   onClick: () => void
-}): ReactElement | null {
-  if (!context.max) return null
-  const ratio = Math.min(1, Math.max(0, context.tokens / context.max))
+}): ReactElement {
+  const known = !!context?.max
+  const ratio = known ? Math.min(1, Math.max(0, context.tokens / context.max)) : 0
   const pct = Math.round(ratio * 100)
   const circumference = 2 * Math.PI * 6
   const ring = { cx: 8, cy: 8, r: 6, fill: 'none', strokeWidth: 2 }
   return (
     <Tip
-      label={`Context: ${pct}% used, ${context.tokens.toLocaleString()} of ${context.max.toLocaleString()} tokens`}
+      label={
+        known
+          ? `Context: ${pct}% used, ${context.tokens.toLocaleString()} of ${context.max.toLocaleString()} tokens`
+          : 'Context: nothing reported yet'
+      }
     >
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
-        aria-label={`Context usage ${pct} percent`}
+        size="sm"
+        aria-label={known ? `Context usage ${pct} percent` : 'Context usage, nothing reported yet'}
+        className="px-1.5! text-xs tabular-nums"
         onClick={onClick}
       >
         <svg className="-rotate-90" viewBox="0 0 16 16" aria-hidden>
           <circle {...ring} className="stroke-surface-active" />
-          <circle
-            {...ring}
-            className={
-              pct >= 90
-                ? 'stroke-danger-solid'
-                : pct >= 75
-                  ? 'stroke-warning-solid'
-                  : 'stroke-primary-solid'
-            }
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - ratio)}
-          />
+          {ratio > 0 && (
+            <circle
+              {...ring}
+              className={RING_TONE[usageTone(pct)]}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={circumference * (1 - ratio)}
+            />
+          )}
         </svg>
+        <span className="@max-[21rem]:hidden">{known ? `${pct}%` : '–'}</span>
       </Button>
     </Tip>
   )
@@ -231,7 +240,7 @@ export function Composer({
   initialText?: string
   variant?: 'default' | 'compact'
   placeholder?: string
-  /** Beside Send: the context usage ring. */
+  /** Beside Send: the context usage ring and its percentage. */
   meter?: ReactNode
   className?: string
 }): ReactElement {

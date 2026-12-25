@@ -414,6 +414,7 @@ describe('buildTranscript & TranscriptBuilder', () => {
       })
     }
     expect(activity(built, 0)).toBe('Thinking')
+    expect(activity(built, 0, true)).toBe('Compacting')
   })
 
   it('finds tools after a live reply in the middle of the list is replaced, also from an older snapshot', () => {

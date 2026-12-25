@@ -1,28 +1,34 @@
-// A block as a square button: its native Hytale item icon (or WebGL snapshot), or its color without them.
+// A block as a square button: its native Hytale item icon, one drawn in a worker, or its color.
 import type { ComponentProps, ReactElement } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
-import { reportFailedIcon } from '@/entities/block/model/icons'
+import { useBlockIcon, type Painter } from '@/entities/block/model/icons'
 
 /** The block's icon or swatch alone, for headers and rows. */
 export function BlockIcon({
-  icon,
+  icons,
+  state,
+  iconFile,
   color,
   className
 }: {
-  /** An image URL; '' or undefined falls back to the color. */
-  icon?: string
+  icons?: Painter
+  /** The block state to show from `icons`; the color shows until then, and for one that draws nothing. */
+  state?: string
+  /** The block's own icon path from the catalog. */
+  iconFile?: string | null
   color?: string | null
   className?: string
 }): ReactElement {
+  const icon = useBlockIcon(icons, state, iconFile)
   return icon ? (
     <img
       src={icon}
       alt=""
       draggable={false}
-      onError={() => reportFailedIcon(icon)}
+      onError={() => icons?.failed(icon)}
       className={cn('size-full object-contain [image-rendering:pixelated]', className)}
     />
   ) : (
@@ -32,7 +38,9 @@ export function BlockIcon({
 
 export function BlockTile({
   label,
-  icon,
+  icons,
+  state,
+  iconFile,
   color,
   selected = false,
   onRemove,
@@ -41,7 +49,11 @@ export function BlockTile({
 }: Omit<ComponentProps<'button'>, 'children' | 'color'> & {
   /** The block's name: the accessible name and the tooltip. */
   label: string
-  icon?: string
+  icons?: Painter
+  /** The block state to show from `icons`; the color shows until then. */
+  state?: string
+  /** The block's own icon path from the catalog. */
+  iconFile?: string | null
   color?: string | null
   selected?: boolean
   /** Shows a × on hover; the owner handles Delete on the focused tile. */
@@ -61,7 +73,7 @@ export function BlockTile({
           )}
           {...props}
         >
-          <BlockIcon icon={icon} color={color} />
+          <BlockIcon icons={icons} state={state} iconFile={iconFile} color={color} />
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>

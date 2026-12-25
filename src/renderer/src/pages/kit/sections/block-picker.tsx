@@ -111,7 +111,6 @@ export default function BlockPickerSection(): ReactElement {
   })
   const [star, setStar] = useState(false)
   const [recent, setRecent] = useState(['Wood_Hardwood_Stairs', 'Rock_Stone_Brick'])
-  const none = (): undefined => undefined
   return (
     <div className="flex flex-col gap-6">
       <Specimens title="Block tile">
@@ -145,7 +144,6 @@ export default function BlockPickerSection(): ReactElement {
             }}
             onForget={(id) => setRecent((r) => r.filter((x) => x !== id))}
             onClearRecent={() => setRecent([])}
-            icon={none}
             color={color}
             className="w-full"
           />
@@ -189,13 +187,13 @@ export default function BlockPickerSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        In the app, tiles show native Hytale item icons via hypack://icon/ with WebGL snapshots for
-        custom states and rotations, or measured colors without a pack. Namespace chips pick one at
-        a time, with a subcategory dropdown for Blocks, Furniture, Items and Tools, and search looks
-        only inside the chosen namespace (ids, sets and categories). Variant takes any number of
-        shapes, Sort reorders every list but Recent. Recent tiles show a × on hover and Delete
-        removes the focused one. Starred stays empty until you star the block in the state editor.
-        The grid is one tab stop: arrow keys move through it.
+        In the app, tiles show native Hytale item icons via hypack://icon/ with icons drawn in a
+        worker for custom states and rotations, or measured colors without a pack. Namespace chips
+        pick one at a time, with a subcategory dropdown for Blocks, Furniture, Items and Tools, and
+        search looks only inside the chosen namespace (ids, sets and categories). Variant takes any
+        number of shapes, Sort reorders every list but Recent. Recent tiles show a × on hover and
+        Delete removes the focused one. Starred stays empty until you star the block in the state
+        editor. The grid is one tab stop: arrow keys move through it.
       </Guidance>
     </div>
   )

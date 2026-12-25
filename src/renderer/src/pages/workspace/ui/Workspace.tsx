@@ -225,7 +225,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     hasVersion: !!version,
     newest: !!version && version.path === build?.versions[0]?.path,
     patchline: a.patchline ?? patchline,
-    pack: a.pack,
     onSelect: a.onPick,
     selectParts: a.partsView
   })

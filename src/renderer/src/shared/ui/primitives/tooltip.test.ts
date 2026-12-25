@@ -6,7 +6,7 @@ import { Tip } from '@/shared/ui/common/Tip'
 import { Tabs, TabsList, TabsTrigger } from './tabs'
 import { Toggle } from './toggle'
 import { SegmentedControl, SegmentedControlItem } from './toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger, tooltipContentClassName } from './tooltip'
 
 const withTip = (label: string, child: React.ReactElement): React.ReactElement =>
   React.createElement(
@@ -133,5 +133,17 @@ describe('TooltipTrigger', () => {
 
     expect(html).toContain('data-slot="tooltip-trigger"')
     expect(html).toContain('data-state="closed"')
+  })
+})
+
+describe('TooltipContent styling', () => {
+  it('uses the theme-matched overlay surface instead of inverse polarity', () => {
+    const classes = tooltipContentClassName.split(/\s+/)
+    expect(classes).toContain('bg-surface-overlay')
+    expect(classes).toContain('text-fg')
+    expect(classes).toContain('border-border-default')
+    expect(classes).toContain('shadow-md')
+    expect(classes).not.toContain('bg-surface-inverse')
+    expect(classes).not.toContain('text-fg-inverse')
   })
 })

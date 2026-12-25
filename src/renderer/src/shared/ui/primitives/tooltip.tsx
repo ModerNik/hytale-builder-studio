@@ -74,6 +74,9 @@ function TooltipTrigger({
   )
 }
 
+const tooltipContentClassName =
+  'motion-pop z-tooltip flex max-w-64 items-center gap-2 rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-sm text-balance text-fg shadow-md'
+
 function TooltipContent({
   className,
   sideOffset = 6,
@@ -86,10 +89,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         collisionPadding={8}
-        className={cn(
-          'motion-pop z-tooltip flex max-w-64 items-center gap-2 rounded-md bg-surface-inverse px-2 py-1 text-sm text-balance text-fg-inverse shadow-md [&_[data-slot=kbd]]:border-transparent [&_[data-slot=kbd]]:bg-fg-inverse/15 [&_[data-slot=kbd]]:text-fg-inverse',
-          className
-        )}
+        className={cn(tooltipContentClassName, className)}
         {...props}
       >
         {children}
@@ -98,4 +98,4 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, tooltipContentClassName }

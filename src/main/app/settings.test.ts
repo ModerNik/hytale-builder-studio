@@ -192,6 +192,49 @@ describe('loading settings', () => {
       setup: { step: 'welcome', completed: false }
     })
   })
+
+  it('inherits default profile settings into an empty isolated dev profile unless BS_CLEAN_PROFILE is set', async () => {
+    const baseDir = mkdtempSync(join(tmpdir(), 'studio base profile '))
+    try {
+      writeFileSync(
+        join(baseDir, 'settings.json'),
+        JSON.stringify({
+          version: 2,
+          workspace: 'D:\\Real\\Workspace',
+          runtime: 'C:\\Runtime\\engine-1',
+          prefabs: 'D:\\Prefabs',
+          setup: { step: 'verify', completed: true }
+        })
+      )
+
+      vi.resetModules()
+      state.dir = mkdtempSync(join(tmpdir(), 'studio isolated profile '))
+      vi.stubEnv('BS_PROVIDER', 'codex')
+      const dev = await import('./settings')
+      dev.setDevBaseUserData(baseDir)
+      expect(dev.getSettings()).toMatchObject({
+        workspace: 'D:\\Real\\Workspace',
+        runtime: 'C:\\Runtime\\engine-1',
+        prefabs: 'D:\\Prefabs',
+        provider: 'codex',
+        setup: { step: 'verify', completed: true }
+      })
+
+      vi.resetModules()
+      vi.stubEnv('BS_CLEAN_PROFILE', '1')
+      const clean = await import('./settings')
+      clean.setDevBaseUserData(baseDir)
+      expect(clean.getSettings()).toMatchObject({
+        workspace: '',
+        runtime: '',
+        prefabs: '',
+        provider: 'codex',
+        setup: { step: 'welcome', completed: false }
+      })
+    } finally {
+      rmSync(baseDir, { recursive: true, force: true })
+    }
+  })
 })
 
 it('looks for Hytale Assets.zip once per patchline in 5 seconds, not on every resolved() call', async () => {

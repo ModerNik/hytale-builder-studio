@@ -1,6 +1,6 @@
 // Development-only .env loader and settings overrides; never active in packaged builds.
-import { existsSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, readFileSync, statSync } from 'fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { parseEnv } from 'util'
 import {
   HytaleExportModeSchema,
@@ -46,23 +46,15 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_OLLAMA_MODEL', 'ollamaModel']
 ]
 
-/**
- * Loads local .env* files from `dir` into `env` without overwriting keys already set in the shell
- * or in a higher-priority file.
- */
-export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): string[] {
-  const loaded: string[] = []
-  for (const name of DEV_ENV_FILES) {
-    const file = join(dir, name)
-    if (!existsSync(file)) continue
-    const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
-    const parsed = parseEnv(raw)
-    for (const [key, value] of Object.entries(parsed)) {
-      if (value !== undefined && !(key in env)) env[key] = value
-    }
-    loaded.push(file)
-  }
-  return loaded
+function samePath(a: string, b: string): boolean {
+  const ra = resolve(a)
+  const rb = resolve(b)
+  return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
+}
+
+function isInside(parent: string, child: string): boolean {
+  const rel = relative(resolve(parent), resolve(child))
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
 function readValue(env: NodeJS.ProcessEnv, key: string): string | undefined {
@@ -82,6 +74,125 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** True when dev runs opt out of `.env*` files and inherited default-profile settings. */
+export function isCleanProfile(env: NodeJS.ProcessEnv = process.env): boolean {
+  return parseBool(readValue(env, 'BS_CLEAN_PROFILE')) === true
+}
+
+/** Resolves the primary checkout root when `dir` is a linked git worktree. */
+export function resolveGitMainWorktree(dir: string): string | null {
+  const dotGit = join(dir, '.git')
+  try {
+    if (!statSync(dotGit, { throwIfNoEntry: false })?.isFile()) return null
+    const raw = readFileSync(dotGit, 'utf8')
+    const match = /^gitdir:\s*(.+)$/m.exec(raw)
+    if (!match) return null
+    const gitDir = resolve(dir, match[1].trim())
+    const commonFile = join(gitDir, 'commondir')
+    let commonGitDir: string
+    if (statSync(commonFile, { throwIfNoEntry: false })?.isFile()) {
+      const rel = readFileSync(commonFile, 'utf8').trim()
+      if (!rel) return null
+      commonGitDir = resolve(gitDir, rel)
+    } else if (basename(dirname(gitDir)) === 'worktrees') {
+      commonGitDir = dirname(dirname(gitDir))
+    } else {
+      return null
+    }
+    if (basename(commonGitDir) !== '.git') return null
+    const mainRoot = dirname(commonGitDir)
+    if (samePath(mainRoot, dir) || !existsSync(mainRoot)) return null
+    return mainRoot
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Loads local .env* files from `dir`, then from the primary checkout when `dir` is a linked worktree,
+ * into `env` without overwriting keys already set in the shell or in a higher-priority file.
+ */
+export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  if (isCleanProfile(env)) return []
+  const dirs = [resolve(dir)]
+  const mainWorktree = resolveGitMainWorktree(dir)
+  if (mainWorktree && !dirs.some((d) => samePath(d, mainWorktree))) dirs.push(mainWorktree)
+
+  const loaded: string[] = []
+  for (const searchDir of dirs) {
+    for (const name of DEV_ENV_FILES) {
+      const file = join(searchDir, name)
+      if (!existsSync(file)) continue
+      const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
+      const parsed = parseEnv(raw)
+      for (const [key, value] of Object.entries(parsed)) {
+        if (value !== undefined && !(key in env)) env[key] = value
+      }
+      loaded.push(file)
+    }
+  }
+  return loaded
+}
+
+/**
+ * Default engine resources directory in unpackaged development: prefers a local repo build under
+ * `out/runtime/engine/resources`, then falls back to an installed desktop app's resources unless
+ * `BS_CLEAN_PROFILE=1` is set.
+ */
+export function devResourcesDir(appPath: string, env: NodeJS.ProcessEnv = process.env): string {
+  const local = join(appPath, 'out/runtime/engine/resources')
+  if (existsSync(local) || isCleanProfile(env)) return local
+  const installed = env.LOCALAPPDATA
+    ? join(env.LOCALAPPDATA, 'Programs', 'hytale-builder-studio', 'resources', 'engine')
+    : ''
+  return installed && existsSync(installed) ? installed : local
+}
+
+/**
+ * Reads the default profile's `settings.json` as an initial base when an isolated dev profile
+ * (`BS_USER_DATA`) has no settings yet, materializing implicit default folders so they keep
+ * pointing at the installed profile's tools and cache instead of the empty test profile.
+ */
+export function readDevBaseSettings(
+  defaultUserData: string,
+  currentUserData: string,
+  options: { env?: NodeJS.ProcessEnv } = {}
+): Record<string, unknown> | null {
+  const env = options.env ?? process.env
+  if (isCleanProfile(env) || !defaultUserData || !currentUserData) return null
+  if (samePath(defaultUserData, currentUserData)) return null
+
+  const settingsFile = join(defaultUserData, 'settings.json')
+  if (!existsSync(settingsFile)) return null
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(settingsFile, 'utf8'))
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed)) return null
+
+  const next: Record<string, unknown> = { ...parsed }
+  // Installing a tool deletes older versions in runtimeHome, so installs stay in the isolated profile.
+  if (typeof next.runtimeHome === 'string' && next.runtimeHome.trim() && !next.runtime)
+    next.runtime = join(next.runtimeHome, 'current')
+  next.runtimeHome = ''
+  const implicitDirs: ReadonlyArray<readonly [key: string, subdir: string]> = [
+    ['workspace', 'workspace'],
+    ['prefabs', 'prefabs'],
+    ['runtime', 'runtime/current'],
+    ['cache', 'cache']
+  ]
+  for (const [key, subdir] of implicitDirs) {
+    if (typeof next[key] === 'string' && next[key].trim()) continue
+    const candidate = join(defaultUserData, subdir)
+    if (existsSync(candidate)) next[key] = candidate
+  }
+
+  return next
+}
+
 /**
  * Applies non-empty `BS_*` development environment variables onto raw settings before Zod parsing.
  * Invalid values are ignored so a typo in `.env` never blocks startup.
@@ -91,11 +202,28 @@ export function applyDevEnvSettings(
   env: NodeJS.ProcessEnv = process.env
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...base }
+  const prevWorkspace = typeof base.workspace === 'string' ? base.workspace.trim() : ''
+  const prevAssets = typeof base.assets === 'string' ? base.assets.trim() : ''
 
   for (const [envKey, settingKey] of STRING_SETTINGS) {
     const value = readValue(env, envKey)
     if (value !== undefined) next[settingKey] = value
   }
+
+  const nextWorkspace = readValue(env, 'BS_WORKSPACE')
+  if (nextWorkspace !== undefined && (!prevWorkspace || !samePath(prevWorkspace, nextWorkspace))) {
+    // Switching workspace via env should not inherit assets or approval rules tied to the old workspace.
+    if (
+      readValue(env, 'BS_ASSETS') === undefined &&
+      prevWorkspace &&
+      prevAssets &&
+      isInside(prevWorkspace, prevAssets)
+    ) {
+      next.assets = ''
+    }
+    next.agentAllow = {}
+  }
+
   const patchlineRaw = readValue(env, 'BS_PATCHLINE')
   if (patchlineRaw !== undefined) {
     const parsed = HytalePatchlineSchema.safeParse(patchlineRaw)

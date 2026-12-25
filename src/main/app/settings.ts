@@ -10,7 +10,7 @@ import {
   type Settings
 } from '@shared/api'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
-import { applyDevEnvSettings } from './dev-env'
+import { applyDevEnvSettings, devResourcesDir, readDevBaseSettings } from './dev-env'
 import { resolveLocations, runtimeEnv } from './locations'
 import { writeAtomic } from '../workspace/paths'
 import { projectPatchline } from '../workspace/projects'
@@ -56,6 +56,12 @@ const EMPTY: Settings = {
   shortcuts: {}
 }
 let current: Settings | undefined
+let devBaseUserData = ''
+
+/** Development-only default userData captured before `BS_USER_DATA` redirects it. */
+export function setDevBaseUserData(dir: string): void {
+  devBaseUserData = dir
+}
 
 function backupCorruptSettings(settingsPath: string): void {
   try {
@@ -82,6 +88,8 @@ export function getSettings(): Settings {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
         if (e instanceof SyntaxError) backupCorruptSettings(settingsPath)
         else throw e
+      } else if (!app.isPackaged && devBaseUserData) {
+        raw = { ...EMPTY, ...readDevBaseSettings(devBaseUserData, app.getPath('userData')) }
       }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)
@@ -170,7 +178,9 @@ export function resolved(s = getSettings(), patchline: HytalePatchline = s.patch
       modsDir: s.exportModsDir ? '' : detectedModsDir(home, patchline),
       resources: app.isPackaged
         ? join(process.resourcesPath, 'engine')
-        : join(app.getAppPath(), 'out/runtime/engine/resources'),
+        : process.env['VITEST']
+          ? join(app.getAppPath(), 'out/runtime/engine/resources')
+          : devResourcesDir(app.getAppPath()),
       runtime: join(app.getPath('userData'), 'runtime', 'current'),
       cache: join(app.getPath('userData'), 'cache'),
       claude: s.claude ? '' : detectedClaude()

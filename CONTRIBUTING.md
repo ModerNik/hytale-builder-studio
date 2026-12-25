@@ -19,15 +19,15 @@ npm install
 npm run dev
 ```
 
-To run the app against a clean profile without touching your own settings:
+To run the app against an isolated profile without modifying your saved settings (inheriting your installed app settings and local `.env*` from the repo or primary git worktree so the engine and Hytale paths work out of the box):
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-Delete `out/test-profile` when you are done. Keep temporary build outputs and test profiles under `out/` (which is gitignored).
+To test a genuinely unconfigured first-run state instead, add `$env:BS_CLEAN_PROFILE = '1'`. Delete `out/test-profile` when you are done, and keep temporary build outputs and test profiles under `out/` (which is gitignored).
 
-To pre-populate setup paths and settings automatically in development, copy `.env.example` to `.env` (gitignored) and set the `BS_*` variables you need. These files are read only in development and never bundled into releases.
+To override setup paths or settings in development (for example, pointing `BS_WORKSPACE` at a dedicated dev copy), copy `.env.example` to `.env` (gitignored) in the primary checkout or worktree and set only the `BS_*` variables you need. These files are read only in development and never bundled into releases.
 
 ## Architecture and UI rules
 

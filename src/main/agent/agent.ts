@@ -34,6 +34,7 @@ import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
+import { targetInstruction } from './ask-queue'
 import { sliceHistoryMessages } from './history-page'
 import { CAPABILITIES } from '@shared/api'
 import { claudeEvents } from './claude-events'
@@ -457,11 +458,7 @@ export class AgentService {
           systemPrompt: {
             type: 'preset',
             preset: 'claude_code',
-            append:
-              resources.instructions +
-              (s.patchline
-                ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
-                : '')
+            append: resources.instructions + targetInstruction(a.build, s.patchline)
           },
           agents: {
             'render-critic': {

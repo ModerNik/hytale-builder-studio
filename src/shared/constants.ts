@@ -141,6 +141,9 @@ export const DEFAULT_LINTER_SETTINGS: LinterSettings = {
   enabled: true,
   rules: { ...DEFAULT_LINT_RULES }
 }
-export const MAX_JOBS = 30 // jobs main and the renderer keep, newest first
+export const MAX_JOBS = 30 // finished jobs main and the renderer keep, newest first
+/** Trims a newest-first job list; a running job is never dropped, however many builds run at once. */
+export const recentJobs = <J extends { state: string }>(jobs: J[]): J[] =>
+  jobs.filter((job, i) => i < MAX_JOBS || job.state === 'running')
 export const MAX_JOB_LOG = 5000 // lines a job keeps: the tail, where a failure's traceback is
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const

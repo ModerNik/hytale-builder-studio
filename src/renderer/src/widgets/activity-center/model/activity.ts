@@ -113,11 +113,14 @@ export interface LaneActivitySource {
 export interface ActivitySourcesInput {
   jobs: readonly Job[]
   threads: Record<string, ThreadActivitySource>
-  variants: {
-    build: string | null
-    lanes: Record<string, LaneActivitySource>
-    round?: { part: string; brief: string; tries?: Record<string, string> }
-  }
+  /** By build. */
+  variants: Record<
+    string,
+    {
+      lanes: Record<string, LaneActivitySource>
+      round?: { part: string; brief: string; tries?: Record<string, string> }
+    }
+  >
   renderExports: readonly RenderExportItem[]
   reviews: Record<string, Pick<Draft, 'requestId' | 'requestedAt' | 'question'>>
   runtime: RuntimeActivityState
@@ -388,14 +391,13 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
   }
 
   // 3. Variant lanes & lane approvals
-  if (input.variants.build) {
-    const vBuild = input.variants.build
-    const partLabel = input.variants.round?.part ? ` · ${input.variants.round.part}` : ''
-    for (const [lane, laneData] of Object.entries(input.variants.lanes)) {
+  for (const [vBuild, { lanes, round }] of Object.entries(input.variants)) {
+    const partLabel = round?.part ? ` · ${round.part}` : ''
+    for (const [lane, laneData] of Object.entries(lanes)) {
       const asks = laneData.asks
       const live = isAgentBusy(laneData.state)
       const title = `Variant ${lane}${partLabel}`
-      const direction = input.variants.round?.tries?.[lane]?.trim()
+      const direction = round?.tries?.[lane]?.trim()
 
       if (asks.length > 0) {
         approvalCount += asks.length

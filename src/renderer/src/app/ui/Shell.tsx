@@ -129,16 +129,14 @@ export function Shell(): ReactElement {
   const needsYou = Object.values(threads).reduce((n, t) => n + t.asks.length, 0)
   const drafts = useReview((s) => s.drafts)
   const reviewAsked = !!current && !!drafts[current]?.requestId
-  const variantBuild = useVariants((s) => s.build)
-  const variantLanes = useVariants((s) => s.lanes)
-  const lanesAsking =
-    variantBuild === current
-      ? Object.values(variantLanes).filter((l) => l.asks.length > 0).length
-      : 0
+  const variants = useVariants((s) => s.builds)
+  const lanesAsking = Object.values((current && variants[current]?.lanes) || {}).filter(
+    (l) => l.asks.length > 0
+  ).length
   const pendingApprovals = totalPendingApprovals({
     activeThreadId,
     threads,
-    variants: { build: variantBuild, lanes: variantLanes },
+    variants,
     reviews: drafts
   })
   const activityCounts = useActivityCounts(current)
@@ -157,7 +155,7 @@ export function Shell(): ReactElement {
       {
         activeThreadId: agentState.active,
         threads: agentState.threads,
-        variants: variantState,
+        variants: variantState.builds,
         reviews: reviewState.drafts
       },
       current

@@ -90,8 +90,11 @@ cards with their own steps nested inside.
 
 ### Threads and sessions
 
-- Several **threads** can work at once, on the same or different builds; up to 4 hold a live session,
-  and a new one closes the oldest idle thread. A warning appears when two threads work on the same
+- Any number of **threads** can work at once, on the same or different builds. Create, open and draft
+  other builds while they run; when a build you don't have open wants to show a version or needs a
+  review, a notification offers to open it. Your AI plan's limits still apply.
+- Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
+  write to it. A warning appears when two threads work on the same
   build, since their edits can collide.
 - The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the

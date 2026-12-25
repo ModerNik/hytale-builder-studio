@@ -69,6 +69,7 @@ const state = {
   win: null as BrowserWindow | null,
   appState: null as AppState | null,
   workspaceBusy: false,
+  buildOperations: 0,
   preparing: undefined as Promise<void> | undefined,
   preparation: undefined as AbortController | undefined
 }
@@ -106,7 +107,6 @@ function bridgeFor(method: string, patchline?: HytalePatchline): PythonBridge {
       versionBridges.delete(id)
     }
   }
-  if (versionBridges.size >= 4) throw new Error('Wait for a Hytale patchline worker to finish')
   const worker = new PythonBridge(parts, () => resolved(getSettings(), patchline))
   versionBridges.set(key, worker)
   return worker
@@ -227,21 +227,24 @@ const agent = new ProviderAgent(
   (url) => shell.openExternal(url)
 )
 const variants = new VariantService(
-  (lane, provider, emit) => agent.lane(lane, provider, emit),
+  (build, lane, provider, emit) => agent.lane(build, lane, provider, emit),
   () => agent.selected,
   streamed,
   () => getSettings().variantCap
 )
 
-const servicesIdle = (action = 'changing locations'): void => {
+const servicesIdle = (): void => {
   workspaceReady()
+  if (state.buildOperations) throw new Error('Wait for the build change in progress to finish')
   if (
     jobs.list().some((j) => j.state === 'running') ||
     agent.busy() ||
-    Object.values(variants.state()).some((a) => a.status !== 'off') ||
+    variants.state().some((v) => v.data.status !== 'off') ||
     reviews.list().length
   )
-    throw new Error(`Close agent and variant sessions and finish jobs/reviews before ${action}`)
+    throw new Error(
+      'Close agent and variant sessions and finish jobs/reviews before changing locations'
+    )
 }
 const workspaceReady = (): void => {
   if (state.workspaceBusy)
@@ -266,10 +269,11 @@ const schematicImports = new SchematicImports({
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
 })
-const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
-  servicesIdle(closeAgents ? undefined : 'importing a prefab')
+/** Moves or replaces the whole workspace, so nothing else may run. Work on one build uses buildOperation. */
+const workspaceOperation = async <T>(fn: () => Promise<T>): Promise<T> => {
+  servicesIdle()
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
-  if (closeAgents) agent.closeAll() // idle threads end; their sessions stay resumable
+  agent.closeAll() // idle threads end; their sessions stay resumable
   state.workspaceBusy = true
   try {
     await projects.dispose()
@@ -282,6 +286,25 @@ const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): 
       state.workspaceBusy = false
       broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
     }
+  }
+}
+let buildQueue: Promise<unknown> = Promise.resolve()
+/** Creates or changes one build while the others keep working. Queued: names, folders and Git setup are shared. */
+const buildOperation = async <T>(fn: () => Promise<T>): Promise<T> => {
+  workspaceReady()
+  if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
+  const { workspace } = resolved()
+  const watched = existsSync(join(workspace, 'builds'))
+  state.buildOperations++
+  const run = buildQueue.then(fn)
+  buildQueue = run.catch(() => {})
+  try {
+    return await run
+  } finally {
+    state.buildOperations--
+    // the watcher starts only once builds/ exists
+    if (!watched) await projects.watch(workspace)
+    broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
   }
 }
 const source = packagedSource(
@@ -459,9 +482,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   )
   if (
     programChanged &&
-    (agent.busy() ||
-      Object.values(variants.state()).some((a) => a.status !== 'off') ||
-      reviews.list().length)
+    (agent.busy() || variants.state().some((v) => v.data.status !== 'off') || reviews.list().length)
   )
     throw new Error(
       'Stop the agent, close variants and finish reviews/login before changing provider programs.'
@@ -495,6 +516,16 @@ const idle = (build: string): void => {
   if (jobs.list().some((j) => j.state === 'running' && j.spec.build === build))
     throw new Error(`a job is running on ${build}`)
 }
+/** Nothing works on this build; other builds don't matter. */
+const buildIdle = (build: string): void => {
+  idle(build)
+  if (
+    agent.busyOn(build) ||
+    variants.busy(build) ||
+    reviews.list().some((review) => review.build === build)
+  )
+    throw new Error(`Wait for the agent, variants and reviews on ${build} to finish`)
+}
 
 /** Everything the IPC handlers in ./ipc share: the live state, the services and the helpers that tie them. */
 const ctx = {
@@ -515,6 +546,8 @@ const ctx = {
   imports,
   schematicImports,
   workspaceOperation,
+  buildOperation,
+  buildIdle,
   source,
   runtime,
   protectedPaths,

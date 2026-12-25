@@ -1240,11 +1240,12 @@ export const PermitSchema = z.object({
 })
 export type Permit = z.infer<typeof PermitSchema>
 
+export const LaneIdSchema = z.enum(['A', 'B', 'C', 'D', 'E', 'F'])
 /** Parallel variants (main/variants.ts): one prompt per lane, each lane a session of its own. */
 export const VariantStartSchema = z.object({
   build: z.string().min(1),
   lanes: z
-    .array(z.object({ lane: z.enum(['A', 'B', 'C', 'D', 'E', 'F']), text: z.string().min(1) }))
+    .array(z.object({ lane: LaneIdSchema, text: z.string().min(1) }))
     .min(1)
     .max(6),
   from: z.uuid().nullable(), // the Agent panel's session to fork per lane; null = fresh sessions
@@ -1254,8 +1255,11 @@ export const VariantStartSchema = z.object({
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
+/** Every build drafts its own variants, so a lane letter means something only with its build. */
+export const LaneRefSchema = z.object({ build: z.string().min(1), lane: LaneIdSchema })
 /** A lane's agent event, as variant:msg / variant:state / variant:ask carry it. */
 export interface LaneEvent<T> {
+  build: string
   lane: string
   data: T
 }
@@ -1619,12 +1623,12 @@ export interface StudioApi {
   }
   variants: {
     start(v: VariantStart): Promise<void>
-    send(lane: string, text: string): Promise<void> // a follow-up to one lane
-    interrupt(lane: string): Promise<void>
-    close(): Promise<void> // ends every lane's live query
-    state(): Promise<Record<string, AgentState>>
-    pending(): Promise<{ lane: string; ask: PermissionAsk }[]>
-    permit(lane: string, p: Permit): Promise<void>
+    send(build: string, lane: string, text: string): Promise<void> // a follow-up to one lane
+    interrupt(build: string, lane: string): Promise<void>
+    close(build: string): Promise<void> // ends the live queries of the build's lanes
+    state(): Promise<LaneEvent<AgentState>[]>
+    pending(): Promise<LaneEvent<PermissionAsk>[]>
+    permit(build: string, lane: string, p: Permit): Promise<void>
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void

@@ -1,13 +1,7 @@
 // JobService: one Python subprocess per build job (builds clash in one interpreter), events parsed from stdout.
 import { spawn, type ChildProcess } from 'child_process'
-import {
-  MAX_JOB_LOG,
-  MAX_JOBS,
-  type Job,
-  type JobSpec,
-  type JobUpdate,
-  type Settings
-} from '@shared/api'
+import { MAX_JOB_LOG, type Job, type JobSpec, type JobUpdate, type Settings } from '@shared/api'
+import { recentJobs } from '@shared/constants'
 import { lineSplitter, parseEvent } from '@shared/events'
 import { pythonEnv, resolved } from '../app/settings'
 import { killTree } from '../app/process'
@@ -61,7 +55,7 @@ export class JobService {
       events: [],
       log: []
     }
-    this.jobs = [job, ...this.jobs].slice(0, MAX_JOBS)
+    this.jobs = recentJobs([job, ...this.jobs])
     this.send({ id: job.id, kind: 'start', job })
 
     let lines: string[] = []

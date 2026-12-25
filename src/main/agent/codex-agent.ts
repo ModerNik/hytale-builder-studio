@@ -22,6 +22,7 @@ import {
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
 import { agentResources } from './agent-resources'
+import { targetInstruction } from './ask-queue'
 import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
   codexArgs,
@@ -353,7 +354,7 @@ export class CodexAgent {
       if (!live) {
         this.abort.abort()
         this.abort = new AbortController()
-        const options = this.threadOptions(a.mode, a.model, s)
+        const options = this.threadOptions(a.build, a.mode, a.model, s)
         const result = await rpc.request<ThreadResult>(
           a.resume ? 'thread/resume' : 'thread/start',
           a.resume
@@ -439,6 +440,7 @@ export class CodexAgent {
 
   /** thread/start and thread/resume settings; disabled MCP servers are switched off in its config. */
   private threadOptions(
+    build: string,
     mode: AgentMode | undefined,
     model: string | null,
     s = this.d.settings()
@@ -457,9 +459,7 @@ export class CodexAgent {
       ),
       developerInstructions:
         agentResources(s).instructions +
-        (s.patchline
-          ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
-          : '') +
+        targetInstruction(build, s.patchline) +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
@@ -1006,7 +1006,7 @@ export class CodexAgent {
     try {
       const rpc = await this.ready(s)
       const result = await rpc.request<ThreadResult>('thread/resume', {
-        ...this.threadOptions(mode, model, s),
+        ...this.threadOptions(build, mode, model, s),
         threadId: sessionId
       })
       if (epoch !== this.epoch) throw new Error('Agent start canceled')

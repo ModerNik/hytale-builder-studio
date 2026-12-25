@@ -34,7 +34,8 @@ export class AskQueue {
   }
 }
 
-export const targetInstruction = (version?: string): string =>
-  version
-    ? `\nThis build targets Hytale (${version} patchline). Use its block catalog, rotations and prefab formats.\n`
-    : ''
+export const targetInstruction = (build: string, version?: string): string =>
+  `\nThis conversation belongs to builds/${build}. Agents may be working on other builds in this workspace right now, and the user may have another one open: work only on builds/${build} unless the user names another build, whatever status says is open. Never run Git commands that touch the whole workspace (stash, reset, checkout, clean, add -A); limit them to builds/${build}.\n` +
+  (version
+    ? `This build targets Hytale (${version} patchline). Use its block catalog, rotations and prefab formats.\n`
+    : '')

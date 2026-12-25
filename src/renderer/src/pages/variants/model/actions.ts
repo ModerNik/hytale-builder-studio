@@ -1,7 +1,7 @@
 // What the Variants screen does: the agent models, starting a round, and each lane's send, stop and permit.
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { AgentMode, Provider, Ref } from '@shared/api'
+import type { AgentMode, Permit, Provider, Ref } from '@shared/api'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { studio } from '@/shared/api/studio'
 import { requestAgentPrefs, useAgent } from '@/features/agent-chat/model/agent'
@@ -52,7 +52,7 @@ export function useStartVariants(
     let began = false
     try {
       const { model, effort, speed } = await requestAgentPrefs(provider)
-      await studio.variants.close()
+      await studio.variants.close(build)
       if (useAgent.getState().primary.provider !== provider)
         throw new Error('The provider changed. Start variants again.')
       begin(build, prompts, { part, brief: brief.trim(), forked: fork && !!forkable, tries })
@@ -68,7 +68,7 @@ export function useStartVariants(
         mode
       })
     } catch (e) {
-      if (began) for (const l of letters) addError(l, e)
+      if (began) for (const l of letters) addError(build, l, e)
       else toast.error('Couldn’t start variants. ' + errorMessage(e))
     } finally {
       setStarting(false)
@@ -77,12 +77,12 @@ export function useStartVariants(
   return { starting, start }
 }
 
-export const sendToLane = (lane: string, t: string): void => {
-  addUser(lane, t)
-  studio.variants.send(lane, t).catch((e) => addError(lane, e))
+export const sendToLane = (build: string, lane: string, t: string): void => {
+  addUser(build, lane, t)
+  studio.variants.send(build, lane, t).catch((e) => addError(build, lane, e))
 }
 
-export const stopLane = (lane: string): void => void stopVariantLane(lane)
+export const stopLane = (build: string, lane: string): void => void stopVariantLane(build, lane)
 
-export const permitLane = (lane: string, p: Parameters<typeof studio.variants.permit>[1]): void =>
-  void studio.variants.permit(lane, p).catch((e) => toast.error(String(e)))
+export const permitLane = (build: string, lane: string, p: Permit): void =>
+  void studio.variants.permit(build, lane, p).catch((e) => toast.error(String(e)))

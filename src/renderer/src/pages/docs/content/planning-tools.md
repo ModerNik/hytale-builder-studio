@@ -48,7 +48,8 @@ Works with Claude, Codex or Ollama, on the provider picked in Settings, not with
   whatever the prompt says.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
-- **Settings → Providers → Variants drafted at once** sets how many run at once (2–6, default 3).
+- **Settings → Providers → Variants drafted at once** sets how many run at once for each build
+  (2–6, default 3). Several builds can draft variants at the same time.
   More is faster but uses more of your plan; the meter adds up their cost.
 
 Why not a Git worktree per lane: an editable engine install would ignore its edits, it would miss

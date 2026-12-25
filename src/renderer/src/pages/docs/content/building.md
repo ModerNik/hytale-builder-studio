@@ -174,7 +174,8 @@ Parts are the named `c.op` blocks in `build.py` that built the version, read fro
   loading and meshing. Generated overlays are cached in `out/.parts/<stem>/`; selection files keep
   their original coordinates while omitting empty space outside their bounds.
 - **Ask agent** puts the selection, with its bounding boxes and code lines, into the assistant's input
-  as a chip that is sent with the next message.
+  as a chip that is sent with the next message. Over the 3D view, the **N selected** count does the
+  same: hover it and click **Attach to chat**.
 
 #### Checks
 

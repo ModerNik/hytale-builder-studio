@@ -118,6 +118,7 @@ export function WorkspaceCanvas({
             isolate={isolate}
             onIsolate={setIsolate}
             selected={selected}
+            onAttach={() => announce('Attached to chat')}
             onClear={() => setSelected(0)}
           />
           <ClipHeightControl value={clip} min={0} max={7} onChange={setClip} />

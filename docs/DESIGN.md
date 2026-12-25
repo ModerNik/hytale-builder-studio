@@ -497,7 +497,7 @@ Short specs for the kit and screen parts. Sizes are the density tokens unless st
 
   ### Parts selection and generation
   - Parts selection is automatic: a 15% primary-color fill and a thin visible silhouette, without glow or hidden edges. Block textures remain readable. Clearing selection removes the mask; Isolate keeps the selected geometry and its mask.
-  - The Parts toolbar contains Color by, Isolate (`Shift+I`), the selection count and Clear. There is no Highlight toggle.
+  - The Parts toolbar contains Color by, Isolate (`Shift+I`), the selection count and Clear. There is no Highlight toggle. The count is a button: on hover or keyboard focus it reads **Attach to chat**, at the same width, and a click puts the selected parts on the chat input as a chip and opens the chat.
   - Generation uses a compact neutral viewer overlay in the existing toolbar status position: a plain stage label and the shared Progress bar. Percentages describe the current measurable stage, not an estimated overall duration. Reading, saving and waiting are indeterminate. It remains visible until the replacement mesh is ready.
   - Progress has an accessible name and polite stage announcements; reduced motion follows the shared Progress component. Changes do not block camera or selection controls.
 

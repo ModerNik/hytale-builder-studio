@@ -18,6 +18,7 @@ export function PartsToolbar({
   isolate,
   onIsolate,
   selected,
+  onAttach,
   onClear,
   className
 }: {
@@ -26,6 +27,8 @@ export function PartsToolbar({
   isolate: boolean
   onIsolate: (on: boolean) => void
   selected: number
+  /** Put the selected parts on the chat input. */
+  onAttach: () => void
   onClear: () => void
   className?: string
 }): ReactElement {
@@ -74,9 +77,21 @@ export function PartsToolbar({
       {!none && (
         <>
           <ViewerToolbarSeparator />
-          <span className="px-1.5 text-sm text-fg-secondary tabular-nums" aria-live="polite">
-            {selected} selected
-          </span>
+          {/* both labels share one grid cell, so the swap never changes the toolbar's width */}
+          <Toolbar.Button
+            onClick={onAttach}
+            className={cn(viewerToolButton, 'group/attach grid text-sm *:[grid-area:1/1]')}
+          >
+            <span
+              className="tabular-nums group-hover/attach:opacity-0 group-focus-visible/attach:opacity-0"
+              aria-live="polite"
+            >
+              {selected} selected
+            </span>{' '}
+            <span className="opacity-0 group-hover/attach:opacity-100 group-focus-visible/attach:opacity-100">
+              Attach to chat
+            </span>
+          </Toolbar.Button>
           <Tip side="bottom" label="Clear the selection">
             <Toolbar.Button
               aria-label="Clear the selection"

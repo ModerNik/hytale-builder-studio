@@ -229,6 +229,25 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
   await expect(agent.fork('source', 'tower', 'missing')).rejects.toThrow(/no longer/)
 })
 
+it('tags a new session before its first turn ends, so a crash cannot hide the thread', async () => {
+  const agent = planner()
+  sdk.tag.mockReset()
+  sdk.tag.mockRejectedValueOnce(new Error('Session not found')).mockResolvedValue(undefined)
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const reply = { type: 'assistant', message: { content: [{ type: 'text', text: 'Reading' }] } }
+  sdk.messages.push({ type: 'system', subtype: 'init', session_id: 'new' }, reply, reply)
+  try {
+    await agent.send(turn)
+    await vi.waitFor(() => expect(sdk.messages).toEqual([]))
+    await vi.waitFor(() => expect(sdk.tag).toHaveBeenCalledTimes(2)) // the failed one is retried once
+    expect(sdk.tag).toHaveBeenLastCalledWith('new', 'tower', { dir: 'workspace' })
+    expect(agent.state.status).toBe('running')
+  } finally {
+    logged.mockRestore()
+    agent.close()
+  }
+})
+
 it('runs only on the account signed in to Claude Code', async () => {
   const agent = planner()
   const ambient = {

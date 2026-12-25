@@ -560,16 +560,6 @@ export class AgentService {
               reasoning: null
             }
           })
-          const id = this.state.sessionId
-          if (!this.tagged && id) {
-            this.tagged = true
-            // lanes get their own tag, so the Agent panel's session list stays the build's main line
-            await (
-              await sdk()
-            )
-              .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
-              .catch((e) => console.error(`tagSession: ${e}`))
-          }
           const u = await q.getContextUsage({ detail: 'summary' }).catch(() => null)
           if (u && q === this.q)
             this.set({
@@ -578,6 +568,20 @@ export class AgentService {
                 max: u.maxTokens,
                 categories: u.categories?.filter((c) => c.kind === 'used')
               }
+            })
+        }
+        const id = this.state.sessionId
+        if (q === this.q && !this.tagged && id && m.type !== 'stream_event') {
+          this.tagged = true
+          // at the start of the first turn: the session list needs the tag, and a crash mid-turn would hide the thread.
+          // lanes get their own tag, so the Agent panel's session list stays the build's main line
+          await (
+            await sdk()
+          )
+            .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
+            .catch((e) => {
+              console.error(`tagSession: ${e}`)
+              if (q === this.q) this.tagged = false // the next message tries again
             })
         }
       }

@@ -109,7 +109,8 @@ export class ProviderAgent {
         if (!thread && provider !== this.selected) return
         if (thread && ch === 'agent:state') {
           const state = data as AgentState
-          if (state.status === 'off' && wasWorking) this.checkpoints.cancel(thread)
+          // a turn that ended normally has already finished its capture
+          if (wasWorking && !working(state)) this.checkpoints.cancel(thread)
           wasWorking = working(state)
         }
         const out =
@@ -124,7 +125,12 @@ export class ProviderAgent {
         this.d.emit(ch, { thread, data: out })
       },
       null,
-      thread ? (session, turn) => this.checkpoints.finish(thread, session, turn) : undefined
+      thread
+        ? async (session, turn, more) => {
+            await this.checkpoints.finish(thread, session, turn)
+            if (more && service.state.build) await this.capture(thread, service.state.build)
+          }
+        : undefined
     )
     return service
   }
@@ -228,6 +234,16 @@ export class ProviderAgent {
       this.close(thread)
       s = undefined
     }
+    if (s && a.steer && working(s.state)) {
+      if (isCompact) throw new Error('Wait for the current turn to finish before compacting.')
+      try {
+        await s.steer({ ...a, steer: a.steer })
+        return undefined
+      } catch (e) {
+        // the turn ended first: the message starts the next one
+        if (s.state.status !== 'idle') throw e
+      }
+    }
     if (s && working(s.state)) {
       if (s instanceof AgentService) {
         this.checkpoints.invalidate(
@@ -242,18 +258,22 @@ export class ProviderAgent {
     s ??= this.create(a.provider, thread)
     this.threads.delete(thread)
     this.threads.set(thread, s)
-    if (capabilities.checkpoints && !isCompact) {
-      const isolated = ![...this.threads].some(
-        ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
-      )
-      await this.checkpoints.start(thread, this.d.settings().workspace, a.build, isolated)
-    }
+    if (capabilities.checkpoints && !isCompact) await this.capture(thread, a.build)
+    if (a.steer)
+      this.d.emit('agent:msg', { thread, data: { type: 'steer', id: a.steer, state: 'turn' } })
     try {
       return await s.send(a)
     } catch (e) {
       this.checkpoints.cancel(thread)
       throw e
     }
+  }
+  /** Records the build's files before a turn. */
+  private capture(thread: string, build: string): Promise<void> {
+    const isolated = ![...this.threads].some(
+      ([id, t]) => id !== thread && t.state.build === build && working(t.state)
+    )
+    return this.checkpoints.start(thread, this.d.settings().workspace, build, isolated)
   }
   private makeRoom(): void {
     const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle')

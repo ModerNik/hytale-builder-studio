@@ -139,10 +139,12 @@ function ModelPickerDemo({
 
 function LiveComposer({
   running: startRunning = false,
+  steerable = false,
   narrow = false,
   initialSuggestion = null
 }: {
   running?: boolean
+  steerable?: boolean
   narrow?: boolean
   initialSuggestion?: string | null
 }): ReactElement {
@@ -165,6 +167,7 @@ function LiveComposer({
         }}
         onStop={() => setRunning(false)}
         running={running}
+        steerable={steerable}
         commands={COMMANDS}
         onCommand={(name) => {
           setSent('/' + name)
@@ -383,6 +386,13 @@ export default function AgentComposer(): ReactElement {
           </Cell>
           <Cell label="Running: Stop instead of Send" surface="none" className="overflow-hidden">
             <LiveComposer running />
+          </Cell>
+          <Cell
+            label="Running, steerable: Steer joins Stop once there is text"
+            surface="none"
+            className="overflow-hidden"
+          >
+            <LiveComposer running steerable />
           </Cell>
           <Cell
             label="Ghost-text suggestion (Tab edits, Enter sends, Esc dismisses)"

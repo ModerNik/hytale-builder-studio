@@ -771,6 +771,46 @@ it('pages older history via historyPage, prepends without duplicates, and clears
   delete (studio.agent as { historyPage?: unknown }).historyPage
 })
 
+it('keeps a steer waiting until the agent reads it, drops it or answers it as a new turn', async () => {
+  const { a, d, active } = await boot()
+  await a.send('build a keep')
+  const thread = active().id
+  const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+  state.onState({ thread, data: running })
+  state.api.send.mockResolvedValue(undefined)
+  const steer = async (text: string): Promise<string> => {
+    await a.send(text)
+    const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+    return sent.steer
+  }
+  await a.send('/compact', { command: true })
+  const read = await steer('use spruce')
+  const dropped = await steer('add a window')
+  const turn = await steer('and a door')
+  expect(active().compacting).toBe(true)
+  expect(active().steers?.map((i) => i.text)).toEqual(['use spruce', 'add a window', 'and a door'])
+  expect(active().items).toHaveLength(1)
+
+  state.onMsg({ thread, data: { type: 'steer', id: read, state: 'read' } })
+  state.onMsg({ thread, data: { type: 'steer', id: dropped, state: 'dropped' } })
+  state.onMsg({ thread, data: { type: 'steer', id: turn, state: 'turn', point: turn } })
+  expect(active().steers).toEqual([])
+  expect(active().items.slice(1)).toMatchObject([
+    { text: 'use spruce', steer: 'read' },
+    { text: 'add a window', steer: 'dropped' },
+    { text: 'and a door', point: turn }
+  ])
+  expect(active().items.at(-1)).not.toHaveProperty('steer')
+  expect(active().compacting).toBe(false) // the turn it opened is an ordinary one
+
+  // a refused steer returns to the composer
+  d.changeDraft(active(), { text: 'use $castle' })
+  state.api.send.mockRejectedValueOnce(new Error('Skills start with a new turn.'))
+  await d.submitDraft(active(), () => a.send('use $castle'))
+  expect(active().steers).toEqual([])
+  expect(d.getDraft(thread)?.text).toBe('use $castle')
+})
+
 it('captures build tool artifacts via indexed lookup on live tool-result and deduplicates older pages after live streaming', async () => {
   const { a, active } = await boot()
   const { useTurnArtifacts, threadArtifactScope } = await import('./turn-artifacts')

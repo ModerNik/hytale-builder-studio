@@ -21,6 +21,7 @@ describe('turn footer', () => {
   it('gives one footer per turn', () => {
     const user: Item = { kind: 'user', id: 'u', text: 'hi' }
     expect(endsTurn(user, false)).toBe(true)
+    expect(endsTurn({ ...user, steer: 'read' }, true)).toBe(false)
     expect(endsTurn(undefined, false)).toBe(true)
     expect(endsTurn(undefined, true)).toBe(false)
     expect(endsTurn(note('done in 3 s · 1 turns'), false)).toBe(false)

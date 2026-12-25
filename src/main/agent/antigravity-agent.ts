@@ -90,6 +90,7 @@ export class AntigravityAgent {
   private abort = new AbortController()
   private messages: AgentMsg[] = []
   private textId: string = randomUUID()
+  private prompts = 0 // unanswered ones: the turn's own and its steers
   private indexPath: string
   constructor(
     private d: AgentDeps,
@@ -301,6 +302,67 @@ export class AntigravityAgent {
       })
     }
   }
+  private content(a: AgentSend, workspace: string): Record<string, unknown>[] {
+    const { images, files } = splitAttachments(a.attachments ?? [])
+    for (const file of files) toolPath(workspace, file)
+    return [
+      { type: 'text', text: a.text + filesText(files) },
+      ...images.map((f) => ({
+        type: 'image',
+        mimeType: imageType(f),
+        data: readFileSync(toolPath(workspace, f)).toString('base64')
+      }))
+    ]
+  }
+  /** Antigravity moves its running turn on to a prompt sent meanwhile, so the last answer ends the turn. */
+  private prompt(rpc: StdioRpc, prompt: Record<string, unknown>[]): void {
+    this.prompts++
+    void rpc
+      .request<{ stopReason: string }>('session/prompt', {
+        sessionId: this.state.sessionId,
+        prompt
+      })
+      .then(({ stopReason }) => {
+        if (this.rpc !== rpc || --this.prompts > 0) return
+        this.abort.abort()
+        const error =
+          stopReason === 'end_turn' || stopReason === 'cancelled'
+            ? null
+            : 'Antigravity stopped: ' + stopReason
+        this.emit({
+          type: 'turn-end',
+          id: randomUUID(),
+          text: error ?? (stopReason === 'cancelled' ? 'Stopped' : stopReason),
+          error: !!error
+        })
+        this.save()
+        this.set({ status: 'idle', error })
+      })
+      .catch((e) => {
+        if (this.rpc === rpc) this.fail(e)
+      })
+  }
+  /** Adds a message to the running turn. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const rpc = this.rpc
+    if (!rpc || this.state.status !== 'running' || this.abort.signal.aborted)
+      throw new Error('No turn is running.')
+    if (this.asks.pending().length)
+      throw new Error('Answer the open request first, then send again.')
+    const content = this.content(a, this.d.settings().workspace)
+    this.messages.push({
+      type: 'user',
+      id: a.steer,
+      text: a.text,
+      timestamp: Date.now(),
+      steer: true
+    })
+    this.save()
+    this.textId = randomUUID()
+    this.prompt(rpc, content)
+    // ACP does not report when the agent reads it
+    this.d.emit('agent:msg', { type: 'steer', id: a.steer, state: 'read' })
+  }
   async send(a: AgentSend): Promise<undefined> {
     if (this.state.status === 'starting' || this.state.status === 'running')
       throw new Error('Wait for Antigravity to finish.')
@@ -312,16 +374,7 @@ export class AntigravityAgent {
     )
       throw new Error('Select the Antigravity workspace first.')
     if (a.resume) this.owned(a.resume.id, a.build)
-    const { images, files } = splitAttachments(a.attachments ?? [])
-    for (const file of files) toolPath(s.workspace, file)
-    const prompt = [
-      { type: 'text', text: a.text + filesText(files) },
-      ...images.map((f) => ({
-        type: 'image',
-        mimeType: imageType(f),
-        data: readFileSync(toolPath(s.workspace, f)).toString('base64')
-      }))
-    ]
+    const content = this.content(a, s.workspace)
     if (this.state.build !== a.build || this.state.sessionId !== a.resume?.id) this.close()
     const fresh = !this.rpc
     const rpc = (this.rpc ??= this.connect(s, true))
@@ -356,30 +409,7 @@ export class AntigravityAgent {
       this.save()
       this.textId = randomUUID()
       this.set({ status: 'running' })
-      void rpc
-        .request<{ stopReason: string }>('session/prompt', {
-          sessionId: this.state.sessionId,
-          prompt
-        })
-        .then(({ stopReason }) => {
-          if (this.rpc !== rpc) return
-          this.abort.abort()
-          const error =
-            stopReason === 'end_turn' || stopReason === 'cancelled'
-              ? null
-              : 'Antigravity stopped: ' + stopReason
-          this.emit({
-            type: 'turn-end',
-            id: randomUUID(),
-            text: error ?? (stopReason === 'cancelled' ? 'Stopped' : stopReason),
-            error: !!error
-          })
-          this.save()
-          this.set({ status: 'idle', error })
-        })
-        .catch((e) => {
-          if (this.rpc === rpc) this.fail(e)
-        })
+      this.prompt(rpc, content)
     } catch (e) {
       if (this.rpc === rpc) this.fail(e)
       throw e
@@ -403,6 +433,7 @@ export class AntigravityAgent {
     this.abort.abort()
     this.rpc?.close()
     this.rpc = undefined
+    this.prompts = 0
     this.set(offState('antigravity'))
   }
   async interrupt(): Promise<void> {

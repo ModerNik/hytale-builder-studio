@@ -15,5 +15,8 @@ export function turnFooterLabel(item: Item | undefined): string | undefined {
 /** The last reply before the user speaks again: it carries the turn's Copy and time itself. */
 export function endsTurn(next: Item | undefined, working: boolean): boolean {
   if (!next) return !working
-  return next.kind === 'user' || (next.kind === 'note' && turnFooterLabel(next) === undefined)
+  return (
+    (next.kind === 'user' && !next.steer) ||
+    (next.kind === 'note' && turnFooterLabel(next) === undefined)
+  )
 }

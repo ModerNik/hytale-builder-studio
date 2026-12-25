@@ -35,7 +35,11 @@ import {
 } from '@/shared/ui/primitives/dialog'
 import { Input } from '@/shared/ui/primitives/input'
 import { Transcript as KitTranscript } from '@/features/agent-chat/ui/Transcript'
-import { SystemNote, type MessageBubbleEditState } from '@/features/agent-chat/ui/Messages'
+import {
+  MessageBubble,
+  SystemNote,
+  type MessageBubbleEditState
+} from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild, useShow } from '@/entities/build/model/builds'
@@ -371,6 +375,7 @@ function ActiveTranscript({
   const engine = !!useAvailability().data?.features.engine.ok
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
+  const steers = useThread((t) => t.steers)
   const asks = useThread((t) => t.asks)
   const hasOlderHistory = useThread((t) => !!t.hasOlderHistory)
   const loadingOlderHistory = useThread((t) => !!t.loadingOlderHistory)
@@ -427,7 +432,7 @@ function ActiveTranscript({
     await forkThread(ref, build, item.point).finally(() => setForking(false))
   }
 
-  const last = items.findLast((i) => i.kind === 'user')
+  const last = items.findLast((i) => i.kind === 'user' && !i.steer)
   return (
     <Transcript
       owner={{ id, build, state, session }}
@@ -506,6 +511,16 @@ function ActiveTranscript({
         )
       }
     >
+      {steers?.map((s) => (
+        <MessageBubble
+          key={s.id}
+          steer="waiting"
+          timestamp={s.timestamp}
+          attachments={s.attachments?.map((path) => ({ path, url: buildUrl(path) }))}
+        >
+          {s.text}
+        </MessageBubble>
+      ))}
       {sibling && (
         <SystemNote>
           Another thread is working on {displayName} too; their edits can collide.

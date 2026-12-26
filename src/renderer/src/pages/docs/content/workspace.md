@@ -64,7 +64,7 @@ drafts and exports use the new patchline. Existing drafts keep theirs.
 
 | File                                                         | Written by                                                                                                                      |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `DESIGN.md` `## 1. Brief (date)`                             | The **Brief** form in the Agent panel, and the assistant's `write_brief` tool                                                   |
+| `DESIGN.md` `## 1. Brief (date)`                             | The **Brief** form in the Agent panel, and the assistant's `write_brief` tool (asks before it replaces one)                     |
 | `DESIGN.md` `### Round N` gists                              | **Review → Save and send**, and the assistant's `log_round` tool (asks first)                                                   |
 | `DESIGN.md` results table                                    | **Export**, after it saves                                                                                                      |
 | `review/round_N.json`                                        | **Review**                                                                                                                      |

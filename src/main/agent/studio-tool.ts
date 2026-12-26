@@ -61,7 +61,8 @@ export interface StudioTool {
   mcpName?: string
   description: string
   shape: z.ZodRawShape
-  requiresApproval?: boolean
+  /** Asks the user first; a function decides per call. */
+  requiresApproval?: boolean | ((d: McpDeps, args: Record<string, unknown>) => Promise<boolean>)
   /** caller: the embedded thread that made the call; undefined over the companion server. */
   run(
     d: McpDeps,
@@ -76,7 +77,7 @@ export function defineTool<S extends z.ZodRawShape>(def: {
   mcpName?: string
   description: string
   shape: S
-  requiresApproval?: boolean
+  requiresApproval?: boolean | ((d: McpDeps, args: z.infer<z.ZodObject<S>>) => Promise<boolean>)
   run(
     d: McpDeps,
     args: z.infer<z.ZodObject<S>>,

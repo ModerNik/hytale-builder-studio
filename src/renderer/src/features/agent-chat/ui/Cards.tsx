@@ -34,7 +34,7 @@ export function PermissionCard({
   children?: ReactNode
   /** The Always rule, e.g. `Bash(python builds/x/build.py check)`. */
   rule?: string
-  /** Why this call asks every time: "git push", "a path outside the workspace". */
+  /** Why this call asks every time: "git push", "outside the workspace", "it downloads https://…". */
   guard?: string
   canSwitchToAuto?: boolean
   onDecide: (d: PermitDecision) => void
@@ -63,7 +63,7 @@ export function PermissionCard({
       </div>
       {children}
       {guard && (
-        <p className="flex items-start gap-1.5 text-base text-danger-text">
+        <p className="flex items-start gap-1.5 text-base wrap-anywhere text-danger-text">
           Always is off for this call: {guard}.
         </p>
       )}
@@ -72,7 +72,7 @@ export function PermissionCard({
           Allow once
         </Button>
         {canSwitchToAuto && (
-          <Tip label="Allow this, then let the assistant decide on its own; risky calls still ask">
+          <Tip label="Allow this, then run calls without asking; only an image from outside the workspace still asks">
             <Button
               size="sm"
               variant="outline"

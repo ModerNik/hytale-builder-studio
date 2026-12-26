@@ -82,7 +82,7 @@ const MODES: Record<AgentMode, Option> = {
   auto: {
     value: 'auto',
     label: 'Auto',
-    description: 'Runs every call without asking',
+    description: 'Asks only before it adds an image from outside the workspace',
     icon: <Zap aria-hidden className="size-3.5 text-warning-text" />
   },
   plan: {

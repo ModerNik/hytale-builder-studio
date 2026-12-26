@@ -833,6 +833,59 @@ describe('Codex app-server provider', () => {
     await replied(63, false)
   })
 
+  it.each([
+    ['default', true],
+    ['plan', true],
+    ['auto', false]
+  ] as const)('%s asks for a web image and to replace a brief: %s', async (mode, asks) => {
+    const t = setup()
+    const run = vi.spyOn(
+      STUDIO_TOOLS.find((s) => s.name === 'add_ref')!,
+      'run'
+    )
+    run.mockResolvedValue({ content: [{ type: 'text', text: 'added' }] })
+    cleanups.push(() => run.mockRestore())
+    const writeDesign = vi.fn(async () => undefined)
+    t.deps.tools.build = {
+      ready: async () => undefined,
+      design: {
+        readDesign: async (build: string) =>
+          build === 'tower' ? '## 1. Brief (2026-09-01)\n\nA tower.\n' : '',
+        writeDesign
+      }
+    } as never
+    await t.agent.send({ ...t.send, mode })
+    const call = async (
+      tool: string,
+      args: Record<string, unknown>,
+      id: number,
+      card: string | null
+    ): Promise<void> => {
+      t.notify('item/tool/call', { tool, arguments: { build: 'tower', ...args } }, id)
+      if (card) {
+        await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+        expect(t.agent.pending()[0].guard).toContain(card)
+        t.agent.permit({ id: `codex:${id}`, decision: 'deny' })
+      }
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success: !card }))
+      )
+    }
+    const web = 'https://example.com/a.png?q=1'
+    await call('add_ref', { image: web }, 61, asks ? web : null)
+    expect(run).toHaveBeenCalledTimes(asks ? 0 : 1)
+    await call('write_brief', { brief: 'x' }, 62, asks ? 'once' : null)
+    expect(writeDesign).toHaveBeenCalledTimes(asks ? 0 : 1)
+    // the first brief of a build replaces nothing
+    await call('write_brief', { build: 'new', brief: 'x' }, 63, null)
+
+    // from outside the workspace: every mode asks, and nothing runs before the answer
+    run.mockClear()
+    await call('add_ref', { image: '\\\\nas\\share\\a.png' }, 64, 'outside the workspace')
+    await call('add_ref', { image: 'builds\\../../a.png' }, 65, 'outside the workspace')
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('refuses every studio tool but status and the quiz in a variant lane, even in Auto', async () => {
     const t = setup('codex', 'A')
     await t.agent.send({ ...t.send, mode: 'auto' })

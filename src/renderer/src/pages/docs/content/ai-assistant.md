@@ -81,28 +81,43 @@ The assistant waits for your response even in **Auto**.
 
 ### Permission modes
 
-| Mode             | Behavior                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Manual**       | Asks before each edit and command                                                                                      |
-| **Accept edits** | Runs edits and commands without asking                                                                                 |
-| **Auto**         | Claude may ask before risky calls. Codex and Ollama run commands and edits within the sandbox without approval prompts |
-| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work           |
+| Mode             | Behavior                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Manual**       | Asks before each edit and command                                                                            |
+| **Accept edits** | Runs edits and commands without asking, except risky ones such as `git push`                                 |
+| **Auto**         | Runs edits and commands without asking. Codex and Ollama stay inside their sandbox                           |
+| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work |
 
 **Shift Tab** in the input cycles modes.
 
 ### Permission cards
 
-In **Manual** mode the assistant asks before every tool call except reads and the
-[studio tools](#studio-tools) not marked "asks first". Each ask is a card:
+A card asks you before a call runs. This is when one appears:
 
-- **Allow**: this call only.
-- **Always**: stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
+| Call                                                                                 | Manual | Accept edits | Auto | Plan |
+| ------------------------------------------------------------------------------------ | ------ | ------------ | ---- | ---- |
+| Claude: an edit, a command or another tool, except reads                             | Card   | No           | No   | Card |
+| Claude: `git push`, a delete outside `builds/*/out/` or a path outside the workspace | Card   | Card         | No   | Card |
+| Codex and Ollama: a command or edit that Codex wants approved                        | Card   | n/a          | No   | No   |
+| Codex and Ollama: a request from one of your MCP servers                             | Card   | n/a          | Card | Card |
+| A [studio tool](#studio-tools) marked "asks first"                                   | Card   | No           | No   | Card |
+| `add_ref` with the web address of an image; the card shows the full address          | Card   | Card         | No   | Card |
+| `add_ref` with an image file from outside the workspace or on a network share        | Card   | Card         | Card | Card |
+
+The other studio tools run without a card. Plans and [questions](#questions-in-chat) wait for you in every mode.
+Calls that your own Claude settings allow run without a card, except those in the second row and `add_ref`.
+Antigravity decides for itself when to ask, also for the studio tools; its requests show here as cards too.
+
+- **Allow once**: this call only.
+- **Allow and switch to Auto** (Claude only): this call, then the thread goes on in **Auto**.
+- **Always** (Claude only): stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
   `settings.json`. Bash rules match a command prefix and never a chained command (`;`, `&`, `|`, `<`,
-  `>`, backticks, `$(` or a newline end the match).
+  `>`, backticks, `$(` or a newline end the match). A rule for a studio tool covers only this build:
+  the same tool on another build asks again.
 - **Deny**.
 
-Some calls ask every time and never offer **Always**: `git push`, deletes outside `builds/*/out/`, and
-any path outside the workspace. Your own `~/.claude/settings.json` deny rules still apply. Changing
+`git push`, deletes outside `builds/*/out/`, any path outside the workspace and `add_ref` with a web address
+never offer **Always**. Your own `~/.claude/settings.json` deny rules still apply. Changing
 the workspace clears all Always rules.
 
 ### Transcript
@@ -198,9 +213,9 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `ask_questions(questions)`    | Opens a quiz in the current chat and waits for your answers                                                             |
 | `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
 | `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
-| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
+| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread (asks first if there is a brief already)                 |
 | `list_refs(build)`            | Lists the References board                                                                                              |
-| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                     |
+| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB; [may ask](#permission-cards)), a link or a note       |
 | `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
 | `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
 | `list_worlds()`               | Lists your Hytale worlds                                                                                                |
@@ -211,7 +226,7 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
 | `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
-"Asks first" means a [permission card](#permission-cards) in **Manual** mode. **Auto** and **Accept edits** run
+"Asks first" means a [permission card](#permission-cards) in **Manual** and **Plan** mode. **Auto** and **Accept edits** run
 the tool without a card.
 
 Antigravity gets its tools through the localhost companion server for

@@ -20,7 +20,12 @@ const sdk = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   source: undefined as string | undefined, // accountInfo's apiKeySource
   plan: 'pro' as string | undefined,
-  options: {} as { settings?: unknown; persistSession?: boolean; allowedTools?: string[] },
+  options: {} as {
+    settings?: unknown
+    persistSession?: boolean
+    allowedTools?: string[]
+    hooks?: { PreToolUse: { hooks: ((input: unknown) => Promise<unknown>)[] }[] }
+  },
   flags: vi.fn(),
   setModel: vi.fn<(model?: string) => Promise<void>>(async () => undefined),
   models: vi.fn(),
@@ -180,7 +185,8 @@ it.each(['interrupt', 'close', 'failure'] as const)(
 const planner = (
   emit: AgentDeps['emit'] = vi.fn(),
   checkpoint?: AgentDeps['checkpoint'],
-  tools: AgentDeps['tools'] = {} as never
+  tools: AgentDeps['tools'] = {} as never,
+  allow: Record<string, string[]> = {}
 ): AgentService =>
   new AgentService({
     settings: () =>
@@ -190,7 +196,8 @@ const planner = (
         claude: '',
         jar: '',
         pack: '',
-        schematics: ''
+        schematics: '',
+        agentAllow: allow
       }),
     emit,
     addRule: vi.fn(),
@@ -1018,6 +1025,84 @@ it.each([
       agent.permit({ id: 'remove', decision: 'deny' })
     }
     expect(await result).toMatchObject({ behavior: asks ? 'deny' : 'allow' })
+  } finally {
+    agent.close()
+  }
+})
+
+const OUTSIDE = '\\\\nas\\share\\a.png'
+const WEB = 'https://example.com/a.png?q=1'
+it.each([
+  ['default', 'add_ref', { image: WEB }, true],
+  ['acceptEdits', 'add_ref', { image: WEB }, true],
+  ['plan', 'add_ref', { image: WEB }, true],
+  ['auto', 'add_ref', { image: WEB }, false],
+  ['default', 'add_ref', { image: OUTSIDE }, true],
+  ['acceptEdits', 'add_ref', { image: OUTSIDE }, true],
+  ['plan', 'add_ref', { image: OUTSIDE }, true],
+  ['auto', 'add_ref', { image: OUTSIDE }, true],
+  ['auto', 'add_ref', { image: '../a.png' }, true],
+  ['default', 'write_brief', { brief: 'x' }, true],
+  ['plan', 'write_brief', { brief: 'x' }, true],
+  ['acceptEdits', 'write_brief', { brief: 'x' }, false],
+  ['auto', 'write_brief', { brief: 'x' }, false],
+  ['default', 'write_brief', { brief: 'x', build: 'new' }, false],
+  ['plan', 'write_brief', { brief: 'x', build: 'new' }, false]
+] as const)('%s: %s %j asks: %s', async (mode, name, args, asks) => {
+  const readDesign = async (build: string): Promise<string> =>
+    build === 'tower' ? '## 1. Brief (2026-09-01)\n\nA tower.\n' : ''
+  const agent = planner(vi.fn(), undefined, { build: { design: { readDesign } } } as never)
+  const tool = `mcp__studio__${name}`
+  const input = { build: 'tower', ...args }
+  try {
+    await agent.send({ ...turn, mode })
+    // the CLI has to come to canUseTool: not pre-allowed, or sent there by the hook
+    const hooked = await sdk.options.hooks!.PreToolUse[0].hooks[0]({
+      hook_event_name: 'PreToolUse',
+      tool_name: tool,
+      tool_input: input
+    })
+    if (name === 'add_ref')
+      expect(hooked).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } })
+    else expect(sdk.options.allowedTools).not.toContain(tool)
+    const result = sdk.canUseTool!(tool, input, {
+      toolUseID: 'call',
+      signal: new AbortController().signal
+    } as never)
+    if (asks) {
+      await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+      expect(agent.pending()[0]).toMatchObject({
+        input,
+        rule: name === 'write_brief' ? tool : null,
+        guard:
+          name === 'write_brief'
+            ? null
+            : expect.stringContaining(args.image === WEB ? WEB : 'outside the workspace')
+      })
+      agent.permit({ id: 'call', decision: 'deny' })
+    }
+    expect(await result).toMatchObject({ behavior: asks ? 'deny' : 'allow' })
+  } finally {
+    agent.close()
+  }
+})
+
+it.each(['save_location', 'remove_ref'])('keeps Always for %s to its own build', async (name) => {
+  const tool = `mcp__studio__${name}`
+  const agent = planner(vi.fn(), undefined, undefined, { tower: [tool] })
+  const call = (build: string): ReturnType<CanUseTool> =>
+    sdk.canUseTool!(tool, { build }, {
+      toolUseID: build,
+      signal: new AbortController().signal
+    } as never)
+  try {
+    await agent.send(turn)
+    expect(await call('tower')).toMatchObject({ behavior: 'allow' })
+    const other = call('castle')
+    await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+    expect(agent.pending()[0].rule).toBeNull() // it would be stored for tower
+    agent.permit({ id: 'castle', decision: 'deny' })
+    expect(await other).toMatchObject({ behavior: 'deny' })
   } finally {
     agent.close()
   }

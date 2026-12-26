@@ -28,13 +28,16 @@ x
 let repo: string
 let file: string
 const ready = vi.fn(async () => {})
+const deps = {
+  build: { ready, design: new ReviewService({ workspace: () => repo }) }
+} as unknown as McpDeps
 const write = (build: string, brief: string): Promise<unknown> =>
-  briefTools[0].run(
-    {
-      build: { ready, design: new ReviewService({ workspace: () => repo }) }
-    } as unknown as McpDeps,
-    { build, brief }
-  )
+  briefTools[0].run(deps, { build, brief })
+const asks = (): Promise<boolean> => {
+  const { requiresApproval } = briefTools[0]
+  if (typeof requiresApproval !== 'function') throw new Error('write_brief decides per call')
+  return requiresApproval(deps, { build: 'tower', brief: 'x' })
+}
 
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), 'bs-brief-'))
@@ -74,6 +77,17 @@ describe('write_brief', () => {
       expect(readFileSync(file, 'utf8')).toBe(MD)
     }
   )
+
+  it('needs approval only when it replaces a brief', async () => {
+    expect(await asks()).toBe(false)
+    writeFileSync(
+      file,
+      '# Tower\n\n## Status\nNew.\n\n## 1. Brief (2026-09-01)\n\n## 2. References\n'
+    )
+    expect(await asks()).toBe(false)
+    writeFileSync(file, MD)
+    expect(await asks()).toBe(true)
+  })
 
   it('rejects an empty brief, an unknown build and a busy workspace', async () => {
     await expect(write('tower', ' \n ')).rejects.toThrow('empty')

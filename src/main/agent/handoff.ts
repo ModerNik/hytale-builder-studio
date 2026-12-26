@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync } from 'fs'
 import { dirname } from 'path'
 import { z } from 'zod'
-import { SessionRefSchema, type AgentMsg, type Provider, type SessionRef } from '@shared/api'
+import { SessionRefSchema, type AgentMsg, type Provider } from '@shared/api'
 import { PROVIDER_NAMES } from '@shared/constants'
 import { writeAtomic } from '../workspace/paths'
 import { QUESTION_TOOL } from './tool-output'

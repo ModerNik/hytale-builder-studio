@@ -59,6 +59,23 @@ export function codexEvents(item: CodexItem, completed: boolean): AgentMsg[] {
           }
         ]
       : []
+  if (type === 'reasoning') {
+    const parts = (v: unknown): string =>
+      Array.isArray(v) ? v.map(String).join('\n\n').trim() : ''
+    const text = parts(item.summary) || parts(item.content)
+    return completed && text
+      ? [
+          {
+            type: 'text',
+            id,
+            text,
+            parent: null,
+            thought: true,
+            ...(timestamp !== undefined ? { timestamp } : {})
+          }
+        ]
+      : []
+  }
   if (type === 'contextCompaction')
     return completed ? [{ type: 'note', id, text: 'context compacted' }] : []
   let name: string
@@ -100,7 +117,16 @@ export function codexEvents(item: CodexItem, completed: boolean): AgentMsg[] {
     default:
       return []
   }
-  const events: AgentMsg[] = [{ type: 'tool', id, name, input, parent: null }]
+  const events: AgentMsg[] = [
+    {
+      type: 'tool',
+      id,
+      name,
+      input,
+      parent: null,
+      ...(timestamp !== undefined ? { timestamp } : {})
+    }
+  ]
   if (completed) events.push({ type: 'tool-result', id, text: result, error })
   return events
 }

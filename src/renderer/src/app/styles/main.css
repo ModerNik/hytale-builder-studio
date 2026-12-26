@@ -809,12 +809,7 @@
   }
 }
 
-/* consecutive tool rows sit tight under the transcript's space-y */
-.tool-row:has(+ .tool-row) {
-  margin-block-end: 2px;
-}
-
-/* the Agent panel's working status: a glowing dot and a shimmering label */
+/* the Agent panel's activity: a glowing dot and a shimmering label */
 .working-dot {
   @apply size-2 shrink-0 rounded-full bg-primary-solid;
   animation: working-glow 1.4s ease-in-out infinite;

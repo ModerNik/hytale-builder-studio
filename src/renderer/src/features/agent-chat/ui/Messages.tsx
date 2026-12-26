@@ -2,9 +2,13 @@
 // attachments and context arrive as.
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
+  CircleAlert,
+  CircleStop,
   FileText,
   GitFork,
+  Info,
   LoaderCircle,
+  Minimize2,
   Pencil,
   RotateCcw,
   X,
@@ -432,7 +436,12 @@ export function AssistantMessage({
         {children}
       </Prose>
       {!streaming && footer && (copyable || timestamp !== undefined) && (
-        <TurnFooter copy={copyable ? children : undefined} timestamp={timestamp} />
+        <div className="mt-1 flex min-h-6 items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/assistant:opacity-100 group-hover/assistant:opacity-100 pointer-coarse:opacity-100">
+          {copyable && (
+            <CopyButton size="xs" text={children} label="Copy reply" className="text-fg-muted" />
+          )}
+          <MessageTimestamp timestamp={timestamp} />
+        </div>
       )}
       {!streaming && !footer && copyable && (
         <CopyButton
@@ -446,61 +455,35 @@ export function AssistantMessage({
   )
 }
 
-/** One per turn, under its last reply: Copy, then how long it worked or, without that, when it ended. */
-export function TurnFooter({
-  copy,
-  label,
-  detail,
-  timestamp
-}: {
-  copy?: string
-  label?: string
-  detail?: string
-  timestamp?: number
-}): ReactElement {
-  return (
-    <div className="mt-1 flex min-h-6 items-center gap-1">
-      {copy && <CopyButton size="xs" text={copy} label="Copy reply" className="text-fg-muted" />}
-      {label ? (
-        <Tip
-          label={[detail, timestamp !== undefined && formatFullDateTime(timestamp)]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          <span
-            tabIndex={0}
-            className="focus-ring cursor-default rounded-sm px-1 text-xs text-fg-muted tabular-nums"
-          >
-            {label}
-          </span>
-        </Tip>
-      ) : (
-        <MessageTimestamp timestamp={timestamp} />
-      )}
-    </div>
-  )
-}
+const NOTE_ICON = { info: Info, compacted: Minimize2, stopped: CircleStop, error: CircleAlert }
 
-/** A line from the app, not a person: session started, compacted, an error. Centered, mono, quiet. */
+/** A line about the session itself. An error says what went wrong in full. */
 export function SystemNote({
   children,
-  tone = 'neutral',
+  kind = 'info',
+  icon: Icon = NOTE_ICON[kind],
   className
 }: {
   children: ReactNode
-  tone?: 'neutral' | 'error'
+  kind?: keyof typeof NOTE_ICON
+  icon?: LucideIcon
   className?: string
 }): ReactElement {
   return (
-    <p
-      role={tone === 'error' ? 'alert' : undefined}
+    <div
+      role={kind === 'error' ? 'alert' : undefined}
       className={cn(
-        'flex items-center gap-3 text-center font-mono text-sm text-fg-muted before:h-px before:flex-1 before:bg-border-subtle after:h-px after:flex-1 after:bg-border-subtle',
-        tone === 'error' && 'text-danger-text',
+        'flex min-w-0 items-start gap-1.5 text-sm text-fg-muted',
+        kind === 'error' && 'text-danger-text',
         className
       )}
     >
-      <span className="min-w-0 max-w-[80%] wrap-anywhere text-balance">{children}</span>
-    </p>
+      <span className="grid size-6 shrink-0 place-items-center">
+        <Icon aria-hidden className={cn('size-4', kind !== 'error' && 'opacity-70')} />
+      </span>
+      <div className="min-w-0 flex-1 py-0.5 wrap-anywhere whitespace-pre-wrap select-text">
+        {children}
+      </div>
+    </div>
   )
 }

@@ -273,13 +273,25 @@ export class AntigravityAgent {
     }
     if (m.method !== 'session/update' || m.params.sessionId !== this.state.sessionId) return
     const u = parseAcpUpdate(m.params.update)
+    const thought = u.sessionUpdate === 'agent_thought_chunk'
     if (
-      u.sessionUpdate === 'agent_message_chunk' &&
+      (thought || u.sessionUpdate === 'agent_message_chunk') &&
       isPlainRecord(u.content) &&
       u.content.type === 'text' &&
       typeof u.content.text === 'string'
-    )
-      this.emit({ type: 'text', id: this.textId, parent: null, delta: true, text: u.content.text })
+    ) {
+      // chunks carry no id: a switch between thinking and answering starts a new text
+      const last = this.messages.at(-1)
+      if (last?.type === 'text' && !!last.thought !== thought) this.textId = randomUUID()
+      this.emit({
+        type: 'text',
+        id: this.textId,
+        parent: null,
+        delta: true,
+        text: u.content.text,
+        ...(thought ? { thought } : {})
+      })
+    }
     if (u.sessionUpdate === 'tool_call' && u.toolCallId) {
       this.textId = randomUUID()
       this.emit({

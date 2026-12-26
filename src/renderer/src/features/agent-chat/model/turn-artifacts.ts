@@ -3,7 +3,7 @@ import type { BuildSummary } from '@shared/api'
 import { queryClient } from '@/shared/api/studio'
 import { comparisonBaseline, isAutoDiffEligible } from '@/entities/build/model/diff'
 import type { BuildVersion } from '@/entities/build/model/workspace'
-import { isBuildRun, jobSummary, type Item } from './transcript'
+import { isJobTool, jobSummary, type Item } from './transcript'
 
 const artifactVersionName = (path: string): string =>
   path
@@ -288,10 +288,6 @@ const MTIME_EPSILON_MS = 1
 
 function mtimeChanged(captured: number | null, current: number): boolean {
   return captured !== null && Math.abs(current - captured) > MTIME_EPSILON_MS
-}
-
-export function isJobTool(item: Extract<Item, { kind: 'tool' }>): boolean {
-  return isBuildRun(item.input) || (item.events !== undefined && item.events.length > 0)
 }
 
 /**

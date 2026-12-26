@@ -96,10 +96,15 @@ the workspace clears all Always rules.
 
 ### Transcript
 
-Streamed text, a card per tool call (Edit and Write show a diff), a **job card** for every `build.py`
-run the assistant makes (version, seconds, lint, block changes, **3D view**, **Compare**, **Review** and
-**Sheet** buttons), and subagent calls as
-cards with their own steps nested inside.
+Replies stream in as text. The commands, edits, reads and thoughts between two replies share one row,
+such as **Ran 3 commands**. Click it to list the steps, and click a step for its details: Edit and Write
+show a diff. A subagent has its own row with its steps inside.
+
+- While the assistant works, the row shows the current step under a running clock.
+- A finished turn folds its steps under **Worked for 1m 12s** and keeps the answer. Click the line to
+  see the work again.
+- Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
+  **Compare**, **Review** and **Sheet** buttons.
 
 ### Threads and sessions
 

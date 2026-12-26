@@ -166,11 +166,7 @@ describe('projectTranscript', () => {
     expect(p6).toEqual(projectTranscript(withNestedAppend, emptyAsks))
     expect(p6.childrenByParent.get('ag-0')).not.toBe(p5b.childrenByParent.get('ag-0'))
     expect(p6.childrenByParent.get('ag-5')).toBe(p5b.childrenByParent.get('ag-5'))
-    const ag0Row = p6.indexByKey.get('ag-0')!
-    expect(p6.rows[ag0Row].estimate).toBeGreaterThan(p5b.rows[ag0Row].estimate)
-    for (let i = 0; i < p6.rows.length; i++) {
-      if (i !== ag0Row) expect(p6.rows[i]).toBe(p5b.rows[i])
-    }
+    for (let i = 0; i < p6.rows.length; i++) expect(p6.rows[i]).toBe(p5b.rows[i])
 
     const prepended = [...makeConversation(3, 100), ...withNestedAppend]
     const p7 = project(prepended, emptyAsks)

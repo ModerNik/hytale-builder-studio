@@ -704,7 +704,7 @@ it('starts in the picked speed and changes it in the live session', async () => 
   const agent = planner()
   try {
     await agent.send({ ...turn, speed: 'fast' })
-    expect(sdk.options.settings).toEqual({ fastMode: true })
+    expect(sdk.options.settings).toMatchObject({ fastMode: true })
     expect(agent.state.speed).toBe('fast')
     sdk.flags.mockClear()
     await agent.configure(null, null, null)

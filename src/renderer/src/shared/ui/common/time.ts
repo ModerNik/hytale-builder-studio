@@ -142,6 +142,11 @@ export function formatFullDateTime(timestamp: number): string {
   }).format(new Date(timestamp))
 }
 
+/** A time of day, such as "14:32", in the user's locale. */
+export function formatClock(timestamp: number): string {
+  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(timestamp))
+}
+
 /** Ticking relative timestamp string backed by the shared visible 30s clock (only re-renders on label change). */
 export function useRelativeTime(timestamp: number | undefined): string | null {
   const getSnapshot = (): string | null =>

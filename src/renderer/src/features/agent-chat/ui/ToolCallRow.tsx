@@ -13,28 +13,20 @@ import {
   Copy,
   Diff,
   Download,
-  FilePen,
-  FileText,
-  Globe,
-  ListTodo,
   LoaderCircle,
-  MessageCircleQuestion,
-  Plug,
   RotateCcw,
-  Search,
-  Terminal,
-  Wrench,
-  type LucideIcon
+  X
 } from 'lucide-react'
 import type { ToolOutputChunk, ToolOutputExportRequest, ToolOutputRef } from '@shared/api'
 import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
 import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
-import { formatElapsed } from '@/shared/ui/common/time'
+import { formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
-import { toolLook, type ToolKind } from '../model/logic'
+import { lineCounts, toolKind, toolRowLabel, type StepStatus } from '../model/steps'
+import { ActivityRow, STEP_ICON } from './ActivityRow'
 import type { JobCardDiffState } from '../model/turn-diff'
 import {
   applyToolOutputChunk,
@@ -45,101 +37,63 @@ import {
   type LazyToolOutputState
 } from '../model/tool-output'
 
-const ICON: Record<ToolKind, LucideIcon> = {
-  edit: FilePen,
-  read: FileText,
-  search: Search,
-  run: Terminal,
-  web: Globe,
-  todo: ListTodo,
-  question: MessageCircleQuestion,
-  agent: Bot,
-  mcp: Plug,
-  other: Wrench
-}
-
-export type ToolStatus = 'running' | 'done' | 'error'
-
 /**
- * One tool call as a quiet row: icon, verb, gist, +/− line counts and its state. Clicking it opens what
- * it was given and what came back. Running shows a spinner, an error a red mark and "failed" for readers.
+ * One tool call as a quiet row: icon, label, +/− line counts and its state. Clicking it opens what it
+ * was given and what came back. A failed or stopped call says so in its label.
  */
 export function ToolCallRow({
   name,
   input,
   status,
+  timestamp,
   defaultOpen = false,
   children
 }: {
   /** The tool's name as the provider reports it: Edit, Bash, mcp__studio__status. */
   name: string
   input: Record<string, unknown>
-  status: ToolStatus
+  status: StepStatus
+  timestamp?: number
   defaultOpen?: boolean
   /** The details: a diff, the input, the result. */
   children?: ReactNode
 }): ReactElement {
   const [open, setOpen] = useState(defaultOpen)
   const id = useId()
-  const t = toolLook(name, input)
-  const Icon = ICON[t.kind]
+  const label = toolRowLabel({ name, input }, status)
+  const { added, removed } = lineCounts({ name, input })
   return (
-    <div className="tool-row min-w-0">
-      <button
-        type="button"
-        aria-expanded={children ? open : undefined}
-        aria-controls={children ? id : undefined}
-        disabled={!children}
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          'group flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm text-fg-secondary transition-colors duration-(--dur-fast)',
-          'enabled:hover:bg-surface-hover enabled:hover:text-fg focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-default pointer-coarse:min-h-(--density-row)',
-          status === 'error' && 'text-danger-text enabled:hover:text-danger-text'
-        )}
-      >
-        <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span className="shrink-0">{t.verb}</span>
-        <span className="min-w-0 truncate font-mono text-sm text-fg-muted">{t.gist}</span>
-        <span className="flex-1" />
-        {(t.added > 0 || t.removed > 0) && (
-          <span className="shrink-0 font-mono text-xs tabular-nums">
-            {t.added > 0 && (
-              <span className="text-diff-added">
-                +{t.added}
-                <span className="sr-only"> lines added</span>
-              </span>
-            )}
-            {t.added > 0 && t.removed > 0 && ' '}
-            {t.removed > 0 && (
-              <span className="text-diff-removed">
-                −{t.removed}
-                <span className="sr-only"> lines removed</span>
-              </span>
-            )}
-          </span>
-        )}
-        {status === 'running' && (
-          <LoaderCircle
-            aria-label="running"
-            className="size-3.5 shrink-0 text-state-running motion-safe:animate-spin"
-          />
-        )}
-        {status === 'error' && <CircleX aria-label="failed" className="size-3.5 shrink-0" />}
-        {children && (
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'size-3.5 shrink-0 opacity-0 transition duration-(--dur-base) group-hover:opacity-100 group-focus-visible:opacity-100',
-              open && 'rotate-90 opacity-100'
-            )}
-          />
-        )}
-      </button>
+    <div className="min-w-0">
+      <ActivityRow
+        icon={STEP_ICON[toolKind(name)]}
+        status={status}
+        timestamp={timestamp}
+        open={open}
+        onToggle={children ? () => setOpen((o) => !o) : undefined}
+        controls={id}
+        label={label.isCode ? <span className="font-mono">{label.text}</span> : label.text}
+        trailing={
+          (added > 0 || removed > 0) && (
+            <span className="shrink-0 font-mono text-xs tabular-nums">
+              {added > 0 && (
+                <span className="text-diff-added">
+                  +{added}
+                  <span className="sr-only"> lines added</span>
+                </span>
+              )}
+              {added > 0 && removed > 0 && ' '}
+              {removed > 0 && (
+                <span className="text-diff-removed">
+                  −{removed}
+                  <span className="sr-only"> lines removed</span>
+                </span>
+              )}
+            </span>
+          )
+        }
+      />
       {children && open && (
-        <div
-          id={id}
-          className="my-1 ml-5 flex min-w-0 flex-col gap-2 rounded-2xl border border-border-subtle bg-surface-raised p-2"
-        >
+        <div id={id} className="my-1 ml-7.5 flex min-w-0 flex-col gap-2">
           {children}
         </div>
       )}
@@ -524,7 +478,7 @@ export function JobCard({
   children
 }: {
   command: string
-  status: ToolStatus
+  status: StepStatus
   seconds?: number
   /** The stage label it stopped at, when it did not finish. */
   stoppedAt?: string
@@ -612,8 +566,7 @@ export function JobCard({
       </div>
     )
 
-  const StatusIcon =
-    status === 'running' ? LoaderCircle : status === 'error' ? CircleX : CircleCheck
+  const StatusIcon = status === 'running' ? LoaderCircle : status === 'done' ? CircleCheck : CircleX
   return (
     <div {...card}>
       <div className="flex items-start gap-2 pl-1.5">
@@ -624,9 +577,9 @@ export function JobCard({
             'mt-2 size-4 shrink-0',
             status === 'running'
               ? 'text-state-running motion-safe:animate-spin'
-              : status === 'error'
-                ? 'text-danger-text'
-                : 'text-success-text'
+              : status === 'done'
+                ? 'text-success-text'
+                : 'text-danger-text'
           )}
         />
         <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1">
@@ -713,32 +666,60 @@ export function JobCard({
   )
 }
 
-/** A subagent call: its row stays open and its own steps nest inside on a rail. */
-export function SubagentCard({
+/** A delegated task: what it does and, while it runs, for how long. Opens to its own steps and its report. */
+export function SubagentRow({
   type,
   description,
   status,
-  children,
-  result
+  timestamp,
+  children
 }: {
   type: string
   description: string
-  status: ToolStatus
-  /** The subagent's own transcript items. */
+  status: StepStatus
+  timestamp?: number
+  /** The subagent's own transcript items, then its report. */
   children: ReactNode
-  result?: ReactNode
 }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const running = status === 'running'
+  const seconds = useElapsed(timestamp, running)
   return (
-    <ToolCallRow
-      name="Task"
-      input={{ subagent_type: type, description }}
-      status={status}
-      defaultOpen
-    >
-      <div className="flex min-w-0 flex-col gap-1 border-l border-primary-subtle-border pl-2">
-        {children}
-      </div>
-      {result}
-    </ToolCallRow>
+    <div className="min-w-0">
+      <ActivityRow
+        icon={Bot}
+        status={status === 'error' ? 'error' : 'done'}
+        timestamp={running ? undefined : timestamp}
+        open={open}
+        onToggle={() => setOpen((o) => !o)}
+        controls={id}
+        label={
+          <>
+            <span className="font-medium text-fg-secondary">{type}</span> {description}
+          </>
+        }
+        trailing={
+          running ? (
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums">
+              <LoaderCircle aria-label="running" className="size-3.5 motion-safe:animate-spin" />
+              {seconds > 0 && <span aria-hidden>{formatElapsed(seconds)}</span>}
+            </span>
+          ) : status === 'done' ? (
+            <Check aria-label="done" className="size-3.5 shrink-0" />
+          ) : (
+            <X
+              aria-label={status === 'error' ? 'failed' : 'stopped'}
+              className="size-3.5 shrink-0"
+            />
+          )
+        }
+      />
+      {open && (
+        <div id={id} className="my-1 ml-7.5 flex min-w-0 flex-col gap-2">
+          {children}
+        </div>
+      )}
+    </div>
   )
 }

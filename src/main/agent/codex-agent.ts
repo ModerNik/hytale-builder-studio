@@ -376,11 +376,6 @@ export class CodexAgent {
         this.threadPlanMode = !!a.resume
         this.tier = result.serviceTier ?? null
         this.set({ build: a.build, sessionId: id, model: result.model, context: null, usage: null })
-        this.emit({
-          type: 'note',
-          id: `session:${id}`,
-          text: `${this.provider} session ${id.slice(0, 8)} · ${result.model}`
-        })
       }
       if (a.text === '/compact' && !a.attachments?.length) {
         this.abort = new AbortController()
@@ -812,6 +807,17 @@ export class CodexAgent {
     }
     if (p.threadId !== this.state.sessionId) return
     if (m.method === 'turn/started') this.turn = (p.turn as { id: string }).id
+    // a reasoning item arrives as numbered summary parts: a new part starts a new paragraph
+    const nextPart = m.method === 'item/reasoning/summaryPartAdded' && Number(p.summaryIndex) > 0
+    if (m.method === 'item/reasoning/summaryTextDelta' || nextPart)
+      this.emit({
+        type: 'text',
+        id: String(p.itemId),
+        text: nextPart ? '\n\n' : String(p.delta),
+        parent: null,
+        delta: true,
+        thought: true
+      })
     if (m.method === 'item/agentMessage/delta')
       this.emit({
         type: 'text',

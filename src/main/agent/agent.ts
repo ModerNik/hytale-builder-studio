@@ -38,7 +38,7 @@ import { agentResources } from './agent-resources'
 import { targetInstruction } from './ask-queue'
 import { sliceHistoryMessages } from './history-page'
 import { CAPABILITIES } from '@shared/api'
-import { claudeEvents, isStopMarker, stoppedEvent } from './claude-events'
+import { claudeEvents, isStopMarker, startsOwnTurn, stoppedEvent } from './claude-events'
 import { claudeLimits } from './limits'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
@@ -990,6 +990,9 @@ export class AgentService {
     const msgs = await (await sdk()).getSessionMessages(id, { dir: this.d.settings().workspace })
     // stored sessions keep the stop marker but not the turn's result
     return msgs.flatMap((m) => [
+      ...(startsOwnTurn({ ...m })
+        ? [{ type: 'turn-end' as const, id: `${m.uuid}:before`, text: 'completed' }]
+        : []),
       ...claudeEvents({ ...m }),
       ...(isStopMarker({ ...m }) ? [stoppedEvent(m.uuid)] : [])
     ])

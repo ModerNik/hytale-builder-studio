@@ -81,17 +81,26 @@ const textOf = (r: ProjectedRow): string => (r.item.kind === 'text' ? r.item.tex
 
 /**
  * Replies a folded turn shows besides its last: the one before an answered question, a real answer
- * the user steered away from, and a long answer that only a short sign-off followed.
+ * the user steered away from, one that ended its turn before background work started another, and a
+ * long answer that only a short sign-off followed. `all` is `body` with its turn-end notes.
  */
-function keptReplies(body: readonly ProjectedRow[], end: number): Set<ProjectedRow> {
+function keptReplies(
+  all: readonly ProjectedRow[],
+  body: readonly ProjectedRow[],
+  end: number
+): Set<ProjectedRow> {
   const kept = new Set<ProjectedRow>()
-  const before = (i: number): ProjectedRow | undefined => {
-    const row = body.slice(0, i).findLast((r) => !(r.item.kind === 'text' && r.item.thought))
+  const before = (i: number, rows = body): ProjectedRow | undefined => {
+    const row = rows.slice(0, i).findLast((r) => !(r.item.kind === 'text' && r.item.thought))
     return row && isReply(row.item) ? row : undefined
   }
   body.forEach((r, i) => {
     const reply = isAnsweredQuestion(r.item) || isSteer(r.item) ? before(i) : undefined
     if (reply && (!isSteer(r.item) || textOf(reply).length >= 120)) kept.add(reply)
+  })
+  all.forEach((r, i) => {
+    const reply = isDone(r.item) ? before(i, all) : undefined
+    if (reply && textOf(reply).length >= 120) kept.add(reply)
   })
   const signOff = end < 0 ? 0 : textOf(body[end]).length
   const answer = end < 0 ? undefined : before(end)
@@ -101,10 +110,13 @@ function keptReplies(body: readonly ProjectedRow[], end: number): Set<ProjectedR
 }
 
 /** The rows of a finished turn that its fold hides. */
-function foldedRows(body: readonly ProjectedRow[]): Set<ProjectedRow> {
+function foldedRows(
+  all: readonly ProjectedRow[],
+  body: readonly ProjectedRow[]
+): Set<ProjectedRow> {
   const end = body.findLastIndex((r) => isReply(r.item))
   const lastCompaction = body.findLast((r) => isCompaction(r.item))
-  const kept = keptReplies(body, end)
+  const kept = keptReplies(all, body, end)
   const hidden = new Set<ProjectedRow>()
   let work = false
   body.forEach((r, i) => {
@@ -202,7 +214,7 @@ export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions):
     const stopped = all.some((r) => isStop(r.item))
     const answer = body.findLast((r) => isReply(r.item))
     // a stopped turn stays open until the next one, so the user sees where it was cut
-    const hidden = stopped && last ? new Set<ProjectedRow>() : foldedRows(body)
+    const hidden = stopped && last ? new Set<ProjectedRow>() : foldedRows(all, body)
     const cuts = [0, ...body.flatMap((r, i) => (isSteer(r.item) ? [i] : [])), body.length]
     for (let c = 0; c < cuts.length - 1; c++) {
       const part = body.slice(cuts[c], cuts[c + 1])

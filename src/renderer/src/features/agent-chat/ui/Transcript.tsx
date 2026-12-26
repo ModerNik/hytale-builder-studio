@@ -576,6 +576,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   }
 
   const handleScroll = (el: HTMLDivElement): void => {
+    // a panel hidden right after a scroll measures 0, which would read as the bottom
+    if (!el.clientHeight) return
     const curTop = el.scrollTop
     const scrollingUp = curTop < lastScrollTopRef.current - 2
     lastScrollTopRef.current = curTop

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityRows, type ActivityOptions } from './activity-rows'
+import { activityRows, endsWithReply, type ActivityOptions } from './activity-rows'
 import { buildTranscript, type Item } from './transcript'
 import { projectTranscript } from './virtual'
 
@@ -143,6 +143,17 @@ describe('activity rows', () => {
       show([...steered, at(note('n', 'completed'), 330), compacted, note('n2', 'completed')])
     ).toContain('[Continued for 20s]')
 
+    // a failed turn ended as well
+    const failed = [user('u'), at(tool('a'), 10), at(note('e', 'stopped: error', true), 300)]
+    expect(show([...failed, compacted, at(note('n', 'done in 12 s · 1 turns'), 7212)])).toContain(
+      '[Worked for 5m 00s]'
+    )
+    // an error the turn went on from does not hide the turn's own time
+    const steerFailed = [...work, note('e', 'Could not send', true)]
+    expect(show([...steerFailed, note('n', 'done in 72 s · 2 turns')])).toContain(
+      '[Worked for 1m 12s]'
+    )
+
     // a compaction in the middle of the turn is part of it
     const auto = [user('u'), at(tool('a'), 10), at(note('c', 'context compacted'), 40)]
     expect(show([...auto, at(note('s', 'Stopped'), 50), user('u2')])).toContain(
@@ -206,6 +217,23 @@ describe('activity rows', () => {
       '[Worked for 5s]',
       `${report.id}*`
     ])
+  })
+
+  it('keeps a long answer that only bookkeeping and a short sign-off followed', () => {
+    const long = text('x'.repeat(600))
+    const ending = (between: Item): string[] =>
+      show([user('u'), tool('a'), long, between, text('end')])
+    const kept = ['u', '[Worked]', long.id, 'end*']
+    expect(ending(tool('t', { name: 'TodoWrite' }))).toEqual(kept)
+    expect(ending(tool('l', { name: 'mcp__studio__log_round' }))).toEqual(kept)
+    // real work in between makes it narration
+    expect(ending(tool('b'))).toEqual(['u', '[Worked]', 'end*'])
+  })
+
+  it("knows a subagent's own items already hold its report", () => {
+    expect(endsWithReply([tool('a'), text('report'), thought('h')])).toBe(true)
+    expect(endsWithReply([text('narration'), tool('a')])).toBe(false)
+    expect(endsWithReply([])).toBe(false)
   })
 
   it('works on what the reducer builds', () => {

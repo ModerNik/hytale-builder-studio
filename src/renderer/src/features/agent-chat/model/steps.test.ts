@@ -65,6 +65,8 @@ describe('steps', () => {
   it.each([
     ['show_in_viewer', { path: 'builds/keep/out/v4.prefab.json' }, 'Showed out/v4.prefab.json'],
     ['show_sheet', { path: 'builds/keep/out/v4/iso.png' }, 'Showed out/v4/iso.png'],
+    ['show_sheet', { paths: ['builds/keep/out/v4/iso.png'] }, 'Showed out/v4/iso.png'],
+    ['show_sheet', { paths: ['a/iso.png', 'a/top.png'] }, 'Showed 2 files'],
     ['status', {}, 'Checked what you have open'],
     ['request_review', { question: 'Which roof?' }, 'Asked for your review: Which roof?'],
     ['log_round', { build: 'keep' }, 'Logged the round in DESIGN.md']

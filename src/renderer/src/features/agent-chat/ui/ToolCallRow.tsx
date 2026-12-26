@@ -26,6 +26,7 @@ import { formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { lineCounts, toolKind, toolRowLabel, type StepStatus } from '../model/steps'
+import { useFold, type Fold } from '../model/useFold'
 import { ActivityRow, STEP_ICON } from './ActivityRow'
 import type { JobCardDiffState } from '../model/turn-diff'
 import {
@@ -46,7 +47,8 @@ export function ToolCallRow({
   input,
   status,
   timestamp,
-  defaultOpen = false,
+  defaultOpen,
+  fold,
   children
 }: {
   /** The tool's name as the provider reports it: Edit, Bash, mcp__studio__status. */
@@ -55,10 +57,11 @@ export function ToolCallRow({
   status: StepStatus
   timestamp?: number
   defaultOpen?: boolean
+  fold?: Fold
   /** The details: a diff, the input, the result. */
   children?: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(defaultOpen)
+  const { open, onToggle } = useFold(fold, defaultOpen)
   const id = useId()
   const label = toolRowLabel({ name, input }, status)
   const { added, removed } = lineCounts({ name, input })
@@ -69,7 +72,7 @@ export function ToolCallRow({
         status={status}
         timestamp={timestamp}
         open={open}
-        onToggle={children ? () => setOpen((o) => !o) : undefined}
+        onToggle={children ? onToggle : undefined}
         controls={id}
         label={label.isCode ? <span className="font-mono">{label.text}</span> : label.text}
         trailing={
@@ -475,6 +478,7 @@ export function JobCard({
   onSheet,
   onRewind,
   rewindDisabled = false,
+  fold,
   children
 }: {
   command: string
@@ -493,9 +497,10 @@ export function JobCard({
   onSheet?: () => void
   onRewind?: () => void
   rewindDisabled?: boolean
+  fold?: Fold
   children?: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(false)
+  const { open, onToggle } = useFold(fold)
   const id = useId()
   const showBeforeArrow =
     !!artifact?.beforeName &&
@@ -540,7 +545,7 @@ export function JobCard({
   if (!artifact)
     return (
       <div {...card}>
-        <ToolCallRow name="Bash" input={{ command }} status={status}>
+        <ToolCallRow name="Bash" input={{ command }} status={status} fold={fold}>
           {children}
         </ToolCallRow>
         <div className="flex min-h-(--density-control-xs) flex-wrap items-center gap-2 px-1.5">
@@ -623,7 +628,7 @@ export function JobCard({
             label="Command and output"
             aria-expanded={open}
             aria-controls={open ? id : undefined}
-            onClick={() => setOpen((o) => !o)}
+            onClick={onToggle}
           />
         </span>
       </div>
@@ -672,16 +677,18 @@ export function SubagentRow({
   description,
   status,
   timestamp,
+  fold,
   children
 }: {
   type: string
   description: string
   status: StepStatus
   timestamp?: number
+  fold?: Fold
   /** The subagent's own transcript items, then its report. */
   children: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(false)
+  const { open, onToggle } = useFold(fold)
   const id = useId()
   const running = status === 'running'
   const seconds = useElapsed(timestamp, running)
@@ -692,7 +699,7 @@ export function SubagentRow({
         status={status === 'error' ? 'error' : 'done'}
         timestamp={running ? undefined : timestamp}
         open={open}
-        onToggle={() => setOpen((o) => !o)}
+        onToggle={onToggle}
         controls={id}
         label={
           <>

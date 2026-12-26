@@ -30,6 +30,8 @@ export async function removeSession(
   )
   if (live) await closeThread(live.id, true)
   await studio.agent.remove({ provider: s.provider, id: s.id })
+  // also a message still on its way, or its failed send would bring the draft back
+  if (live) discardDraft(live.id, true)
   for (const d of matchingDrafts(build))
     if (d.provider === s.provider && d.session === s.id) discardDraft(d.id)
 }

@@ -1,6 +1,6 @@
 // The Agent panel's thread switcher: the live threads of every build (each its own agent, several at once) and the
 // stored sessions of the active thread's build, with search, rename, fork and delete (archive for Codex).
-import { getDraft, useDrafts } from '../model/drafts'
+import { hasUnsent, useDrafts } from '../model/drafts'
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, GitFork, Pencil, Plus, Search, Trash2 } from 'lucide-react'
@@ -164,7 +164,7 @@ export function AgentThreads({
                 awaiting={t.asks.length > 0}
                 active={t.id === active.id}
                 onSelect={() => show(t)}
-                onClose={() => (getDraft(t.id) ? setClosing(t.id) : closeThread(t.id).catch(err))}
+                onClose={() => (hasUnsent(t.id) ? setClosing(t.id) : closeThread(t.id).catch(err))}
               />
             ))}
             {build && (

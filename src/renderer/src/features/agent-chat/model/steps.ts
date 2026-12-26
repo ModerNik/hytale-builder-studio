@@ -52,6 +52,10 @@ export const toolKind = (name: string): StepKind =>
   KINDS.find(([re]) => re.test(name))?.[1] ?? (studioTool(name) ? 'mcp' : 'other')
 export const stepKind = (s: Step): StepKind => (s.kind === 'text' ? 'thought' : toolKind(s.name))
 
+/** Ticking off tasks and telling the app about the work: no work of its own. */
+export const isBookkeeping = (i: Item): boolean =>
+  i.kind === 'tool' && (stepKind(i) === 'todo' || !!studioTool(i.name))
+
 /** A call without a result runs only while its turn does. */
 export const toolStatus = (t: Tool, active: boolean): StepStatus =>
   t.result === undefined ? (active ? 'running' : 'stopped') : t.error ? 'error' : 'done'
@@ -74,8 +78,9 @@ type ToolCall = Pick<Tool, 'name' | 'input'>
 function toolPaths({ input }: ToolCall): string[] {
   if (Array.isArray(input.changes))
     return input.changes.flatMap((c) => (typeof c?.path === 'string' ? [c.path] : []))
-  const path = input.file_path ?? input.notebook_path ?? input.path
-  return typeof path === 'string' && path ? [path] : []
+  return [input.paths ?? input.file_path ?? input.notebook_path ?? input.path]
+    .flat()
+    .filter((p): p is string => typeof p === 'string' && !!p)
 }
 
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i
@@ -158,7 +163,10 @@ export function toolLabel({ name, input }: ToolCall): { text: string; isCode?: b
     case 'mcp': {
       const own = studioTool(name)
       if (!own) return { text: mcpParts(name).join(': ') }
-      if (STUDIO[own] === 'Showed') return { text: `Showed ${file || 'a file'}` }
+      if (STUDIO[own] === 'Showed')
+        return {
+          text: `Showed ${paths.length > 1 ? count(paths.length, 'file') : file || 'a file'}`
+        }
       return { text: STUDIO[own] + (s('question') && `: ${s('question')}`) }
     }
     default: {

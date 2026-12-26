@@ -9,7 +9,6 @@ import {
   type AgentCommand,
   type AgentMode,
   type AgentMsg,
-  type AgentQuestion,
   type AgentSend,
   type AgentSession,
   type AgentState,
@@ -23,7 +22,14 @@ import {
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
 import { agentResources } from './agent-resources'
-import { targetInstruction } from './ask-queue'
+import {
+  AskQueue,
+  parseQuestions,
+  questionInstruction,
+  questionResult,
+  targetInstruction,
+  trimAnswers
+} from './ask-queue'
 import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
   codexArgs,
@@ -34,7 +40,7 @@ import {
 } from './provider-config'
 import { CodexRpc, type CodexConnection, type RpcMessage } from './codex-rpc'
 import { codexEvents, type CodexItem } from './codex-events'
-import { STUDIO_TOOLS } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS } from './mcp'
 import { pythonEnv } from '../app/settings'
 import { writeAtomic } from '../workspace/review'
 import { filesText, splitAttachments } from '../workspace/refs'
@@ -94,7 +100,7 @@ export class CodexAgent {
   private lastCompletedTurn: string | null = null
   private steers = new Map<string, boolean>() // sent into the running turn and not read yet; true once Codex took it
   private abort = new AbortController()
-  private asks = new Map<string, { ask: PermissionAsk; done(p: Permit): void }>()
+  private asks: AskQueue
   private loginId: string | null = null
   private loginStarting = false
   private disabled = new Set<string>() // MCP servers switched off for this thread (mcpToggle)
@@ -110,6 +116,7 @@ export class CodexAgent {
   ) {
     this.capabilities = CAPABILITIES[this.provider]
     this.state = offState(this.provider)
+    this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
   }
 
   get authenticating(): boolean {
@@ -360,7 +367,9 @@ export class CodexAgent {
             : {
                 ...options,
                 // a lane leaves the viewer, the log and Review to the Variants screen
-                dynamicTools: this.lane ? codexTools.filter((t) => t.name === 'status') : codexTools
+                dynamicTools: this.lane
+                  ? codexTools.filter((t) => LANE_TOOLS.has(t.name))
+                  : codexTools
               }
         )
         if (epoch !== this.epoch) throw new Error('Agent start canceled')
@@ -492,6 +501,7 @@ export class CodexAgent {
       developerInstructions:
         agentResources(s).instructions +
         targetInstruction(build, s.patchline) +
+        questionInstruction('ask_questions', 'request_user_input') +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
@@ -508,7 +518,7 @@ export class CodexAgent {
     this.finishLogin?.('Codex connection closed.')
     ++this.epoch
     this.abort.abort()
-    for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
+    this.asks.denyAll()
     this.rpc?.close()
     this.rpc = null
     this.connecting = null
@@ -524,7 +534,7 @@ export class CodexAgent {
   async interrupt(): Promise<void> {
     this.abort.abort()
     this.lastCompletedTurn = null
-    for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
+    this.asks.denyAll()
     if (this.turn && this.rpc) {
       await this.rpc.request('turn/interrupt', {
         threadId: this.state.sessionId,
@@ -570,10 +580,10 @@ export class CodexAgent {
     this.set({ mode })
   }
   pending(): PermissionAsk[] {
-    return [...this.asks.values()].map((x) => x.ask)
+    return this.asks.pending()
   }
   permit(p: Permit): void {
-    this.asks.get(p.id)?.done(p)
+    this.asks.permit(p)
   }
 
   /** Why the lane may not run this approval request, or null. An edit whose paths are unknown is refused. */
@@ -592,24 +602,15 @@ export class CodexAgent {
     return null
   }
 
-  private approval(
+  private async approval(
     id: string | number,
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<boolean> {
-    if (signal.aborted) return Promise.resolve(false)
-    const key = `codex:${id}`
-    return new Promise((resolve) => {
-      const abort = (): void => done({ id: key, decision: 'deny' })
-      const done = (p: Permit): void => {
-        if (!this.asks.delete(key)) return
-        signal.removeEventListener('abort', abort)
-        this.d.emit('agent:ask', { done: key })
-        resolve(p.decision === 'allow')
-      }
-      const ask: PermissionAsk = {
-        id: key,
+    const p = await this.asks.ask(
+      {
+        id: `codex:${id}`,
         build: this.state.build ?? '',
         tool,
         kind: 'permission',
@@ -619,63 +620,23 @@ export class CodexAgent {
         guard: 'Codex approvals apply once',
         rule: null,
         agent: null
-      }
-      this.asks.set(key, { ask, done })
-      signal.addEventListener('abort', abort, { once: true })
-      this.d.emit('agent:ask', ask)
-    })
+      },
+      signal
+    )
+    return p.decision === 'allow'
   }
 
-  private userInput(
+  private async userInput(
     id: string | number,
     input: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<{ answers: Record<string, { answers: string[] }> }> {
-    if (signal.aborted) return Promise.resolve({ answers: {} })
-    const raw = Array.isArray(input.questions) ? input.questions : []
-    const questions: AgentQuestion[] = raw
-      .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
-      .map((q) => {
-        const options = Array.isArray(q.options)
-          ? q.options
-              .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-              .map((o) => ({
-                label: String(o.label ?? ''),
-                description: String(o.description ?? '')
-              }))
-          : []
-        return {
-          id: String(q.id ?? ''),
-          header: String(q.header ?? ''),
-          question: String(q.question ?? ''),
-          options,
-          multiSelect: false,
-          allowOther: Boolean(q.isOther) || options.length === 0,
-          secret: Boolean(q.isSecret)
-        }
-      })
-      .filter((q) => q.id.length > 0 && q.question.length > 0)
-    if (!questions.length) return Promise.resolve({ answers: {} })
-    const key = `codex:${id}`
-    return new Promise((resolve) => {
-      const abort = (): void => done({ id: key, decision: 'deny' })
-      const done = (p: Permit): void => {
-        if (!this.asks.delete(key)) return
-        signal.removeEventListener('abort', abort)
-        this.d.emit('agent:ask', { done: key })
-        if (p.decision !== 'allow' || !p.answers) {
-          resolve({ answers: {} })
-          return
-        }
-        const answers = Object.fromEntries(
-          Object.entries(p.answers)
-            .map(([qid, list]) => [qid, { answers: list.map((s) => s.trim()).filter(Boolean) }])
-            .filter(([, v]) => (v as { answers: string[] }).answers.length > 0)
-        ) as Record<string, { answers: string[] }>
-        resolve({ answers })
-      }
-      const ask: PermissionAsk = {
-        id: key,
+    if (signal.aborted) return { answers: {} }
+    const questions = parseQuestions(input, 'codex')
+    if (!questions.length) return { answers: {} }
+    const p = await this.asks.ask(
+      {
+        id: `codex:${id}`,
         build: this.state.build ?? '',
         tool: 'request_user_input',
         kind: 'question',
@@ -686,11 +647,32 @@ export class CodexAgent {
         guard: null,
         rule: null,
         agent: null
-      }
-      this.asks.set(key, { ask, done })
-      signal.addEventListener('abort', abort, { once: true })
-      this.d.emit('agent:ask', ask)
-    })
+      },
+      signal
+    )
+    const replies = p.decision === 'allow' ? Object.fromEntries(trimAnswers(p.answers)) : {}
+    if (!signal.aborted) {
+      // Unlike dynamic tools, native requests do not arrive as a tool/result pair.
+      const key = `input:${String(input.itemId ?? id)}`
+      this.emit({
+        type: 'tool',
+        id: key,
+        name: 'request_user_input',
+        parent: null,
+        input: { questions }
+      })
+      this.emit({
+        type: 'tool-result',
+        id: key,
+        error: false,
+        text: JSON.stringify(questionResult(questions, replies))
+      })
+    }
+    return {
+      answers: Object.fromEntries(
+        Object.entries(replies).map(([qid, answers]) => [qid, { answers }])
+      )
+    }
   }
 
   private async applicationTool(
@@ -699,7 +681,8 @@ export class CodexAgent {
     id: string | number,
     signal: AbortSignal
   ): Promise<unknown> {
-    if (this.lane && name !== 'status') throw new Error(`Variant ${this.lane} cannot use ${name}.`)
+    if (this.lane && !LANE_TOOLS.has(name))
+      throw new Error(`Variant ${this.lane} cannot use ${name}.`)
     const t = STUDIO_TOOLS.find((tool) => tool.name === name)
     if (!t) throw new Error(`Unknown application tool: ${name}`)
     const input = z.object(t.shape).strict().parse(args)
@@ -712,7 +695,15 @@ export class CodexAgent {
         throw new Error(`The user denied ${name}.`)
       signal.throwIfAborted()
     }
-    return t.run(this.d.tools, input, signal, this.state)
+    return t.run(
+      {
+        ...this.d.tools,
+        questions: (questions) => this.asks.quiz(this.state.build!, questions, signal)
+      },
+      input,
+      signal,
+      this.state
+    )
   }
 
   private async receive(m: RpcMessage): Promise<void> {

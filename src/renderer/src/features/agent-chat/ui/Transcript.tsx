@@ -18,7 +18,7 @@ import {
 } from 'react'
 import type { Owner } from '../model/drafts'
 import type { PlanResult } from './PlanCard'
-import { ArrowDown, ArrowUp, Check, Circle, LoaderCircle, MessageCircle } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Circle, LoaderCircle } from 'lucide-react'
 import type {
   HytalePatchline,
   PermissionAsk,
@@ -78,7 +78,7 @@ import {
   ViewedImages,
   WorkingLine
 } from './ActivityRow'
-import { CommandPreview, PermissionCard, PlanCard, QuestionCard } from './Cards'
+import { CommandPreview, PermissionCard, PlanCard, QuestionCard, QuestionSummary } from './Cards'
 import {
   AssistantMessage,
   MessageBubble,
@@ -612,11 +612,13 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   }
 
   const hasPendingAsks = asking
-  const jumpLabel = hasPendingAsks
-    ? asks.length === 1
-      ? 'Approval needed'
-      : `${asks.length} approvals needed`
-    : 'Latest messages'
+  const jumpLabel = asks.some((a) => a.kind === 'question')
+    ? 'Questions for you'
+    : hasPendingAsks
+      ? asks.length === 1
+        ? 'Approval needed'
+        : `${asks.length} approvals needed`
+      : 'Latest messages'
 
   return (
     <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
@@ -696,7 +698,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label={hasPendingAsks ? 'Scroll to pending approval' : 'Scroll to latest messages'}
+          aria-label={`Scroll to ${jumpLabel.toLowerCase()}`}
           className={cn(
             'focus-ring absolute bottom-3 left-1/2 z-sticky inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-surface-overlay px-3 py-1 text-xs font-medium shadow-md transition-colors duration-fast ease-standard can-hover:bg-surface-hover',
             hasPendingAsks
@@ -1032,21 +1034,9 @@ function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
       </div>
     )
   }
-  if (t.name === 'AskUserQuestion' && Array.isArray(t.input.questions)) {
+  if (toolKind(t.name) === 'question' && (!t.error || t.name === 'AskUserQuestion')) {
     const answers = questionAnswers(t)
-    return (
-      <SystemNote icon={MessageCircle}>
-        <ul className="flex flex-col gap-1">
-          {answers.map(({ question, answer }) => (
-            <li key={question}>
-              {question}
-              {answer && <span className="block text-fg">{answer}</span>}
-            </li>
-          ))}
-        </ul>
-        {t.result !== undefined && !answers.some((a) => a.answer) && 'Not answered'}
-      </SystemNote>
-    )
+    if (answers.length) return <QuestionSummary answers={answers} />
   }
   if (t.name === 'TodoWrite' && Array.isArray(t.input.todos))
     return (

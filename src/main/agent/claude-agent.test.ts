@@ -1003,6 +1003,51 @@ it.each([
   }
 })
 
+it('waits for the chat quiz even in Auto and ends an outstanding quiz on Stop, skip and close', async () => {
+  const agent = planner()
+  try {
+    await agent.send({ ...turn, mode: 'auto' })
+    expect(sdk.options).toMatchObject({
+      systemPrompt: { append: expect.stringContaining('mcp__studio__ask_questions') },
+      allowedTools: expect.arrayContaining(['mcp__studio__ask_questions'])
+    })
+    const ask = sdk.tools.get('ask_questions')!
+    const input = {
+      questions: [
+        { question: 'Which mode?', options: ['Adventure', 'Creative'] },
+        { question: 'Reference link?' }
+      ]
+    }
+    const result = ask(input)
+    const [quiz] = agent.pending()
+    expect(quiz).toMatchObject({
+      kind: 'question',
+      build: 'tower',
+      questions: [{ allowOther: true }, { options: [] }]
+    })
+    agent.permit({ id: quiz.id, decision: 'allow', answers: { 0: ['Adventure'] } })
+    await expect(result).resolves.toMatchObject({
+      content: [{ text: expect.stringContaining('Adventure') }]
+    })
+    const stopped = expect(ask(input)).rejects.toMatchObject({ name: 'AbortError' })
+    await agent.interrupt()
+    await stopped
+    expect(agent.pending()).toEqual([])
+    await agent.send({ ...turn, mode: 'auto' })
+    const skipped = ask(input)
+    agent.permit({ id: agent.pending()[0].id, decision: 'deny' })
+    await expect(skipped).resolves.toMatchObject({
+      content: [{ text: expect.not.stringContaining('Adventure') }]
+    })
+    const closed = expect(ask(input)).rejects.toMatchObject({ name: 'AbortError' })
+    agent.close()
+    await closed
+    expect(agent.pending()).toEqual([])
+  } finally {
+    agent.close()
+  }
+})
+
 it('handles AskUserQuestion interactively even in auto mode, returning answers and annotations', async () => {
   const agent = planner()
   try {

@@ -26,7 +26,8 @@ import { toolPath, writeAtomic } from '../workspace/paths'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import type { AgentDeps } from './agent'
 import { agentResources } from './agent-resources'
-import { AskQueue, targetInstruction } from './ask-queue'
+import { AskQueue, questionInstruction, questionResult, targetInstruction } from './ask-queue'
+import { bindChat, unbindChat } from './mcp'
 import { StdioRpc, type RpcMessage } from './codex-rpc'
 import { accountEnv } from './provider-setup'
 import { sliceHistoryMessages } from './history-page'
@@ -88,6 +89,8 @@ export class AntigravityAgent {
   state = offState('antigravity')
   private rpc?: StdioRpc
   private asks: AskQueue
+  private chatKey?: string
+  private quizCalls = new Set<string>()
   private abort = new AbortController()
   private messages: AgentMsg[] = []
   private textId: string = randomUUID()
@@ -197,18 +200,48 @@ export class AntigravityAgent {
       clientInfo: { name: 'hytale-builder-studio', version: '1' }
     })
     if (result.protocolVersion !== 1) throw new Error('Unsupported Antigravity ACP version.')
+    const headers: { name: string; value: string }[] = []
+    if (build !== null) {
+      if (this.rpc !== rpc) throw new Error('Antigravity session closed.')
+      this.chatKey = randomUUID()
+      headers.push(
+        bindChat(this.chatKey, async (questions, signal) => {
+          if (this.rpc !== rpc || this.state.status !== 'running')
+            throw new Error('No active turn.')
+          const turn = this.abort.signal
+          const replies = await this.asks.quiz(
+            build,
+            questions,
+            signal ? AbortSignal.any([signal, turn]) : turn
+          )
+          // ACP tool titles and raw output are optional. Keep the actual answers in our local history.
+          const id = randomUUID()
+          this.textId = randomUUID()
+          this.emit({ type: 'tool', id, name: 'ask_questions', input: { questions }, parent: null })
+          this.emit({
+            type: 'tool-result',
+            id,
+            error: false,
+            text: JSON.stringify(questionResult(questions, replies))
+          })
+          return replies
+        })
+      )
+    }
     return rpc.request(sessionId ? 'session/resume' : 'session/new', {
       sessionId,
       cwd: build === null ? this.home : s.workspace,
-      mcpServers:
-        build === null ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers: [] }],
+      mcpServers: build === null ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers }],
       _meta:
         build === null
           ? undefined
           : {
               antigravity: {
                 systemPrompt: {
-                  append: agentResources(s).instructions + targetInstruction(build, s.patchline)
+                  append:
+                    agentResources(s).instructions +
+                    targetInstruction(build, s.patchline) +
+                    questionInstruction('ask_questions on the studio MCP server')
                 },
                 eagerMcpServers: ['studio']
               }
@@ -274,6 +307,18 @@ export class AntigravityAgent {
     }
     if (m.method !== 'session/update' || m.params.sessionId !== this.state.sessionId) return
     const u = parseAcpUpdate(m.params.update)
+    // The session-bound MCP handler already records the quiz with the user's answers.
+    if (
+      u.toolCallId &&
+      u.sessionUpdate === 'tool_call' &&
+      /^(?:mcp__studio__|studio[.: ]+)?ask_questions$/i.test(u.title ?? '')
+    ) {
+      this.quizCalls.add(u.toolCallId)
+    }
+    if (u.toolCallId && this.quizCalls.has(u.toolCallId)) {
+      if (u.status === 'completed' || u.status === 'failed') this.quizCalls.delete(u.toolCallId)
+      return
+    }
     const thought = u.sessionUpdate === 'agent_thought_chunk'
     if (
       (thought || u.sessionUpdate === 'agent_message_chunk') &&
@@ -337,6 +382,7 @@ export class AntigravityAgent {
       })
       .then(({ stopReason }) => {
         if (this.rpc !== rpc || --this.prompts > 0) return
+        this.quizCalls.clear()
         this.abort.abort()
         const error =
           stopReason === 'end_turn' || stopReason === 'cancelled'
@@ -436,6 +482,9 @@ export class AntigravityAgent {
     this.set({ error })
   }
   close(): void {
+    if (this.chatKey) unbindChat(this.chatKey)
+    this.chatKey = undefined
+    this.quizCalls.clear()
     if (this.state.status === 'running') {
       try {
         this.save()

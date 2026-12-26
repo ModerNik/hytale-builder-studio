@@ -6,7 +6,7 @@ import { cn } from '@/shared/lib/utils'
 import { Tip } from '@/shared/ui/common/Tip'
 
 export { PlanCard } from './PlanCard'
-export { QuestionCard } from './QuestionCard'
+export { QuestionCard, QuestionSummary } from './QuestionCard'
 
 export type PermitDecision = 'allow' | 'allow-auto' | 'always' | 'deny'
 

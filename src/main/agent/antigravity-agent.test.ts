@@ -7,6 +7,7 @@ import { MCP_URL } from '@shared/constants'
 import type { RpcMessage } from './codex-rpc'
 import { AntigravityAgent, parseAcpUpdate } from './antigravity-agent'
 import type { AgentDeps } from './agent'
+import { startMcp, type McpDeps } from './mcp'
 
 const stub = vi.hoisted(() => ({
   receive: vi.fn<(m: RpcMessage) => void>() as (m: RpcMessage) => void,
@@ -77,6 +78,72 @@ afterEach(() => {
   vi.clearAllMocks()
   rmSync(root, { recursive: true, force: true })
 })
+it('routes MCP questions only to the calling ACP chat and keeps the response in history', async () => {
+  const agent = setup()
+  const server = startMcp({} as McpDeps, () => '', 0)
+  try {
+    await new Promise<void>((resolve) => server.once('listening', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing port')
+    await agent.send(turn)
+    const session = stub.request.mock.calls.find(([method]) => method === 'session/new')![1]
+    expect(session._meta.antigravity.systemPrompt.append).toContain('ask_questions')
+    const [header] = session.mcpServers[0].headers
+    const post = async (method: string, includeHeader = true): Promise<string> => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          ...(includeHeader ? { [header.name]: header.value } : {})
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params:
+            method === 'tools/list'
+              ? {}
+              : {
+                  name: 'ask_questions',
+                  arguments: {
+                    questions: [{ question: 'Mode?', options: ['Creative', 'Adventure'] }]
+                  }
+                }
+        })
+      })
+      expect(response.status).toBe(200)
+      return response.text()
+    }
+    expect(await post('tools/list', false)).not.toContain('ask_questions')
+    expect(await post('tools/list')).toContain('ask_questions')
+    const updateQuiz = (update: Record<string, unknown>): void =>
+      stub.receive({
+        method: 'session/update',
+        params: { sessionId: id, update: { toolCallId: 'quiz', ...update } }
+      })
+    updateQuiz({ sessionUpdate: 'tool_call', title: 'mcp__studio__ask_questions' })
+    const result = post('tools/call')
+    await vi.waitFor(() => expect(agent.pending()[0]?.kind).toBe('question'))
+    agent.permit({ id: agent.pending()[0].id, decision: 'allow', answers: { 0: ['Adventure'] } })
+    expect(await result).toContain('Adventure')
+    updateQuiz({ sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: 'Adventure' })
+    stub.complete()
+    await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+    const history = await agent.history(id)
+    expect(history.filter((m) => m.type === 'tool')).toHaveLength(1)
+    expect(history).toContainEqual(
+      expect.objectContaining({ type: 'tool-result', text: expect.stringContaining('Adventure') })
+    )
+    agent.close()
+    expect(await post('tools/list')).not.toContain('ask_questions')
+  } finally {
+    agent.close()
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
 it('discovers models, connects Studio MCP and resumes only in the owning build', async () => {
   const agent = setup()
   expect(await agent.models()).toEqual([{ name: 'Example', value: 'example', isDefault: true }])

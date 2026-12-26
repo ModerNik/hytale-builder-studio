@@ -16,7 +16,6 @@ import type {
   AgentModel,
   AgentMode,
   AgentMsg,
-  AgentQuestion,
   AgentRewindPoint,
   AgentSend,
   AgentSession,
@@ -30,12 +29,18 @@ import type {
   Settings
 } from '@shared/api'
 import { offState } from '@shared/constants'
-import { STUDIO_TOOLS, type McpDeps } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS, type McpDeps } from './mcp'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
-import { targetInstruction } from './ask-queue'
+import {
+  AskQueue,
+  parseQuestions,
+  questionInstruction,
+  targetInstruction,
+  trimAnswers
+} from './ask-queue'
 import { sliceHistoryMessages } from './history-page'
 import { CAPABILITIES } from '@shared/api'
 import { claudeEvents, isStopMarker, startsOwnTurn, stoppedEvent } from './claude-events'
@@ -47,36 +52,9 @@ import { toolPath } from '../workspace/paths'
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
 const DISALLOWED = ['mcp__hytale-builder-studio']
 const STOP_TIMEOUT_MS = 10_000
-
-function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
-  if (!Array.isArray(input.questions)) return []
-  return input.questions
-    .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
-    .map((q) => {
-      const question = String(q.question ?? '')
-      const options = Array.isArray(q.options)
-        ? q.options
-            .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-            .map((o) => ({
-              label: String(o.label ?? ''),
-              description: String(o.description ?? ''),
-              ...(typeof o.preview === 'string' && o.preview ? { preview: o.preview } : {})
-            }))
-        : []
-      return {
-        id: question,
-        header: String(q.header ?? ''),
-        question,
-        options,
-        multiSelect: Boolean(q.multiSelect),
-        allowOther: true
-      }
-    })
-    .filter((q) => q.question.length > 0)
-}
 // allowed without canUseTool; the rest ask there (alwaysAsk still catches an add_ref from outside the workspace)
 const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
-const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => t.name !== 'status').map(
+const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => !LANE_TOOLS.has(t.name)).map(
   (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
@@ -282,7 +260,7 @@ export class AgentService {
   private starting: AbortController | null = null
   private startSeq = 0
   private box: ReturnType<typeof inbox> | null = null
-  private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
+  private asks: AskQueue
   private tagged = false
   private stderr: string[] = []
   private reviewAbort = new AbortController()
@@ -305,6 +283,7 @@ export class AgentService {
     readonly lane: string | null = null,
     options?: AgentServiceOptions
   ) {
+    this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
     this.exits = options?.exits ?? sharedClaudeExits
     this.exitWaitMs = options?.exitWaitMs ?? CLAUDE_EXIT_WAIT_MS
   }
@@ -547,6 +526,10 @@ export class AgentService {
     try {
       ;({ s, env } = this.resolveStartConfig(a.build))
       const resources = agentResources(s)
+      const deps: McpDeps = {
+        ...this.d.tools,
+        questions: (questions) => this.asks.quiz(a.build, questions, this.reviewAbort.signal)
+      }
       const studio = createSdkMcpServer({
         name: 'studio',
         version: '0.3.0',
@@ -556,12 +539,7 @@ export class AgentService {
             t.description,
             t.shape,
             (args) =>
-              t.run(
-                this.d.tools,
-                args as Record<string, unknown>,
-                this.reviewAbort.signal,
-                this.state
-              ),
+              t.run(deps, args as Record<string, unknown>, this.reviewAbort.signal, this.state),
             { alwaysLoad: true }
           )
         )
@@ -574,7 +552,10 @@ export class AgentService {
           systemPrompt: {
             type: 'preset',
             preset: 'claude_code',
-            append: resources.instructions + targetInstruction(a.build, s.patchline)
+            append:
+              resources.instructions +
+              targetInstruction(a.build, s.patchline) +
+              questionInstruction('mcp__studio__ask_questions', 'AskUserQuestion')
           },
           agents: {
             'render-critic': {
@@ -741,7 +722,7 @@ export class AgentService {
     this.q = null
     this.active = null
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
     this.openTurn()
     this.held = false
     this.backgroundWork = false
@@ -749,13 +730,9 @@ export class AgentService {
     this.set({ status: 'off', error })
   }
 
-  private denyAll(): void {
-    for (const [id, { done }] of this.asks) done({ id, decision: 'deny' })
-  }
-
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
-    this.denyAll()
+    this.asks.denyAll()
     this.dropSteers()
     // missing from the SDK's types; without it an unread steer starts a turn of its own after Stop
     const q = this.q as
@@ -788,7 +765,7 @@ export class AgentService {
     this.active = null
     this.box?.end()
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
     this.openTurn()
     this.held = false
     this.backgroundWork = false
@@ -843,11 +820,11 @@ export class AgentService {
   }
 
   pending(): PermissionAsk[] {
-    return [...this.asks.values()].map((a) => a.ask)
+    return this.asks.pending()
   }
 
   permit(p: Permit): void {
-    this.asks.get(p.id)?.done(p)
+    this.asks.permit(p)
   }
 
   /** Guarded calls (git push, deletes outside out/, paths outside the repo) always reach canUseTool, even
@@ -909,7 +886,7 @@ export class AgentService {
       tool,
       kind: plan ? 'plan' : question ? 'question' : 'permission',
       input,
-      ...(question ? { questions: parseClaudeQuestions(input) } : {}),
+      ...(question ? { questions: parseQuestions(input, 'claude') } : {}),
       title: opts.title ?? null,
       reason: opts.decisionReason ?? null,
       guard: g,
@@ -919,31 +896,19 @@ export class AgentService {
           : suggestRule(tool, input, s.workspace),
       agent: opts.agentID ?? null
     }
-    const { decision, mode, feedback, editedPlan, answers, annotations } =
-      await new Promise<Permit>((done) => {
-        this.asks.set(ask.id, { ask, done })
-        opts.signal.addEventListener('abort', () => done({ id: ask.id, decision: 'deny' }))
-        this.d.emit('agent:ask', ask)
-      })
-    this.asks.delete(ask.id)
-    this.d.emit('agent:ask', { done: ask.id })
+    const { decision, mode, feedback, editedPlan, answers, annotations } = await this.asks.ask(
+      ask,
+      opts.signal
+    )
     if (question) {
       if (decision === 'deny')
         return {
           behavior: 'deny',
           message:
-            'The user skipped these questions. Continue using your best judgment or ask in chat.'
+            'The user skipped these questions. Continue using your best judgment without repeating them.'
         }
       const flatAnswers = Object.fromEntries(
-        Object.entries(answers ?? {})
-          .map(([k, v]) => [
-            k,
-            v
-              .map((part) => part.trim())
-              .filter(Boolean)
-              .join(', ')
-          ])
-          .filter(([, v]) => v.length > 0)
+        trimAnswers(answers).map(([k, v]) => [k, v.join(', ')])
       )
       return {
         behavior: 'allow',

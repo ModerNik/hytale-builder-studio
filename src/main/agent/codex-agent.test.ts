@@ -7,7 +7,7 @@ import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
 import { ReviewQueue } from '../workspace/review'
 import { listRefs } from '../workspace/refs'
-import { STUDIO_TOOLS } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS } from './mcp'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
 
 vi.mock('../app/settings', () => ({
@@ -361,7 +361,10 @@ describe('Codex app-server provider', () => {
       'thread/start',
       expect.objectContaining({
         approvalPolicy: 'untrusted',
-        dynamicTools: [expect.objectContaining({ name: 'status' })]
+        dynamicTools: [
+          expect.objectContaining({ name: 'ask_questions' }),
+          expect.objectContaining({ name: 'status' })
+        ]
       })
     )
     const edit = (id: string, path: string): void =>
@@ -830,10 +833,10 @@ describe('Codex app-server provider', () => {
     await replied(63, false)
   })
 
-  it('refuses every studio tool but status in a variant lane, even in Auto', async () => {
+  it('refuses every studio tool but status and the quiz in a variant lane, even in Auto', async () => {
     const t = setup('codex', 'A')
     await t.agent.send({ ...t.send, mode: 'auto' })
-    const others = STUDIO_TOOLS.filter((tool) => tool.name !== 'status')
+    const others = STUDIO_TOOLS.filter((tool) => !LANE_TOOLS.has(tool.name))
     others.forEach((tool, i) =>
       t.notify('item/tool/call', { tool: tool.name, arguments: {} }, 100 + i)
     )
@@ -1061,6 +1064,87 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/prediction/request', expect.anything())
   })
 
+  it.each(['codex', 'ollama'] as const)(
+    '%s offers the quiz tool, waits in Auto, and returns choices, skipped answers and custom text',
+    async (provider) => {
+      const t = setup(provider)
+      await t.agent.send({ ...t.send, mode: 'auto' })
+      expect(t.callsFor('thread/start')[0]).toMatchObject({
+        developerInstructions: expect.stringContaining('ask_questions'),
+        dynamicTools: expect.arrayContaining([expect.objectContaining({ name: 'ask_questions' })])
+      })
+      const questions = [
+        {
+          question: 'Which details?',
+          options: ['Wheels', 'Island'],
+          multiSelect: true,
+          recommended: 'Wheels',
+          context: 'Choose a mix.'
+        },
+        { question: 'Adventure?', options: ['Yes', 'No'] },
+        { question: 'Lava trick?' }
+      ]
+      t.notify('item/tool/call', { tool: 'ask_questions', arguments: { questions } }, 101)
+      const [quiz] = t.agent.pending()
+      expect(quiz).toMatchObject({
+        kind: 'question',
+        build: 'tower',
+        questions: [
+          { id: '0', multiSelect: true, recommended: 'Wheels', context: 'Choose a mix.' },
+          { id: '1', allowOther: true },
+          { id: '2', options: [] }
+        ]
+      })
+      expect(t.conn.respond).not.toHaveBeenCalled()
+      t.agent.permit({
+        id: quiz.id,
+        decision: 'allow',
+        answers: { 0: ['Wheels', 'Island'], 2: ['  https://example.org  '] }
+      })
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(101, {
+          success: true,
+          contentItems: [
+            {
+              type: 'inputText',
+              text: JSON.stringify(
+                {
+                  answers: [
+                    { question: 'Which details?', answer: ['Wheels', 'Island'] },
+                    { question: 'Adventure?', answer: [] },
+                    { question: 'Lava trick?', answer: ['https://example.org'] }
+                  ]
+                },
+                null,
+                2
+              )
+            }
+          ]
+        })
+      )
+      expect(t.agent.pending()).toEqual([])
+    }
+  )
+
+  it.each(['skipped', 'stopped', 'closed'] as const)(
+    'ends an open quiz that is %s',
+    async (how) => {
+      const t = setup()
+      await t.agent.send(t.send)
+      const args = { questions: [{ question: 'Roof?', options: ['Steep', 'Flat'] }] }
+      t.notify('item/tool/call', { tool: 'ask_questions', arguments: args }, 101)
+      const [quiz] = t.agent.pending()
+      if (how === 'skipped') t.agent.permit({ id: quiz.id, decision: 'deny' })
+      else if (how === 'stopped') await t.agent.interrupt()
+      else t.agent.close()
+      expect(t.agent.pending()).toEqual([])
+      await new Promise((r) => setTimeout(r))
+      const replies = vi.mocked(t.conn.respond).mock.calls.map(([, r]) => r)
+      if (how === 'closed') expect(replies).toEqual([])
+      else expect(replies).toEqual([expect.objectContaining({ success: how === 'skipped' })])
+    }
+  )
+
   it('answers item/tool/requestUserInput with mapped answers or empty answers when skipped', async () => {
     const t = setup()
     await t.agent.send(t.send)
@@ -1110,6 +1194,8 @@ describe('Codex app-server provider', () => {
         answers: { stone: { answers: ['Basalt'] }, secret_note: { answers: ['abc'] } }
       })
     )
+    expect(JSON.stringify(t.messages())).not.toContain('abc')
+    expect(JSON.stringify(t.messages())).toContain('••••')
 
     // Skipping responds with an empty answers object
     t.notify(

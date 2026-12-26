@@ -69,7 +69,7 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 ### 🚀 One-click automatic export
 
-**Export** (`Ctrl+7`, the last build tab) does everything from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the Hytale prefab (`.prefab.json` or `.lpf`), saves it to your prefabs folder or Asset Pack, updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, the last build tab) builds the Hytale prefab and saves it to your world, Asset Pack or prefabs folder from one button, then updates `DESIGN.md` and commits `builds/<name>` locally. Open **Options** to change the format (`.prefab.json` or `.lpf`) or the destination.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 

@@ -1,10 +1,21 @@
-// The Export screen's pure logic: lint formatting, DESIGN.md result rows, destination resolution, and job waiting.
+// The Export screen's pure logic: stages, lint formatting, DESIGN.md result rows, destination resolution, and job waiting.
 import { type HytaleExportDestination, type Job, type LintRuleToggles } from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/hytale'
 import type { ExportDestinationValue } from '@/entities/settings/ui/ExportDestinationPicker'
 import { useJobs } from '@/entities/job/model/jobs'
 import { isLintRuleEnabled, LINT_LABELS } from '@/shared/lib/format'
+import type { Stage } from '@/shared/ui/status/stages'
+
+/** The engine's `full` stages, then the app's own read-back check and copy to the destination. */
+export const EXPORT_STAGES: Stage[] = [
+  { id: 'generate', label: 'Generating blocks' },
+  { id: 'finish', label: 'Finishing blocks' },
+  { id: 'write', label: 'Writing the prefab' },
+  { id: 'render', label: 'Creating preview images' },
+  { id: 'verify', label: 'Checking the prefab' },
+  { id: 'save', label: 'Saving to your destination' }
+]
 
 /** "falls (gravity) 3, overhang 2", "clean", or "not run". */
 export function lintText(
@@ -54,7 +65,6 @@ export function exportResultsRows(input: {
   shape: readonly number[]
   paste: readonly number[]
   lintSummary: string
-  verifySummary: string
   exportedTo: string
 }): [string, string][] {
   const fmt = EXPORT_FORMAT_INFO[input.format]
@@ -64,60 +74,8 @@ export function exportResultsRows(input: {
     ['Shape', input.shape.join(' × ')],
     ['Paste at', input.paste.join(', ')],
     ['Lint', input.lintSummary],
-    ['Verify', input.verifySummary],
     ['Exported to', input.exportedTo]
   ]
-}
-
-export interface ExportVerification {
-  ok: boolean
-  summary: string
-  detail: string
-  designSummary: string
-}
-
-/**
- * Verifies a reloaded staged export against the build's emitted metrics.
- * Staged exports omit `.hytale.json`, so reloading yields the tight non-empty bounding box
- * rather than the padded canvas shape; every reloaded axis must fit within the built canvas.
- */
-export function verifyExportResult(input: {
-  reloadedBlocks: number
-  builtBlocks?: number
-  reloadedShape: readonly number[]
-  builtShape: readonly number[]
-}): ExportVerification {
-  const { reloadedBlocks, builtBlocks, reloadedShape, builtShape } = input
-  const blocksOk = builtBlocks === undefined ? true : reloadedBlocks === builtBlocks
-  const shapeOk =
-    reloadedShape.length === 3 &&
-    builtShape.length === 3 &&
-    reloadedShape.every((d, i) => d >= 0 && d <= builtShape[i]) &&
-    (reloadedBlocks === 0 || reloadedShape.every((d) => d > 0))
-  const exactShape = shapeOk && reloadedShape.every((d, i) => d === builtShape[i])
-  const ok = blocksOk && shapeOk
-
-  if (ok) {
-    const shapeNote = exactShape
-      ? `shape ${reloadedShape.join('×')} matches`
-      : `bounds ${reloadedShape.join('×')} fit within ${builtShape.join('×')} canvas`
-    const detail = `Verified ${reloadedBlocks.toLocaleString()} blocks · ${shapeNote}`
-    return {
-      ok: true,
-      summary: detail,
-      detail,
-      designSummary: exactShape
-        ? 'bill and shape match'
-        : `bill matches (${reloadedBlocks.toLocaleString()} blocks, bounds ${reloadedShape.join('×')})`
-    }
-  }
-
-  const reasons: string[] = []
-  if (!blocksOk) reasons.push('block count mismatch')
-  if (!shapeOk) reasons.push('bounds exceed built canvas')
-  const summary = `Verification failed: ${reasons.join(' and ')}`
-  const detail = `Reloaded ${reloadedBlocks.toLocaleString()} blocks (${builtBlocks?.toLocaleString() ?? '?'} built), bounds ${reloadedShape.join('×')} (${builtShape.join('×')} canvas)`
-  return { ok: false, summary, detail, designSummary: summary }
 }
 
 /** Resolves with the job once it ends, or null if aborted or evicted before finishing. */
@@ -150,10 +108,4 @@ export function waitForJob(id: number, signal?: AbortSignal): Promise<Job | null
     signal?.addEventListener('abort', onAbort, { once: true })
     check()
   })
-}
-
-/** "14:20:36 after 5s" for a finished job. */
-export function endedText(j: Job): string {
-  const at = new Date(j.ended ?? Date.now()).toLocaleTimeString('en-GB')
-  return `${at} after ${Math.round(((j.ended ?? Date.now()) - j.started) / 1000)}s`
 }

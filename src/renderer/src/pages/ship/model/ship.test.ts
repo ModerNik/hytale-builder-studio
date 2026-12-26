@@ -6,7 +6,6 @@ import {
   exportResultsRows,
   lintText,
   resolvePickerDestination,
-  verifyExportResult,
   waitForJob
 } from './ship'
 
@@ -99,7 +98,6 @@ describe('ship', () => {
       shape: [32, 48, 32],
       paste: [-10, 64, 20],
       lintSummary: 'clean',
-      verifySummary: 'bill and shape match',
       exportedTo: 'D:/Games/Hytale/UserData/Saves/Orbis/prefabs/Tower/tower.prefab.json'
     })
     expect(rows).toEqual([
@@ -108,48 +106,8 @@ describe('ship', () => {
       ['Shape', '32 × 48 × 32'],
       ['Paste at', '-10, 64, 20'],
       ['Lint', 'clean'],
-      ['Verify', 'bill and shape match'],
       ['Exported to', 'D:/Games/Hytale/UserData/Saves/Orbis/prefabs/Tower/tower.prefab.json']
     ])
-  })
-
-  it('verifies staged exports with exact shape or tight bounds inside padded canvas', () => {
-    const exact = verifyExportResult({
-      reloadedBlocks: 120,
-      builtBlocks: 120,
-      reloadedShape: [10, 12, 10],
-      builtShape: [10, 12, 10]
-    })
-    expect(exact.ok).toBe(true)
-    expect(exact.designSummary).toBe('bill and shape match')
-
-    // Tight sparse reload (100x38x52) inside padded canvas (100x44x52) with identical block count
-    const padded = verifyExportResult({
-      reloadedBlocks: 17248,
-      builtBlocks: 17248,
-      reloadedShape: [100, 38, 52],
-      builtShape: [100, 44, 52]
-    })
-    expect(padded.ok).toBe(true)
-    expect(padded.summary).toContain('100×38×52')
-    expect(padded.summary).toContain('100×44×52')
-
-    const countMismatch = verifyExportResult({
-      reloadedBlocks: 100,
-      builtBlocks: 120,
-      reloadedShape: [10, 12, 10],
-      builtShape: [10, 12, 10]
-    })
-    expect(countMismatch.ok).toBe(false)
-    expect(countMismatch.summary).not.toBe(countMismatch.detail)
-
-    const outOfBounds = verifyExportResult({
-      reloadedBlocks: 120,
-      builtBlocks: 120,
-      reloadedShape: [10, 20, 10],
-      builtShape: [10, 12, 10]
-    })
-    expect(outOfBounds.ok).toBe(false)
   })
 
   it('waitForJob resolves on completion, abort, and eviction without leaking listeners', async () => {

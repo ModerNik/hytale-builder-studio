@@ -25,7 +25,7 @@ interface LaneEntry {
   sending?: boolean // its session may not report a status yet
   said?: string // its last whole reply
   failed?: string // why the last message or turn failed, where the session's state does not say it
-  stopped?: AgentState // what the user's stop interrupted: it can close the session, which clears its state
+  stopped?: AgentState // where the lane goes on after a stop or a failed start, which can clear the session's state
 }
 
 export interface LaneReport {
@@ -111,7 +111,8 @@ export class VariantService {
       })
   }
 
-  private async submit(entry: LaneEntry, m: AgentSend): Promise<void> {
+  /** last: the lane's state before this message; a start that fails clears the session's own. */
+  private async submit(entry: LaneEntry, m: AgentSend, last?: AgentState): Promise<void> {
     const before = entry.stopped
     entry.sent = m
     entry.stopped = undefined
@@ -121,7 +122,7 @@ export class VariantService {
       await entry.service.send(m)
     } catch (e) {
       if (entry.stopped) return // the user stopped it while it started
-      entry.stopped = before
+      entry.stopped = entry.service.state.build ? before : last
       entry.failed = e instanceof Error ? e.message : String(e)
       throw e
     } finally {
@@ -191,16 +192,20 @@ export class VariantService {
       throw new Error(`at most ${this.cap()} variants of a build at once (Settings)`)
     this.parkOthers(build)
     const { provider, sessionId, model, effort, speed, mode } = state
-    await this.submit(entry, {
-      provider,
-      build,
-      text,
-      resume: sessionId ? { provider, id: sessionId } : null,
-      model,
-      effort,
-      speed,
-      mode
-    })
+    await this.submit(
+      entry,
+      {
+        provider,
+        build,
+        text,
+        resume: sessionId ? { provider, id: sessionId } : null,
+        model,
+        effort,
+        speed,
+        mode
+      },
+      state
+    )
   }
 
   /** Closes the idle sessions of these builds; each lane keeps its state and resumes on the next message. */

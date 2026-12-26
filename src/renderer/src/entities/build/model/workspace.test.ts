@@ -110,6 +110,11 @@ describe('workspace helpers', () => {
         renderLabel
       )
     ).toEqual(['Southeast', 'Eye (south)', 'All views', 'Roof detail'])
+    expect(['elev_s.png', 'front_s.png', 'elev_se.png'].map(renderLabel)).toEqual([
+      'Front (south)',
+      'Facade (south)',
+      'Elevation (southeast)'
+    ])
   })
 
   it('resolves the latest available render image in priority order', () => {

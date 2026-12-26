@@ -1,4 +1,4 @@
-import { useId, useState, type ReactElement } from 'react'
+import { useEffect, useId, useState, type ReactElement } from 'react'
 import { Check, ChevronRight, MessageCircleQuestion, Send } from 'lucide-react'
 import type { AgentQuestion } from '@shared/api'
 import { cn } from '@/shared/lib/utils'
@@ -16,6 +16,8 @@ export interface QuestionCardProps {
     annotations?: Record<string, { preview?: string; notes?: string }>
   ) => void
   onSkip: () => void
+  /** The ask's id: answers not sent yet come back when the card does. */
+  draftKey?: string
   className?: string
 }
 
@@ -53,6 +55,9 @@ export function QuestionSummary({
 
 type Draft = { picked: string[]; custom: string }
 const empty: Draft = { picked: [], custom: '' }
+// Unsent answers by ask, for a card that unmounts when the user switches threads. Memory only, without secrets.
+const unsent = new Map<string, { step: number; drafts: Record<number, Draft> }>()
+
 function values({ picked, custom }: Draft = empty): string[] {
   return custom.trim() ? [...picked, custom.trim()] : picked
 }
@@ -61,12 +66,19 @@ export function QuestionCard({
   questions,
   onSubmit,
   onSkip,
+  draftKey,
   className
 }: QuestionCardProps): ReactElement | null {
   const titleId = useId()
-  const [step, setStep] = useState(0)
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({})
+  const [saved] = useState(() => (draftKey ? unsent.get(draftKey) : undefined))
+  const [step, setStep] = useState(saved?.step ?? 0)
+  const [drafts, setDrafts] = useState<Record<number, Draft>>(saved?.drafts ?? {})
   const [preview, setPreview] = useState<string>()
+  useEffect(() => {
+    if (!draftKey) return
+    const open = Object.entries(drafts).filter(([i]) => !questions[Number(i)]?.secret)
+    unsent.set(draftKey, { step, drafts: Object.fromEntries(open) })
+  }, [draftKey, step, drafts, questions])
   const current = questions[step]
   if (!current) return null
   const { picked, custom } = drafts[step] ?? empty
@@ -94,6 +106,7 @@ export function QuestionCard({
       const selectedPreview = q.options.find((o) => vals.includes(o.label) && o.preview)?.preview
       if (selectedPreview) annotations.set(q.id, { preview: selectedPreview })
     })
+    if (draftKey) unsent.delete(draftKey)
     if (!answers.size) onSkip()
     else
       onSubmit(

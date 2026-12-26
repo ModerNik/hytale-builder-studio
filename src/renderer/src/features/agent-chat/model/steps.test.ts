@@ -123,6 +123,15 @@ describe('steps', () => {
       { question: 'Which roof?', answer: 'Dark oak' },
       { question: 'How tall?', answer: null }
     ])
+    const quoted = tool('AskUserQuestion', asked.input, {
+      result:
+        'Your questions have been answered: "Which roof?"="the "old" one, "dark"" selected preview:\n"x", ' +
+        '"How tall?"="say "20"". You can now continue with the user\'s answers in mind.'
+    })
+    expect(questionAnswers(quoted).map((a) => a.answer)).toEqual([
+      'the "old" one, "dark"',
+      'say "20"'
+    ])
     const png = tool('Read', { file_path: 'sheet.png' })
     const failed = tool('Read', { file_path: 'b.png' }, { error: true })
     expect(viewedImages([png, png, thought, bash, failed])).toEqual(['sheet.png'])

@@ -66,7 +66,13 @@ function applyLaneState(build: string, lane: string, data: AgentState): void {
       lifecycle = {
         startedAt: cur.startedAt ?? now,
         endedAt: now,
-        lastOutcome: data.error ? 'failed' : wasInterrupted ? 'canceled' : 'done'
+        // a failed start can be reported before the session that it closed
+        lastOutcome:
+          data.error || (data.status === 'off' && cur.lastOutcome === 'failed')
+            ? 'failed'
+            : wasInterrupted
+              ? 'canceled'
+              : 'done'
       }
     } else if (!isBusy && data.error && data.error !== cur.state?.error) {
       interruptedLanes.delete(key)

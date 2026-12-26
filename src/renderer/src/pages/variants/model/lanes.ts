@@ -1,13 +1,18 @@
 // How a lane stands, for its badge and the switcher.
-type LaneLike = { asks: unknown[]; state: { status: string; error?: string | null } | null }
+type LaneLike = {
+  asks: unknown[]
+  state: { status: string; error?: string | null } | null
+  lastOutcome?: string
+}
 type LaneState = 'queued' | 'running' | 'awaiting-approval' | 'done' | 'failed' | 'idle'
 
 /** A lane's status for its badge and the switcher: Starting, Needs you, Running, Failed or Done. */
 export function laneState(l: LaneLike | undefined): LaneState {
-  if (!l?.state || l.state.status === 'starting') return 'queued'
+  if (!l?.state) return l?.lastOutcome === 'failed' ? 'failed' : 'queued'
+  if (l.state.status === 'starting') return 'queued'
   if (l.asks.length) return 'awaiting-approval'
   if (l.state.status === 'running') return 'running'
-  if (l.state.error) return 'failed'
+  if (l.state.error || l.lastOutcome === 'failed') return 'failed'
   return l.state.status === 'idle' ? 'done' : 'idle'
 }
 

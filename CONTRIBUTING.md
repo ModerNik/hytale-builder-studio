@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-To run the app against an isolated profile without modifying your saved settings (inheriting your installed app settings and local `.env*` from the repo or primary git worktree so the engine and Hytale paths work out of the box):
+To run the app against an isolated profile without modifying your saved settings (inheriting your installed app settings and local `.env*` from the repo or primary git worktree so the engine and Hytale paths work out of the box). **It opens your real workspace too:** set `BS_WORKSPACE` to a separate copy, and the export folders such as `BS_PREFABS`, before you change or export builds:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223

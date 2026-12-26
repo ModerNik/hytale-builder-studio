@@ -146,7 +146,7 @@ npm run dev
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
 | `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/hy-renderer/`)          |
 
-To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\hytale-builder-studio\settings.json` and `.env*` overrides so engine and Hytale paths work immediately:
+To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\hytale-builder-studio\settings.json` and `.env*` overrides so engine and Hytale paths work immediately. **It opens your real workspace too:** set `BS_WORKSPACE` to a separate copy, and the export folders such as `BS_PREFABS`, before you change or export builds:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223

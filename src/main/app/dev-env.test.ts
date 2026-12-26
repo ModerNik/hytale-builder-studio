@@ -88,12 +88,24 @@ describe('loadDevEnv', () => {
     })
   })
 
-  it('skips loading .env files when BS_CLEAN_PROFILE is enabled', () => {
+  it('takes only the profile folder from .env files for a clean profile', () => {
     const dir = makeTemp('studio-dev-env-clean-')
-    writeFileSync(join(dir, '.env'), 'BS_WORKSPACE=D:\\Ignored\\Workspace\n')
+    writeFileSync(
+      join(dir, '.env'),
+      'BS_USER_DATA=out/dev-profile\nBS_WORKSPACE=D:\\Ignored\\Workspace\n'
+    )
     const env: NodeJS.ProcessEnv = { BS_CLEAN_PROFILE: '1' }
+    loadDevEnv(dir, env)
+    expect(env).toEqual({ BS_CLEAN_PROFILE: '1', BS_USER_DATA: 'out/dev-profile' })
+  })
+
+  it('honors BS_CLEAN_PROFILE set in a .env file', () => {
+    const dir = makeTemp('studio-dev-env-clean-file-')
+    writeFileSync(join(dir, '.env'), 'BS_CLEAN_PROFILE=1\n')
+    writeFileSync(join(dir, '.env.local'), 'BS_WORKSPACE=D:\\Ignored\\Workspace\n')
+    const env: NodeJS.ProcessEnv = {}
+    loadDevEnv(dir, env)
     expect(isCleanProfile(env)).toBe(true)
-    expect(loadDevEnv(dir, env)).toEqual([])
     expect(env.BS_WORKSPACE).toBeUndefined()
   })
 })

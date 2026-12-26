@@ -141,10 +141,14 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   )
   handle(
     'agent:attach',
-    z.object({ build: z.string(), name: z.string().min(1), data: z.instanceof(Uint8Array) }),
-    (a) => {
+    z.object({
+      build: z.string(),
+      name: z.string().min(1),
+      source: z.union([z.string().min(1), z.instanceof(Uint8Array)])
+    }),
+    async (a) => {
       const dir = join(buildDir(resolved().workspace, a.build), 'attachments')
-      return `builds/${a.build}/attachments/${addAttachment(dir, a.name, a.data)}`
+      return `builds/${a.build}/attachments/${await addAttachment(dir, a.name, a.source)}`
     }
   )
 }

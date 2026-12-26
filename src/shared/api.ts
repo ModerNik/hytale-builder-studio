@@ -1636,7 +1636,7 @@ export interface StudioApi {
     commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
-    attach(build: string, name: string, data: Uint8Array): Promise<string> // builds/<b>/attachments/…
+    attach(build: string, name: string, file: File): Promise<string> // builds/<b>/attachments/…
     onMsg(cb: (e: ThreadEvent<AgentMsg>) => void): () => void
     onState(cb: (e: ThreadEvent<AgentState>) => void): () => void
     onAsk(cb: (e: ThreadEvent<PermissionAsk | { done: string }>) => void): () => void

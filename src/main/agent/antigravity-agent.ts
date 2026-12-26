@@ -316,7 +316,7 @@ export class AntigravityAgent {
     }
   }
   private content(a: AgentSend, workspace: string): Record<string, unknown>[] {
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(workspace, a.attachments ?? [])
     for (const file of files) toolPath(workspace, file)
     return [
       { type: 'text', text: a.text + filesText(files) },

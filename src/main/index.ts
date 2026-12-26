@@ -239,11 +239,11 @@ const servicesIdle = (): void => {
   if (
     jobs.list().some((j) => j.state === 'running') ||
     agent.busy() ||
-    variants.state().some((v) => v.data.status !== 'off') ||
+    variants.busy() ||
     reviews.list().length
   )
     throw new Error(
-      'Close agent and variant sessions and finish jobs/reviews before changing locations'
+      'Stop running agents, variants and jobs, and finish reviews/sign-in before continuing'
     )
 }
 const workspaceReady = (): void => {
@@ -274,6 +274,7 @@ const workspaceOperation = async <T>(fn: () => Promise<T>): Promise<T> => {
   servicesIdle()
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
   agent.closeAll() // idle threads end; their sessions stay resumable
+  variants.park(() => true)
   state.workspaceBusy = true
   try {
     await projects.dispose()
@@ -325,6 +326,7 @@ const runtime = new RuntimeService({
     setSettings(next)
     disposeBridges()
     agent.reset()
+    variants.park(() => true)
     availability.invalidate(true, true)
   },
   idle: servicesIdle,
@@ -480,12 +482,9 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
     (key) => old[key] !== next[key]
   )
-  if (
-    programChanged &&
-    (agent.busy() || variants.state().some((v) => v.data.status !== 'off') || reviews.list().length)
-  )
+  if (programChanged && (agent.busy() || variants.busy() || reviews.list().length))
     throw new Error(
-      'Stop the agent, close variants and finish reviews/login before changing provider programs.'
+      'Stop running agents and variants, and finish reviews/sign-in before changing provider programs.'
     )
   // the Always rules change while the form is open: the form never owns them
   const saved = setSettings({
@@ -497,8 +496,10 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   if (changed) availability.invalidate(true, true)
   else if (providerChanged || programChanged) broadcast('availability:changed')
   const now = resolved()
-  if (programChanged || changed) agent.reset()
-  else if (providerChanged) agent.select()
+  if (programChanged || changed) {
+    agent.reset()
+    variants.park(() => true)
+  } else if (providerChanged) agent.select()
   if (changed) disposeBridges()
   if (old.workspace !== now.workspace) {
     agent.closeAll()

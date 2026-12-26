@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   busyBuild: '',
   closeBuild: vi.fn(),
   closeAll: vi.fn(),
+  park: vi.fn(),
   variants: [] as { build: string; lane: string; data: { status: string } }[],
   reviews: [] as unknown[],
   runtimeBusy: false,
@@ -179,9 +180,10 @@ vi.mock('./agent/provider-agent', () => ({
 vi.mock('./agent/variants', () => ({
   VariantService: class {
     state = (): typeof state.variants => state.variants
-    busy = (): boolean => false
+    busy = (build?: string): boolean =>
+      state.variants.some((v) => (!build || v.build === build) && v.data.status === 'running')
     closeAll = vi.fn()
-    park = vi.fn()
+    park = state.park
     reset = vi.fn()
     start = state.variantStart
   }
@@ -372,19 +374,23 @@ it('paints the window background for explicit themes and live system changes, an
 it('rejects workspace actions during jobs, live sessions, authentication, variants, reviews and runtime installation', async () => {
   const preview = { source: 'D:/source', destination: 'D:/destination', assets: true }
   state.jobs = [{ state: 'running' }]
-  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Stop running')
   state.jobs = []
   state.agent = 'running'
-  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Stop running')
   state.agent = 'off'
   state.auth = true
-  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Stop running')
   state.auth = false
-  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
-  await expect(invoke('workspace:recover', 'D:/destination')).rejects.toThrow('Close agent')
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'running' } }]
+  await expect(invoke('workspace:recover', 'D:/destination')).rejects.toThrow('Stop running')
+  await expect(
+    invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' })
+  ).rejects.toThrow('provider programs')
+  expect(state.park).not.toHaveBeenCalled()
   state.variants = []
   state.reviews = [{}]
-  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Stop running')
   state.reviews = []
   state.runtimeBusy = true
   await expect(invoke('builds:create', 'starter')).rejects.toThrow('runtime installation')
@@ -393,6 +399,20 @@ it('rejects workspace actions during jobs, live sessions, authentication, varian
   )
   expect(state.preview).not.toHaveBeenCalled()
   expect(state.create).not.toHaveBeenCalled()
+})
+
+it('parks finished variants instead of refusing workspace, tool, program and engine changes', async () => {
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
+  const parks = async (change: () => unknown): Promise<void> => {
+    state.park.mockClear()
+    await change()
+    expect(state.park).toHaveBeenCalled()
+    expect(state.park.mock.calls[0][0]('starter')).toBe(true)
+  }
+  await parks(() => invoke('workspace:recover', 'D:/destination'))
+  await parks(() => invoke('settings:set', { ...state.settings, git: 'D:/git.exe' }))
+  await parks(() => invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' }))
+  await parks(() => state.runtimeSave!({ ...state.settings!, runtime: 'D:/new-engine' }))
 })
 
 it('creates builds while other builds work, one at a time, without closing their sessions', async () => {

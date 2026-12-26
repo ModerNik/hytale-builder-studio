@@ -312,7 +312,7 @@ export function switchProvider(provider: Provider): boolean {
   }
   return true
 }
-const interruptedThreads = new Set<string>()
+const interruptedThreads = new Map<string, number>() // when Stop was pressed
 // threads stopped before their message was accepted: it returns to the composer without an error
 const stoppedSends = new Set<string>()
 
@@ -380,7 +380,12 @@ function settleSteer(id: string, m: Extract<AgentMsg, { type: 'steer' }>): void 
   const t = useAgent.getState().threads[id]
   const item = t?.steers?.find((x) => x.id === `me:${m.id}`)
   if (!t || !item) return
-  if (m.state === 'turn') beginTurnArtifacts(threadArtifactScope(id), t.build)
+  if (m.state === 'turn') {
+    beginTurnArtifacts(threadArtifactScope(id), t.build)
+    // a Stop pressed before the message was sent ended the previous turn, a later one stops this turn
+    if ((interruptedThreads.get(id) ?? Infinity) <= (item.timestamp ?? 0))
+      interruptedThreads.delete(id)
+  }
   const settled: UserItem =
     m.state === 'turn'
       ? { ...item, ...(m.point ? { point: m.point } : {}) }
@@ -388,7 +393,9 @@ function settleSteer(id: string, m: Extract<AgentMsg, { type: 'steer' }>): void 
   patch(id, (t) => ({
     steers: t.steers?.filter((x) => x.id !== item.id),
     items: appendTranscriptItem(t.items, settled),
-    ...(m.state === 'turn' ? { compacting: false } : {}) // the /compact turn is over
+    ...(m.state === 'turn' ? { compacting: false } : {}), // the /compact turn is over
+    // main stays running between the two turns; an idle thread's run begins in receiveState
+    ...(m.state === 'turn' && busy(t.state) ? { runStartedAt: Date.now() } : {})
   }))
 }
 
@@ -686,7 +693,7 @@ export async function revisePlan(feedback: string): Promise<boolean> {
 /** Stops a specific thread's turn; its session stays live. */
 export async function interruptThread(id: string): Promise<void> {
   if (!id) return
-  interruptedThreads.add(id)
+  interruptedThreads.set(id, Date.now())
   if (useAgent.getState().threads[id]?.sending) stoppedSends.add(id)
   await studio.agent.interrupt(id)
 }

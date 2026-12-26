@@ -8,6 +8,8 @@ import { useShow } from '@/entities/build/model/builds'
 import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
+import { useAgent } from '@/features/agent-chat/model/agent'
+import { isShowRenders } from '@/features/agent-chat/model/steps'
 import { openSheetViewer } from '@/features/render-studio/model/store'
 import { activityNotifier } from '@/widgets/activity-center/model/notifications'
 import { useActivityCenter } from '@/widgets/activity-center/model/store'
@@ -64,29 +66,41 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     }
   }, [navigate, onOtherBuild])
 
-  // the agent asked to show a file (MCP show) or a sheet (show_sheet): the workspace picks it up from useShow
+  // the agent showed a version (MCP show) or renders (show_sheet): never open a screen or a dialog for it,
+  // only switch the 3D view when it already shows this build
   useEffect(() => {
     const present = (build: string, what: string, open: () => void): void => {
-      if (!onOtherBuild(build)) return open()
       toast(`${buildLabel(build)}: ${what} ready`, {
         id: `show:${build}:${what}`,
         action: { label: 'Show', onClick: open }
       })
     }
-    const offShow = studio.app.onShow(({ path, build }) =>
+    const offShow = studio.app.onShow(({ path, build }) => {
+      const show = (): void => useShow.setState({ path, compare: null, t: Date.now() })
+      const at = BUILD_ROUTE.exec(router.state.location.pathname)
+      if (at && !at[2] && decodeURIComponent(at[1]) === build) return show()
       present(build, 'new version', () => {
-        useShow.setState({ path, sheet: null, t: Date.now() })
+        show()
         void navigate({ to: '/build/$name', params: { name: build } })
       })
-    )
-    const offSheet = studio.app.onSheet(({ path, build }) =>
-      present(build, 'render sheet', () => openSheetViewer({ build, path, mtime: Date.now() }))
-    )
+    })
+    const offSheet = studio.app.onSheet(({ paths, build }) => {
+      // this build's chat is about to show them as a card
+      const inChat = Object.values(useAgent.getState().threads).some(
+        (t) =>
+          t.build === build &&
+          t.items.some((i) => i.kind === 'tool' && i.result === undefined && isShowRenders(i.name))
+      )
+      if (inChat && !onOtherBuild(build)) return
+      present(build, 'renders', () =>
+        openSheetViewer({ build, path: paths[0], group: paths, mtime: Date.now() })
+      )
+    })
     return () => {
       offShow()
       offSheet()
     }
-  }, [navigate, onOtherBuild])
+  }, [navigate, router, onOtherBuild])
 
   // MCP status(): the workspace and review screens report their own state, every other screen just its route
   useEffect(() => {

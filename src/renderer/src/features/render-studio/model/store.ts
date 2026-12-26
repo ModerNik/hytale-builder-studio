@@ -43,6 +43,8 @@ export const openRenderStudio = (launch: RenderStudioLaunch): void =>
 export interface SheetViewerItem {
   build: string
   path: string
+  /** Pictures shown together, `path` among them. Without it a sheet.png opens as its single views. */
+  group?: readonly string[]
   mtime?: number
 }
 

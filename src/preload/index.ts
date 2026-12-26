@@ -126,6 +126,7 @@ const studio: StudioApi = {
     saveBatch: (files) => invoke('render:saveBatch', { files }),
     saveBuildPreview: (build, versionPath, kind, data) =>
       invoke('render:saveBuildPreview', { build, versionPath, kind, data }),
+    views: (path) => invoke('render:views', path),
     reveal: (path) => invoke('render:reveal', path)
   },
   app: {

@@ -2,7 +2,7 @@
 // row, and a finished turn folds its work away so only the answer stays.
 import { formatElapsed } from '@/shared/ui/common/time'
 import { isJobTool, type Item } from './transcript'
-import { stepKind, type Step } from './steps'
+import { shownRenders, stepKind, type Step } from './steps'
 import { SUBAGENT, type ProjectedRow, type VirtualRow } from './virtual'
 
 export type ActivityRow =
@@ -46,7 +46,7 @@ const isAnsweredQuestion = (i: Item): boolean =>
 function isStep(i: Item): boolean {
   if (i.kind === 'text') return !!i.thought
   if (i.kind !== 'tool') return false
-  if (SUBAGENT.has(i.name) || isJobTool(i)) return false
+  if (SUBAGENT.has(i.name) || isJobTool(i) || shownRenders(i).length) return false
   return !['todo', 'plan', 'question'].includes(stepKind(i))
 }
 
@@ -141,6 +141,7 @@ function foldedRows(
     if (item.kind === 'note' && item.error) return
     if (isAnsweredQuestion(item)) return
     if (item.kind === 'tool' && item.events?.some((e) => e.event === 'wrote')) return
+    if (shownRenders(item).length) return
     // work after the answer is news, except thoughts and task ticks
     if (end >= 0 && i > end && item.kind === 'tool' && stepKind(item) !== 'todo') return
     hidden.add(r)

@@ -90,6 +90,16 @@ export const viewedImages = (steps: readonly Step[]): string[] => [
   )
 ]
 
+export const isShowRenders = (name: string): boolean => /^(?:mcp__.+__)?(?:show_)?sheet$/.test(name)
+
+/** The renders a finished show_sheet call put in the chat. Calls saved by older versions have one `path`. */
+export const shownRenders = (i: Item): string[] =>
+  i.kind === 'tool' && isShowRenders(i.name) && i.result !== undefined && !i.error
+    ? [i.input.paths ?? i.input.path]
+        .flat()
+        .filter((p): p is string => typeof p === 'string' && IMAGE.test(p))
+    : []
+
 const mcpParts = (name: string): [server: string, tool: string] => {
   if (studioTool(name)) return ['Hytale Builder Studio', words(name)]
   const m = /^mcp__(.+?)__(.+)$/.exec(name)

@@ -734,8 +734,12 @@ describe('Codex app-server provider', () => {
     const t = setup()
     await t.agent.send(t.send)
     t.notify('item/tool/call', { tool: 'show_in_viewer', arguments: { path: VERSION } }, 41)
-    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: SHEET } }, 42)
-    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: '../secret.png' } }, 43)
+    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { paths: [SHEET] } }, 42)
+    t.notify(
+      'item/tool/call',
+      { tool: 'show_sheet', arguments: { paths: [SHEET, '../secret.png'] } },
+      43
+    )
     t.notify(
       'item/tool/call',
       { tool: 'show_in_viewer', arguments: { path: VERSION, bypass: true } },
@@ -746,7 +750,7 @@ describe('Codex app-server provider', () => {
       expect(t.conn.respond).toHaveBeenCalledWith(41, expect.objectContaining({ success: true }))
     )
     expect(t.deps.tools.show).toHaveBeenCalledWith(VERSION, 'tower')
-    expect(t.deps.tools.sheet).toHaveBeenCalledTimes(1)
+    expect(t.deps.tools.sheet).toHaveBeenCalledExactlyOnceWith([SHEET], 'tower')
     for (const id of [43, 44, 45])
       expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success: false }))
     t.notify(

@@ -16,7 +16,7 @@ function allowedHosts(port: number): Set<string> {
 
 export interface McpDeps {
   show(path: string, build: string): void | Promise<void>
-  sheet(path: string, build: string): void | Promise<void> // throws if the file is missing
+  sheet(paths: string[], build: string): void | Promise<void> // throws if a file is missing
   status(): unknown
   versions(build: string): Promise<string[]> // repo-relative .prefab.json or .lpf paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
@@ -34,7 +34,7 @@ const text = (v: unknown): Result => ({
 
 export const SHAPES = {
   show: { path: z.string() },
-  sheet: { path: z.string() },
+  sheet: { paths: z.array(z.string()).min(1).max(8) },
   request_review: {
     build: z.string(),
     question: z.string(),
@@ -45,9 +45,13 @@ export const SHAPES = {
 }
 
 export const DESCRIPTIONS = {
-  show: 'Open a Hytale prefab (.prefab.json or .lpf) in Hytale Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.prefab.json.',
+  show:
+    'Show a Hytale prefab (.prefab.json or .lpf) in Hytale Builder Studio: the 3D view switches to it if the user has that ' +
+    'build open there, otherwise they get a notice to open it. path: repo-relative, builds/<name>/out/<file>.prefab.json.',
   sheet:
-    'Show a render sheet PNG to the user in Hytale Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
+    'Show finished renders to the user as pictures in the chat, without loading them into your context. paths: one PNG per ' +
+    'view, best view first, all of one build, repo-relative (builds/<name>/out/…/<view>.png). The user pages through them ' +
+    'full size, so pass the single views (iso_se.png, a close-up), never sheet.png or views tiled into one image.',
   status:
     'What the user has open in Hytale Builder Studio: build, version, tab, picked block, selected parts (op names from the Parts tab), ' +
     'the review in progress, running jobs and reviews waiting.',
@@ -78,11 +82,15 @@ export function handlers(d: McpDeps): {
       await d.show(path, parsed.build)
       return text(`showing ${path}`)
     },
-    async sheet({ path }: Args<'sheet'>): Promise<Result> {
-      const parsed = parseBuildSheetPath(path)
-      if (!parsed) throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
-      await d.sheet(path, parsed.build)
-      return text(`showing ${path}`)
+    async sheet({ paths }: Args<'sheet'>): Promise<Result> {
+      const builds = paths.map((path) => {
+        const parsed = parseBuildSheetPath(path)
+        if (!parsed) throw new Error(`not a render under builds/<name>/out/: ${path}`)
+        return parsed.build
+      })
+      if (new Set(builds).size > 1) throw new Error('show the renders of one build at a time')
+      await d.sheet(paths, builds[0])
+      return text(`showing ${paths.join(', ')}`)
     },
     async status(): Promise<Result> {
       return text(d.status())

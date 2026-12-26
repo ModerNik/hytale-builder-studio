@@ -36,7 +36,7 @@ const MODES: Option[] = [
   {
     value: 'auto',
     label: 'Auto',
-    description: 'A classifier approves calls; risky calls still ask',
+    description: 'Asks only before it adds an image from outside the workspace',
     icon: <Zap aria-hidden className="size-3.5 text-warning-text" />
   },
   {

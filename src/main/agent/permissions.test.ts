@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guard, ruleAllows, suggestRule } from './permissions'
+import { guard, outsideRef, ruleAllows, suggestRule } from './permissions'
 
 const repo = 'D:\\Studio\\workspace'
 const bash = (command: string): Record<string, unknown> => ({ command })
@@ -49,9 +49,15 @@ describe('guard', () => {
       'C:\\Users\\someone\\a.png',
       '../a.png',
       '/c/Users/a.png',
-      '\\\\nas\\share\\a.png'
+      '\\\\nas\\share\\a.png',
+      '//nas/share/a.png',
+      '\\/nas\\share/a.png',
+      'builds/..\\../a.png',
+      '\\\\?\\UNC\\nas\\share\\a.png',
+      'builds/../..//nas/share/a.png'
     ]) {
       expect(check(image)).toMatch(/outside/)
+      expect(outsideRef(tool, { image }, repo)).toBe(true)
       expect(ruleAllows(tool, tool, { image }, repo)).toBe(false)
       expect(suggestRule(tool, { image }, repo)).toBeNull()
     }
@@ -59,10 +65,19 @@ describe('guard', () => {
       undefined,
       'builds/a/out/a.png',
       `${repo}\\a.png`,
-      '/d/Studio/workspace/a.png',
-      'https://example.com/../a.png'
+      '/d/Studio/workspace/a.png'
     ])
       expect(check(image)).toBeNull()
+  })
+  it.each(['mcp__studio__add_ref', 'add_ref'])('asks for an image from the web: %s', (tool) => {
+    for (const image of ['https://example.com/../a.png?q=1', 'HTTP://example.com/a.png']) {
+      expect(guard(tool, { build: 'a', note: 'x', image }, repo)).toBe(`it downloads ${image}`)
+      expect(outsideRef(tool, { image }, repo)).toBe(false)
+      expect(ruleAllows(tool, tool, { image }, repo)).toBe(false)
+      expect(suggestRule(tool, { image }, repo)).toBeNull()
+    }
+    // a link is only written down
+    expect(guard(tool, { build: 'a', link: 'https://example.com/' }, repo)).toBeNull()
   })
 })
 

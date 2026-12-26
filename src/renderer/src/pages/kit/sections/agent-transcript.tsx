@@ -716,6 +716,25 @@ export default function AgentTranscript(): ReactElement {
               <CommandPreview>git push origin main</CommandPreview>
             </PermissionCard>
           </Cell>
+          <Cell label="Guarded: a web image, with its full address">
+            <PermissionCard
+              tool="studio · add_ref"
+              guard="it downloads https://images.example.com/watchtowers/2026/north-gate-at-dusk-full-resolution.png?width=2048"
+              onDecide={() => undefined}
+            >
+              <CommandPreview>
+                {JSON.stringify(
+                  {
+                    build: 'stone_watchtower',
+                    image:
+                      'https://images.example.com/watchtowers/2026/north-gate-at-dusk-full-resolution.png?width=2048'
+                  },
+                  null,
+                  2
+                )}
+              </CommandPreview>
+            </PermissionCard>
+          </Cell>
         </Grid>
       </Sub>
       <Sub

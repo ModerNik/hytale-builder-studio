@@ -1,6 +1,7 @@
 // The embedded agent's permission rules. The CLI asks (canUseTool) for what its own settings don't allow; the
 // app answers from the user's "Always" rules per build, kept in settings.json as `Tool` or `Tool(prefix)`.
-// Some calls never get an Always: git push, deletes outside builds/*/out/, and anything outside the repo.
+// Some calls never get an Always: git push, deletes outside builds/*/out/, anything outside the repo, and an
+// add_ref from the web.
 import { isAbsolute, posix, relative, resolve } from 'path'
 
 const FILE_TOOLS = new Set([
@@ -104,18 +105,29 @@ function looksAbsolutePath(p: string): boolean {
   return /^[a-zA-Z]:[\\/]/.test(p) || /^(?:\\\\|\/\/)/.test(p) || /^\/[^/\s]+\//.test(p)
 }
 
+/** An add_ref of a file outside the repo. It asks even in Auto: opening a network path signs in to that machine,
+ *  so until the user agrees the path is only compared as text. */
+export function outsideRef(tool: string, input: Record<string, unknown>, repo: string): boolean {
+  const { image } = input
+  return (
+    ADD_REF.has(tool) &&
+    typeof image === 'string' &&
+    !!image &&
+    !isWebUrl(image) &&
+    !insideRepo(repo, image)
+  )
+}
+
 /** Why this call may never be allowed by a stored rule (it always shows a card without "Always"), or null. */
 export function guard(tool: string, input: Record<string, unknown>, repo: string): string | null {
   if (FILE_TOOLS.has(tool)) {
     const p = filePath(input)
     return p && !insideRepo(repo, p) ? 'outside the workspace' : null
   }
-  if (ADD_REF.has(tool)) {
-    const { image } = input
-    return typeof image === 'string' && image && !isWebUrl(image) && !insideRepo(repo, image)
-      ? 'outside the workspace'
-      : null
-  }
+  if (outsideRef(tool, input, repo)) return 'outside the workspace'
+  // the address goes in the reason, so a long note cannot push it out of view on the card
+  if (ADD_REF.has(tool) && typeof input.image === 'string' && isWebUrl(input.image))
+    return `it downloads ${input.image}`
   if (tool !== 'Bash') return null
   const cmd = String(input.command ?? '')
   const gitSubs = gitSubcommands(cmd)

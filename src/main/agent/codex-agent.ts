@@ -47,7 +47,7 @@ import { writeAtomic } from '../workspace/review'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 import { laneGuard } from './lanes'
-import { guard } from './permissions'
+import { guard, outsideRef } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
@@ -607,7 +607,8 @@ export class CodexAgent {
     id: string | number,
     tool: string,
     input: Record<string, unknown>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    why = 'Codex approvals apply once'
   ): Promise<boolean> {
     const p = await this.asks.ask(
       {
@@ -618,7 +619,7 @@ export class CodexAgent {
         input,
         title: null,
         reason: typeof input.reason === 'string' ? input.reason : null,
-        guard: 'Codex approvals apply once',
+        guard: why,
         rule: null,
         agent: null
       },
@@ -693,11 +694,17 @@ export class CodexAgent {
       .strict()
       .parse(old ? { paths: [old.path] } : args)
     // Auto does not ask, but a path outside the workspace always does
-    if (
-      guard(name, input, this.d.settings().workspace) ||
-      (t.requiresApproval && this.state.mode !== 'auto')
-    ) {
-      if (!(await this.approval(id, name, input, signal)))
+    const { workspace } = this.d.settings()
+    const why = guard(name, input, workspace)
+    const asks =
+      this.state.mode === 'auto'
+        ? outsideRef(name, input, workspace)
+        : why ||
+          (typeof t.requiresApproval === 'function'
+            ? await t.requiresApproval(this.d.tools, input)
+            : t.requiresApproval)
+    if (asks) {
+      if (!(await this.approval(id, name, input, signal, why ?? undefined)))
         throw new Error(`The user denied ${name}.`)
       signal.throwIfAborted()
     }

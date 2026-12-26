@@ -5,10 +5,11 @@ import { offState } from '@shared/constants'
 const on = vi.hoisted(() => ({
   act: (() => {}) as (e: VariantAct) => void,
   state: (() => {}) as (e: LaneEvent<AgentState>) => void,
-  interrupt: vi.fn()
+  interrupt: vi.fn(),
+  invalidate: vi.fn()
 }))
 vi.mock('@/shared/api/studio', () => ({
-  queryClient: { getQueryData: () => undefined },
+  queryClient: { getQueryData: () => undefined, invalidateQueries: on.invalidate },
   studio: {
     variants: {
       onMsg: () => {},
@@ -39,7 +40,9 @@ it('shows what an agent did to the variants like the user’s own actions', () =
   status('A', 'running')
   status('B', 'running')
   on.act({ build: 'tower', act: 'stop', lane: 'A' })
+  expect(on.invalidate).not.toHaveBeenCalled()
   status('A', 'idle')
+  expect(on.invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: ['agent-limits', 'claude'] })
   status('B', 'idle')
   expect(lane('A').lastOutcome).toBe('canceled')
   expect(lane('B').lastOutcome).toBe('done')

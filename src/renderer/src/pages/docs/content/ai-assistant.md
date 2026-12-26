@@ -141,6 +141,7 @@ red from 90%, and “–” until the provider reports it. Click it for the deta
 The gauge button next to **Chat** shows how much of your plans you have left, for every connected
 provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
 when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
+If a provider does not answer, its last numbers stay with a note that they could not be refreshed.
 
 ### Chat commands
 

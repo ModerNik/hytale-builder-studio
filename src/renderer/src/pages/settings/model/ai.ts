@@ -19,6 +19,7 @@ export function useProviderActions(before?: () => Promise<void>) {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ['provider-checks'] })
       void queryClient.invalidateQueries({ queryKey: ['agent-models'] })
+      void queryClient.invalidateQueries({ queryKey: ['agent-limits'] })
       void queryClient.invalidateQueries({ queryKey: ['detected'] })
     }
   })

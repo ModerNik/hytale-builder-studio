@@ -849,6 +849,16 @@ describe('Codex app-server provider', () => {
     expect(t.agent.pending()).toEqual([])
   })
 
+  it('takes the one path that show_sheet has in threads started by older versions', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: SHEET } }, 48)
+    await vi.waitFor(() =>
+      expect(t.conn.respond).toHaveBeenCalledWith(48, expect.objectContaining({ success: true }))
+    )
+    expect(t.deps.tools.sheet).toHaveBeenCalledExactlyOnceWith([SHEET], 'tower')
+  })
+
   it('interrupts turns, clears approvals/reviews, and handles a process failure', async () => {
     const t = setup()
     await t.agent.send(t.send)

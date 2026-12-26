@@ -685,7 +685,12 @@ export class CodexAgent {
       throw new Error(`Variant ${this.lane} cannot use ${name}.`)
     const t = STUDIO_TOOLS.find((tool) => tool.name === name)
     if (!t) throw new Error(`Unknown application tool: ${name}`)
-    const input = z.object(t.shape).strict().parse(args)
+    // a resumed thread keeps the tools it started with: up to 1.1.0 show_sheet took one path
+    const old = name === 'show_sheet' && z.strictObject({ path: z.string() }).safeParse(args).data
+    const input = z
+      .object(t.shape)
+      .strict()
+      .parse(old ? { paths: [old.path] } : args)
     // Auto does not ask, but a path outside the workspace always does
     if (
       guard(name, input, this.d.settings().workspace) ||

@@ -124,6 +124,15 @@ it('stores any attachment under a stamped, safe name, from bytes or a path of an
   expect(existsSync(big)).toBe(true)
 })
 
+it('keeps files with one name attached at the same moment', async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'studio-attach-')), 'attachments')
+  const now = new Date('2026-11-01T12:34:56Z')
+  const files = await Promise.all(
+    [1, 2, 3].map((n) => addAttachment(dir, 'image.png', new Uint8Array([n]), now))
+  )
+  expect(files.map((f) => [...readFileSync(join(dir, f))])).toEqual([[1], [2], [3]])
+})
+
 it('splits attachments into inline images and files to Read', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-split-'))
   const [shot, huge, notes] = ['1-shot.PNG', '2-huge.png', '3-notes.txt'].map(

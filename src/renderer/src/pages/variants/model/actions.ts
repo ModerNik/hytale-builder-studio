@@ -78,8 +78,11 @@ export function useStartVariants(
         mode
       })
     } catch (e) {
-      if (began) for (const l of letters) addError(build, l, e)
-      else toast.error('Couldn’t start variants. ' + errorMessage(e))
+      if (began) {
+        const { lanes } = useVariants.getState().builds[build]
+        // the lanes that had already started go on
+        for (const l of letters) if (!lanes[l].state || !busy(lanes[l].state)) addError(build, l, e)
+      } else toast.error('Couldn’t start variants. ' + errorMessage(e))
     } finally {
       setStarting(false)
     }

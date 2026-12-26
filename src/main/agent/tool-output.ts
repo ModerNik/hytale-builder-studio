@@ -37,6 +37,9 @@ export interface ToolOutputStoreOptions {
   reloadFromSession?: (ref: SessionRef, toolId: string) => Promise<string | null>
 }
 
+// the chat shows these results as an answers card, which needs the whole text
+const QUESTION_TOOL = /^(?:AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/
+
 interface OutputMeta {
   id: string
   scope: string
@@ -81,6 +84,7 @@ export class ToolOutputStore {
   private readonly spillFiles = new Map<string, { path: string; bytes: number }>()
   private readonly pendingSpills = new Map<string, Promise<void>>()
   private readonly buildToolIdsByScope = new Map<string, Set<string>>()
+  private readonly openQuestions = new Set<string>()
   private memoryBytes = 0
   private spillBytes = 0
 
@@ -169,10 +173,12 @@ export class ToolOutputStore {
     }
   ): AgentMsg {
     if (msg.type === 'tool') {
+      if (QUESTION_TOOL.test(msg.name)) this.openQuestions.add(`${opts.scope}\0${msg.id}`)
       this.observeTool(opts.scope, msg.id, msg.input)
       return msg
     }
     if (msg.type !== 'tool-result' || msg.output) return msg
+    if (this.openQuestions.delete(`${opts.scope}\0${msg.id}`)) return msg
 
     const limit = opts.inlineBytes ?? this.inlineBytes
     const bytes = Buffer.byteLength(msg.text, 'utf8')
@@ -209,10 +215,8 @@ export class ToolOutputStore {
     const buildTools = new Map<string, boolean>()
     return messages.map((msg) => {
       if (msg.type === 'tool') {
-        const isBuild = isBuildCommand(msg.input)
-        buildTools.set(msg.id, isBuild)
-        this.observeTool(opts.scope, msg.id, msg.input)
-        return msg
+        buildTools.set(msg.id, isBuildCommand(msg.input))
+        return this.compactMessage(msg, opts)
       }
       if (msg.type === 'tool-result') {
         return this.compactMessage(msg, {

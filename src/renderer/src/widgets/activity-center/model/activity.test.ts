@@ -29,6 +29,7 @@ const baseAgentState = (overrides: Partial<AgentState> = {}): AgentState => ({
   build: 'harbor',
   sessionId: 'sess-1',
   status: 'idle',
+  background: false,
   mode: 'default',
   model: 'sonnet',
   effort: 'medium',

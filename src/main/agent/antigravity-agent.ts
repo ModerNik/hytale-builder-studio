@@ -84,7 +84,6 @@ const unsupported = (): never => {
 
 // ACP v1. The CLI owns Google sign-in, model execution, workspace permissions and native sessions.
 export class AntigravityAgent {
-  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities = CAPABILITIES.antigravity
   state = offState('antigravity')
   private rpc?: StdioRpc

@@ -214,8 +214,7 @@ it('closes idle sessions of other builds and resumes them on the next message', 
   expect(made[0].state.status).toBe('running')
 
   // nor is an idle one whose background work still runs, unless it is named
-  const background = (backgroundWork: boolean): void =>
-    void Object.assign(made[1], { backgroundWork })
+  const background = (on: boolean): void => void Object.assign(made[1].state, { background: on })
   background(true)
   await service.send('tower', 'A', 'more')
   await start('tower')

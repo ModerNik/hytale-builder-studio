@@ -119,6 +119,7 @@ export function offState(provider: Provider): AgentState {
     build: null,
     sessionId: null,
     status: 'off',
+    background: false,
     mode: 'default',
     model: null,
     effort: null,

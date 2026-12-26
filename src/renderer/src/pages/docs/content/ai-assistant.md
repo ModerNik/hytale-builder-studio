@@ -154,9 +154,14 @@ show a diff. A subagent has its own row with its steps inside.
   session. If that ends background work, a note in the chat or variant says so.
 - A warning appears when two threads work on the same
   build, since their edits can collide.
-- The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
-  **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
-  list). **+** starts a new thread.
+- The thread picker lists this build's threads from every provider. Open one to read and continue it. Its **⋯**
+  menu has **Rename**, **Fork** (a copy to try another direction) and **Delete** or **Archive**. **+** starts a new
+  thread, and **All projects** shows the threads of every build.
+- Each thread shows its status: **Approval** or **Input** (it needs you), **Working**, **Waiting** (the turn ended but
+  a background task still runs), **Failed**, or **Done** until you look at the result. Otherwise it shows the time of
+  its last activity.
+- The check mark **settles** a thread you are done with: it moves to the **Settled** section, and nothing is deleted.
+  Write to it again to bring it back. Threads never settle on their own.
 
 ### Context usage
 

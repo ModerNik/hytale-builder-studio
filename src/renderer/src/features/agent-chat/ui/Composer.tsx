@@ -413,6 +413,18 @@ export function Composer({
           </Button>
         </div>
       )}
+      {/* above the card: a line below would push it up */}
+      {disabledReason && (compact || !disabledAction) && (
+        <p
+          id={`${id}-why`}
+          className={cn(
+            'wrap-anywhere text-sm text-fg-secondary',
+            compact ? 'sr-only' : 'px-1 pb-1.5'
+          )}
+        >
+          {waiting ? <LoadingText>{disabledReason}</LoadingText> : disabledReason}
+        </p>
+      )}
       <div
         className={cn(
           'relative',
@@ -747,17 +759,6 @@ export function Composer({
             className="size-(--density-control) text-primary-text hover:text-primary-text"
           />
         ))}
-      {disabledReason && (compact || !disabledAction) && (
-        <p
-          id={`${id}-why`}
-          className={cn(
-            'wrap-anywhere text-sm text-fg-secondary',
-            compact ? 'sr-only' : 'px-1 pt-1.5'
-          )}
-        >
-          {waiting ? <LoadingText>{disabledReason}</LoadingText> : disabledReason}
-        </p>
-      )}
     </div>
   )
 }

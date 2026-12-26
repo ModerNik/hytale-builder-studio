@@ -17,6 +17,7 @@ import type {
   Permit,
   Provider,
   ProviderDiagnostic,
+  ProviderUsage,
   SessionRef,
   ToolOutputChunk
 } from '@shared/api'
@@ -524,6 +525,15 @@ export class ProviderAgent {
   }
   models(provider: Provider): Promise<AgentModel[]> {
     return this.primaryOf(provider).models()
+  }
+  /** Plan limits belong to the account, so any live thread of the provider can answer. */
+  async limits(provider: Provider): Promise<ProviderUsage> {
+    const live = [...this.threads.values()].find(
+      (t) => t.state.provider === provider && t.state.status !== 'off'
+    )
+    const service = live ?? this.primaryOf(provider)
+    // shortcut: Antigravity's ACP connection has no usage call, ask it here once it does
+    return service instanceof AntigravityAgent ? { plan: null, limits: [] } : service.limits()
   }
   login(): Promise<void> {
     if (this.busy()) throw new Error('Finish active turns or sign-in first.')

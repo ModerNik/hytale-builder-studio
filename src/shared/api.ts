@@ -1143,6 +1143,16 @@ export interface ThreadEvent<T> {
   thread: string | null
   data: T
 }
+/** One window of a provider's plan, such as its 5-hour or weekly limit. */
+export interface UsageLimit {
+  name: string
+  used: number // percent
+  resetsAt: number | null // ms since the epoch
+}
+export interface ProviderUsage {
+  plan: string | null
+  limits: UsageLimit[] // [] = the provider reports none
+}
 /** A skill or slash command the composer offers after / (Claude) or $ (Codex). */
 export interface AgentCommand {
   name: string
@@ -1613,6 +1623,7 @@ export interface StudioApi {
     rename(ref: SessionRef, title: string): Promise<void>
     remove(ref: SessionRef): Promise<void> // Claude deletes the transcript, Codex archives the thread
     models(provider: Provider): Promise<AgentModel[]>
+    limits(provider: Provider): Promise<ProviderUsage>
     commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
@@ -1822,6 +1833,7 @@ export const CHANNELS = [
   'agent:rewind',
   'agent:rename',
   'agent:models',
+  'agent:limits',
   'agent:setMode',
   'agent:remove',
   'agent:commands',

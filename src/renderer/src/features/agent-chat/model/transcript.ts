@@ -610,8 +610,9 @@ const VERBS: [RegExp, string][] = [
 ]
 
 /** What a working agent is doing now, for the status line: its newest unfinished tool, else writing or thinking. */
-export function activity(items: Item[], asks: number): string {
+export function activity(items: Item[], asks: number, compacting = false): string {
   if (asks) return 'Waiting for you'
+  if (compacting) return 'Compacting'
   const tool = items.findLast((x) => x.kind === 'tool' && x.result === undefined)
   if (tool?.kind === 'tool') {
     if (tool.name === 'Bash') return isBuildRun(tool.input) ? 'Building' : 'Running'

@@ -1,9 +1,31 @@
-import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useQueries, useQuery, type QueryState, type UseQueryResult } from '@tanstack/react-query'
 import type { Provider, ProviderDiagnostic, ProviderUsage, UsageLimit } from '@shared/api'
 import { PROVIDERS } from '@shared/constants'
 import { queryClient, studio } from '@/shared/api/studio'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useProviderChecks } from './composer'
+
+const RESET_GRACE = 30_000
+const MAX_TIMEOUT = 2 ** 31 - 1 // a longer setTimeout fires at once
+
+/**
+ * How long to wait before asking again: until just after the next reset. While the answer still shows
+ * a past reset, each wait doubles, because asking can start the provider's CLI.
+ */
+export function untilNextAsk(
+  limits: UsageLimit[] | undefined,
+  askedAt: number,
+  now: number
+): number | false {
+  const due = Math.min(
+    ...(limits ?? []).flatMap(({ resetsAt }) =>
+      resetsAt ? [Math.max(resetsAt + RESET_GRACE, 2 * askedAt - resetsAt)] : []
+    )
+  )
+  if (due === Infinity) return false
+  // already due: a request is running, or the window was hidden when the timer fired
+  return due > now ? Math.min(due - now, MAX_TIMEOUT) : RESET_GRACE
+}
 
 const limitsQuery = (
   provider: Provider
@@ -11,10 +33,17 @@ const limitsQuery = (
   queryKey: readonly ['agent-limits', Provider]
   queryFn: () => Promise<ProviderUsage>
   staleTime: number
+  refetchInterval: (query: { state: QueryState<ProviderUsage> }) => number | false
 } => ({
   queryKey: ['agent-limits', provider],
   queryFn: () => studio.agent.limits(provider),
-  staleTime: 60_000
+  staleTime: 60_000,
+  refetchInterval: ({ state }) =>
+    untilNextAsk(
+      state.data?.limits,
+      Math.max(state.dataUpdatedAt, state.errorUpdatedAt),
+      Date.now()
+    )
 })
 
 /** Whether any provider is connected. The full check starts every CLI, so it runs only when the main one is not. */

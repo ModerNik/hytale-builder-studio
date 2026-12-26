@@ -39,3 +39,26 @@ it('says when a limit resets and picks the one closest to running out', async ()
   expect(topLimit()).toBeUndefined()
   expect([74, 75, 90].map(usageTone)).toEqual(['accent', 'warning', 'danger'])
 })
+
+it('asks again just after the next reset, and ever less often while the reset time stays old', async () => {
+  const { untilNextAsk } = await import('./limits')
+  const now = Date.UTC(2026, 11, 25, 12)
+  const sec = 1000
+  const day = 86_400 * sec
+  const resets = (
+    ...at: (number | null)[]
+  ): { name: string; used: number; resetsAt: number | null }[] =>
+    at.map((resetsAt) => ({ name: 'Limit', used: 90, resetsAt }))
+
+  expect(untilNextAsk(undefined, 0, now)).toBe(false)
+  expect(untilNextAsk(resets(null), now, now)).toBe(false)
+  expect(untilNextAsk(resets(now + day, null, now + 60 * sec), now, now)).toBe(90 * sec)
+  expect(untilNextAsk(resets(now + 30 * day), now, now)).toBe(2 ** 31 - 1)
+
+  const waits: (number | false)[] = []
+  for (let asked = now + 30 * sec; waits.length < 4; asked += Number(waits.at(-1)))
+    waits.push(untilNextAsk(resets(now, now + day), asked, asked))
+  expect(waits).toEqual([30 * sec, 60 * sec, 120 * sec, 240 * sec])
+  // the request is still running
+  expect(untilNextAsk(resets(now), now - day, now + 31 * sec)).toBe(30 * sec)
+})

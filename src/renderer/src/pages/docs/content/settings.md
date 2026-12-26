@@ -56,7 +56,8 @@ export. Turning off
 
 The provider for new threads and variants (Claude, Codex, Antigravity or Ollama), each one's
 installation and sign-in status, Ollama's server address and model, and **Variants drafted at once**
-(2–6, default 3). See [Providers](ai-assistant.md).
+(2–6, default 3). Changing Ollama's address or model reloads the window, clears the variants'
+transcripts and ends background work. See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -88,7 +89,8 @@ Tools Hytale Builder Studio installs and manages in its own folder.
 - **Documentation**: opens these pages inside the app, like the book icon in the title bar.
 - **Diagnostics**: every requirement checked again, with **Copy report** for support.
 - **Custom program and folder locations**: manual overrides. Only change them if you were asked to;
-  an empty field uses the detected location shown in gray.
+  an empty field uses the detected location shown in gray. Changing the Codex or Git Bash program
+  reloads the window, clears the variants' transcripts and ends background work.
 
 | Field                | Default when empty                                                      |
 | -------------------- | ----------------------------------------------------------------------- |

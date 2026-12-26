@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { AgentMsg, PermissionAsk, Provider } from '@shared/api'
+import type { AgentMsg, AgentState, PermissionAsk, Provider } from '@shared/api'
 import { offState } from '@shared/constants'
 import { VariantService } from './variants'
 import type { AgentDeps } from './agent'
@@ -304,4 +304,138 @@ it('reports how each lane of the current round stands and what it said last', as
   expect(service.busy('tower')).toBe(true)
   await start
   expect(service.round('tower').map((l) => l.lane)).toEqual(['C'])
+})
+
+/** Lanes whose sessions report their state like the real ones. */
+function rounds(provider: Provider): {
+  service: VariantService
+  sent: Record<string, ReturnType<typeof vi.fn>>
+  fork: ReturnType<typeof vi.fn>
+  set: (lane: string, state: Partial<AgentState>) => void
+  start: (lanes: ('A' | 'B')[], from?: string | null) => Promise<void>
+} {
+  const sets: Record<string, (state: Partial<AgentState>) => void> = {}
+  const sent: Record<string, ReturnType<typeof vi.fn>> = {}
+  const fork = vi.fn(async () => '019abcde-1234-7000-8000-000000000001')
+  const service = new VariantService(
+    (build, l, p, emit) => {
+      const s = lane(p)
+      s.state = offState(p)
+      sets[l] = (state) => emit('agent:state', (s.state = { ...s.state, ...state }))
+      s.close = vi.fn(() => sets[l](offState(p)))
+      s.interrupt = vi.fn(async () => s.close())
+      s.fork = fork
+      s.pending = () => []
+      sent[l] = vi.fn(async (m) => {
+        const sessionId = m.resume?.id ?? `${build}-${l}`
+        sets[l]({ ...offState(p), build, sessionId, status: 'running', model: m.model })
+      })
+      s.send = sent[l] as unknown as Service['send']
+      return s
+    },
+    () => provider,
+    vi.fn(),
+    () => 3
+  )
+  return {
+    service,
+    sent,
+    fork,
+    set: (l, state) => sets[l](state),
+    start: (lanes, from = null) =>
+      service.start({
+        build: 'tower',
+        lanes: lanes.map((l) => ({ lane: l, text: `task ${l}` })),
+        from,
+        model: 'fixture',
+        effort: null
+      })
+  }
+}
+
+it('gives a variant stopped while it starts its task with the next message', async () => {
+  const t = rounds('claude')
+  await t.start(['A'])
+  t.service.closeAll()
+  t.sent.A.mockImplementationOnce(async () => {
+    t.set('A', { build: 'tower', status: 'starting' })
+    await t.service.interrupt('tower', 'A')
+    throw new Error('Agent start canceled')
+  })
+  await t.start(['A'])
+  expect(t.service.round('tower')[0].state).toBe('stopped')
+  await t.service.send('tower', 'A', 'go on')
+  expect(t.sent.A).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: 'task A\n\ngo on', resume: null, model: 'fixture' })
+  )
+  t.set('A', { status: 'idle' })
+  await t.service.send('tower', 'A', 'steeper')
+  expect(t.sent.A).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: 'steeper', resume: { provider: 'claude', id: 'tower-A' } })
+  )
+})
+
+it('goes on in the same session after its app-server exits mid-turn', async () => {
+  const t = rounds('codex')
+  await t.start(['A'])
+  t.set('A', { mode: 'auto', effort: 'high' })
+  t.set('A', offState('codex')) // CodexAgent.fail closes the session, then says why
+  t.set('A', { error: 'Codex app-server exited (1).' })
+  expect(t.service.round('tower')[0]).toMatchObject({
+    state: 'failed',
+    error: 'Codex app-server exited (1).'
+  })
+  await t.service.send('tower', 'A', 'go on')
+  expect(t.sent.A).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      text: 'go on',
+      resume: { provider: 'codex', id: 'tower-A' },
+      model: 'fixture',
+      effort: 'high',
+      mode: 'auto'
+    })
+  )
+})
+
+it('starts a variant whose first start failed, or was never reached, with the next message', async () => {
+  const from = '019abcde-1234-7000-8000-000000000009'
+  const t = rounds('codex')
+  t.fork.mockRejectedValueOnce(new Error('not signed in'))
+  await expect(t.start(['A', 'B'], from)).rejects.toThrow('not signed in')
+  expect(t.service.round('tower')).toMatchObject([
+    { lane: 'A', state: 'failed', error: 'not signed in' },
+    { lane: 'B', state: 'failed', error: 'not signed in' }
+  ])
+  expect(t.sent.B).not.toHaveBeenCalled()
+  for (const l of ['A', 'B']) {
+    await t.service.send('tower', l, 'try again')
+    expect(t.fork).toHaveBeenLastCalledWith(from, `tower#${l}`)
+    expect(t.sent[l]).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: `task ${l}\n\ntry again`,
+        resume: { provider: 'codex', id: '019abcde-1234-7000-8000-000000000001' }
+      })
+    )
+  }
+})
+
+it('adds up what a variant cost over all its sessions', async () => {
+  const t = rounds('claude')
+  const cost = (): number | null => t.service.state()[0].data.cost
+  await t.start(['A'])
+  t.set('A', { status: 'idle', cost: 0.5 })
+  t.service.park(() => true)
+  expect(cost()).toBe(0.5)
+  await t.service.send('tower', 'A', 'more')
+  expect(cost()).toBe(0.5)
+  t.set('A', { cost: 0.25 })
+  expect(cost()).toBe(0.75)
+  // a new round counts from 0
+  t.set('A', { status: 'idle' })
+  await t.start(['A'])
+  expect(cost()).toBe(0)
+
+  const codex = rounds('codex')
+  await codex.start(['A'])
+  expect(codex.service.state()[0].data.cost).toBeNull() // this provider reports none
 })

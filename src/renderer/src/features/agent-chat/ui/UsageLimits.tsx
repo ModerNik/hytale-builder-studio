@@ -3,11 +3,17 @@ import { Gauge } from 'lucide-react'
 import type { UsageLimit } from '@shared/api'
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { useThread } from '../model/agent'
-import { topLimit, usageTone, useProviderConnected, useProviderLimits } from '../model/limits'
+import {
+  remaining,
+  topLimit,
+  usageTone,
+  useProviderConnected,
+  useProviderLimits
+} from '../model/limits'
 
 const UsageLimitsDialog = lazy(() => import('./UsageLimitsDialog'))
 
-/** The button beside the Chat toggle; a dot from 75% of the fullest limit. */
+/** The button beside the Chat toggle; a dot once the fullest limit has 25% left. */
 export function UsageLimitsButton({
   top,
   onClick
@@ -16,13 +22,13 @@ export function UsageLimitsButton({
   onClick: () => void
 }): ReactElement {
   const tone = top && usageTone(top.used)
-  const near = tone === 'warning' || tone === 'danger'
+  const near = top && (tone === 'warning' || tone === 'danger')
   return (
     <span className="relative inline-flex">
       <IconButton
         size="sm"
         icon={Gauge}
-        label={near ? `Usage limits: ${top?.name} ${top?.used}% used` : 'Usage limits'}
+        label={near ? `Usage limits: ${top.name} ${remaining(top)}% left` : 'Usage limits'}
         onClick={onClick}
       />
       {near && (

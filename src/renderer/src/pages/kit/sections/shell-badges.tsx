@@ -63,7 +63,7 @@ export default function BadgesDemo(): ReactElement {
           />
         </Specimen>
         {[46, 78, 93].map((used) => (
-          <Specimen key={used} label={`Usage limits, ${used}%`}>
+          <Specimen key={used} label={`Usage limits, ${100 - used}% left`}>
             <UsageLimitsButton
               top={{ name: 'Weekly limit', used, resetsAt: null }}
               onClick={() => undefined}
@@ -76,8 +76,8 @@ export default function BadgesDemo(): ReactElement {
       </Specimens>
       <Guidance>
         Give the Chat panel badgeTone attention with the number of asks waiting on the user, and let
-        the Usage limits button show its own dot from 75% (amber) and 90% (red). Every badge is
-        spelled out for screen readers.
+        the Usage limits button show its own dot at 25% left (amber) and 10% left (red). Every badge
+        is spelled out for screen readers.
       </Guidance>
     </div>
   )

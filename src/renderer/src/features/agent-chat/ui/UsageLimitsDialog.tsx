@@ -20,6 +20,7 @@ import { useRelativeTime, useVisibleNow } from '@/shared/ui/common/time'
 import {
   formatReset,
   refreshLimits,
+  remaining,
   usageTone,
   useAllLimits,
   type ProviderLimits
@@ -41,7 +42,7 @@ export default function UsageLimitsDialog({
       <DialogContent phone="sheet">
         <DialogHeader>
           <DialogTitle>Usage limits</DialogTitle>
-          <DialogDescription>How much of your plans you have used.</DialogDescription>
+          <DialogDescription>How much of your plans you have left.</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <UsageLimitsList providers={providers} />
@@ -88,7 +89,13 @@ export function UsageLimitsList({ providers }: { providers: ProviderLimits[] }):
             </div>
             {limits.map((l) => (
               <div key={l.name} className="flex flex-col gap-1">
-                <Progress value={l.used} label={l.name} showValue tone={usageTone(l.used)} />
+                <Progress
+                  value={remaining(l)}
+                  label={l.name}
+                  showValue
+                  getValueLabel={(left) => `${left}% left`}
+                  tone={usageTone(l.used)}
+                />
                 {l.resetsAt && (
                   <span className="text-xs text-fg-muted">{formatReset(l.resetsAt, now)}</span>
                 )}

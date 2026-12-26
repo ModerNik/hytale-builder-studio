@@ -94,7 +94,10 @@ export const refreshLimits = async (): Promise<void> => {
 export const topLimit = (limits: UsageLimit[] = []): UsageLimit | undefined =>
   limits.toSorted((a, b) => b.used - a.used)[0]
 
-/** Amber from 75%, red from 90%: the same steps for context and plan limits. */
+/** Percent of the plan left; a provider can report more than 100% used. */
+export const remaining = ({ used }: UsageLimit): number => Math.max(0, 100 - used)
+
+/** Amber from 75%, red from 90%: the same steps of use for context and plan limits. */
 export const usageTone = (percent: number): 'accent' | 'warning' | 'danger' =>
   percent >= 90 ? 'danger' : percent >= 75 ? 'warning' : 'accent'
 

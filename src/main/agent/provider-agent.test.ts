@@ -171,6 +171,23 @@ it('never limits working threads and closes the oldest sessions beyond four idle
   expect(emitted.at(-1)?.payload.thread).toBeNull()
 })
 
+it('keeps an idle session open while its background work runs', async () => {
+  const { agent, send } = await pool()
+  const idle = ['t1', 't2', 't3', 't4', 't5']
+  for (const t of idle) await send(t)
+  const threads = agent.state().threads
+  const service = (t: string): object => fake.made.find((m) => m.state === threads[t])!
+  const t1 = service('t1')
+  for (const t of idle) threads[t].status = 'idle'
+  Object.assign(t1, { backgroundWork: true })
+  await send('t6')
+  expect(Object.keys(agent.state().threads)).toEqual([...idle, 't6'])
+  Object.assign(t1, { backgroundWork: false })
+  await send('t7')
+  expect(Object.keys(agent.state().threads)).toEqual(['t2', 't3', 't4', 't5', 't6', 't7'])
+  agent.closeAll()
+})
+
 it('opens a stored session in one thread only', async () => {
   const { agent, send } = await pool()
   await send('t1', S1)

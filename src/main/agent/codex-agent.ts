@@ -89,6 +89,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null

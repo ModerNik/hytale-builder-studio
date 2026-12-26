@@ -276,7 +276,7 @@ export class ProviderAgent {
     return this.checkpoints.start(thread, this.d.settings().workspace, build, isolated)
   }
   private makeRoom(): void {
-    const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle')
+    const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle' && !t.backgroundWork)
     for (const [id] of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.close(id)
   }
   async interrupt(thread: string): Promise<void> {

@@ -190,4 +190,19 @@ it('closes idle sessions of other builds and resumes them on the next message', 
   made[0].state = { ...made[0].state, status: 'running' }
   await service.send('castle', 'A', 'more')
   expect(made[0].state.status).toBe('running')
+
+  // nor is an idle one whose background work still runs, unless it is named
+  const background = (backgroundWork: boolean): void =>
+    void Object.assign(made[1], { backgroundWork })
+  background(true)
+  await service.send('tower', 'A', 'more')
+  await start('tower')
+  expect(made[1].state.status).toBe('idle')
+  background(false)
+  await start('tower')
+  expect(made[1].state.status).toBe('off')
+  await service.send('castle', 'A', 'more')
+  background(true)
+  service.park((build) => build === 'castle')
+  expect(made[1].state.status).toBe('off')
 })

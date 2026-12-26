@@ -3,7 +3,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { isEmptyBlockName, parseCellState } from '@shared/hytale-edits'
 import { splitStateBlockId } from '@shared/hytale-math'
-import type { IconBatch } from './icons.worker'
+import {
+  acquireResources,
+  loadResources,
+  releaseResources
+} from '@/entities/viewer/lib/render/resources'
+import type { IconBatch, IconPack } from './icons.worker'
 
 const IDLE_MS = 30_000
 
@@ -18,7 +23,7 @@ export function nativeIconUrl(state: string, file?: string | null): string | nul
     : `hypack://icon/${encodeURIComponent(name)}.png`
 }
 
-/** Draws one pack's icons in a worker with its own copy of the pack, so the app never waits for them. */
+/** Draws one pack's icons in a worker, from the pack the 3D view has already parsed. */
 export class Painter {
   private urls = new Map<string, string>()
   private asked = new Set<string>() // not drawn yet
@@ -76,12 +81,21 @@ export class Painter {
     worker.onmessage = ({ data }: MessageEvent<IconBatch>) => this.drawn(data)
     worker.onerror = (e) => fail(e.message)
     for (const state of this.asked) worker.postMessage(state)
-    fetch(this.pack)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Hytale assets: ${r.status}`)
-        return r.arrayBuffer()
+    const key = `pack:${this.pack}`
+    acquireResources(key, async () => {
+      const r = await fetch(this.pack)
+      if (!r.ok) throw new Error(`Hytale assets: ${r.status}`)
+      return loadResources(await r.arrayBuffer())
+    })
+      .then((res) => {
+        const { data, width, height } = res.texture.image as IconPack['atlas']
+        const pack: IconPack = {
+          resources: res.toWorkerResources!(),
+          atlas: { data, width, height }
+        }
+        if (this.worker === worker) worker.postMessage(pack)
+        releaseResources(key)
       })
-      .then((zip) => worker.postMessage(zip, [zip]))
       .catch(fail)
   }
   private stop(): void {
@@ -103,15 +117,16 @@ export class Painter {
 const painters = new Map<string, Painter>()
 const never = (): (() => void) => () => {}
 
-/** Keeps the icons of the Hytale pack at `pack` (a hypack:// URL) being drawn while the caller is mounted. */
-export function useBlockIcons(pack: string | null | undefined): Painter | undefined {
+/** Keeps the icons of the Hytale pack at `pack` (a hypack:// URL) being drawn while the caller is `open`.
+ *  Opening it again retries the icons that could not be drawn. */
+export function useBlockIcons(pack: string | null | undefined, open: boolean): Painter | undefined {
   let painter = pack ? painters.get(pack) : undefined
   if (pack && !painter) painters.set(pack, (painter = new Painter(pack)))
   useEffect(() => {
-    if (!painter) return
+    if (!painter || !open) return
     painter.retain()
     return () => painter.release()
-  }, [painter])
+  }, [painter, open])
   return painter
 }
 

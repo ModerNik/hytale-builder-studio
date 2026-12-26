@@ -4,12 +4,19 @@ import { BUCKETS, HytaleMesher, disposeChunkGeometry } from '@/entities/viewer/l
 import {
   CUTOUT,
   OPAQUE,
-  loadResources,
-  type HytaleResources
+  atlasTexture,
+  createWorkerResources,
+  type HytaleResources,
+  type SerializedHytaleResources
 } from '@/entities/viewer/lib/render/resources'
 
-/** The Hytale render pack's zip once, and encoded cell states to draw, in any order. */
-export type IconRequest = ArrayBuffer | string
+/** The parsed Hytale render pack and its atlas pixels. */
+export interface IconPack {
+  resources: SerializedHytaleResources
+  atlas: { data: Uint8Array; width: number; height: number }
+}
+/** The pack once, and encoded cell states to draw, in any order. */
+export type IconRequest = IconPack | string
 /** Drawn icons as PNG data URLs; '' for a block that draws nothing. */
 export type IconBatch = [state: string, url: string][]
 
@@ -27,7 +34,12 @@ camera.position.set(Math.SQRT1_2 * Math.cos(Math.PI / 6), 0.5, Math.SQRT1_2 * Ma
 camera.position.multiplyScalar(4)
 camera.lookAt(0, 0, 0)
 
-function painter(res: HytaleResources): (state: string) => Promise<string> {
+function painter({ resources, atlas }: IconPack): (state: string) => Promise<string> {
+  const res: HytaleResources = {
+    ...createWorkerResources(resources),
+    texture: atlasTexture(atlas.data, atlas.width, atlas.height),
+    dispose: () => {}
+  }
   const canvas = new OffscreenCanvas(SIZE, SIZE)
   const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   gl.outputColorSpace = THREE.LinearSRGBColorSpace // the viewer's look: raw texels times the shade
@@ -108,8 +120,9 @@ async function run(): Promise<void> {
   running = false
 }
 
-self.onmessage = async ({ data }: MessageEvent<IconRequest>) => {
+// not async: an error in the setup has to reach the page's `worker.onerror`, which a rejection doesn't
+self.onmessage = ({ data }: MessageEvent<IconRequest>) => {
   if (typeof data === 'string') queue.add(data)
-  else paint = painter(await loadResources(data))
-  await run()
+  else paint = painter(data)
+  void run()
 }

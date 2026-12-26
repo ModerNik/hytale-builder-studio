@@ -22,6 +22,19 @@ export interface AtlasMipLevel {
   height: number
 }
 
+/** The atlas texture of `width`x`height` RGBA pixels, with its mip levels. */
+export function atlasTexture(pixels: Uint8Array, width: number, height: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(pixels, width, height)
+  texture.mipmaps = buildAtlasMipmaps(pixels, width, height, ATLAS_MAX_MIP_LEVEL)
+  texture.flipY = false // atlas v grows downward, matching .blockymodel pixel-space UVs
+  texture.magFilter = THREE.NearestFilter
+  texture.minFilter = THREE.NearestMipmapLinearFilter
+  texture.generateMipmaps = false
+  texture.colorSpace = THREE.NoColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
 /** Build alpha-weighted 2x2 mip levels up to `maxLevel`, stopping before unrelated tiles merge. */
 export function buildAtlasMipmaps(
   base: Uint8Array,
@@ -728,14 +741,7 @@ export async function loadResources(zip: ArrayBuffer | Uint8Array): Promise<Hyta
 
   const missing: Sprite = { uv: [0, 0, ATLAS_CELL / W, ATLAS_CELL / H], kind: OPAQUE }
 
-  const texture = new THREE.DataTexture(basePixels, W, H)
-  texture.mipmaps = buildAtlasMipmaps(basePixels, W, H, ATLAS_MAX_MIP_LEVEL)
-  texture.flipY = false // atlas v grows downward, matching .blockymodel pixel-space UVs
-  texture.magFilter = THREE.NearestFilter
-  texture.minFilter = THREE.NearestMipmapLinearFilter
-  texture.generateMipmaps = false
-  texture.colorSpace = THREE.NoColorSpace
-  texture.needsUpdate = true
+  const texture = atlasTexture(basePixels, W, H)
 
   const packId = `hy-pack-${nextPackSeq++}`
   let workerSnapshot: SerializedHytaleResources | null = null

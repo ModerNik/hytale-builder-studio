@@ -1110,7 +1110,12 @@ it('settles an idle thread with its draft, refuses a busy one, and reopens it on
 
   run({ status: 'idle' })
   changeDraft(useAgent.getState().threads[id], { text: 'later' })
+  const { queryClient } = await import('@/shared/api/studio')
+  vi.mocked(queryClient.invalidateQueries).mockClear()
   await settleThread(row())
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: ['agent-sessions', 'tower']
+  })
   expect(state.api.close).toHaveBeenCalledWith(id)
   expect(useAgent.getState().threads[id]).toBeUndefined()
   expect(getDraft(id)?.text).toBe('later')

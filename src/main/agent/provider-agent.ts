@@ -57,8 +57,6 @@ export class ProviderAgent {
   private links: ChatLinks
   // per thread, the session its new one takes over from, and the new one once it has an id
   private handoffs = new Map<string, { from: SessionRef; id?: string }>()
-  // sessions a rewind to before the switch opened again: removing the chat they led to must leave them
-  private reopened = new Set<string>()
 
   constructor(
     private d: AgentDeps,
@@ -293,9 +291,7 @@ export class ProviderAgent {
     if (a.steer)
       this.d.emit('agent:msg', { thread, data: { type: 'steer', id: a.steer, state: 'turn' } })
     try {
-      const point = await s.send(a)
-      if (from) this.reopened.delete(from.id)
-      return point
+      return await s.send(a)
     } catch (e) {
       this.checkpoints.cancel(thread)
       if (from) {
@@ -627,9 +623,10 @@ export class ProviderAgent {
       }
       const from = this.links.from(ref.id)
       if (id) this.links.set(id, from)
-      else if (from) this.reopened.add(from.id)
+      else if (from) this.links.reopen(from.id)
       // before the first turn of a chat that changed provider comes the session it took over from
-      return id ? { provider: ref.provider, id } : (from ?? null)
+      if (id) return { provider: ref.provider, id }
+      return from ? { provider: from.provider, id: from.id } : null
     } finally {
       this.rewinding.delete(build)
     }
@@ -645,8 +642,7 @@ export class ProviderAgent {
     const from = this.links.from(ref.id)
     this.links.set(ref.id, undefined)
     // the rest of the chat goes too, unless a fork still continues it or it was opened again
-    if (from && !this.links.continued(from.id) && !this.reopened.has(from.id))
-      await this.remove(from)
+    if (from && !from.reopened && !this.links.continued(from.id)) await this.remove(from)
   }
   models(provider: Provider): Promise<AgentModel[]> {
     return this.primaryOf(provider).models()

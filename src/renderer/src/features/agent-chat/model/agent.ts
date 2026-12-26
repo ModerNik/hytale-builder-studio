@@ -419,8 +419,9 @@ studio.agent.onMsg(({ thread, data }) => {
         }
         return {
           items,
+          // a /compact writes none of these, so they belong to a turn Claude started after it
           ...(data.type === 'user' || data.type === 'text' || data.type === 'tool'
-            ? { suggestion: null }
+            ? { suggestion: null, compacting: false }
             : {})
         }
       })

@@ -845,6 +845,11 @@ export class AgentCheckpoints {
     }
   }
 
+  /** Whether a turn's files are recorded and wait for its end. */
+  capturing(thread: string): boolean {
+    return this.pending.has(thread)
+  }
+
   /** Marks an active turn capture as unavailable (e.g. a queued follow-up overlapped the turn). */
   invalidate(thread: string, code: CheckpointUnavailableCode, reason: string): void {
     const capture = this.pending.get(thread)

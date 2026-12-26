@@ -381,6 +381,18 @@ it('marks a thread as compacting from /compact until its turn ends or the send f
   status('idle')
   expect(compacting()).toBe(false)
 
+  // Claude goes straight on with a turn of its own, such as the report of a background command
+  await send('/compact', { command: true })
+  status('running')
+  state.onMsg({ thread: id, data: { type: 'note', id: 'n', text: 'context compacted' } })
+  expect(compacting()).toBe(true)
+  state.onMsg({
+    thread: id,
+    data: { type: 'tool', id: 't', name: 'Bash', input: {}, parent: null }
+  })
+  expect(compacting()).toBe(false)
+  status('idle')
+
   await send('build it')
   status('running')
   expect(compacting()).toBe(false)

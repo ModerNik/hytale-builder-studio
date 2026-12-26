@@ -141,6 +141,7 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
 
 it('closes idle sessions of other builds and resumes them on the next message', async () => {
   const made: Service[] = []
+  const sessions: { s: Service; emit: AgentDeps['emit'] }[] = []
   const broadcast = vi.fn()
   const service = new VariantService(
     (build, l, provider, emit) => {
@@ -154,6 +155,8 @@ it('closes idle sessions of other builds and resumes them on the next message', 
         set({ ...offState(provider), build, sessionId: `${build}-${l}`, status: 'idle' })
         return undefined
       })
+      s.pending = vi.fn(() => [])
+      sessions.push({ s, emit })
       made.push(s)
       return s
     },
@@ -185,6 +188,24 @@ it('closes idle sessions of other builds and resumes them on the next message', 
   )
   expect(made[0].state.status).toBe('idle')
   expect(broadcast.mock.calls.some(([, e]) => e.build === 'tower')).toBe(true)
+
+  // a start that fails late, for example signed out, clears the session's state twice in a row
+  const signedOut = async (): Promise<never> => {
+    const { emit, s } = sessions[0]
+    emit('agent:state', (s.state = { ...s.state, build: 'tower', status: 'starting' }))
+    s.close()
+    throw new Error('Sign in')
+  }
+  await start('castle')
+  vi.mocked(made[0].send).mockImplementationOnce(signedOut).mockImplementationOnce(signedOut)
+  await expect(service.send('tower', 'A', 'more')).rejects.toThrow('Sign in')
+  expect(service.round('tower')[0]).toMatchObject({ state: 'failed', error: 'Sign in' })
+  await expect(service.send('tower', 'A', 'more')).rejects.toThrow('Sign in')
+  await service.send('tower', 'A', 'more')
+  expect(made[0].send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ resume: { provider: 'claude', id: 'tower-A' } })
+  )
+  expect(service.round('tower')[0].state).toBe('done')
   expect(made[1].state.status).toBe('off')
 
   // a working lane is never closed

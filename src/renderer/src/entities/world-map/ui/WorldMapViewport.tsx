@@ -351,6 +351,7 @@ export function WorldMapViewport({
       const next = box ? computeGroundStats(box, (x, z) => streamer.heightAt(x, z)) : null
       if (sameGroundStats(lastGroundRef.current, next)) return
       lastGroundRef.current = next
+      overlay.setGround(next?.median ?? null)
       p.onGroundStats(next)
     }
 

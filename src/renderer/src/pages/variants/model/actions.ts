@@ -79,9 +79,14 @@ export function useStartVariants(
       })
     } catch (e) {
       if (began) {
+        // the lanes that had already started go on; main knows them before their events arrive here
+        const started = (await studio.variants.state()).filter(
+          (l) => l.build === build && l.data.build
+        )
         const { lanes } = useVariants.getState().builds[build]
-        // the lanes that had already started go on
-        for (const l of letters) if (!lanes[l].state || !busy(lanes[l].state)) addError(build, l, e)
+        for (const l of letters)
+          if (lanes[l].lastOutcome !== 'canceled' && !started.some((s) => s.lane === l))
+            addError(build, l, e)
       } else toast.error('Couldn’t start variants. ' + errorMessage(e))
     } finally {
       setStarting(false)

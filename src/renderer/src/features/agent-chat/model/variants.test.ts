@@ -50,4 +50,10 @@ it('shows what an agent did to the variants like the user’s own actions', () =
   on.act({ build: 'tower', act: 'error', lane: 'A', error: 'offline' })
   expect(lane('A')).toMatchObject({ lastOutcome: 'failed' })
   expect(lane('A').items.at(-1)).toMatchObject({ kind: 'note', text: 'offline', error: true })
+
+  // the failed start arrives before the end of the session it closed
+  status('A', 'starting')
+  on.act({ build: 'tower', act: 'error', lane: 'A', error: 'offline' })
+  status('A', 'off')
+  expect(lane('A').lastOutcome).toBe('failed')
 })

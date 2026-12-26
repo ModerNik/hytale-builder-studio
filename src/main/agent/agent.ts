@@ -352,11 +352,14 @@ export class AgentService {
 
   /** Adds a message to the running turn; Claude Code reads it between steps. */
   async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const { stopping } = this
     if (this.state.status === 'running') await this.apply(a)
     await this.settling
     // only background subagents still run, so this message starts a turn of its own
     if (this.held && this.checkpoint) await this.finishCheckpoint(true)
-    if (!this.box || this.state.status !== 'running') throw new Error('No turn is running.')
+    // the user can press Stop while the model changes
+    if (!this.box || this.state.status !== 'running' || this.stopping !== stopping)
+      throw new Error('No turn is running.')
     const content = this.content(a)
     this.steers.add(a.steer)
     this.box.push({

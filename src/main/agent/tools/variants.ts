@@ -96,7 +96,7 @@ export const variantTools: StudioTool[] = [
       try {
         await b.variants.start(round)
       } catch (e) {
-        const started = b.variants.round(build).filter(working)
+        const started = b.variants.round(build).filter((l) => l.state !== 'failed')
         for (const { lane } of lanes)
           if (!started.some((l) => l.lane === lane))
             act(b, { build, act: 'error', lane, error: message(e) })

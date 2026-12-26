@@ -476,6 +476,26 @@ it('drops unread steers on Stop and on a refusal, so none runs afterwards', asyn
   }
 })
 
+it('does not send a steer when Stop is pressed while its model is set', async () => {
+  const t = await steering()
+  let switched = (): void => {}
+  sdk.setModel.mockImplementationOnce(() => new Promise<void>((resolve) => (switched = resolve)))
+  try {
+    const sent = sdk.prompt![Symbol.asyncIterator]()
+    await sent.next()
+    const steer = t.agent.steer({ ...turn, model: 'opus', steer: STEER })
+    await vi.waitFor(() => expect(sdk.setModel).toHaveBeenCalledWith('opus'))
+    await t.agent.interrupt()
+    switched()
+    await expect(steer).rejects.toThrow('No turn is running.')
+    // a steer typed after Stop still goes out, as a turn of its own
+    await t.steer(STEER2)
+    expect((await sent.next()).value).toMatchObject({ uuid: STEER2 })
+  } finally {
+    t.agent.close()
+  }
+})
+
 it('applies reasoning and speed to the running turn, and another model with the next message', async () => {
   const t = await steering()
   sdk.flags.mockClear()

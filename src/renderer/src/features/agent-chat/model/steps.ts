@@ -260,11 +260,19 @@ export function questionAnswers(t: Tool): { question: string; answer: string | n
   }
   // Claude's native tool writes a list of "question"="answer" pairs in prose.
   const asked = Array.isArray(t.input.questions) ? t.input.questions : []
+  // an answer can hold quotes itself, so it ends where Claude Code's own text goes on
+  const ends = [
+    ...asked.map((q) => `", "${q?.question}"="`),
+    '" selected preview:',
+    '". You can now continue'
+  ]
   return asked.flatMap((q) => {
     if (typeof q?.question !== 'string') return []
     const mark = `"${q.question}"="`
     const at = t.result?.indexOf(mark) ?? -1
     const rest = at < 0 ? '' : t.result!.slice(at + mark.length)
-    return [{ question: q.question, answer: rest.slice(0, Math.max(0, rest.indexOf('"'))) || null }]
+    const stops = ends.map((e) => rest.indexOf(e)).filter((i) => i >= 0)
+    const end = stops.length ? Math.min(...stops) : Math.max(0, rest.lastIndexOf('"'))
+    return [{ question: q.question, answer: rest.slice(0, end) || null }]
   })
 }

@@ -1185,8 +1185,9 @@ describe('Codex app-server provider', () => {
       },
       71
     )
-    expect(t.agent.pending()[0]).toMatchObject({
-      id: 'codex:71',
+    const [quiz] = t.agent.pending()
+    expect(quiz).toMatchObject({
+      id: expect.not.stringMatching(/^codex:/), // another thread's app-server can use the same number
       kind: 'question',
       tool: 'request_user_input',
       questions: [
@@ -1195,7 +1196,7 @@ describe('Codex app-server provider', () => {
       ]
     })
     t.agent.permit({
-      id: 'codex:71',
+      id: quiz.id,
       decision: 'allow',
       answers: { stone: ['Basalt'], secret_note: ['abc'] }
     })
@@ -1227,7 +1228,7 @@ describe('Codex app-server provider', () => {
       },
       72
     )
-    t.agent.permit({ id: 'codex:72', decision: 'deny' })
+    t.agent.permit({ id: t.agent.pending()[0].id, decision: 'deny' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(72, { answers: {} }))
   })
 

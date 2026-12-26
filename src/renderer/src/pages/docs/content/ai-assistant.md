@@ -62,7 +62,9 @@ The model button in the message box (or `/model`) opens one picker for all of th
 - **Reasoning** sets how long the model thinks. The levels depend on the model.
 - **Speed** shows for models with a faster tier. **Fast** answers sooner and uses more of your plan.
 
-Changes apply to the open thread from its next message, and each provider remembers its last choice.
+You can change them while the assistant works. With Claude, **Reasoning** and **Speed** apply to the
+running turn right away, and another model takes over with your next message, even one that steers the turn. With the
+other providers changes apply from the next turn. Each provider remembers its last choice.
 A thread stays with the provider it started on: picking another one opens a new thread and takes your
 unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
 setting and uses the model chosen in Settings.

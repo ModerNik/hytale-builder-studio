@@ -295,6 +295,8 @@ export class AgentService {
   private steers = new Set<string>() // sent into the running turn and not read yet
   private held = false // that turn ended before reading them, so the CLI starts another by itself
   private opening: string[] = [] // the steers that other turn starts with
+  private model: string | null = null // the one asked for; state.model is the id Claude Code reports
+  private applying: Promise<void> = Promise.resolve()
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
@@ -351,13 +353,7 @@ export class AgentService {
         throw new Error(mismatch)
       }
     } else {
-      const speed = a.speed ?? null
-      if (
-        a.model !== this.state.model ||
-        a.effort !== this.state.effort ||
-        speed !== this.state.speed
-      )
-        await this.configure(a.model, a.effort, speed)
+      await this.apply(a)
       if ((a.mode ?? 'default') !== this.state.mode) await this.setMode(a.mode ?? 'default')
     }
     this.reviewAbort.abort()
@@ -376,6 +372,7 @@ export class AgentService {
 
   /** Adds a message to the running turn; Claude Code reads it between steps. */
   async steer(a: AgentSend & { steer: string }): Promise<void> {
+    if (this.state.status === 'running') await this.apply(a)
     await this.settling
     if (!this.box || this.state.status !== 'running') throw new Error('No turn is running.')
     const content = this.content(a)
@@ -581,6 +578,7 @@ export class AgentService {
     this.q = q
     this.active = run
     this.box = box
+    this.model = a.model
     this.tagged = !!a.resume
     this.set({
       ...offState('claude'),
@@ -750,17 +748,42 @@ export class AgentService {
     this.set(offState('claude'))
   }
 
-  async configure(
+  /** Reasoning and speed reach the running turn; another model waits for the next message, which brings its pick. */
+  configure(
     model: string | null,
     effort: Effort | null,
     speed: string | null = null
   ): Promise<void> {
-    if (this.q) {
-      if (model !== this.state.model) await this.q.setModel(model ?? undefined)
-      if (effort !== this.state.effort) await this.q.applyFlagSettings({ effortLevel: effort })
-      if (speed !== this.state.speed) await this.q.applyFlagSettings({ fastMode: speed === 'fast' })
+    return this.apply({ model, effort, speed }, true)
+  }
+
+  /** One at a time, so quick picks end on the last one. */
+  private apply(
+    { model, effort, speed = null }: Pick<AgentSend, 'model' | 'effort' | 'speed'>,
+    keepModel = false
+  ): Promise<void> {
+    const run = async (): Promise<void> => {
+      const { q } = this
+      if (!q) return
+      const working = this.state.status === 'running' || this.state.status === 'starting'
+      if (model !== this.model) {
+        if (keepModel && working) return
+        await q.setModel(model ?? undefined)
+        if (q !== this.q) return
+        this.model = model
+        this.set({ model })
+      }
+      if (effort !== this.state.effort) {
+        await q.applyFlagSettings({ effortLevel: effort })
+        if (q !== this.q) return
+        this.set({ effort })
+      }
+      if (speed !== this.state.speed) {
+        await q.applyFlagSettings({ fastMode: speed === 'fast' })
+        if (q === this.q) this.set({ speed })
+      }
     }
-    this.set({ model, effort, speed })
+    return (this.applying = this.applying.catch(() => undefined).then(run))
   }
 
   async setMode(mode: AgentMode): Promise<void> {

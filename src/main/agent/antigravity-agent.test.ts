@@ -163,6 +163,21 @@ it('refuses a steer once the turn is stopping or over, without sending it', asyn
   expect(stub.request).toHaveBeenCalledTimes(sent)
   agent.close()
 })
+it('leaves the running turn on its model and starts the next one with the new pick', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  stub.request.mockClear()
+  await agent.configure('other', null)
+  expect(stub.request).not.toHaveBeenCalled()
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  await agent.send({ ...turn, model: 'other', resume: { provider: turn.provider, id } })
+  expect(stub.request).toHaveBeenCalledWith('session/set_model', {
+    sessionId: id,
+    modelId: 'other'
+  })
+  agent.close()
+})
 it('allows only one action and cancels outstanding permissions on stop', async () => {
   const agent = setup()
   await agent.send(turn)

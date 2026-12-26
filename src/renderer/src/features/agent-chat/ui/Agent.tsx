@@ -162,8 +162,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         setPanel('context')
         break
       case 'model':
-        if (running) toast.info('Wait for the current turn to finish before choosing a model.')
-        else setPanel('model')
+        setPanel('model')
         break
       case 'rename':
         if (args) void rename(args)

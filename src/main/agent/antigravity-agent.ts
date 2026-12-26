@@ -456,8 +456,9 @@ export class AntigravityAgent {
   }
   async configure(model: string | null, effort: Effort | null): Promise<void> {
     if (effort) unsupported()
+    if (this.state.status === 'running') return // the next turn starts with its own pick
     const rpc = this.rpc
-    if (rpc && model && model !== this.state.model) {
+    if (rpc && this.state.sessionId && model && model !== this.state.model) {
       await rpc.request('session/set_model', { sessionId: this.state.sessionId, modelId: model })
       if (this.rpc === rpc) this.set({ model })
     }

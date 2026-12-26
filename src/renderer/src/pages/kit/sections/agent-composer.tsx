@@ -96,15 +96,7 @@ const COMMANDS = [
   { name: 'log-round', description: 'Append a Round gist to DESIGN.md' }
 ]
 
-function ModelPickerDemo({
-  start,
-  started,
-  disabled
-}: {
-  start: Provider
-  started?: boolean
-  disabled?: boolean
-}): ReactElement {
+function ModelPickerDemo({ start, started }: { start: Provider; started?: boolean }): ReactElement {
   const [open, setOpen] = useState(false)
   const [provider, setProvider] = useState(start)
   const [picks, setPicks] = useState<Partial<Record<Provider, Partial<ModelPick>>>>({
@@ -130,7 +122,6 @@ function ModelPickerDemo({
       }
       onSetUp={() => setOpen(false)}
       started={started}
-      disabled={disabled}
       open={open}
       onOpenChange={setOpen}
     />
@@ -210,7 +201,7 @@ function LiveComposer({
         modes={MODES}
         mode={mode}
         onModeChange={setMode}
-        modelPicker={<ModelPickerDemo start={narrow ? 'codex' : 'claude'} disabled={running} />}
+        modelPicker={<ModelPickerDemo start={narrow ? 'codex' : 'claude'} />}
         suggestion={suggestion}
         onDismissSuggestion={() => setSuggestion(null)}
         meter={<ContextRing context={{ tokens: 62_000, max: 200_000 }} onClick={() => undefined} />}
@@ -446,9 +437,6 @@ export default function AgentComposer(): ReactElement {
           </Cell>
           <Cell label="No levels or speeds">
             <ModelPickerDemo start="ollama" />
-          </Cell>
-          <Cell label="Disabled while a turn runs">
-            <ModelPickerDemo start="claude" disabled />
           </Cell>
           <Cell label="Provider marks">
             <span className="flex flex-wrap items-center gap-x-4 gap-y-2">

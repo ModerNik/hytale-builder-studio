@@ -172,7 +172,11 @@ export function AgentComposer({
   }
   const pick = (to: Provider, p: Partial<ModelPick>): void => {
     if (!switchProvider(to)) {
-      toast.info('Wait for the attachments to finish uploading.')
+      toast.info(
+        sending
+          ? 'Wait for the message to be sent.'
+          : 'Wait for the attachments to finish uploading.'
+      )
       return
     }
     setPick(to, p)
@@ -334,7 +338,6 @@ export function AgentComposer({
           onFavorite={toggleFavorite}
           onSetUp={openSettings}
           started={started}
-          disabled={running}
           open={modelOpen}
           onOpenChange={setModelOpen}
         />

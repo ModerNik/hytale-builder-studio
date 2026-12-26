@@ -23,8 +23,9 @@ shipped build, full build, or latest draft), sorted by the most recent change.
 
 Opening a build (`/build/<name>`) shows its versions, a large 3D view and the **Editor** panel. The
 screen tabs (Workspace, Review, Variants, Location, Refs, Log, Export) open the build's other screens,
-and the **Editor**, **Chat** and **Activity** (`Ctrl \``) buttons beside them show and hide those
-panels.
+and the **Editor** and **Chat** buttons beside them show and hide those panels. The gauge button next
+to **Chat** opens your AI providers' [usage limits](ai-assistant.md#usage-limits). `Ctrl \`` shows
+and hides the **Activity** panel.
 
 ### Header
 
@@ -61,8 +62,8 @@ before importing.
 ### Generating a draft
 
 **Generate draft** runs the engine's quick _proto_ job on `build.py` and renders a preview. The
-**Activity** button beside the screen tabs shows a live dot while it runs (or a red dot if it
-fails). Open **Activity** (`Ctrl \``) to see the stage (generating blocks, checking blocks, removing
+**Background activity** button in the title bar shows how many jobs run (or a red dot if one
+failed). Open the **Activity** panel (`Ctrl \``, or click the job there) to see the stage (generating blocks, checking blocks, removing
 hidden blocks, saving the prefab, creating preview images), the result, time and the version's
 size in blocks, the full job log, and **Copy paste position**, which copies where the file goes in
 the world. **Esc** stops a running job after a confirm.

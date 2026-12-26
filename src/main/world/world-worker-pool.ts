@@ -23,6 +23,19 @@ export interface WorldWorkerPoolOptions {
 // an idle worker holds its cached .region.bin files (up to 64 MB): stop it, a new one starts on the next tile
 const IDLE_MS = 60_000
 
+export function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer
+  }
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy.buffer
+}
+
 interface PendingTask {
   req: WorldWorkerRequest
   resolve: (bytes: Uint8Array | null) => void

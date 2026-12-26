@@ -9,6 +9,7 @@ import {
   computeVirtualWindow,
   createTranscriptProjector,
   createVirtualMetricsCalculator,
+  estimateRowHeight,
   findRowIndexAtOffset,
   getReadingPosition,
   projectTranscript,
@@ -65,6 +66,21 @@ function makeConversation(turns: number, startTurn = 0): Item[] {
 }
 
 describe('projectTranscript', () => {
+  it('shows just the interactive card while the provider tool waits, then its history row', () => {
+    const project = createTranscriptProjector()
+    const quiz: Item = {
+      kind: 'tool',
+      id: 'provider-call',
+      name: 'ask_questions',
+      input: {},
+      parent: null
+    }
+    const open = new Set(['studio-ask'])
+    expect(project([quiz], open).rows).toHaveLength(0)
+    expect(project([{ ...quiz, result: 'answered' }], open).rows.map((r) => r.key)).toEqual([
+      'provider-call'
+    ])
+  })
   it('separates top-level rows, nests subagent children O(1), filters open asks, and keeps stable unique keys', () => {
     const items: Item[] = [
       { kind: 'user', id: 'u1', text: 'Build a tower' },
@@ -166,11 +182,7 @@ describe('projectTranscript', () => {
     expect(p6).toEqual(projectTranscript(withNestedAppend, emptyAsks))
     expect(p6.childrenByParent.get('ag-0')).not.toBe(p5b.childrenByParent.get('ag-0'))
     expect(p6.childrenByParent.get('ag-5')).toBe(p5b.childrenByParent.get('ag-5'))
-    const ag0Row = p6.indexByKey.get('ag-0')!
-    expect(p6.rows[ag0Row].estimate).toBeGreaterThan(p5b.rows[ag0Row].estimate)
-    for (let i = 0; i < p6.rows.length; i++) {
-      if (i !== ag0Row) expect(p6.rows[i]).toBe(p5b.rows[i])
-    }
+    for (let i = 0; i < p6.rows.length; i++) expect(p6.rows[i]).toBe(p5b.rows[i])
 
     const prepended = [...makeConversation(3, 100), ...withNestedAppend]
     const p7 = project(prepended, emptyAsks)
@@ -441,5 +453,18 @@ describe('per-thread reading position store', () => {
     clearReadingPosition('thread-a')
     expect(getReadingPosition('thread-a')).toBeUndefined()
     expect(getReadingPosition('thread-b')).toBeDefined()
+  })
+})
+
+describe('estimateRowHeight', () => {
+  it('reserves extra height for Markdown images in assistant replies', () => {
+    const plain = estimateRowHeight({ kind: 'text', id: 'a1', parent: null, text: 'Two views:' })
+    const withImages = estimateRowHeight({
+      kind: 'text',
+      id: 'a2',
+      parent: null,
+      text: 'Two views:\n![A](builds/end/out/a.png)\n![B](builds/end/out/b.png)'
+    })
+    expect(withImages).toBeGreaterThan(plain + 200)
   })
 })

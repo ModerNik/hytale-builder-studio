@@ -55,6 +55,7 @@ export function WorkbenchShell({
   screen,
   onScreenChange,
   panels,
+  panelActions,
   skipLabel = 'Skip to the screen',
   shortcuts = true,
   onCustomizeShortcuts,
@@ -70,6 +71,8 @@ export function WorkbenchShell({
   screen: string
   onScreenChange: (id: string) => void
   panels: WorkbenchPanel[]
+  /** Buttons after the panel toggles, such as Usage limits beside Chat. */
+  panelActions?: ReactNode
   /** Names where the skip link goes, e.g. "Skip to the 3D view". */
   skipLabel?: string
   /** Register the shell's shortcuts (one shell per window does). */
@@ -230,7 +233,6 @@ export function WorkbenchShell({
   const Main = preview ? 'section' : 'main'
   const Header = preview ? 'div' : 'header'
   const rightPanels = panels.filter((p) => p.side === 'right')
-  const bottomPanels = panels.filter((p) => p.side === 'bottom')
   const compactBar = tier === 'tablet' || tier === 'phone'
   const hasPanels = panels.length > 0
 
@@ -309,18 +311,14 @@ export function WorkbenchShell({
               mode={compactBar ? 'icons' : 'tabs'}
             />
 
-            {/* a landmark beside the screen tabs' nav, so nothing on the screen sits outside one */}
-            {(rightPanels.length > 0 || bottomPanels.length > 0) && (
+            {/* bottom docks have no toggle here: their shortcut, the palette and links open them.
+                a landmark beside the screen tabs' nav, so nothing on the screen sits outside one */}
+            {(rightPanels.length > 0 || panelActions) && (
               <nav aria-label="Panels" className="ml-auto flex shrink-0 items-center gap-1">
                 {rightPanels.map((p) => (
                   <PanelToggle key={p.id} panel={p} showLabel={!compactBar} />
                 ))}
-                {rightPanels.length > 0 && bottomPanels.length > 0 && (
-                  <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border-subtle" />
-                )}
-                {bottomPanels.map((p) => (
-                  <PanelToggle key={p.id} panel={p} />
-                ))}
+                {panelActions}
               </nav>
             )}
           </div>

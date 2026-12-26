@@ -17,6 +17,7 @@ import type {
   Permit,
   Provider,
   ProviderDiagnostic,
+  ProviderUsage,
   SessionRef,
   ToolOutputChunk
 } from '@shared/api'
@@ -30,8 +31,7 @@ import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
 
-/** At most this many threads hold a live session; a new one closes the oldest idle thread. */
-const MAX_LIVE = 4
+const MAX_IDLE = 4 // idle sessions kept live; working ones are never limited
 export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
@@ -45,6 +45,7 @@ export class ProviderAgent {
   private threads = new Map<string, Service>()
   private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
+  private stopped = new Set<string>() // threads where the user pressed Stop since their last steer began
   private toolOutputs: ToolOutputStore
 
   constructor(
@@ -109,7 +110,8 @@ export class ProviderAgent {
         if (!thread && provider !== this.selected) return
         if (thread && ch === 'agent:state') {
           const state = data as AgentState
-          if (state.status === 'off' && wasWorking) this.checkpoints.cancel(thread)
+          // a turn that ended normally has already finished its capture
+          if (wasWorking && !working(state)) this.checkpoints.cancel(thread)
           wasWorking = working(state)
         }
         const out =
@@ -124,19 +126,24 @@ export class ProviderAgent {
         this.d.emit(ch, { thread, data: out })
       },
       null,
-      thread ? (session, turn) => this.checkpoints.finish(thread, session, turn) : undefined
+      thread
+        ? async (session, turn, more) => {
+            await this.checkpoints.finish(thread, session, turn)
+            if (more && service.state.build) await this.capture(thread, service.state.build)
+          }
+        : undefined
     )
     return service
   }
   /** A parallel variant lane (main/variants.ts), held to its own files. */
-  lane(lane: string, provider: Provider, emit: AgentDeps['emit']): Service {
+  lane(build: string, lane: string, provider: Provider, emit: AgentDeps['emit']): Service {
     const service: Service = this.make(
       provider,
       (ch, data) => {
         const out =
           ch === 'agent:msg'
             ? this.toolOutputs.compactMessage(data as AgentMsg, {
-                scope: `lane:${lane}`,
+                scope: `lane:${build}#${lane}`,
                 sessionRef: service.state.sessionId
                   ? { provider, id: service.state.sessionId }
                   : undefined
@@ -169,6 +176,13 @@ export class ProviderAgent {
       this.authenticating ||
       this.rewinding.size > 0 ||
       [...this.threads.values()].some((t) => working(t.state))
+    )
+  }
+  busyOn(build: string): boolean {
+    return (
+      this.rewinding.has(build) ||
+      // Codex reports its build only once the session has started
+      [...this.threads.values()].some((t) => (t.state.build ?? build) === build && working(t.state))
     )
   }
   /** Announces the selected provider; running threads keep theirs. */
@@ -221,6 +235,17 @@ export class ProviderAgent {
       this.close(thread)
       s = undefined
     }
+    if (s && a.steer && working(s.state)) {
+      if (isCompact) throw new Error('Wait for the current turn to finish before compacting.')
+      this.stopped.delete(thread)
+      try {
+        await s.steer({ ...a, steer: a.steer })
+        return undefined
+      } catch (e) {
+        // the turn ended first: the message starts the next one, unless the user pressed Stop
+        if (s.state.status !== 'idle' || this.stopped.has(thread)) throw e
+      }
+    }
     if (s && working(s.state)) {
       if (s instanceof AgentService) {
         this.checkpoints.invalidate(
@@ -235,12 +260,9 @@ export class ProviderAgent {
     s ??= this.create(a.provider, thread)
     this.threads.delete(thread)
     this.threads.set(thread, s)
-    if (capabilities.checkpoints && !isCompact) {
-      const isolated = ![...this.threads].some(
-        ([id, t]) => id !== thread && t.state.build === a.build && working(t.state)
-      )
-      await this.checkpoints.start(thread, this.d.settings().workspace, a.build, isolated)
-    }
+    if (capabilities.checkpoints && !isCompact) await this.capture(thread, a.build)
+    if (a.steer)
+      this.d.emit('agent:msg', { thread, data: { type: 'steer', id: a.steer, state: 'turn' } })
     try {
       return await s.send(a)
     } catch (e) {
@@ -248,17 +270,19 @@ export class ProviderAgent {
       throw e
     }
   }
+  /** Records the build's files before a turn. */
+  private capture(thread: string, build: string): Promise<void> {
+    const isolated = ![...this.threads].some(
+      ([id, t]) => id !== thread && t.state.build === build && working(t.state)
+    )
+    return this.checkpoints.start(thread, this.d.settings().workspace, build, isolated)
+  }
   private makeRoom(): void {
-    const live = [...this.threads.values()].filter((t) => t.state.status !== 'off')
-    if (live.length < MAX_LIVE) return
-    const idle = [...this.threads].find(([, t]) => t.state.status === 'idle')
-    if (!idle)
-      throw new Error(
-        `${MAX_LIVE} agent threads are working. Wait for one to finish or stop one, then send again.`
-      )
-    this.close(idle[0])
+    const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle' && !t.backgroundWork)
+    for (const [id] of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.close(id)
   }
   async interrupt(thread: string): Promise<void> {
+    this.stopped.add(thread)
     await this.threads.get(thread)?.interrupt()
   }
   /** Ends the thread's live session; it stays resumable. */
@@ -266,6 +290,10 @@ export class ProviderAgent {
     this.checkpoints.cancel(thread)
     this.threads.get(thread)?.close()
     this.threads.delete(thread)
+    this.stopped.delete(thread)
+  }
+  closeBuild(build: string): void {
+    for (const [id, t] of [...this.threads]) if (t.state.build === build) this.close(id)
   }
   closeAll(): void {
     for (const id of [...this.threads.keys()]) this.close(id)
@@ -521,6 +549,15 @@ export class ProviderAgent {
   }
   models(provider: Provider): Promise<AgentModel[]> {
     return this.primaryOf(provider).models()
+  }
+  /** Plan limits belong to the account, so any live thread of the provider can answer. */
+  async limits(provider: Provider): Promise<ProviderUsage> {
+    const live = [...this.threads.values()].find(
+      (t) => t.state.provider === provider && t.state.status !== 'off'
+    )
+    const service = live ?? this.primaryOf(provider)
+    // shortcut: Antigravity's ACP connection has no usage call, ask it here once it does
+    return service instanceof AntigravityAgent ? { plan: null, limits: [] } : service.limits()
   }
   login(): Promise<void> {
     if (this.busy()) throw new Error('Finish active turns or sign-in first.')

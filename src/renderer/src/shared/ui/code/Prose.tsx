@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactElement } from 'react'
-import Markdown, { type Components } from 'react-markdown'
+import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/shared/lib/utils'
 import { Link } from '@/shared/ui/primitives/link'
@@ -24,6 +24,10 @@ const LINKS: Components = {
     )
 }
 
+// The default drops a picture on a drive (D:/…) as an unknown scheme; the CSP decides what may load.
+const url = (value: string, key: string): string =>
+  key === 'src' ? value : defaultUrlTransform(value)
+
 const MarkdownBlock = memo(function MarkdownBlock({
   content,
   components
@@ -32,7 +36,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   components: Components
 }): ReactElement {
   return (
-    <Markdown remarkPlugins={GFM} components={components}>
+    <Markdown remarkPlugins={GFM} components={components} urlTransform={url}>
       {content}
     </Markdown>
   )

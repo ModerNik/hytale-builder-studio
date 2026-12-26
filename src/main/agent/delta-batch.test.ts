@@ -6,6 +6,26 @@ const delta = (id: string, text: string, thread = 't1'): unknown => ({
   data: { type: 'text', id, text, parent: null, delta: true }
 })
 
+it('keeps the same lane letter of two builds apart', () => {
+  vi.useFakeTimers()
+  const send = vi.fn()
+  const emit = batchDeltas(send, 50)
+  const text = (build: string, text: string): unknown => ({
+    build,
+    lane: 'A',
+    data: { type: 'text', id: 'x', text, delta: true }
+  })
+  emit('variant:msg', text('tower', 'to'))
+  emit('variant:msg', text('castle', 'ca'))
+  emit('variant:msg', text('tower', 'wer'))
+  vi.advanceTimersByTime(50)
+  expect(send.mock.calls).toEqual([
+    ['variant:msg', text('tower', 'tower')],
+    ['variant:msg', text('castle', 'ca')]
+  ])
+  vi.useRealTimers()
+})
+
 it('merges a thread’s consecutive text deltas and flushes before its other messages', () => {
   vi.useFakeTimers()
   const send = vi.fn()

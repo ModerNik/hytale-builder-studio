@@ -77,6 +77,11 @@ export function Lightbox({
       <DialogContent
         size="full"
         className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] gap-3 p-3 sm:max-w-[calc(100vw-2rem)]"
+        // start on the dialog, not its first button: a focused button opens its tooltip, which takes the first Esc
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement).focus()
+        }}
         onKeyDown={(e) => {
           if (n < 2 || (e.target as HTMLElement).closest('input, textarea')) return
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {

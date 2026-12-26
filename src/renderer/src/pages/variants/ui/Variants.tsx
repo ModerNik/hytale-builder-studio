@@ -9,6 +9,7 @@ import { Columns3, Paperclip, Send, Square } from 'lucide-react'
 import { type HytalePatchline, type Ref } from '@shared/api'
 import { CAPABILITIES, DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { DEFAULT_HYTALE_PATCHLINE } from '@shared/hytale'
+import { LETTERS, laneFiles } from '@shared/variants'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { Field } from '@/shared/ui/primitives/field'
@@ -52,7 +53,7 @@ import {
   useAgentPrefs,
   useThread
 } from '@/features/agent-chat/model/agent'
-import { LETTERS, laneFiles, laneState, laneSummary } from '../model/lanes'
+import { laneState, laneSummary } from '../model/lanes'
 import { permitLane, sendToLane, stopLane, useStartVariants } from '../model/actions'
 import { useAgentModels } from '@/features/agent-chat/model/composer'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
@@ -69,8 +70,10 @@ export function Variants(): ReactElement {
 function VariantsScreen({ name }: { name: string }): ReactElement {
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
-  const { build, lanes, round } = useVariants()
-  const mine = build === name ? Object.keys(lanes).sort() : []
+  const variants = useVariants((s) => s.builds[name])
+  const lanes = variants?.lanes ?? {}
+  const round = variants?.round
+  const mine = Object.keys(lanes).sort()
   const [setup, setSetup] = useState(false)
   const [view, setView] = useState<string | undefined>()
   const buildData = useBuild(name).data
@@ -338,7 +341,7 @@ function Setup({
               <span className="font-mono text-sm text-fg-muted">.py</span>
             </div>
           </Field>
-          <Field label="Variants" hint={`At most ${cap} (Settings)`}>
+          <Field label="Variants" hint={`At most ${cap} per build (Settings)`}>
             <Select value={String(count)} onValueChange={(v) => setCount(Number(v))}>
               <SelectTrigger className="w-24">
                 <SelectValue />
@@ -434,7 +437,7 @@ function LaneColumn({
   const s = data.state
   const running = !!s && busy(s)
   const state = laneState(data)
-  const send = (t: string): void => sendToLane(lane, t)
+  const send = (t: string): void => sendToLane(build, lane, t)
   return (
     <section
       id={`lane-${lane}`}
@@ -458,7 +461,11 @@ function LaneColumn({
           </span>
         )}
         {running && (
-          <IconAction label={`Stop variant ${lane}`} icon={Square} onClick={() => stopLane(lane)} />
+          <IconAction
+            label={`Stop variant ${lane}`}
+            icon={Square}
+            onClick={() => stopLane(build, lane)}
+          />
         )}
       </div>
       {tries && (
@@ -478,7 +485,8 @@ function LaneColumn({
         items={data.items}
         asks={data.asks}
         working={running}
-        onPermit={(p) => permitLane(lane, p)}
+        startedAt={data.startedAt}
+        onPermit={(p) => permitLane(build, lane, p)}
         onLoadToolOutput={readToolOutput}
         onCopyToolOutput={copyToolOutput}
         onExportToolOutput={exportToolOutput}
@@ -489,7 +497,7 @@ function LaneColumn({
             openSheetViewer({ build, path, mtime: Date.now() })
             return
           }
-          useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
+          useShow.setState({ path, compare: null, t: Date.now() })
           void navigate({ to: '/build/$name', params: { name: build } })
         }}
         onCompareFile={(base, target) => {
@@ -497,7 +505,6 @@ function LaneColumn({
           if (!build) return
           useShow.setState({
             path: null,
-            sheet: null,
             compare: { base, target, mode: 'changes' },
             t: Date.now()
           })
@@ -516,6 +523,10 @@ function LaneColumn({
             ? lintProblems(counts, linter.rules)
             : undefined
         }
+        onOpenRenders={(group, path, labels) => {
+          const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+          if (build) openSheetViewer({ build, path, group, labels, mtime: Date.now() })
+        }}
         fileUrl={buildUrl}
         empty={
           <div className="flex flex-col gap-2 p-3">
@@ -526,7 +537,7 @@ function LaneColumn({
         }
       >
         {s?.error && (
-          <SystemNote tone="error">
+          <SystemNote kind="error">
             The session stopped.
             <CodeBlock
               code={s.error}
@@ -545,7 +556,7 @@ function LaneColumn({
         running={running}
         disabledReason={available === false ? 'Variants are not available right now.' : undefined}
         onSend={send}
-        onStop={() => stopLane(lane)}
+        onStop={() => stopLane(build, lane)}
       />
     </section>
   )

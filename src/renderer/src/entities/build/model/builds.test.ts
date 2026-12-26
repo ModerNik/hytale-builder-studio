@@ -180,12 +180,11 @@ describe('incremental build list refresh', () => {
     expect(listeners).toHaveLength(1)
   })
 
-  it('matches show requests for single versions, sheets, and compare pairs scoped by build', () => {
+  it('matches show requests for single versions and compare pairs scoped by build', () => {
     expect(
       matchShow(
         {
           path: null,
-          sheet: null,
           compare: {
             base: 'builds/castle/out/v1.prefab.json',
             target: 'builds/castle/out/v2.lpf'
@@ -205,7 +204,6 @@ describe('incremental build list refresh', () => {
       matchShow(
         {
           path: null,
-          sheet: null,
           compare: {
             base: 'builds/other/out/v1.prefab.json',
             target: 'builds/castle/out/v2.lpf'

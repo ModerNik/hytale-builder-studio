@@ -3,6 +3,7 @@
 import { parentPort } from 'node:worker_threads'
 import type { WorldDimension } from '@shared/api'
 import { readHiresChunk, readLowresTile } from './world-reader'
+import { toExactArrayBuffer } from './world-worker-pool'
 
 export interface WorldWorkerRequest {
   id: number
@@ -16,19 +17,6 @@ export interface WorldWorkerRequest {
 
 export type WorldWorkerResponse =
   { id: number; ok: true; buffer: ArrayBuffer | null } | { id: number; ok: false; message: string }
-
-function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer
-  }
-  const copy = new Uint8Array(bytes.byteLength)
-  copy.set(bytes)
-  return copy.buffer
-}
 
 if (parentPort) {
   const port = parentPort

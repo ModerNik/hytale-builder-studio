@@ -8,10 +8,7 @@ export type PendingApproval =
 export interface ApprovalSources {
   activeThreadId: string
   threads: Record<string, { id: string; build: string | null; asks: readonly unknown[] }>
-  variants: {
-    build: string | null
-    lanes: Record<string, { asks: readonly unknown[] }>
-  }
+  variants: Record<string, { lanes: Record<string, { asks: readonly unknown[] }> }> // by build
   reviews: Record<string, Pick<Draft, 'requestId'>>
 }
 
@@ -47,12 +44,12 @@ export function collectPendingApprovals(
     }
   }
 
-  if (sources.variants.build) {
-    for (const [lane, state] of Object.entries(sources.variants.lanes)) {
+  for (const [build, { lanes }] of Object.entries(sources.variants)) {
+    for (const [lane, state] of Object.entries(lanes)) {
       if (state.asks.length > 0) {
         items.push({
           kind: 'variant',
-          build: sources.variants.build,
+          build,
           lane,
           count: state.asks.length
         })
@@ -77,8 +74,8 @@ export function collectPendingApprovals(
 export function totalPendingApprovals(sources: ApprovalSources): number {
   let total = 0
   for (const thread of Object.values(sources.threads)) total += thread.asks.length
-  if (sources.variants.build) {
-    for (const lane of Object.values(sources.variants.lanes)) total += lane.asks.length
+  for (const { lanes } of Object.values(sources.variants)) {
+    for (const lane of Object.values(lanes)) total += lane.asks.length
   }
   for (const draft of Object.values(sources.reviews)) {
     if (draft.requestId) total += 1

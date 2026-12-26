@@ -61,9 +61,7 @@ export function useActivityCounts(currentBuild: string | null): {
 export function useActivitySummary(currentBuild: string | null): ActivitySummary {
   const jobs = useJobs((s) => s.jobs)
   const threads = useAgent((s) => s.threads)
-  const variantBuild = useVariants((s) => s.build)
-  const variantLanes = useVariants((s) => s.lanes)
-  const variantRound = useVariants((s) => s.round)
+  const variants = useVariants((s) => s.builds)
   const renderExports = useRenderExports((s) => s.exports)
   const reviews = useReview((s) => s.drafts)
   const runtime = useRuntime()
@@ -75,7 +73,7 @@ export function useActivitySummary(currentBuild: string | null): ActivitySummary
       collectActivities({
         jobs,
         threads,
-        variants: { build: variantBuild, lanes: variantLanes, round: variantRound },
+        variants,
         renderExports,
         reviews,
         runtime,
@@ -83,18 +81,6 @@ export function useActivitySummary(currentBuild: string | null): ActivitySummary
         currentBuild,
         dismissed
       }),
-    [
-      jobs,
-      threads,
-      variantBuild,
-      variantLanes,
-      variantRound,
-      renderExports,
-      reviews,
-      runtime,
-      builds,
-      currentBuild,
-      dismissed
-    ]
+    [jobs, threads, variants, renderExports, reviews, runtime, builds, currentBuild, dismissed]
   )
 }

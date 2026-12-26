@@ -18,7 +18,7 @@ import { isHytalePatchline } from '@shared/hytale'
 
 let worldPool: WorldWorkerPool | null = null
 
-function getWorldPool(): WorldWorkerPool {
+export function getWorldPool(): WorldWorkerPool {
   if (!worldPool) {
     worldPool = new WorldWorkerPool({
       createWorker: () => createWorldWorker({})

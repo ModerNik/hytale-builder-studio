@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings, type Requirement } from '@shared/api'
 import type { McpDeps } from './agent/mcp'
-import { handlers } from './agent/mcp'
+import { STUDIO_TOOLS } from './agent/mcp'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -25,7 +25,11 @@ const state = vi.hoisted(() => ({
   showItemInFolder: vi.fn(),
   agent: 'off',
   auth: false,
-  variants: {} as Record<string, { status: string }>,
+  busyBuild: '',
+  closeBuild: vi.fn(),
+  closeAll: vi.fn(),
+  park: vi.fn(),
+  variants: [] as { build: string; lane: string; data: { status: string } }[],
   reviews: [] as unknown[],
   runtimeBusy: false,
   gitRoot: '',
@@ -164,7 +168,9 @@ vi.mock('./agent/provider-agent', () => ({
     select = state.select
     reset = state.reset
     close = vi.fn()
-    closeAll = vi.fn()
+    closeAll = state.closeAll
+    busyOn = (build: string): boolean => state.busyBuild === build
+    closeBuild = state.closeBuild
     send = state.send
     diagnose = async (): Promise<{ ok: boolean; detail: string }[]> => [
       { ok: !state.unavailable.has('ai'), detail: 'provider login needed' }
@@ -174,6 +180,10 @@ vi.mock('./agent/provider-agent', () => ({
 vi.mock('./agent/variants', () => ({
   VariantService: class {
     state = (): typeof state.variants => state.variants
+    busy = (build?: string): boolean =>
+      state.variants.some((v) => (!build || v.build === build) && v.data.status === 'running')
+    closeAll = vi.fn()
+    park = state.park
     reset = vi.fn()
     start = state.variantStart
   }
@@ -274,7 +284,8 @@ beforeEach(async () => {
   state.jobs = []
   state.agent = 'off'
   state.auth = false
-  state.variants = {}
+  state.busyBuild = ''
+  state.variants = []
   state.reviews = []
   state.runtimeBusy = false
   state.gitRoot = ''
@@ -363,19 +374,23 @@ it('paints the window background for explicit themes and live system changes, an
 it('rejects workspace actions during jobs, live sessions, authentication, variants, reviews and runtime installation', async () => {
   const preview = { source: 'D:/source', destination: 'D:/destination', assets: true }
   state.jobs = [{ state: 'running' }]
-  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Stop running')
   state.jobs = []
   state.agent = 'running'
-  await expect(invoke('builds:create', 'starter')).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Stop running')
   state.agent = 'off'
   state.auth = true
-  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Stop running')
   state.auth = false
-  state.variants = { A: { status: 'idle' } }
-  await expect(invoke('workspace:recover', 'D:/destination')).rejects.toThrow('Close agent')
-  state.variants = {}
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'running' } }]
+  await expect(invoke('workspace:recover', 'D:/destination')).rejects.toThrow('Stop running')
+  await expect(
+    invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' })
+  ).rejects.toThrow('provider programs')
+  expect(state.park).not.toHaveBeenCalled()
+  state.variants = []
   state.reviews = [{}]
-  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:preview', preview)).rejects.toThrow('Stop running')
   state.reviews = []
   state.runtimeBusy = true
   await expect(invoke('builds:create', 'starter')).rejects.toThrow('runtime installation')
@@ -384,6 +399,57 @@ it('rejects workspace actions during jobs, live sessions, authentication, varian
   )
   expect(state.preview).not.toHaveBeenCalled()
   expect(state.create).not.toHaveBeenCalled()
+})
+
+it('parks finished variants instead of refusing workspace, tool, program and engine changes', async () => {
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
+  const parks = async (change: () => unknown): Promise<void> => {
+    state.park.mockClear()
+    await change()
+    expect(state.park).toHaveBeenCalled()
+    expect(state.park.mock.calls[0][0]('starter')).toBe(true)
+  }
+  await parks(() => invoke('workspace:recover', 'D:/destination'))
+  await parks(() => invoke('settings:set', { ...state.settings, git: 'D:/git.exe' }))
+  await parks(() => invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' }))
+  await parks(() => state.runtimeSave!({ ...state.settings!, runtime: 'D:/new-engine' }))
+})
+
+it('creates builds while other builds work, one at a time, without closing their sessions', async () => {
+  state.jobs = [{ state: 'running', spec: { build: 'castle' } }]
+  state.agent = 'running'
+  state.busyBuild = 'castle'
+  state.variants = [{ build: 'castle', lane: 'A', data: { status: 'running' } }]
+  state.reviews = [{ build: 'castle' }]
+  let finish!: (name: string) => void
+  state.create.mockReturnValueOnce(new Promise<string>((done) => (finish = done)))
+  const first = invoke('builds:create', 'lego')
+  const second = invoke('builds:create', 'harbor')
+  await vi.waitFor(() => expect(state.create).toHaveBeenCalledTimes(1))
+  await expect(invoke('builds:list')).resolves.toBeDefined()
+  // the workspace itself can't change under a build being created
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('build change in progress')
+  expect(state.create).toHaveBeenCalledTimes(1)
+  finish('lego')
+  await expect(first).resolves.toBe('lego')
+  await expect(second).resolves.toBe('starter')
+  expect(state.closeAll).not.toHaveBeenCalled()
+  expect(state.dispose).not.toHaveBeenCalled()
+
+  // a failed one doesn't hold up the queue
+  state.create.mockRejectedValueOnce(new Error('taken'))
+  await expect(invoke('builds:create', 'lego')).rejects.toThrow('taken')
+  await expect(invoke('builds:create', 'mill')).resolves.toBe('starter')
+
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
+  ).resolves.toBe(undefined)
+  expect(state.closeBuild).toHaveBeenCalledExactlyOnceWith('starter')
+  state.busyBuild = 'starter'
+  await expect(
+    invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
+  ).rejects.toThrow('on starter to finish')
+  await expect(invoke('builds:archive', 'starter')).rejects.toThrow('on starter to finish')
 })
 
 it('guards concurrent IPC and companion requests, permits cancellation, then activates through existing settings lifecycle', async () => {
@@ -612,16 +678,22 @@ it('gates companion and application viewer tools while keeping existing sheets a
     state.settings!.workspace = root
     mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
-    const h = handlers(state.tools!)
-    await expect(h.show({ path: 'builds/starter/out/draft.prefab.json' })).rejects.toThrow(
-      'render pack'
-    )
+    const call = (name: string, args: Record<string, unknown>): Promise<unknown> =>
+      STUDIO_TOOLS.find((t) => t.name === name)!.run(state.tools!, args)
     await expect(
-      h.request_review({ build: 'starter', question: '?', variants: ['draft'] })
+      call('show_in_viewer', { path: 'builds/starter/out/draft.prefab.json' })
     ).rejects.toThrow('render pack')
-    await expect(h.sheet({ path: 'builds/starter/out/sheet.png' })).resolves.toMatchObject({
+    await expect(
+      call('request_review', { build: 'starter', question: '?', variants: ['draft'] })
+    ).rejects.toThrow('render pack')
+    await expect(
+      call('show_sheet', { paths: ['builds/starter/out/sheet.png'] })
+    ).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })
+    await expect(
+      call('show_sheet', { paths: ['builds/starter/out/sheet.png', 'builds/starter/out/gone.png'] })
+    ).rejects.toThrow('no such file: builds/starter/out/gone.png')
     expect(state.bridgeCall).not.toHaveBeenCalled()
     expect(state.tools!.status()).toMatchObject({ jobs: [], reviews: [] })
   } finally {

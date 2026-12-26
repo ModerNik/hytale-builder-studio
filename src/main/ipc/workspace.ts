@@ -28,7 +28,7 @@ import {
 } from '../workspace/projects'
 import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
-import { listWorlds, savesDirs } from '../workspace/site'
+import { savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
 import { command, installedGit } from '../runtime/runtime'
@@ -52,6 +52,10 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     imports,
     schematicImports,
     workspaceOperation,
+    buildOperation,
+    buildIdle,
+    agent,
+    variants,
     availability,
     saveSettings,
     idle,
@@ -107,7 +111,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
       z.object({ name: NewBuildNameSchema, patchline: HytalePatchlineSchema.optional() })
     ]),
     (input) =>
-      workspaceOperation(() => {
+      buildOperation(() => {
         const { name, patchline } = typeof input === 'string' ? { name: input } : input
         const s = resolved(getSettings(), patchline ?? getSettings().patchline)
         return createBuild(s, name, pythonEnv(s))
@@ -117,7 +121,8 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     'builds:upgrade',
     z.object({ name: z.string(), patchline: HytalePatchlineSchema }),
     ({ name, patchline }) =>
-      workspaceOperation(async () => {
+      buildOperation(async () => {
+        buildIdle(name)
         const { workspace } = resolved()
         const previous = projectPatchline(workspace, name)
         if (patchline === previous) throw new Error(`This project already uses ${previous}`)
@@ -141,11 +146,15 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         if (projectPatchline(workspace, name) !== previous)
           throw new Error('The project target changed during validation. Try again.')
         await noLinks(file)
+        buildIdle(name) // work may have started during validation
         // keep the engine's other fields (version, blockIdVersion, assetPacks)
         const meta = existsSync(file)
           ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
           : {}
         writeAtomic(file, JSON.stringify({ ...meta, patchline }) + '\n')
+        // live sessions were started for the old patchline; they stay resumable
+        agent.closeBuild(name)
+        variants.park((build) => build === name)
       })
   )
   handle('schematic:choose', SchematicChooseSchema, ({ build, patchline }) =>
@@ -154,7 +163,9 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   handle('schematic:inspect', SchematicInspectSchema, (arg) => schematicImports.inspect(arg))
   handle('schematic:commit', SchematicCommitSchema, async (arg) => {
     if (arg.name) await availability.require('newBuild')
-    return workspaceOperation(async () => {
+    return buildOperation(async () => {
+      const target = schematicImports.buildOf(arg.id)
+      if (target) buildIdle(target)
       const result = await schematicImports.commit(arg)
       if (result.part)
         jobs.run(
@@ -162,7 +173,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
           projectSettings(result.build)
         )
       return result
-    }, false)
+    })
   })
   handle('schematic:cancel', z.uuid(), (id) => schematicImports.cancel(id))
   handle('builds:list', none, () => listBuilds(resolved().workspace))
@@ -184,7 +195,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   )
   // the watcher holds handles on Windows, so folder moves pause it
   handle('builds:archive', z.string(), async (name) => {
-    idle(name)
+    buildIdle(name)
     await projects.dispose()
     let archived = false
     try {
@@ -235,10 +246,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
-  handle('site:worlds', none, () => {
-    const s = resolved()
-    return listWorlds(savesDirs(s.hytaleHome, s.patchline, s.saves))
-  })
+  handle('site:worlds', none, () => ctx.worlds())
   handle('site:pick', none, async () => {
     const s = resolved()
     const r = await dialog.showOpenDialog(state.win!, {

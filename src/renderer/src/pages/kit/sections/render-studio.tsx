@@ -1,6 +1,5 @@
-// /kit section for Render Studio Lightbox components (PresetGrid, StudioRail, SheetViewerLightbox).
+// /kit section for Render Studio Lightbox components (PresetGrid, StudioRail).
 import { useState, type ReactElement } from 'react'
-import { Button } from '@/shared/ui/primitives/button'
 import {
   defaultStudioSettings,
   getPreset,
@@ -9,7 +8,6 @@ import {
 } from '@/entities/viewer/lib/cinematic/presets'
 import { PresetGrid } from '@/features/render-studio/ui/PresetGrid'
 import { StudioRail, type StudioRailTab } from '@/features/render-studio/ui/StudioRail'
-import { SheetViewerLightbox } from '@/features/render-studio/ui/SheetViewerLightbox'
 
 export const meta = { group: 'Viewer', title: 'Render Studio' }
 
@@ -17,7 +15,6 @@ export default function RenderStudioSection(): ReactElement {
   const [settings, setSettings] = useState<StudioSettings>(() => defaultStudioSettings())
   const [tab, setTab] = useState<StudioRailTab>('look')
   const [clipY, setClipY] = useState<number | null>(null)
-  const [sheetOpen, setSheetOpen] = useState(false)
 
   const onPreset = (id: Exclude<PresetId, 'custom'>): void =>
     setSettings((s) => ({ ...s, ...getPreset(id).look, preset: id }))
@@ -58,21 +55,6 @@ export default function RenderStudioSection(): ReactElement {
             canSaveToBuild
           />
         </div>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium text-fg-secondary">Agent sheet lightbox</h3>
-        <div>
-          <Button size="sm" variant="outline" onClick={() => setSheetOpen(true)}>
-            Open SheetViewerLightbox
-          </Button>
-        </div>
-        <SheetViewerLightbox
-          open={sheetOpen}
-          onOpenChange={setSheetOpen}
-          title="castle · v4_3d/sheet.png"
-          src={null}
-        />
       </section>
     </div>
   )

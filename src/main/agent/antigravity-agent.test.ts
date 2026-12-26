@@ -7,6 +7,7 @@ import { MCP_URL } from '@shared/constants'
 import type { RpcMessage } from './codex-rpc'
 import { AntigravityAgent, parseAcpUpdate } from './antigravity-agent'
 import type { AgentDeps } from './agent'
+import { startMcp, type McpDeps } from './mcp'
 
 const stub = vi.hoisted(() => ({
   receive: vi.fn<(m: RpcMessage) => void>() as (m: RpcMessage) => void,
@@ -77,6 +78,72 @@ afterEach(() => {
   vi.clearAllMocks()
   rmSync(root, { recursive: true, force: true })
 })
+it('routes MCP questions only to the calling ACP chat and keeps the response in history', async () => {
+  const agent = setup()
+  const server = startMcp({} as McpDeps, () => '', 0)
+  try {
+    await new Promise<void>((resolve) => server.once('listening', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing port')
+    await agent.send(turn)
+    const session = stub.request.mock.calls.find(([method]) => method === 'session/new')![1]
+    expect(session._meta.antigravity.systemPrompt.append).toContain('ask_questions')
+    const [header] = session.mcpServers[0].headers
+    const post = async (method: string, includeHeader = true): Promise<string> => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          ...(includeHeader ? { [header.name]: header.value } : {})
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params:
+            method === 'tools/list'
+              ? {}
+              : {
+                  name: 'ask_questions',
+                  arguments: {
+                    questions: [{ question: 'Mode?', options: ['Creative', 'Adventure'] }]
+                  }
+                }
+        })
+      })
+      expect(response.status).toBe(200)
+      return response.text()
+    }
+    expect(await post('tools/list', false)).not.toContain('ask_questions')
+    expect(await post('tools/list')).toContain('ask_questions')
+    const updateQuiz = (update: Record<string, unknown>): void =>
+      stub.receive({
+        method: 'session/update',
+        params: { sessionId: id, update: { toolCallId: 'quiz', ...update } }
+      })
+    updateQuiz({ sessionUpdate: 'tool_call', title: 'mcp__studio__ask_questions' })
+    const result = post('tools/call')
+    await vi.waitFor(() => expect(agent.pending()[0]?.kind).toBe('question'))
+    agent.permit({ id: agent.pending()[0].id, decision: 'allow', answers: { 0: ['Adventure'] } })
+    expect(await result).toContain('Adventure')
+    updateQuiz({ sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: 'Adventure' })
+    stub.complete()
+    await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+    const history = await agent.history(id)
+    expect(history.filter((m) => m.type === 'tool')).toHaveLength(1)
+    expect(history).toContainEqual(
+      expect.objectContaining({ type: 'tool-result', text: expect.stringContaining('Adventure') })
+    )
+    agent.close()
+    expect(await post('tools/list')).not.toContain('ask_questions')
+  } finally {
+    agent.close()
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
 it('discovers models, connects Studio MCP and resumes only in the owning build', async () => {
   const agent = setup()
   expect(await agent.models()).toEqual([{ name: 'Example', value: 'example', isDefault: true }])
@@ -97,6 +164,16 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
       }
     })
+  // thoughts and replies share one stream without ids
+  for (const [sessionUpdate, text] of [
+    ['agent_thought_chunk', 'Look '],
+    ['agent_thought_chunk', 'first'],
+    ['agent_message_chunk', 'Then answer']
+  ])
+    stub.receive({
+      method: 'session/update',
+      params: { sessionId: id, update: { sessionUpdate, content: { type: 'text', text } } }
+    })
   stub.receive({
     method: 'session/update',
     params: {
@@ -110,6 +187,8 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
   expect(await agent.history(id)).toMatchObject([
     { type: 'user' },
     { type: 'text', text: 'Hello' },
+    { type: 'text', text: 'Look first', thought: true },
+    { type: 'text', text: 'Then answer' },
     { type: 'tool', name: 'Read' },
     { type: 'turn-end', error: false }
   ])
@@ -122,6 +201,60 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
     'session/resume',
     expect.objectContaining({ sessionId: id })
   )
+  agent.close()
+})
+it('steers with a second prompt and ends the turn when both are answered', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  const endFirst = stub.complete
+  await agent.steer({ ...turn, text: 'Use spruce', steer: 'steer-1' })
+  expect(stub.request).toHaveBeenLastCalledWith('session/prompt', {
+    sessionId: id,
+    prompt: [{ type: 'text', text: 'Use spruce' }]
+  })
+  expect(stub.emit).toHaveBeenCalledWith('agent:msg', {
+    type: 'steer',
+    id: 'steer-1',
+    state: 'read'
+  })
+  endFirst()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(agent.state.status).toBe('running')
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  expect(await agent.history(id)).toMatchObject([
+    { type: 'user', text: 'Hi' },
+    { type: 'user', text: 'Use spruce', steer: true },
+    { type: 'turn-end' }
+  ])
+  agent.close()
+})
+it('refuses a steer once the turn is stopping or over, without sending it', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  const steer = (): Promise<void> => agent.steer({ ...turn, text: 'Use basalt', steer: 'steer-1' })
+  const sent = stub.request.mock.calls.length
+  await agent.interrupt()
+  await expect(steer()).rejects.toThrow('No turn is running.')
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  await expect(steer()).rejects.toThrow('No turn is running.')
+  expect(stub.request).toHaveBeenCalledTimes(sent)
+  agent.close()
+})
+it('leaves the running turn on its model and starts the next one with the new pick', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  stub.request.mockClear()
+  await agent.configure('other', null)
+  expect(stub.request).not.toHaveBeenCalled()
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  await agent.send({ ...turn, model: 'other', resume: { provider: turn.provider, id } })
+  expect(stub.request).toHaveBeenCalledWith('session/set_model', {
+    sessionId: id,
+    modelId: 'other'
+  })
   agent.close()
 })
 it('allows only one action and cancels outstanding permissions on stop', async () => {

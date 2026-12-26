@@ -103,6 +103,8 @@ show a diff. A subagent has its own row with its steps inside.
 - While the assistant works, the row shows the current step under a running clock.
 - A finished turn folds its steps under **Worked for 1m 12s** and keeps the answer. Click the line to
   see the work again.
+- Renders appear inside the answer, next to the text about them. Click one to page through all of the
+  answer's pictures full size.
 - Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
   **Compare**, **Review** and **Sheet** buttons.
 

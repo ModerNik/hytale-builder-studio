@@ -35,6 +35,25 @@ const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with basalt quoins
 2. Replace the softwood roof with steep darkwood gables and dormers
 3. Run \`build.py proto\` and send the sheet for review`
 
+const REPLY_WITH_RENDERS = `Two roofs to choose from:
+
+### A: Gable
+
+![A: Gable, from the southeast](builds/stone_watchtower/out/a_3d/iso_se.png)
+![A: Gable, eye level](builds/stone_watchtower/out/a_3d/eye_s.png)
+![A: Gable, from above](builds/stone_watchtower/out/a_3d/top.png)
+
+### B: Spire
+
+![B: Spire, from the southeast](builds/stone_watchtower/out/b_3d/iso_se.png)
+
+| Roof | Height | View |
+| --- | --- | --- |
+| A | 8 | ![A: Gable, front](builds/stone_watchtower/out/a_3d/elev_s.png) |
+| B | 14 | ![B: Spire, front (deleted)](builds/stone_watchtower/out/gone.png) |
+
+Which one should I build?`
+
 const QUIZ: AgentQuestion[] = [
   {
     id: 'palette',
@@ -310,6 +329,12 @@ export default function AgentTranscript(): ReactElement {
               {
                 'I raised the keep to **22 blocks** and swapped the roof to `Wood_Darkwood_Planks` with stairs on the eaves. Lint reports 2 blocks without support; want me to fix those next?'
               }
+            </AssistantMessage>
+            <AssistantMessage
+              timestamp={NOW - 3 * 60_000}
+              fileUrl={(path) => (path.includes('gone') ? 'data:image/png,' : `${hero}#${path}`)}
+            >
+              {REPLY_WITH_RENDERS}
             </AssistantMessage>
             <AssistantMessage footer={false}>
               A reply between tool calls has no footer; hover it for Copy.

@@ -15,7 +15,6 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { Prose } from '@/shared/ui/code/Prose'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { formatFullDateTime, useRelativeTime } from '@/shared/ui/common/time'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
@@ -24,6 +23,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { Textarea } from '@/shared/ui/primitives/textarea'
+import { ReplyProse, type ReplyPicturesProps } from './ReplyProse'
 
 export type Attachment = { path: string; url?: string; uploading?: boolean }
 
@@ -417,8 +417,10 @@ export function AssistantMessage({
   timestamp,
   copyable = true,
   footer = true,
+  fileUrl,
+  onOpenRenders,
   className
-}: {
+}: ReplyPicturesProps & {
   children: string
   streaming?: boolean
   timestamp?: number
@@ -432,9 +434,9 @@ export function AssistantMessage({
       aria-busy={streaming || undefined}
       className={cn('group/assistant relative flex min-w-0 flex-col', className)}
     >
-      <Prose variant="chat" streaming={streaming}>
+      <ReplyProse streaming={streaming} fileUrl={fileUrl} onOpenRenders={onOpenRenders}>
         {children}
-      </Prose>
+      </ReplyProse>
       {!streaming && footer && (copyable || timestamp !== undefined) && (
         <div className="mt-1 flex min-h-6 items-center gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/assistant:opacity-100 group-hover/assistant:opacity-100 pointer-coarse:opacity-100">
           {copyable && (

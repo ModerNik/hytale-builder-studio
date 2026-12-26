@@ -9,6 +9,7 @@ import {
   computeVirtualWindow,
   createTranscriptProjector,
   createVirtualMetricsCalculator,
+  estimateRowHeight,
   findRowIndexAtOffset,
   getReadingPosition,
   projectTranscript,
@@ -437,5 +438,18 @@ describe('per-thread reading position store', () => {
     clearReadingPosition('thread-a')
     expect(getReadingPosition('thread-a')).toBeUndefined()
     expect(getReadingPosition('thread-b')).toBeDefined()
+  })
+})
+
+describe('estimateRowHeight', () => {
+  it('reserves extra height for Markdown images in assistant replies', () => {
+    const plain = estimateRowHeight({ kind: 'text', id: 'a1', parent: null, text: 'Two views:' })
+    const withImages = estimateRowHeight({
+      kind: 'text',
+      id: 'a2',
+      parent: null,
+      text: 'Two views:\n![A](builds/end/out/a.png)\n![B](builds/end/out/b.png)'
+    })
+    expect(withImages).toBeGreaterThan(plain + 200)
   })
 })

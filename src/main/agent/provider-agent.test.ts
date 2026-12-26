@@ -623,11 +623,13 @@ it('hands a chat over to another provider and still shows it as one', async () =
 
   // removing one end keeps what the other still shows, removing the last takes the rest along
   fake.remove.mockClear()
-  await agent.remove({ provider: 'claude', id: third })
+  const { ProviderAgent } = await import('./provider-agent')
+  const restarted = new ProviderAgent(agent['d'], root, async () => {})
+  await restarted.remove({ provider: 'claude', id: third })
   expect(fake.remove.mock.calls).toEqual([[third]])
-  await agent.remove({ provider: 'claude', id: fourth })
+  await restarted.remove({ provider: 'claude', id: fourth })
   expect(fake.remove.mock.calls).toEqual([[third], [fourth], [claudeRef.id]])
-  // the rewind opened the Codex session again, so it stays until a chat that goes on from it is removed
+  // the rewind opened the Codex session again, so it stays, also after a restart, until a chat that goes on from it is removed
   expect(codex.remove).not.toHaveBeenCalled()
   await send('t4', { handoff: codexRef })
   const fifth = agent.state().threads.t4.sessionId!

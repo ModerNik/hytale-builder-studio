@@ -95,13 +95,16 @@ export function stripHandoff(text: string): string {
     : `${text.slice(0, start).trimEnd()}${text.slice(end + END.length)}`.trim()
 }
 
-const Links = z.record(z.uuid(), SessionRefSchema)
+// reopened: a rewind to before the switch opened the earlier session again, so it is a chat of its own too
+const Link = SessionRefSchema.extend({ reopened: z.boolean().optional() })
+type Link = z.infer<typeof Link>
+const Links = z.record(z.uuid(), Link)
 
 /** Session id → the session of the same chat it continues. */
 export class ChatLinks {
   constructor(private file: string) {}
 
-  all(): Record<string, SessionRef> {
+  all(): Record<string, Link> {
     let raw: string
     try {
       raw = readFileSync(this.file, 'utf8')
@@ -115,18 +118,27 @@ export class ChatLinks {
       return {} // a damaged file only splits the chats up again, it must not hide them
     }
   }
-  from(id: string): SessionRef | undefined {
+  from(id: string): Link | undefined {
     return this.all()[id]
   }
   /** Another session continues this one, so it stays as it is. */
   continued(id: string): boolean {
     return Object.values(this.all()).some((from) => from.id === id)
   }
-  set(id: string, from: SessionRef | undefined): void {
+  set(id: string, from: Link | undefined): void {
     const links = this.all()
     if (!from && !links[id]) return
     if (from) links[id] = from
     else delete links[id]
+    this.save(links)
+  }
+  /** From now on, removing a chat that continues this session leaves the session. */
+  reopen(id: string): void {
+    const links = this.all()
+    for (const link of Object.values(links)) if (link.id === id) link.reopened = true
+    this.save(links)
+  }
+  private save(links: Record<string, Link>): void {
     mkdirSync(dirname(this.file), { recursive: true })
     writeAtomic(this.file, JSON.stringify(links))
   }

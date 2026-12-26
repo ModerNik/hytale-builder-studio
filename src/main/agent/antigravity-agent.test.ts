@@ -181,15 +181,30 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
       update: { sessionUpdate: 'tool_call', toolCallId: 'tool', title: 'Read' }
     }
   })
+  // a thought while the tool runs, then its result and the answer
+  for (const update of [
+    { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Meanwhile' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'tool', status: 'completed' },
+    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done' } }
+  ])
+    stub.receive({ method: 'session/update', params: { sessionId: id, update } })
   stub.complete()
   await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
   agent.close()
-  expect(await agent.history(id)).toMatchObject([
+  const history = await agent.history(id)
+  const [meanwhile, done] = ['Meanwhile', 'Done'].map((text) =>
+    history.find((m) => m.type === 'text' && m.text === text)
+  )
+  expect(meanwhile?.id).not.toBe(done?.id)
+  expect(history).toMatchObject([
     { type: 'user' },
     { type: 'text', text: 'Hello' },
     { type: 'text', text: 'Look first', thought: true },
     { type: 'text', text: 'Then answer' },
     { type: 'tool', name: 'Read' },
+    { type: 'text', text: 'Meanwhile', thought: true },
+    { type: 'tool-result', id: 'tool' },
+    { type: 'text', text: 'Done' },
     { type: 'turn-end', error: false }
   ])
   const resume = { provider: turn.provider, id }

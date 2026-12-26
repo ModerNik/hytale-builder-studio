@@ -11,6 +11,7 @@ const {
   locatableChecks,
   partCenter,
   renderLabel,
+  renderLabels,
   shiftedChecks,
   versionName
 } = await import('./workspace')
@@ -91,6 +92,16 @@ describe('workspace helpers', () => {
       'Facade (south)',
       'Elevation (southeast)'
     ])
+  })
+
+  it('adds the folder to renders shown together that share a view', () => {
+    expect(
+      renderLabels([
+        'builds/a/out/v4_3d/iso_se.png',
+        'builds/a/out/v4_close/iso_se.png',
+        'builds/a/out/v4_3d/top.png'
+      ])
+    ).toEqual(['Southeast · v4_3d', 'Southeast · v4_close', 'Top'])
   })
 
   it('resolves the latest available render image in priority order', () => {

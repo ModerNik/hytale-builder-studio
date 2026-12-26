@@ -2,7 +2,7 @@
 // row, and a finished turn folds its work away so only the answer stays.
 import { formatElapsed } from '@/shared/ui/common/time'
 import { isJobTool, type Item } from './transcript'
-import { shownRenders, stepKind, type Step } from './steps'
+import { isBookkeeping, shownRenders, stepKind, type Step } from './steps'
 import { SUBAGENT, type ProjectedRow, type VirtualRow } from './virtual'
 
 export type ActivityRow =
@@ -37,10 +37,17 @@ export const isCompaction = (i: Item): boolean =>
 export const isStop = (i: Item): boolean => i.kind === 'note' && !i.error && i.text === 'Stopped'
 /** How a provider reports a turn that ended well: Claude with its duration, the others with a status. */
 const DONE = /^(?:done in ([\d.]+) s\b.*|completed|end_turn)$/
+const isThought = (i: Item): boolean => i.kind === 'text' && !!i.thought
 const isDone = (i: Item): boolean => i.kind === 'note' && !i.error && DONE.test(i.text)
 const isSteer = (i: Item): boolean => i.kind === 'user' && !!i.steer
 const isAnsweredQuestion = (i: Item): boolean =>
   i.kind === 'tool' && stepKind(i) === 'question' && i.result !== undefined
+
+/** A subagent's own items already end with its report, so the call's result only repeats it. */
+export const endsWithReply = (items: readonly Item[]): boolean => {
+  const last = items.findLast((i) => !isThought(i))
+  return !!last && isReply(last)
+}
 
 /** Cards and lists that stand on their own instead of joining a run of steps. */
 function isStep(i: Item): boolean {
@@ -88,7 +95,12 @@ function compactNotes(turn: readonly ProjectedRow[]): Set<ProjectedRow> {
     if (r.item.kind === 'text' || r.item.kind === 'tool') ended = false
     else if (i > 0 && isCompaction(r.item) && isReply(turn[i - 1].item)) ended = true
     if (ended) notes.add(r)
-    else ended = isDone(r.item) || isStop(r.item)
+    else {
+      const next = turn[i + 1]?.item
+      // an error ends the turn too, unless the turn's own end still follows it
+      const failed = r.item.kind === 'note' && !!r.item.error && !(next && isDone(next))
+      ended = isDone(r.item) || isStop(r.item) || failed
+    }
   })
   return notes
 }
@@ -106,8 +118,8 @@ function keptReplies(
   end: number
 ): Set<ProjectedRow> {
   const kept = new Set<ProjectedRow>()
-  const before = (i: number, rows = body): ProjectedRow | undefined => {
-    const row = rows.slice(0, i).findLast((r) => !(r.item.kind === 'text' && r.item.thought))
+  const before = (i: number, rows = body, skip = isThought): ProjectedRow | undefined => {
+    const row = rows.slice(0, i).findLast((r) => !skip(r.item))
     return row && isReply(row.item) ? row : undefined
   }
   body.forEach((r, i) => {
@@ -119,7 +131,7 @@ function keptReplies(
     if (reply && textOf(reply).length >= 120) kept.add(reply)
   })
   const signOff = end < 0 ? 0 : textOf(body[end]).length
-  const answer = end < 0 ? undefined : before(end)
+  const answer = end < 0 ? undefined : before(end, body, (i) => isThought(i) || isBookkeeping(i))
   if (answer && signOff <= 260 && textOf(answer).length >= Math.max(180, signOff * 1.5))
     kept.add(answer)
   return kept

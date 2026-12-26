@@ -326,9 +326,10 @@ export class AntigravityAgent {
       u.content.type === 'text' &&
       typeof u.content.text === 'string'
     ) {
-      // chunks carry no id: a switch between thinking and answering starts a new text
-      const last = this.messages.at(-1)
-      if (last?.type === 'text' && !!last.thought !== thought) this.textId = randomUUID()
+      // chunks carry no id: a switch between thinking and answering starts a new text, also when a
+      // tool's result came in between
+      const last = this.messages.findLast((x) => x.type === 'text')
+      if (last && !!last.thought !== thought) this.textId = randomUUID()
       this.emit({
         type: 'text',
         id: this.textId,

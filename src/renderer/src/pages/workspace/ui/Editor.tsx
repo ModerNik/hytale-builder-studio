@@ -6,8 +6,6 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Input } from '@/shared/ui/primitives/input'
-import { Shortcut } from '@/shared/ui/primitives/kbd'
-import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
 import { Switch } from '@/shared/ui/primitives/switch'
 import { Tabs, TabsContent } from '@/shared/ui/primitives/tabs'
 import { EditorTabs } from '@/widgets/workbench-shell/ui/EditorTabs'
@@ -58,7 +56,6 @@ export function Editor({
   canCheck,
   onCheck,
   onLocate,
-  onFocusSelected,
   onAsk
 }: {
   tab: EditorTab
@@ -79,7 +76,6 @@ export function Editor({
   canCheck: boolean
   onCheck: () => void
   onLocate: (cell: Cell) => void
-  onFocusSelected: () => void
   onAsk: () => void
 }): ReactElement {
   const pane = 'min-h-0 flex-1 overflow-y-auto p-3 data-[state=inactive]:hidden'
@@ -133,7 +129,6 @@ export function Editor({
             onChange={a.setSelected}
             colors={a.partsView ? a.colors.data?.colors : undefined}
             onLocate={onLocate}
-            onFocusSelected={onFocusSelected}
             onAsk={onAsk}
           />
         ) : (
@@ -309,7 +304,6 @@ function PartsList({
   onChange,
   colors,
   onLocate,
-  onFocusSelected,
   onAsk
 }: {
   parts: PartInfo[]
@@ -317,11 +311,9 @@ function PartsList({
   onChange: (selected: string[]) => void
   colors?: Record<string, string>
   onLocate: (cell: Cell) => void
-  onFocusSelected: () => void
   onAsk: () => void
 }): ReactElement {
   const colorOf = useBlockColor()
-  const focusKeys = useCommandKeys(COMMAND_IDS.workspaceFocusPart)
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
   const rows = [...parts]
@@ -400,10 +392,6 @@ function PartsList({
             <p className="text-sm text-fg-muted">No build code recorded for these parts.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={onFocusSelected}>
-              <LocateFixed aria-hidden="true" /> Focus in 3D{' '}
-              {focusKeys && <Shortcut keys={focusKeys} />}
-            </Button>
             <Button variant="outline" onClick={onAsk}>
               <MessageSquarePlus aria-hidden="true" /> Ask agent about{' '}
               {chosen.length === 1 ? 'this part' : `${chosen.length} parts`}

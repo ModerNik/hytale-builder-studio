@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PartInfo } from '@shared/api'
 
 // every window.studio call resolves to [] (lib/studio reads window.studio on import)
 vi.hoisted(() => {
@@ -12,21 +11,9 @@ const {
   locatableChecks,
   partCenter,
   renderLabel,
-  selectedPartsCenter,
   shiftedChecks,
   versionName
 } = await import('./workspace')
-
-const part = (
-  name: string,
-  min: [number, number, number],
-  max: [number, number, number]
-): PartInfo => ({
-  name,
-  blocks: 10,
-  box: [min, max],
-  sources: []
-})
 
 describe('workspace helpers', () => {
   it('groups Hytale block states under their base id, biggest first', () => {
@@ -91,17 +78,6 @@ describe('workspace helpers', () => {
         sources: []
       })
     ).toEqual([2, 1, 4])
-  })
-
-  it('computes the combined bounding-box center for selected parts', () => {
-    expect(selectedPartsCenter([])).toBeNull()
-    expect(selectedPartsCenter([part('roof', [0, 10, 0], [10, 20, 10])])).toEqual([5, 15, 5])
-    expect(
-      selectedPartsCenter([
-        part('west_tower', [0, 0, 0], [4, 12, 4]),
-        part('east_tower', [16, 4, 8], [20, 16, 12])
-      ])
-    ).toEqual([10, 8, 6])
   })
 
   it('names a render by the view the engine wrote it for', () => {

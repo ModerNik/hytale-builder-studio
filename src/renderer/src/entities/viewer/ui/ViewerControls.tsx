@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'
-import { Focus, Layers, LocateFixed, X } from 'lucide-react'
+import { Focus, Layers, X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Slider } from '@/shared/ui/primitives/slider'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
@@ -17,7 +17,6 @@ export function PartsToolbar({
   onColorBy,
   isolate,
   onIsolate,
-  onFocus,
   selected,
   onClear,
   className
@@ -26,13 +25,11 @@ export function PartsToolbar({
   onColorBy: (v: ColorBy) => void
   isolate: boolean
   onIsolate: (on: boolean) => void
-  onFocus?: () => void
   selected: number
   onClear: () => void
   className?: string
 }): ReactElement {
   const none = selected === 0
-  const focusKeys = useCommandKeys(COMMAND_IDS.workspaceFocusPart)
   const isolateKeys = useCommandKeys(COMMAND_IDS.workspaceIsolatePart)
   return (
     <Toolbar.Root
@@ -50,27 +47,6 @@ export function PartsToolbar({
         ]}
       />
       <ViewerToolbarSeparator />
-      {onFocus && (
-        <Tip
-          side="bottom"
-          label={
-            <>
-              {none ? 'Pick a part to focus it' : 'Focus selected part'}
-              {focusKeys && <Shortcut keys={focusKeys} />}
-            </>
-          }
-        >
-          <Toolbar.Button
-            disabled={none}
-            aria-keyshortcuts={ariaKeyShortcuts(focusKeys)}
-            onClick={onFocus}
-            className={viewerToolButton}
-          >
-            <LocateFixed aria-hidden="true" />
-            Focus
-          </Toolbar.Button>
-        </Tip>
-      )}
       <Tip
         side="bottom"
         label={

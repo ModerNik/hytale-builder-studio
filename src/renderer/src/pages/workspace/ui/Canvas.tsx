@@ -110,6 +110,7 @@ export function Stage3D({
   height,
   focus,
   onStats,
+  onAsk,
   edit
 }: {
   a: VersionAnalysis
@@ -121,6 +122,7 @@ export function Stage3D({
   height: number
   focus: { cell: Cell; t: number } | null
   onStats: (stats: ViewerStats) => void
+  onAsk: () => void
   edit: BlockEditor
 }): ReactElement {
   const top = Math.max(height - 1, 0)
@@ -185,6 +187,7 @@ export function Stage3D({
             isolate={a.isolate}
             onIsolate={a.setIsolate}
             selected={a.names.length}
+            onAttach={onAsk}
             onClear={() => a.setSelected([])}
           />
           {hint && (

@@ -39,7 +39,8 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Type `/` (Claude) or `$` (Codex, Ollama) to pick a skill.
 - Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
   the build's References board.
-- Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
+- Selected parts from the 3D view or the Editor's Parts tab arrive as a chip and are sent with the
+  next message.
 - Pickers in the message box: **permission mode** and the model picker below.
 
 ### Steer a running turn

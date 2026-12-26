@@ -67,6 +67,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               isolate={isolate}
               onIsolate={setIsolate}
               selected={selected}
+              onAttach={() => setSaid({ text: 'Attached to chat', at: Date.now() })}
               onClear={() => setSelected(0)}
             />
             <Button size="sm" variant="outline" onClick={() => setSelected((n) => n + 1)}>

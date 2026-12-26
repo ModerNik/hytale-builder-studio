@@ -100,6 +100,48 @@ describe('activity rows', () => {
     ])
   })
 
+  it('runs a /compact below the turn before it, which stays as it was', () => {
+    const o = { working: true, compacting: true }
+    const done = [...turn, text('end'), note('n', 'done in 72 s · 2 turns')]
+    const finished = ['u', '[Worked for 1m 12s]', 'end*']
+    expect(show(done, o)).toEqual([...finished, 'working'])
+    const cut = [user('u'), tool('a'), tool('b', { result: undefined }), note('s', 'Stopped')]
+    expect(show(cut, o)).toEqual(['u', 'steps(a,b)', 's', 'working'])
+    expect(show([], o)).toEqual(['working'])
+
+    // only the working row is active, so the cut-off call does not run again; its clock is the compaction's
+    const view = activityRows(projectTranscript(cut, new Set()).rows, {
+      ...o,
+      startedAt: T,
+      open: new Set()
+    })
+    expect(view.activeFrom).toBe(3)
+    expect(view.rows[3]).toMatchObject({ type: 'working', since: T })
+  })
+
+  it('leaves a /compact out of the time of the turn before it', () => {
+    const at = (item: Item, s: number): Item => ({ ...item, timestamp: T + s * 1000 })
+    const compacted = at(note('c', 'context compacted'), 7200)
+    const work = [user('u'), at(tool('a'), 10), at(text('end'), 300)]
+    const codex = [...work, at(note('n', 'completed'), 300), compacted]
+    expect(show([...codex, at(note('n2', 'completed'), 7205)])).toContain('[Worked for 5m 00s]')
+    // Claude reopened from history: the turn itself has no end
+    const claude = [...work, compacted, at(note('n', 'done in 12 s · 1 turns'), 7212)]
+    expect(show(claude)).toContain('[Worked for 5m 00s]')
+    const steered = [...work, user('s', 310, 'read'), at(tool('b'), 320), at(text('end2'), 330)]
+    expect(
+      show([...steered, at(note('n', 'completed'), 330), compacted, note('n2', 'completed')])
+    ).toContain('[Continued for 20s]')
+
+    // a compaction in the middle of the turn is part of it
+    const auto = [user('u'), at(tool('a'), 10), at(note('c', 'context compacted'), 40)]
+    expect(show([...auto, at(note('s', 'Stopped'), 50), user('u2')])).toContain(
+      '[You stopped after 50s]'
+    )
+    const resumed = [...auto, text('end'), note('n', 'done in 72 s · 2 turns')]
+    expect(show(resumed)).toContain('[Worked for 1m 12s]')
+  })
+
   it('never folds away errors, answers to questions, finished drafts or the last compaction', () => {
     const items = [
       user('u'),

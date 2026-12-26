@@ -77,6 +77,22 @@ function turnDuration(body: readonly ProjectedRow[], from: number | undefined): 
   return from !== undefined && end > from ? elapsed(end - from) : null
 }
 
+/**
+ * The notes of each /compact sent after the turn: it adds no message, so they land in the turn before
+ * it. A reopened Claude turn has no end, but a compaction in the middle of one never follows a reply.
+ */
+function compactNotes(turn: readonly ProjectedRow[]): Set<ProjectedRow> {
+  const notes = new Set<ProjectedRow>()
+  let ended = false
+  turn.forEach((r, i) => {
+    if (r.item.kind === 'text' || r.item.kind === 'tool') ended = false
+    else if (i > 0 && isCompaction(r.item) && isReply(turn[i - 1].item)) ended = true
+    if (ended) notes.add(r)
+    else ended = isDone(r.item) || isStop(r.item)
+  })
+  return notes
+}
+
 const textOf = (r: ProjectedRow): string => (r.item.kind === 'text' ? r.item.text.trim() : '')
 
 /**
@@ -136,6 +152,7 @@ function foldedRows(
 export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions): ActivityRows {
   const out: ActivityRow[] = []
   let activeFrom = Infinity
+  const compacting = o.working && !!o.compacting
 
   const pushItem = (r: ProjectedRow, footer = false): void => {
     out.push({
@@ -195,10 +212,11 @@ export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions):
     const all = opener ? turn.slice(1) : turn
     const body = all.filter((r) => !isDone(r.item))
     const id = opener?.key ?? 'start'
-    if (last && o.working) activeFrom = out.length
+    const running = last && o.working && !compacting
+    if (running) activeFrom = out.length
     if (opener) pushItem(opener)
 
-    if (last && o.working) {
+    if (running) {
       out.push({
         type: 'working',
         key: `working:${id}`,
@@ -215,6 +233,9 @@ export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions):
     const answer = body.findLast((r) => isReply(r.item))
     // a stopped turn stays open until the next one, so the user sees where it was cut
     const hidden = stopped && last ? new Set<ProjectedRow>() : foldedRows(all, body)
+    const compacted = compactNotes(all)
+    const timed = (list: readonly ProjectedRow[]): ProjectedRow[] =>
+      list.filter((r) => !compacted.has(r))
     const cuts = [0, ...body.flatMap((r, i) => (isSteer(r.item) ? [i] : [])), body.length]
     for (let c = 0; c < cuts.length - 1; c++) {
       const part = body.slice(cuts[c], cuts[c + 1])
@@ -225,8 +246,8 @@ export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions):
       const open = o.open.has(key)
       if (work.some((r) => hidden.has(r))) {
         const time = steer
-          ? turnDuration(work, steer.item.timestamp)
-          : turnDuration(all, opener?.item.timestamp)
+          ? turnDuration(timed(work), steer.item.timestamp)
+          : turnDuration(timed(all), opener?.item.timestamp)
         const verb = steer ? 'Continued' : stopped ? 'You stopped' : 'Worked'
         const label = time
           ? `${verb} ${stopped && !steer ? 'after' : 'for'} ${time}`
@@ -237,13 +258,19 @@ export function activityRows(rows: readonly ProjectedRow[], o: ActivityOptions):
     }
   })
 
+  // a /compact is no part of the turn before it, so it runs below everything
+  if (compacting) {
+    activeFrom = out.length
+    out.push({ type: 'working', key: 'compacting', estimate: 33, since: o.startedAt })
+  }
+
   const indexByKey = new Map(out.map((r, i) => [r.key, i]))
   return { rows: out, indexByKey, activeFrom }
 }
 
 /** The line that ends a running turn when no other row shows that something happens. */
 function waitingLabel(last: Item | undefined, o: ActivityOptions): string | null {
-  if (o.asking || o.compacting || (last && isStep(last))) return null
+  if (o.asking || (last && isStep(last))) return null
   if (last?.kind === 'text' && last.live) return null
   if (last?.kind === 'tool' && last.result === undefined)
     return SUBAGENT.has(last.name) ? 'Waiting for the subagent' : null

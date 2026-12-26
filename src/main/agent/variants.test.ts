@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import type { Provider } from '@shared/api'
+import type { AgentMsg, PermissionAsk, Provider } from '@shared/api'
 import { offState } from '@shared/constants'
 import { VariantService } from './variants'
+import type { AgentDeps } from './agent'
 import type { Service } from './provider-agent'
 
 const lane = (provider: Provider): Service =>
@@ -205,4 +206,81 @@ it('closes idle sessions of other builds and resumes them on the next message', 
   background(true)
   service.park((build) => build === 'castle')
   expect(made[1].state.status).toBe('off')
+})
+
+it('reports how each lane of the current round stands and what it said last', async () => {
+  const made: { service: Service; emit: AgentDeps['emit'] }[] = []
+  const service = new VariantService(
+    (_build, _lane, provider, emit) => {
+      const s = Object.assign(lane(provider), { pending: vi.fn(() => []), interrupt: vi.fn() })
+      s.state.status = 'off'
+      made.push({ service: s, emit })
+      return s
+    },
+    () => 'claude',
+    vi.fn(),
+    () => 3
+  )
+  const [a, b, c] = ['A', 'B', 'C'] as const
+  await expect(
+    service.start({
+      build: 'tower',
+      lanes: [a, b].map((l) => ({ lane: l, text: 'x' })),
+      from: null,
+      model: null,
+      effort: null
+    })
+  ).resolves.toBeUndefined()
+  const status = (i: number, state: Partial<Service['state']>): void =>
+    void Object.assign(made[i].service.state, state)
+  status(0, { status: 'running' })
+  status(1, { status: 'running' })
+  vi.mocked(made[1].service.pending).mockReturnValue([{} as PermissionAsk])
+  const say = (m: Partial<AgentMsg>): void =>
+    made[0].emit('agent:msg', { type: 'text', id: 'x', parent: null, ...m })
+  say({ text: 'Copper roof.' })
+  say({ text: 'Dra', delta: true })
+  say({ text: 'Hmm.', thought: true })
+  say({ text: 'From a subagent.', parent: 'task-1' })
+  expect(service.round('tower')).toMatchObject([
+    { lane: 'A', state: 'running', said: 'Copper roof.' },
+    { lane: 'B', state: 'waiting' }
+  ])
+  expect(service.round('castle')).toEqual([])
+
+  status(0, { status: 'idle' })
+  expect(service.round('tower')[0].state).toBe('done')
+  await service.interrupt('tower', b)
+  status(1, { status: 'idle' })
+  expect(service.round('tower')[1].state).toBe('stopped')
+  // Claude reports a failed turn only in its last message
+  made[0].emit('agent:msg', {
+    type: 'turn-end',
+    id: 'e',
+    text: 'stopped: usage limit',
+    error: true
+  })
+  expect(service.round('tower')[0]).toMatchObject({
+    state: 'failed',
+    error: 'stopped: usage limit'
+  })
+  await service.send('tower', a, 'again')
+  expect(service.round('tower')[0].state).toBe('done')
+  vi.mocked(made[0].service.send).mockRejectedValueOnce(new Error('offline'))
+  await expect(service.send('tower', a, 'again')).rejects.toThrow('offline')
+  expect(service.round('tower')[0]).toMatchObject({ state: 'failed', error: 'offline' })
+
+  // a new round leaves out the closed lanes, and a lane counts as working before its session says so
+  service.closeAll('tower')
+  expect(service.round('tower')).toEqual([])
+  const start = service.start({
+    build: 'tower',
+    lanes: [{ lane: c, text: 'x' }],
+    from: null,
+    model: null,
+    effort: null
+  })
+  expect(service.busy('tower')).toBe(true)
+  await start
+  expect(service.round('tower').map((l) => l.lane)).toEqual(['C'])
 })

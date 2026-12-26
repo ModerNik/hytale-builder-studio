@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Ref } from '@shared/api'
+import { getBrief, setBrief } from '@shared/brief'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { refsText } from '@/entities/ref/model/refs'
 import { newThread, send } from './agent'
-import { getBrief, setBrief } from './brief'
 
 export const today = (): string => new Date().toISOString().slice(0, 10)
 

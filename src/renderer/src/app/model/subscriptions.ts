@@ -102,6 +102,18 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     }
   }, [navigate, router, onOtherBuild])
 
+  // the agent saved a location: it replaces what the Location screen remembers, also when that is not loaded
+  useEffect(
+    () =>
+      studio.site.onSaved(({ build, placement }) => {
+        void import('@/pages/site/model/storage').then(({ resetSiteState }) => {
+          queryClient.setQueryData(['site_meta', build], placement)
+          resetSiteState(build)
+        })
+      }),
+    []
+  )
+
   // MCP status(): the workspace and review screens report their own state, every other screen just its route
   useEffect(() => {
     if (!/^\/build\/[^/]+(\/review)?$/.test(pathname))

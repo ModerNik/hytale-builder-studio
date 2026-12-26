@@ -12,6 +12,7 @@ import {
   type AgentDeps
 } from './agent'
 import { ReviewQueue } from '../workspace/review'
+import { STUDIO_TOOLS } from './mcp'
 
 const sdk = vi.hoisted(() => ({
   tools: new Map<string, (args: unknown) => Promise<unknown>>(),
@@ -19,7 +20,7 @@ const sdk = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   source: undefined as string | undefined, // accountInfo's apiKeySource
   plan: 'pro' as string | undefined,
-  options: {} as { settings?: unknown; persistSession?: boolean },
+  options: {} as { settings?: unknown; persistSession?: boolean; allowedTools?: string[] },
   flags: vi.fn(),
   setModel: vi.fn<(model?: string) => Promise<void>>(async () => undefined),
   models: vi.fn(),
@@ -135,7 +136,8 @@ it.each(['interrupt', 'close', 'failure'] as const)(
         status: vi.fn(),
         logRound: vi.fn(),
         versions: async () => ['builds/tower/out/a.prefab.json'],
-        ask: (req, signal) => queue.ask(req, signal)
+        ask: (req, signal) => queue.ask(req, signal),
+        build: {} as never
       }
     })
     const send = {
@@ -971,6 +973,31 @@ it.each([
       agent.permit({ id: 'push', decision: 'deny' })
       expect(await result).toMatchObject({ behavior: 'deny' })
     }
+  } finally {
+    agent.close()
+  }
+})
+
+it.each([
+  ['auto', false],
+  ['acceptEdits', false],
+  ['default', true]
+] as const)('%s asks for the studio tools that need approval: %s', async (mode, asks) => {
+  const agent = planner()
+  try {
+    await agent.send({ ...turn, mode })
+    const { allowedTools } = sdk.options
+    for (const t of STUDIO_TOOLS)
+      expect(allowedTools!.includes(`mcp__studio__${t.name}`), t.name).toBe(!t.requiresApproval)
+    const result = sdk.canUseTool!('mcp__studio__remove_ref', { build: 'tower', id: 'r1' }, {
+      toolUseID: 'remove',
+      signal: new AbortController().signal
+    } as never)
+    if (asks) {
+      await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+      agent.permit({ id: 'remove', decision: 'deny' })
+    }
+    expect(await result).toMatchObject({ behavior: asks ? 'deny' : 'allow' })
   } finally {
     agent.close()
   }

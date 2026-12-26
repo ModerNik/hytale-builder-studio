@@ -49,6 +49,7 @@ import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/t
 import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { useSiteLocation } from '../model/location'
+import { useSiteResets } from '../model/storage'
 
 const AXES = [
   ['X', 'text-axis-x'],
@@ -58,7 +59,8 @@ const AXES = [
 
 export function Site(): ReactElement {
   const { name } = useParams({ from: '/build/$name/site' })
-  return <Location key={name} name={name} />
+  const resets = useSiteResets((s) => s[name] ?? 0)
+  return <Location key={`${name}:${resets}`} name={name} />
 }
 
 function Location({ name }: { name: string }): ReactElement {

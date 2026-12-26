@@ -193,7 +193,8 @@ const studio: StudioApi = {
     permit: (build, lane, permit) => invoke('variants:permit', { build, lane, permit }),
     onMsg: (cb) => on('variant:msg', cb),
     onState: (cb) => on('variant:state', cb),
-    onAsk: (cb) => on('variant:ask', cb)
+    onAsk: (cb) => on('variant:ask', cb),
+    onAct: (cb) => on('variant:act', cb)
   },
   refs: {
     list: (build) => invoke('refs:list', build),
@@ -216,7 +217,8 @@ const studio: StudioApi = {
     inspect: (world) => invoke('site:inspect', world),
     readMeta: (build) => invoke('site:readMeta', build),
     saveMeta: (build, placement, updateBuildOrigin) =>
-      invoke('site:saveMeta', { build, placement, updateBuildOrigin })
+      invoke('site:saveMeta', { build, placement, updateBuildOrigin }),
+    onSaved: (cb) => on('site:saved', cb)
   },
   bridge: {
     call: async (method, params, onProgress, patchline) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { laneFiles, lanePrompt, laneState, laneSummary } from './lanes'
+import { laneFiles, lanePrompt } from '@shared/variants'
+import { laneState, laneSummary } from './lanes'
 
 describe('lanePrompt', () => {
   it('names the lane’s own files and run', () => {

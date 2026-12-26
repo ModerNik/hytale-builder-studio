@@ -82,7 +82,8 @@ setting and uses the model chosen in Settings.
 
 ### Permission cards
 
-The assistant asks before every tool call except reads and the studio tools below. Each ask is a card:
+In **Manual** mode the assistant asks before every tool call except reads and the
+[studio tools](#studio-tools) not marked "asks first". Each ask is a card:
 
 - **Allow**: this call only.
 - **Always**: stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
@@ -172,22 +173,39 @@ and keep going in the same thread. Start another thread only when you want a fre
 
 **Brief** (the page icon in the panel header, or **Write a brief** in an empty thread) writes your text
 as `## 1. Brief (date)` in DESIGN.md (Status untouched), starts a new thread, and sends it as the first
-message. Attach references here too. [Export](review-and-export.md#export) commits the build's folder for you.
+message. Attach references here too. You can also ask the assistant to write the brief. It then replaces
+the section and goes on in the same thread. [Export](review-and-export.md#export) commits the build's folder for you.
 
 ## Studio tools
 
-The embedded assistant gets an in-process MCP server named `studio`:
+The embedded assistant gets an MCP server named `studio`. Ask in plain words, and it picks the tool:
 
-| Tool                         | Does                                                                 |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `show_in_viewer(path)`       | Shows a prefab version in the 3D view, or a notice to open it        |
-| `show_sheet(paths)`          | Shows renders in the chat; click one to open it full size            |
-| `status()`                   | What's open: build, version, tab, picked block, review; running jobs |
-| `request_review(...)`        | Opens Review and waits; returns the saved round when you send it     |
-| `log_round(build, markdown)` | Appends a `### Round N` gist to DESIGN.md (asks first)               |
+| Tool                          | Does                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `show_in_viewer(path)`        | Shows a prefab version in the 3D view, or a notice to open it                                                           |
+| `show_sheet(paths)`           | Shows renders in the chat; click one to open it full size                                                               |
+| `status()`                    | What's open: build, version, tab, picked block, review; running jobs                                                    |
+| `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
+| `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
+| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
+| `list_refs(build)`            | Lists the References board                                                                                              |
+| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                     |
+| `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
+| `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
+| `list_worlds()`               | Lists your Hytale worlds                                                                                                |
+| `inspect_world(world, ...)`   | Reads the spawn, the player position and the ground heights of an area                                                  |
+| `save_location(build, ...)`   | Saves the build's place in a world, like **Save location** (asks first). It replaces existing terrain only when told to |
+| `start_variants(build, ...)`  | Drafts several directions at once on the Variants screen (asks first)                                                   |
+| `variant_status(build, ...)`  | Reads how the variants are doing, and can wait for them                                                                 |
+| `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
+| `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
-The localhost companion server for [external agents](external-agents.md) is a separate server and is
-not given to the embedded assistant.
+"Asks first" means a [permission card](#permission-cards) in **Manual** mode. **Auto** and **Accept edits** run
+the tool without a card.
+
+Antigravity gets its tools through the localhost companion server for
+[external agents](external-agents.md), and its own permissions decide when to ask. The other providers do not
+use that server.
 
 ## Using an assistant outside the app
 

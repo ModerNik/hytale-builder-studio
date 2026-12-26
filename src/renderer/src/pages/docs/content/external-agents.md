@@ -1,7 +1,8 @@
 # External agents (MCP)
 
 > Connect an AI agent running outside Hytale Builder Studio, such as Claude Code in a terminal, Codex CLI or
-> Claude Desktop, so it can open builds in the app and ask you to review them.
+> Claude Desktop, so it can open builds in the app, ask you to review them, and manage references, the
+> brief, the location and variants.
 
 To work in the built-in chat instead, choose a provider under [Providers](ai-assistant.md).
 
@@ -21,13 +22,28 @@ The server's MCP instructions tell a connecting agent to call `guide` first.
 
 ## Tools
 
-| Tool                                                  | Does                                                                                                                                |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `guide()`                                             | Returns the workspace and runtime paths, the Python command, and the bundled build workflow (the embedded assistant's instructions) |
-| `show(path)`                                          | Shows `builds/<name>/out/<file>.prefab.json` (or `.lpf`) in the 3D view if that build is open there, else a notice to open it       |
-| `sheet(paths)`                                        | Shows a notice in the app that opens the renders `builds/<name>/out/…/<view>.png` of one build                                      |
-| `status()`                                            | What's open (build, version, tab, picked block, review), running jobs, reviews waiting                                              |
-| `request_review(build, question, variants[], parts?)` | Opens the Review screen and waits; returns the saved `round_N.json`, or `declined`                                                  |
+| Tool                                                         | Does                                                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `guide()`                                                    | Returns the workspace and runtime paths, the Python command, and the bundled build workflow (the embedded assistant's instructions)                          |
+| `show(path)`                                                 | Shows `builds/<name>/out/<file>.prefab.json` (or `.lpf`) in the 3D view if that build is open there, else a notice to open it                                |
+| `sheet(paths)`                                               | Shows a notice in the app that opens the renders `builds/<name>/out/…/<view>.png` of one build                                                               |
+| `status()`                                                   | What's open (build, version, tab, picked block, review), running jobs, reviews waiting                                                                       |
+| `request_review(build, question, variants[], parts?)`        | Opens the Review screen and waits; returns the saved `round_N.json`, or `declined`                                                                           |
+| `write_brief(build, brief)`                                  | Replaces the brief in DESIGN.md                                                                                                                              |
+| `list_refs(build)`                                           | Lists the References board                                                                                                                                   |
+| `add_ref(build, image? or link?, note?)`                     | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                                                          |
+| `update_ref(build, id, note?, url?, title?)`                 | Changes an item's note, link address or image title                                                                                                          |
+| `remove_ref(build, id)`                                      | Removes an item; its image goes to the Recycle Bin                                                                                                           |
+| `list_worlds()`                                              | Lists your Hytale worlds                                                                                                                                     |
+| `inspect_world(world, area?)`                                | Reads the spawn, the player position and, for an area, the ground heights                                                                                    |
+| `save_location(build, world, ...)`                           | Saves the build's place in a world: `site.json`, `terrain.npz` and `ORIGIN` in `build.py`. It replaces an existing `terrain.npz` only with `overwrite: true` |
+| `start_variants(build, brief, directions[], script?, refs?)` | Drafts several directions at once, on the provider chosen in Settings                                                                                        |
+| `variant_status(build, wait?)`                               | Reads how the variants are doing, and can wait for them                                                                                                      |
+| `message_variant(build, variant, text)`                      | Sends a follow-up to a variant that is not running                                                                                                           |
+| `stop_variants(build, variant?)`                             | Stops one variant or all of them                                                                                                                             |
+
+Hytale Builder Studio cannot show its permission card for an external agent. The agent's own program decides
+whether to ask you before it runs a tool.
 
 ## Connect a client
 

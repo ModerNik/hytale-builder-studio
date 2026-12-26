@@ -28,7 +28,7 @@ import {
 } from '../workspace/projects'
 import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
-import { listWorlds, savesDirs } from '../workspace/site'
+import { savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
 import { command, installedGit } from '../runtime/runtime'
@@ -246,10 +246,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
-  handle('site:worlds', none, () => {
-    const s = resolved()
-    return listWorlds(savesDirs(s.hytaleHome, s.patchline, s.saves))
-  })
+  handle('site:worlds', none, () => ctx.worlds())
   handle('site:pick', none, async () => {
     const s = resolved()
     const r = await dialog.showOpenDialog(state.win!, {

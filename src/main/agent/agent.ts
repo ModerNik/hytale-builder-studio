@@ -30,7 +30,7 @@ import type {
   Settings
 } from '@shared/api'
 import { offState } from '@shared/constants'
-import { DESCRIPTIONS, handlers, SHAPES, type McpDeps } from './mcp'
+import { STUDIO_TOOLS, type McpDeps } from './mcp'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
@@ -74,12 +74,10 @@ function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
     })
     .filter((q) => q.question.length > 0)
 }
-// the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
-const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
-  (t) => `mcp__studio__${t}`
-)
-const LANE_DISALLOWED = ['show_in_viewer', 'show_sheet', 'request_review', 'log_round'].map(
-  (t) => `mcp__studio__${t}`
+// allowed without canUseTool; the rest ask there (alwaysAsk still catches an add_ref from outside the workspace)
+const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
+const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => t.name !== 'status').map(
+  (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
 const cli = (mode: AgentMode): PermissionMode => (mode === 'auto' ? 'default' : mode)
@@ -549,24 +547,24 @@ export class AgentService {
     try {
       ;({ s, env } = this.resolveStartConfig(a.build))
       const resources = agentResources(s)
-      const h = handlers(this.d.tools)
-      const opts = { alwaysLoad: true }
       const studio = createSdkMcpServer({
         name: 'studio',
         version: '0.3.0',
-        tools: [
-          tool('show_in_viewer', DESCRIPTIONS.show, SHAPES.show, h.show, opts),
-          tool('show_sheet', DESCRIPTIONS.sheet, SHAPES.sheet, h.sheet, opts),
-          tool('status', DESCRIPTIONS.status, {}, h.status, opts),
+        tools: STUDIO_TOOLS.map((t) =>
           tool(
-            'request_review',
-            DESCRIPTIONS.request_review,
-            SHAPES.request_review,
-            (args) => h.request_review(args, this.reviewAbort.signal),
-            opts
-          ),
-          tool('log_round', DESCRIPTIONS.log_round, SHAPES.log_round, h.log_round, opts)
-        ]
+            t.name,
+            t.description,
+            t.shape,
+            (args) =>
+              t.run(
+                this.d.tools,
+                args as Record<string, unknown>,
+                this.reviewAbort.signal,
+                this.state
+              ),
+            { alwaysLoad: true }
+          )
+        )
       })
       this.stderr = []
       q = query({

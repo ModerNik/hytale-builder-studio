@@ -6,6 +6,8 @@ import { SettingsSchema, type AgentMsg, type AgentSend, type Settings } from '@s
 import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
 import { ReviewQueue } from '../workspace/review'
+import { listRefs } from '../workspace/refs'
+import { STUDIO_TOOLS } from './mcp'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
 
 vi.mock('../app/settings', () => ({
@@ -171,7 +173,8 @@ function setup(
       status: () => ({ tab: 'workspace' }),
       versions: async () => [VERSION],
       ask: (req, signal) => queue.ask(req, signal),
-      logRound: vi.fn(async () => {})
+      logRound: vi.fn(async () => {}),
+      build: {} as never
     },
     connect: vi.fn((_file, _args, _options, onMessage, onError) => {
       receive = onMessage
@@ -785,6 +788,62 @@ describe('Codex app-server provider', () => {
     await vi.waitFor(() =>
       expect(t.deps.tools.logRound).toHaveBeenCalledWith('tower', '### Round 1\nApproved')
     )
+  })
+
+  it.each(['default', 'auto'] as const)('asks for studio tools by mode: %s', async (mode) => {
+    const t = setup()
+    const asks = mode === 'default'
+    const board = join(t.settings.workspace, 'builds', 'tower', 'refs')
+    mkdirSync(board, { recursive: true })
+    t.deps.tools.build = {
+      settings: () => t.settings,
+      ready: async () => undefined,
+      broadcast: vi.fn()
+    } as never
+    await t.agent.send({ ...t.send, mode })
+    const call = (tool: string, args: Record<string, unknown>, id: number): void =>
+      t.notify('item/tool/call', { tool, arguments: { build: 'tower', ...args } }, id)
+    const replied = (id: number, success: boolean): Promise<void> =>
+      vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success }))
+      )
+
+    // free in every mode
+    call('add_ref', { note: 'steep roof' }, 61)
+    await replied(61, true)
+    const id = listRefs(board)[0].id
+
+    // changes the user's own things: Auto does not ask
+    call('remove_ref', { id }, 62)
+    if (asks) {
+      await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+      t.agent.permit({ id: 'codex:62', decision: 'deny' })
+    }
+    await replied(62, !asks)
+    expect(listRefs(board)).toHaveLength(asks ? 1 : 0)
+
+    // a picture from outside the workspace asks in both
+    call('add_ref', { image: join(t.settings.workspace, '..', 'secret.png') }, 63)
+    await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+    expect(t.agent.pending()[0].guard).toBeTruthy()
+    t.agent.permit({ id: 'codex:63', decision: 'deny' })
+    await replied(63, false)
+  })
+
+  it('refuses every studio tool but status in a variant lane, even in Auto', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send({ ...t.send, mode: 'auto' })
+    const others = STUDIO_TOOLS.filter((tool) => tool.name !== 'status')
+    others.forEach((tool, i) =>
+      t.notify('item/tool/call', { tool: tool.name, arguments: {} }, 100 + i)
+    )
+    await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledTimes(others.length))
+    for (const [, reply] of vi.mocked(t.conn.respond).mock.calls)
+      expect(reply).toMatchObject({
+        success: false,
+        contentItems: [{ text: expect.stringContaining('Variant A cannot use') }]
+      })
+    expect(t.agent.pending()).toEqual([])
   })
 
   it('interrupts turns, clears approvals/reviews, and handles a process failure', async () => {

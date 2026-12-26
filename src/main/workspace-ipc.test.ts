@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings, type Requirement } from '@shared/api'
 import type { McpDeps } from './agent/mcp'
-import { handlers } from './agent/mcp'
+import { STUDIO_TOOLS } from './agent/mcp'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -678,18 +678,21 @@ it('gates companion and application viewer tools while keeping existing sheets a
     state.settings!.workspace = root
     mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
-    const h = handlers(state.tools!)
-    await expect(h.show({ path: 'builds/starter/out/draft.prefab.json' })).rejects.toThrow(
-      'render pack'
-    )
+    const call = (name: string, args: Record<string, unknown>): Promise<unknown> =>
+      STUDIO_TOOLS.find((t) => t.name === name)!.run(state.tools!, args)
     await expect(
-      h.request_review({ build: 'starter', question: '?', variants: ['draft'] })
+      call('show_in_viewer', { path: 'builds/starter/out/draft.prefab.json' })
     ).rejects.toThrow('render pack')
-    await expect(h.sheet({ paths: ['builds/starter/out/sheet.png'] })).resolves.toMatchObject({
+    await expect(
+      call('request_review', { build: 'starter', question: '?', variants: ['draft'] })
+    ).rejects.toThrow('render pack')
+    await expect(
+      call('show_sheet', { paths: ['builds/starter/out/sheet.png'] })
+    ).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })
     await expect(
-      h.sheet({ paths: ['builds/starter/out/sheet.png', 'builds/starter/out/gone.png'] })
+      call('show_sheet', { paths: ['builds/starter/out/sheet.png', 'builds/starter/out/gone.png'] })
     ).rejects.toThrow('no such file: builds/starter/out/gone.png')
     expect(state.bridgeCall).not.toHaveBeenCalled()
     expect(state.tools!.status()).toMatchObject({ jobs: [], reviews: [] })

@@ -1,5 +1,6 @@
 // Per-project Location screen state persistence in localStorage (survives tab switches and restarts).
 import { z } from 'zod'
+import { create } from 'zustand'
 import { WorldDimensionSchema } from '@shared/api'
 
 const Box2DSchema = z.tuple([z.int32(), z.int32(), z.int32(), z.int32()])
@@ -43,4 +44,19 @@ export function writeSiteState(build: string, state: SiteStoredState): void {
   } catch {
     // ignore private/full storage errors
   }
+}
+
+/** How often each build's state was reset; an open Location screen starts over when it changes. */
+export const useSiteResets = create<Record<string, number>>(() => ({}))
+export const siteResets = (build: string): number => useSiteResets.getState()[build] ?? 0
+
+/** Forget the screen's own state, so data/site.json counts again. */
+export function resetSiteState(build: string): void {
+  try {
+    localStorage.removeItem(siteStateStorageKey(build))
+    localStorage.removeItem(legacySiteWorldKey(build))
+  } catch {
+    // ignore private storage errors
+  }
+  useSiteResets.setState({ [build]: siteResets(build) + 1 })
 }

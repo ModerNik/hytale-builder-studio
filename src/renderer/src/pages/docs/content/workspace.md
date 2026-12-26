@@ -62,19 +62,19 @@ drafts and exports use the new patchline. Existing drafts keep theirs.
 
 ### What the app writes
 
-| File                             | Written by                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------------- |
-| `DESIGN.md` `## 1. Brief (date)` | The **Brief** form in the Agent panel                                         |
-| `DESIGN.md` `### Round N` gists  | **Review → Save and send**, and the assistant's `log_round` tool (asks first) |
-| `DESIGN.md` results table        | **Export**, after it saves                                                    |
-| `review/round_N.json`            | **Review**                                                                    |
-| `refs/`                          | The **References** board                                                      |
-| `project.json`                   | **New build** and **Rename**                                                  |
-| `hytale.json`                    | **New build** and **⋯ → Change version**                                      |
-| `data/edits.json`                | The **Editor** (hand block edits, rotations, fillers, fluids)                 |
-| `data/terrain.npz`               | **Build location → Write terrain.npz** (confirms before overwriting)          |
-| `data/schematics/`               | **New build → Start from a prefab** and **Import prefab**                     |
-| `out/`                           | Build jobs run by the engine                                                  |
+| File                                                         | Written by                                                                                                                      |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `DESIGN.md` `## 1. Brief (date)`                             | The **Brief** form in the Agent panel, and the assistant's `write_brief` tool                                                   |
+| `DESIGN.md` `### Round N` gists                              | **Review → Save and send**, and the assistant's `log_round` tool (asks first)                                                   |
+| `DESIGN.md` results table                                    | **Export**, after it saves                                                                                                      |
+| `review/round_N.json`                                        | **Review**                                                                                                                      |
+| `refs/`                                                      | The **References** board, and the assistant's reference tools                                                                   |
+| `project.json`                                               | **New build** and **Rename**                                                                                                    |
+| `hytale.json`                                                | **New build** and **⋯ → Change version**                                                                                        |
+| `data/edits.json`                                            | The **Editor** (hand block edits, rotations, fillers, fluids)                                                                   |
+| `data/site.json`, `data/terrain.npz`, `ORIGIN` in `build.py` | **Build location → Save location** (confirms before overwriting terrain), and the assistant's `save_location` tool (asks first) |
+| `data/schematics/`                                           | **New build → Start from a prefab** and **Import prefab**                                                                       |
+| `out/`                                                       | Build jobs run by the engine                                                                                                    |
 
 ### DESIGN.md
 

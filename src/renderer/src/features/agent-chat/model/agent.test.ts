@@ -817,6 +817,73 @@ it('keeps a steer waiting until the agent reads it, drops it or answers it as a 
   expect(d.getDraft(thread)?.text).toBe('use $castle')
 })
 
+it('gives a turn opened by a steer its own clock and outcome', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  try {
+    const { a, active } = await boot()
+    const thread = active().id
+    const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+    const idle: AgentState = { ...running, status: 'idle' }
+    state.api.send.mockResolvedValue(undefined)
+    const steer = async (at: number): Promise<string> => {
+      now.mockReturnValue(at)
+      await a.send('and a door')
+      const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+      return sent.steer
+    }
+    const open = (id: string, at: number): void => {
+      now.mockReturnValue(at)
+      state.onMsg({ thread, data: { type: 'steer', id, state: 'turn', point: id } })
+    }
+
+    // Stop, then a message: the Stop belongs to the previous turn
+    state.onState({ thread, data: running })
+    now.mockReturnValue(2_000)
+    await a.interrupt()
+    open(await steer(3_000), 4_000)
+    expect(active().runStartedAt).toBe(4_000)
+    now.mockReturnValue(5_000)
+    state.onState({ thread, data: idle })
+    expect(active()).toMatchObject({ runStartedAt: 4_000, runEndedAt: 5_000, lastOutcome: 'done' })
+
+    // a message, then Stop before the turn it opens has answered: that turn was stopped
+    state.onState({ thread, data: running })
+    const stopped = await steer(6_000)
+    now.mockReturnValue(7_000)
+    await a.interrupt()
+    open(stopped, 8_000)
+    state.onState({ thread, data: idle })
+    expect(active().lastOutcome).toBe('canceled')
+  } finally {
+    now.mockRestore()
+  }
+})
+
+it('starts the clock of a steer that missed its turn when the next run begins', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  try {
+    const { a, active } = await boot()
+    const thread = active().id
+    const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+    state.onState({ thread, data: running })
+    state.api.send.mockResolvedValue(undefined)
+    await a.send('and a door')
+    const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+    now.mockReturnValue(2_000)
+    state.onState({ thread, data: { ...running, status: 'idle' } })
+    now.mockReturnValue(3_000)
+    state.onMsg({ thread, data: { type: 'steer', id: sent.steer, state: 'turn' } })
+    // still the finished run, not one that starts after its end
+    expect(active()).toMatchObject({ runStartedAt: 1_000, runEndedAt: 2_000, lastOutcome: 'done' })
+    now.mockReturnValue(4_000)
+    state.onState({ thread, data: running })
+    expect(active()).toMatchObject({ runStartedAt: 4_000, runEndedAt: undefined })
+    expect(active().lastOutcome).toBeUndefined()
+  } finally {
+    now.mockRestore()
+  }
+})
+
 it('captures build tool artifacts via indexed lookup on live tool-result and deduplicates older pages after live streaming', async () => {
   const { a, active } = await boot()
   const { useTurnArtifacts, threadArtifactScope } = await import('./turn-artifacts')

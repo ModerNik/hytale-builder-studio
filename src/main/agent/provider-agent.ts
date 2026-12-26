@@ -30,8 +30,7 @@ import { CAPABILITIES, PROVIDERS } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
 
-/** At most this many threads hold a live session; a new one closes the oldest idle thread. */
-const MAX_LIVE = 4
+const MAX_IDLE = 4 // idle sessions kept live; working ones are never limited
 export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
@@ -129,14 +128,14 @@ export class ProviderAgent {
     return service
   }
   /** A parallel variant lane (main/variants.ts), held to its own files. */
-  lane(lane: string, provider: Provider, emit: AgentDeps['emit']): Service {
+  lane(build: string, lane: string, provider: Provider, emit: AgentDeps['emit']): Service {
     const service: Service = this.make(
       provider,
       (ch, data) => {
         const out =
           ch === 'agent:msg'
             ? this.toolOutputs.compactMessage(data as AgentMsg, {
-                scope: `lane:${lane}`,
+                scope: `lane:${build}#${lane}`,
                 sessionRef: service.state.sessionId
                   ? { provider, id: service.state.sessionId }
                   : undefined
@@ -169,6 +168,13 @@ export class ProviderAgent {
       this.authenticating ||
       this.rewinding.size > 0 ||
       [...this.threads.values()].some((t) => working(t.state))
+    )
+  }
+  busyOn(build: string): boolean {
+    return (
+      this.rewinding.has(build) ||
+      // Codex reports its build only once the session has started
+      [...this.threads.values()].some((t) => (t.state.build ?? build) === build && working(t.state))
     )
   }
   /** Announces the selected provider; running threads keep theirs. */
@@ -249,14 +255,8 @@ export class ProviderAgent {
     }
   }
   private makeRoom(): void {
-    const live = [...this.threads.values()].filter((t) => t.state.status !== 'off')
-    if (live.length < MAX_LIVE) return
-    const idle = [...this.threads].find(([, t]) => t.state.status === 'idle')
-    if (!idle)
-      throw new Error(
-        `${MAX_LIVE} agent threads are working. Wait for one to finish or stop one, then send again.`
-      )
-    this.close(idle[0])
+    const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle')
+    for (const [id] of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.close(id)
   }
   async interrupt(thread: string): Promise<void> {
     await this.threads.get(thread)?.interrupt()
@@ -266,6 +266,9 @@ export class ProviderAgent {
     this.checkpoints.cancel(thread)
     this.threads.get(thread)?.close()
     this.threads.delete(thread)
+  }
+  closeBuild(build: string): void {
+    for (const [id, t] of [...this.threads]) if (t.state.build === build) this.close(id)
   }
   closeAll(): void {
     for (const id of [...this.threads.keys()]) this.close(id)

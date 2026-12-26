@@ -69,8 +69,10 @@ export function Variants(): ReactElement {
 function VariantsScreen({ name }: { name: string }): ReactElement {
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
-  const { build, lanes, round } = useVariants()
-  const mine = build === name ? Object.keys(lanes).sort() : []
+  const variants = useVariants((s) => s.builds[name])
+  const lanes = variants?.lanes ?? {}
+  const round = variants?.round
+  const mine = Object.keys(lanes).sort()
   const [setup, setSetup] = useState(false)
   const [view, setView] = useState<string | undefined>()
   const buildData = useBuild(name).data
@@ -338,7 +340,7 @@ function Setup({
               <span className="font-mono text-sm text-fg-muted">.py</span>
             </div>
           </Field>
-          <Field label="Variants" hint={`At most ${cap} (Settings)`}>
+          <Field label="Variants" hint={`At most ${cap} per build (Settings)`}>
             <Select value={String(count)} onValueChange={(v) => setCount(Number(v))}>
               <SelectTrigger className="w-24">
                 <SelectValue />
@@ -434,7 +436,7 @@ function LaneColumn({
   const s = data.state
   const running = !!s && busy(s)
   const state = laneState(data)
-  const send = (t: string): void => sendToLane(lane, t)
+  const send = (t: string): void => sendToLane(build, lane, t)
   return (
     <section
       id={`lane-${lane}`}
@@ -458,7 +460,11 @@ function LaneColumn({
           </span>
         )}
         {running && (
-          <IconAction label={`Stop variant ${lane}`} icon={Square} onClick={() => stopLane(lane)} />
+          <IconAction
+            label={`Stop variant ${lane}`}
+            icon={Square}
+            onClick={() => stopLane(build, lane)}
+          />
         )}
       </div>
       {tries && (
@@ -478,7 +484,7 @@ function LaneColumn({
         items={data.items}
         asks={data.asks}
         working={running}
-        onPermit={(p) => permitLane(lane, p)}
+        onPermit={(p) => permitLane(build, lane, p)}
         onLoadToolOutput={readToolOutput}
         onCopyToolOutput={copyToolOutput}
         onExportToolOutput={exportToolOutput}
@@ -545,7 +551,7 @@ function LaneColumn({
         running={running}
         disabledReason={available === false ? 'Variants are not available right now.' : undefined}
         onSend={send}
-        onStop={() => stopLane(lane)}
+        onStop={() => stopLane(build, lane)}
       />
     </section>
   )

@@ -82,8 +82,8 @@ export function useActivityActions(
       void interruptThread(meta.threadId)
       return
     }
-    if ((item.kind === 'variant' || item.kind === 'approval') && meta?.lane) {
-      void stopVariantLane(meta.lane)
+    if ((item.kind === 'variant' || item.kind === 'approval') && item.build && meta?.lane) {
+      void stopVariantLane(item.build, meta.lane)
       return
     }
     if (item.kind === 'render' && meta?.exportId) {

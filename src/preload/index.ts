@@ -177,12 +177,12 @@ const studio: StudioApi = {
   },
   variants: {
     start: (v) => invoke('variants:start', v),
-    send: (lane, text) => invoke('variants:send', { lane, text }),
-    interrupt: (lane) => invoke('variants:interrupt', lane),
-    close: () => invoke('variants:close'),
+    send: (build, lane, text) => invoke('variants:send', { build, lane, text }),
+    interrupt: (build, lane) => invoke('variants:interrupt', { build, lane }),
+    close: (build) => invoke('variants:close', build),
     state: () => invoke('variants:state'),
     pending: () => invoke('variants:pending'),
-    permit: (lane, permit) => invoke('variants:permit', { lane, permit }),
+    permit: (build, lane, permit) => invoke('variants:permit', { build, lane, permit }),
     onMsg: (cb) => on('variant:msg', cb),
     onState: (cb) => on('variant:state', cb),
     onAsk: (cb) => on('variant:ask', cb)

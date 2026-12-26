@@ -141,23 +141,24 @@ const pool = async (
   return { agent, emitted, send }
 }
 
-it('keeps at most four live threads, closing the oldest idle one', async () => {
+it('never limits working threads and closes the oldest sessions beyond four idle ones', async () => {
   const { agent, emitted, send } = await pool()
-  for (const t of ['t1', 't2', 't3', 't4']) await send(t)
+  const all = Array.from({ length: 12 }, (_, i) => `t${i + 1}`)
+  for (const t of all) await send(t)
   expect(emitted.at(-1)).toMatchObject({
     channel: 'agent:state',
-    payload: { thread: 't4', data: { status: 'running' } }
+    payload: { thread: 't12', data: { status: 'running' } }
   })
   expect(agent.busy()).toBe(true)
-  await expect(send('t5')).rejects.toThrow(/4 agent threads are working/)
+  expect(agent.busyOn('tower')).toBe(true)
+  expect(agent.busyOn('castle')).toBe(false)
   const threads = agent.state().threads
   const service = (t: string): { state: { status: string } } =>
     fake.made.find((m) => m.state === threads[t])!
-  service('t3').state.status = 'idle'
-  service('t2').state.status = 'idle'
-  await send('t5')
-  // t2 was sent to before t3, so it goes; its session stays resumable in the store
-  expect(Object.keys(agent.state().threads)).toEqual(['t1', 't3', 't4', 't5'])
+  for (const t of ['t2', 't3', 't4', 't5', 't6']) service(t).state.status = 'idle'
+  await send('t13')
+  // t2 was sent to first, so it goes; its session stays resumable in the store
+  expect(Object.keys(agent.state().threads)).toEqual([...all.filter((t) => t !== 't2'), 't13'])
   expect(emitted).toContainEqual({
     channel: 'agent:state',
     payload: { thread: 't2', data: expect.objectContaining({ status: 'off' }) }
@@ -256,7 +257,7 @@ it('enforces capabilities consistently across providers, modes and unavailable a
   // Antigravity rejects unavailable operations consistently in main
   const agy = makeAgent('antigravity')
   const agyRef = { provider: 'antigravity' as const, id: S1 }
-  expect(() => agy.lane('A', 'antigravity', () => {})).toThrow(/isolate parallel variant/)
+  expect(() => agy.lane('tower', 'A', 'antigravity', () => {})).toThrow(/isolate parallel variant/)
   await expect(agy.fork(agyRef, 'tower')).rejects.toThrow(/Forking/)
   await expect(agy.rewindPoints(agyRef)).rejects.toThrow(/Rewinding/)
   await expect(agy.rewind(agyRef, 'tower', 'u1', null, () => {})).rejects.toThrow(/Rewinding/)

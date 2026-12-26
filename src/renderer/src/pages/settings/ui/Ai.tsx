@@ -105,7 +105,7 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
         <SettingsRow
           title="Variants drafted at once"
           htmlFor="variant-cap"
-          detail={`When you ask for options, this many are drafted side by side, 2 to 6. More is faster but uses more of your AI plan.`}
+          detail={`When you ask for options, this many are drafted side by side for each build, 2 to 6. More is faster but uses more of your AI plan.`}
         >
           <NumberField
             id="variant-cap"

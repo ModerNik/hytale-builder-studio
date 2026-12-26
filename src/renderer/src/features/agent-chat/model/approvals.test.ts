@@ -9,7 +9,7 @@ import {
 const emptySources = (): ApprovalSources => ({
   activeThreadId: 't1',
   threads: {},
-  variants: { build: null, lanes: {} },
+  variants: {},
   reviews: {}
 })
 
@@ -30,11 +30,8 @@ describe('pending approvals aggregation', () => {
         't-active': { id: 't-active', build: 'castle', asks: [{ id: 'a4' }] }
       },
       variants: {
-        build: 'castle',
-        lanes: {
-          A: { asks: [] },
-          B: { asks: [{ id: 'v1' }] }
-        }
+        harbor: { lanes: { B: { asks: [{ id: 'v2' }] } } },
+        castle: { lanes: { A: { asks: [] }, B: { asks: [{ id: 'v1' }] } } }
       },
       reviews: {
         tower: { requestId: 'rev-tower' },
@@ -42,7 +39,7 @@ describe('pending approvals aggregation', () => {
       }
     }
 
-    expect(totalPendingApprovals(s)).toBe(7)
+    expect(totalPendingApprovals(s)).toBe(8)
     const ordered = collectPendingApprovals(s, 'castle')
     expect(ordered).toEqual([
       { kind: 'thread', threadId: 't-active', build: 'castle', count: 1 },
@@ -50,6 +47,7 @@ describe('pending approvals aggregation', () => {
       { kind: 'variant', build: 'castle', lane: 'B', count: 1 },
       { kind: 'review', build: 'castle', requestId: 'rev-castle', count: 1 },
       { kind: 'thread', threadId: 't-other-build', build: 'tower', count: 1 },
+      { kind: 'variant', build: 'harbor', lane: 'B', count: 1 },
       { kind: 'review', build: 'tower', requestId: 'rev-tower', count: 1 }
     ])
     expect(nextPendingApproval(s, 'castle')).toEqual(ordered[0])
@@ -60,8 +58,7 @@ describe('pending approvals aggregation', () => {
       activeThreadId: 't1',
       threads: {},
       variants: {
-        build: 'harbor',
-        lanes: { A: { asks: [{ id: 'v1' }] } }
+        harbor: { lanes: { A: { asks: [{ id: 'v1' }] } } }
       },
       reviews: {
         bridge: { requestId: 'rev-1' }

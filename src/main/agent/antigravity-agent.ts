@@ -186,8 +186,8 @@ export class AntigravityAgent {
   private async open(
     rpc: StdioRpc,
     s: Settings,
-    sessionId?: string,
-    probe = false
+    build: string | null, // null only lists the models
+    sessionId?: string
   ): Promise<{ sessionId?: string; models?: unknown }> {
     const result = await rpc.request<{ protocolVersion: number }>('initialize', {
       protocolVersion: 1,
@@ -197,25 +197,27 @@ export class AntigravityAgent {
     if (result.protocolVersion !== 1) throw new Error('Unsupported Antigravity ACP version.')
     return rpc.request(sessionId ? 'session/resume' : 'session/new', {
       sessionId,
-      cwd: probe ? this.home : s.workspace,
-      mcpServers: probe ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers: [] }],
-      _meta: probe
-        ? undefined
-        : {
-            antigravity: {
-              systemPrompt: {
-                append: agentResources(s).instructions + targetInstruction(s.patchline)
-              },
-              eagerMcpServers: ['studio']
+      cwd: build === null ? this.home : s.workspace,
+      mcpServers:
+        build === null ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers: [] }],
+      _meta:
+        build === null
+          ? undefined
+          : {
+              antigravity: {
+                systemPrompt: {
+                  append: agentResources(s).instructions + targetInstruction(build, s.patchline)
+                },
+                eagerMcpServers: ['studio']
+              }
             }
-          }
     })
   }
   async models(): Promise<AgentModel[]> {
     const s = this.d.settings(),
       rpc = this.connect(s, false)
     try {
-      const models = Models.parse((await this.open(rpc, s, undefined, true)).models)
+      const models = Models.parse((await this.open(rpc, s, null)).models)
       return models.availableModels.map((m) => ({
         value: m.modelId,
         name: m.name,
@@ -327,7 +329,7 @@ export class AntigravityAgent {
     this.set({ status: 'starting', build: a.build, error: null })
     try {
       if (fresh) {
-        const session = await this.open(rpc, s, a.resume?.id)
+        const session = await this.open(rpc, s, a.build, a.resume?.id)
         if (this.rpc !== rpc) return
         const id = z.uuid().parse(session.sessionId ?? a.resume?.id)
         if (a.resume && id !== a.resume.id)

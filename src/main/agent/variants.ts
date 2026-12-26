@@ -112,7 +112,7 @@ export class VariantService {
       throw new Error(
         `at most ${this.cap()} variants of a build at once (Settings); ${busy.join(', ')} still running`
       )
-    this.park((build) => build !== v.build)
+    this.parkOthers(v.build)
     for (const { lane, text } of v.lanes) {
       const s = this.lane(v.build, lane, provider)
       const entry = this.lanes.get(`${v.build}#${lane}`)!
@@ -143,7 +143,7 @@ export class VariantService {
     const running = this.running(build)
     if (!running.includes(lane) && running.length >= this.cap())
       throw new Error(`at most ${this.cap()} variants of a build at once (Settings)`)
-    this.park((other) => other !== build)
+    this.parkOthers(build)
     const { provider, sessionId, model, effort, speed, mode } = state
     await this.submit(entry, {
       provider,
@@ -158,12 +158,17 @@ export class VariantService {
   }
 
   /** Closes the idle sessions of these builds; each lane keeps its state and resumes on the next message. */
-  park(of: (build: string) => boolean): void {
+  park(of: (build: string, service: Service) => boolean): void {
     for (const l of this.lanes.values()) {
-      if (l.service.state.status !== 'idle' || !of(l.build)) continue
+      if (l.service.state.status !== 'idle' || !of(l.build, l.service)) continue
       l.parked = l.service.state
       l.service.close()
     }
+  }
+
+  /** Frees the other builds' idle processes, except where background work still runs: closing ends it. */
+  private parkOthers(build: string): void {
+    this.park((other, service) => other !== build && !service.backgroundWork)
   }
 
   async interrupt(build: string, lane: string): Promise<void> {

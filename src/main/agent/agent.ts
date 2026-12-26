@@ -278,6 +278,7 @@ interface ActiveQuery {
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = offState('claude')
+  backgroundWork = false // a background task still runs; its end can wake an idle session
   private q: Query | null = null
   private active: ActiveQuery | null = null
   private starting: AbortController | null = null
@@ -663,6 +664,8 @@ export class AgentService {
           this.d.emit('agent:msg', event)
         if (m.type === 'system' && m.subtype === 'session_state_changed')
           await this.trackSession(m.state, q)
+        if (m.type === 'system' && m.subtype === 'background_tasks_changed')
+          this.backgroundWork = m.tasks.some((t) => !t.ambient)
         // a turn the CLI started by itself: steers sent from here on join it
         if (m.type === 'system' && m.subtype === 'init' && this.reported && !this.opening.length)
           this.held = false
@@ -743,6 +746,7 @@ export class AgentService {
     this.denyAll()
     this.openTurn()
     this.held = false
+    this.backgroundWork = false
     this.dropSteers()
     this.set({ status: 'off', error })
   }
@@ -789,6 +793,7 @@ export class AgentService {
     this.denyAll()
     this.openTurn()
     this.held = false
+    this.backgroundWork = false
     this.reported = null
     this.dropSteers()
     if (run && !run.settled && run.sessionId) this.exits.track(run.sessionId, run.exit)

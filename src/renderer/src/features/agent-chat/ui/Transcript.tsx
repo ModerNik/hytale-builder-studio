@@ -86,6 +86,7 @@ import {
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
+import type { ReplyPicturesProps } from './ReplyProse'
 import { JobCard, SubagentRow, ToolCallRow, ToolResult } from './ToolCallRow'
 
 const sum = (counts: Record<string, number>): number =>
@@ -138,7 +139,7 @@ export interface TranscriptProps {
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
   /** Opens the renders the assistant showed together, at `path`. */
-  onOpenRenders?: (group: readonly string[], path: string) => void
+  onOpenRenders?: ReplyPicturesProps['onOpenRenders']
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
   /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
@@ -153,8 +154,8 @@ export interface TranscriptProps {
   otherLanes?: readonly string[]
   /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
-  /** A thumbnail URL for an attached image. */
-  fileUrl?: (path: string) => string
+  /** Serves an attached image or a render; `version` tells a rewritten file from the cached one. */
+  fileUrl?: (path: string, version?: number) => string
   /** Quick actions on user messages that have a persisted turn point. */
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -847,7 +848,13 @@ function RowItem({
   }
   if (i.kind === 'text' && !i.thought)
     return (
-      <AssistantMessage streaming={i.live} timestamp={i.timestamp} footer={footer}>
+      <AssistantMessage
+        streaming={i.live}
+        timestamp={i.timestamp}
+        footer={footer}
+        fileUrl={fileUrl && ((path) => fileUrl(path, i.timestamp))}
+        onOpenRenders={ctx.onOpenRenders}
+      >
         {i.text}
       </AssistantMessage>
     )
@@ -857,7 +864,7 @@ function RowItem({
   if (renders.length && fileUrl)
     return (
       <ShownRenders
-        images={renders.map((path) => ({ path, url: fileUrl(path) }))}
+        images={renders.map((path) => ({ path, url: fileUrl(path, i.timestamp) }))}
         onOpen={(path) => ctx.onOpenRenders?.(renders, path)}
       />
     )

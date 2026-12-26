@@ -239,22 +239,25 @@ export function ShownRenders({
   images,
   onOpen
 }: {
-  images: readonly { path: string; url: string }[]
+  /** `label` names a picture; its view does by default. */
+  images: readonly { path: string; url: string; label?: string }[]
   onOpen: (path: string) => void
 }): ReactElement {
   const [broken, setBroken] = useState<readonly string[]>([])
   const shown = images.filter((i) => !broken.includes(i.url))
   if (!shown.length)
-    return <p className="pl-7.5 text-sm text-fg-muted">These renders are no longer in out/</p>
+    return <p className="text-sm text-fg-muted">These renders are no longer in out/</p>
   return (
     <div className="grid grid-cols-2 gap-1.5">
-      {shown.map(({ path, url }, i) => {
+      {shown.map(({ path, url, label = renderLabel(path) }, i) => {
         const wide = i === 0 && shown.length % 2 === 1
         return (
           <button
-            key={url}
+            key={`${i}:${url}`}
             type="button"
-            aria-label={`Open render: ${renderLabel(path)}`}
+            data-render={path}
+            data-label={label}
+            aria-label={`Open render: ${label}`}
             onClick={() => onOpen(path)}
             className={cn(
               'focus-ring relative cursor-pointer overflow-hidden rounded-xl border border-border-default bg-surface-viewer transition-colors duration-(--dur-fast) can-hover:border-border-strong',
@@ -267,8 +270,8 @@ export function ShownRenders({
               onError={() => setBroken((b) => [...b, url])}
               className={cn('w-full', wide ? 'h-64 object-contain' : 'h-36 object-cover')}
             />
-            <span className="absolute start-1.5 bottom-1.5 rounded-md bg-surface-overlay/90 px-1.5 py-0.5 text-xs text-fg-secondary">
-              {renderLabel(path)}
+            <span className="absolute start-1.5 bottom-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-surface-overlay/90 px-1.5 py-0.5 text-xs text-fg-secondary">
+              {label}
             </span>
           </button>
         )

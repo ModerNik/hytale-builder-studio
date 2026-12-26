@@ -78,7 +78,7 @@ export function estimateRowHeight(item: Item): number {
     if (item.thought) return 24
     if (item.plan && !item.live) return 240
     const lines = Math.ceil(Math.max(1, item.text.length) / 58) + countNewlines(item.text)
-    return 8 + Math.min(480, lines * 22)
+    return 8 + Math.min(480, lines * 22) + (item.text.split('![').length - 1) * 130
   }
   if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
     return item.events?.some((e) => e.event === 'wrote') ? 86 : 76

@@ -522,6 +522,10 @@ function LaneColumn({
             ? lintProblems(counts, linter.rules)
             : undefined
         }
+        onOpenRenders={(group, path, labels) => {
+          const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+          if (build) openSheetViewer({ build, path, group, labels, mtime: Date.now() })
+        }}
         fileUrl={buildUrl}
         empty={
           <div className="flex flex-col gap-2 p-3">

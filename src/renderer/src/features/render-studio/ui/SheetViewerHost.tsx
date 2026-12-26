@@ -20,10 +20,12 @@ export function SheetViewerHost(): ReactElement | null {
     <Lightbox
       items={paths.map((path) => ({
         src: buildUrl(path, item.mtime ?? 0),
-        name: `${item.build} · ${renderLabel(path)}`,
+        name: `${item.build} · ${item.labels?.[path] ?? renderLabel(path)}`,
         meta: path.split('/out/').pop()
       }))}
-      index={turned?.item === item ? turned.index : (item.group?.indexOf(item.path) ?? 0)}
+      index={
+        turned?.item === item ? turned.index : Math.max(0, item.group?.indexOf(item.path) ?? 0)
+      }
       onIndexChange={(index) => setTurned({ item, index })}
       open={open}
       onOpenChange={(next) => !next && close()}

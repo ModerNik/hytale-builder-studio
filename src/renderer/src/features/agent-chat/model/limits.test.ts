@@ -60,6 +60,8 @@ it('asks again just after the next reset, and ever less often while the reset ti
   for (let asked = now + 30 * sec; waits.length < 4; asked += Number(waits.at(-1)))
     waits.push(untilNextAsk(resets(now, now + day), asked, asked))
   expect(waits).toEqual([30 * sec, 60 * sec, 120 * sec, 240 * sec])
+  // the first read after the reset came 8 hours late
+  expect(untilNextAsk(resets(now), now + 8 * 3600 * sec, now + 8 * 3600 * sec)).toBe(1800 * sec)
   // the request is still running
   expect(untilNextAsk(resets(now), now - day, now + 31 * sec)).toBe(30 * sec)
 })

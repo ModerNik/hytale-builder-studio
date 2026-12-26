@@ -6,11 +6,12 @@ import { useAvailability } from '@/entities/availability/model/availability'
 import { useProviderChecks } from './composer'
 
 const RESET_GRACE = 30_000
+const MAX_RETRY = 30 * 60_000
 const MAX_TIMEOUT = 2 ** 31 - 1 // a longer setTimeout fires at once
 
 /**
  * How long to wait before asking again: until just after the next reset. While the answer still shows
- * a past reset, each wait doubles, because asking can start the provider's CLI.
+ * a past reset, each wait doubles up to MAX_RETRY, because asking can start the provider's CLI.
  */
 export function untilNextAsk(
   limits: UsageLimit[] | undefined,
@@ -19,7 +20,9 @@ export function untilNextAsk(
 ): number | false {
   const due = Math.min(
     ...(limits ?? []).flatMap(({ resetsAt }) =>
-      resetsAt ? [Math.max(resetsAt + RESET_GRACE, 2 * askedAt - resetsAt)] : []
+      resetsAt
+        ? [Math.max(resetsAt + RESET_GRACE, Math.min(2 * askedAt - resetsAt, askedAt + MAX_RETRY))]
+        : []
     )
   )
   if (due === Infinity) return false
@@ -73,13 +76,15 @@ export function useAllLimits(first: Provider): { providers: ProviderLimits[]; up
   const lists = useQueries({
     queries: order.map((p) => ({ ...limitsQuery(p), enabled: !!checkOf(p)?.ok }))
   })
-  const times = lists.flatMap((l) => (l.data ? [l.dataUpdatedAt] : []))
+  // the chat's button can have asked a provider that is not connected; that answer means nothing here
+  const asked = lists.map((l, i) => (checkOf(order[i])?.ok ? l : undefined))
+  const times = asked.flatMap((l) => (l?.data ? [l.dataUpdatedAt] : []))
   return {
     providers: order.map((provider, i) => ({
       provider,
       check: checkOf(provider),
-      usage: lists[i].data,
-      error: lists[i].error ?? checks.error
+      usage: asked[i]?.data,
+      error: asked[i]?.error ?? checks.error
     })),
     updated: times.length ? Math.min(...times) : undefined
   }

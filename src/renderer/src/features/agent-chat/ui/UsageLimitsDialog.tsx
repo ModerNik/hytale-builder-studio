@@ -63,7 +63,7 @@ export function UsageLimitsList({ providers }: { providers: ProviderLimits[] }):
   return (
     <ul className="flex flex-col gap-2">
       {providers.map(({ provider, check, usage, error }) => {
-        const limits = (check?.ok && usage?.limits) || []
+        const limits = usage?.limits ?? []
         return (
           <li
             key={provider}
@@ -72,7 +72,7 @@ export function UsageLimitsList({ providers }: { providers: ProviderLimits[] }):
             <div className="flex flex-wrap items-center gap-2">
               <ProviderIcon provider={provider} />
               <h3 className="text-base font-medium">{PROVIDER_TEXT[provider].name}</h3>
-              {check?.ok && usage?.plan && <Badge variant="outline">{usage.plan}</Badge>}
+              {usage?.plan && <Badge variant="outline">{usage.plan}</Badge>}
               {!limits.length && !error && (
                 <span className="ml-auto text-sm text-fg-secondary">
                   {!check ? (
@@ -103,7 +103,7 @@ export function UsageLimitsList({ providers }: { providers: ProviderLimits[] }):
             ))}
             {error && (
               <InlineNotice tone="danger">
-                Couldn’t load the limits. {errorMessage(error)}
+                Couldn’t {usage ? 'refresh' : 'load'} the limits. {errorMessage(error)}
               </InlineNotice>
             )}
           </li>

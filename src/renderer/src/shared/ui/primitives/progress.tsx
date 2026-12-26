@@ -7,7 +7,7 @@ type ProgressProps = Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, '
   value: number | null
   /** Shown above the bar and used as the accessible name. */
   label?: React.ReactNode
-  /** Shows the percentage (determinate) beside the label. */
+  /** Shows the percentage (determinate) beside the label, or the `getValueLabel` text when given. */
   showValue?: boolean
   tone?: 'accent' | 'success' | 'warning' | 'danger'
 }
@@ -27,6 +27,7 @@ function Progress({
   label,
   showValue = false,
   tone = 'accent',
+  getValueLabel,
   ...props
 }: ProgressProps): React.ReactElement {
   const id = React.useId()
@@ -45,7 +46,7 @@ function Progress({
           )}
           {showValue && (
             <span className="shrink-0 font-mono text-fg-muted tabular-nums">
-              {pct == null ? 'Working…' : `${pct}%`}
+              {value == null ? 'Working…' : (getValueLabel?.(value, max) ?? `${pct}%`)}
             </span>
           )}
         </div>
@@ -54,6 +55,7 @@ function Progress({
         data-slot="progress"
         value={value}
         max={max}
+        getValueLabel={getValueLabel}
         aria-labelledby={label ? id : undefined}
         className="relative h-1.5 w-full overflow-hidden rounded-full bg-surface-active"
         {...props}

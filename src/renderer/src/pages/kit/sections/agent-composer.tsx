@@ -457,6 +457,13 @@ export default function AgentComposer(): ReactElement {
           <Cell label="Limits, an error, not connected, no limits">
             <UsageLimitsList providers={LIMITS} />
           </Cell>
+          <Cell label="Could not be refreshed: the last numbers stay">
+            <UsageLimitsList
+              providers={[
+                { ...LIMITS[0], error: new Error('Claude didn’t answer. Try again later.') }
+              ]}
+            />
+          </Cell>
           <Cell label="Loading">
             <UsageLimitsList
               providers={[

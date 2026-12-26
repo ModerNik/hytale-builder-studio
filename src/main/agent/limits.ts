@@ -24,6 +24,8 @@ const planName = (plan: string | null | undefined): string | null =>
 
 export function claudeLimits(u: SDKControlGetUsageResponse): ProviderUsage {
   const r = u.rate_limits
+  // Claude Code answers a read that failed (offline, 429) without an error, only with no limits
+  if (u.rate_limits_available && !r) throw new Error('Claude didn’t answer. Try again later.')
   const limits = new Map<string, UsageLimit>()
   const add = (
     name: string,

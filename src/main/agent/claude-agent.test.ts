@@ -813,6 +813,13 @@ it('reads plan limits without a session and passes a failure on', async () => {
   expect(sdk.close).toHaveBeenCalledOnce()
   sdk.usage.mockResolvedValueOnce({ subscription_type: null, rate_limits: null })
   await expect(agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+  // how Claude Code answers when it is offline or gets a 429
+  sdk.usage.mockResolvedValueOnce({
+    subscription_type: 'max',
+    rate_limits_available: true,
+    rate_limits: null
+  })
+  await expect(agent.limits()).rejects.toThrow('Claude didn’t answer')
   sdk.usage.mockRejectedValueOnce(new Error('unknown request'))
   await expect(agent.limits()).rejects.toThrow('unknown request')
 })

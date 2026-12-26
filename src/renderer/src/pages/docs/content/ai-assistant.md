@@ -125,9 +125,9 @@ red from 90%, and “–” until the provider reports it. Click it for the deta
 
 ### Usage limits
 
-The gauge button next to **Chat** shows how much of your plans you have used, for every connected
+The gauge button next to **Chat** shows how much of your plans you have left, for every connected
 provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
-from 75% and a red one from 90% of a limit. Claude and Codex report limits; Antigravity and Ollama do not.
+when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 

@@ -16,7 +16,7 @@ vi.mock('@/shared/api/studio', () => ({
 }))
 
 it('says when a limit resets and picks the one closest to running out', async () => {
-  const { formatReset, topLimit, usageTone } = await import('./limits')
+  const { formatReset, remaining, topLimit, usageTone } = await import('./limits')
   const now = Date.UTC(2026, 11, 25, 12)
   const min = 60_000
   expect(formatReset(now - min, now)).toBe('Resets now')
@@ -36,6 +36,7 @@ it('says when a limit resets and picks the one closest to running out', async ()
   expect(topLimit([limit('5-hour limit', 20), limit('Weekly limit', 78)])?.name).toBe(
     'Weekly limit'
   )
+  expect([0, 77, 104].map((used) => remaining(limit('Limit', used)))).toEqual([100, 23, 0])
   expect(topLimit()).toBeUndefined()
   expect([74, 75, 90].map(usageTone)).toEqual(['accent', 'warning', 'danger'])
 })

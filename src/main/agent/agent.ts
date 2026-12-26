@@ -8,6 +8,7 @@ import type {
   HookCallback,
   PermissionMode,
   Query,
+  SDKControlGetUsageResponse,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import type {
@@ -155,8 +156,8 @@ export interface AgentDeps {
   projectSettings?(build: string): Settings
   addRule(build: string, rule: string): void
   tools: McpDeps
-  /** more: the session goes straight on with another turn. */
-  checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
+  /** more: the session goes straight on with another turn. turn: none when Claude started the ended one by itself. */
+  checkpoint?(session: string, turn: string | undefined, more?: boolean): void | Promise<void>
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -356,7 +357,7 @@ export class AgentService {
     if (this.state.status === 'running') await this.apply(a)
     await this.settling
     // only background subagents still run, so this message starts a turn of its own
-    if (this.held && this.checkpoint) await this.finishCheckpoint(true)
+    if (this.held) await this.finishCheckpoint(true)
     // the user can press Stop while the model changes
     if (!this.box || this.state.status !== 'running' || this.stopping !== stopping)
       throw new Error('No turn is running.')
@@ -399,6 +400,7 @@ export class AgentService {
     if (!this.held || this.steers.size || this.opening.length) return
     if (this.reported && this.reported !== 'idle') return
     this.held = false
+    this.clearStop()
     if (this.state.status === 'running') this.set({ status: 'idle' })
   }
 
@@ -410,8 +412,15 @@ export class AgentService {
     await this.settling
     const turn = this.checkpoint
     this.checkpoint = undefined
-    if (turn && this.state.sessionId)
+    if ((turn || more) && this.state.sessionId)
       await (this.settling = Promise.resolve(this.d.checkpoint?.(this.state.sessionId, turn, more)))
+  }
+
+  /** The session ends while only background subagents run: the turn before them is complete, so its files are kept. */
+  private keepCheckpoint(): void {
+    if (this.held && this.checkpoint && this.state.sessionId)
+      void this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
+    this.checkpoint = undefined
   }
 
   /** Nothing runs any more: no turn, no unread steer and no background subagent. */
@@ -639,6 +648,12 @@ export class AgentService {
           return
         }
         const named = this.trackSteers(m)
+        if (m.type === 'result') {
+          // the SDK finds the tag only near the end of the file, and turn-end makes the panel read the list again
+          this.tagged = false
+          await this.tag(q, build, repo)
+          if (q !== this.q) return
+        }
         // the CLI reports a stopped turn as a failed one
         const stopped =
           m.type === 'result' && this.stopping && (m.subtype !== 'success' || m.is_error)
@@ -688,20 +703,8 @@ export class AgentService {
               }
             })
         }
-        const id = this.state.sessionId
-        if (q === this.q && !this.tagged && id && m.type !== 'stream_event') {
-          this.tagged = true
-          // at the start of the first turn: the session list needs the tag, and a crash mid-turn would hide the thread.
-          // lanes get their own tag, so the Agent panel's session list stays the build's main line
-          await (
-            await sdk()
-          )
-            .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
-            .catch((e) => {
-              console.error(`tagSession: ${e}`)
-              if (q === this.q) this.tagged = false // the next message tries again
-            })
-        }
+        // from the start of the first turn: a crash mid-turn would hide the thread
+        if (m.type !== 'stream_event') await this.tag(q, build, repo)
       }
       if (q === this.q) this.ended(null)
     } catch (e) {
@@ -714,6 +717,21 @@ export class AgentService {
     }
   }
 
+  /** The session list needs the tag. Lanes get their own, so the Agent panel's list stays the build's main line. */
+  private async tag(q: Query, build: string, repo: string): Promise<void> {
+    const id = this.state.sessionId
+    if (q !== this.q || this.tagged || !id) return
+    this.tagged = true
+    await (
+      await sdk()
+    )
+      .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
+      .catch((e) => {
+        console.error(`tagSession: ${e}`)
+        if (q === this.q) this.tagged = false // the next message tries again
+      })
+  }
+
   private clearStop(): void {
     clearTimeout(this.stopping)
     this.stopping = undefined
@@ -721,6 +739,7 @@ export class AgentService {
 
   private ended(error: string | null): void {
     this.clearStop()
+    this.keepCheckpoint()
     this.reviewAbort.abort()
     this.q = null
     this.active = null
@@ -736,10 +755,15 @@ export class AgentService {
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
     this.asks.denyAll()
-    this.dropSteers()
+    // the turn that reads these may have begun already: only Claude Code knows which ones it still cancels
+    const waiting = this.held ? [...this.steers] : []
+    if (!waiting.length) this.dropSteers()
     // missing from the SDK's types; without it an unread steer starts a turn of its own after Stop
     const q = this.q as
-      (Query & { interrupt(o: { cancelQueued: boolean }): Promise<unknown> }) | null
+      | (Query & {
+          interrupt(o: { cancelQueued: boolean }): Promise<{ cancelled?: string[] } | undefined>
+        })
+      | null
     if (this.state.status === 'starting') return this.close()
     if (this.state.status === 'running') {
       this.clearStop()
@@ -749,7 +773,8 @@ export class AgentService {
       }, STOP_TIMEOUT_MS).unref()
     }
     try {
-      await q?.interrupt({ cancelQueued: true })
+      const receipt = await q?.interrupt({ cancelQueued: true })
+      if (waiting.length && q === this.q) this.dropSteers(receipt?.cancelled ?? waiting)
     } catch (e) {
       if (q === this.q) throw e // otherwise the session closed meanwhile, which stopped the turn too
     }
@@ -758,6 +783,7 @@ export class AgentService {
   /** Ends the live session (it stays resumable); the next send starts a new one. */
   close(): void {
     this.clearStop()
+    this.keepCheckpoint()
     this.startSeq++
     this.starting?.abort()
     this.starting = null
@@ -1081,9 +1107,16 @@ export class AgentService {
 
   async limits(): Promise<ProviderUsage> {
     return claudeLimits(
-      await this.ask((q) =>
-        q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
-      )
+      await this.ask(async (q) => {
+        // `detached` is missing from the SDK's call; without it a message or Stop waits for this network read
+        const raw = q as Query & {
+          request?(r: object): Promise<{ response: SDKControlGetUsageResponse }>
+        }
+        return raw.request
+          ? (await raw.request({ subtype: 'get_usage', skip_behaviors: true, detached: true }))
+              .response
+          : q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
+      })
     )
   }
 

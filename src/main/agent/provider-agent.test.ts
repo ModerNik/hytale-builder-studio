@@ -16,7 +16,8 @@ vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
 const fake = vi.hoisted(() => ({
   made: [] as {
     state: { status: string; sessionId: string | null; build: string | null }
-    completeTurn?: (turn: string, more?: boolean) => Promise<void>
+    completeTurn?: (turn: string | undefined, more?: boolean) => Promise<void>
+    keepOnClose?: string
   }[],
   steer: vi.fn(async () => undefined),
   fork: vi.fn<(id: string, tag: string, point?: string) => Promise<string>>(
@@ -43,12 +44,13 @@ vi.mock('./agent', () => ({
     constructor(
       private d: {
         emit(ch: string, p: unknown): void
-        checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
+        checkpoint?(session: string, turn: string | undefined, more?: boolean): void | Promise<void>
       }
     ) {
       fake.made.push(this)
     }
-    async completeTurn(turn: string, more = false): Promise<void> {
+    keepOnClose?: string // a complete turn whose subagents still run
+    async completeTurn(turn: string | undefined, more = false): Promise<void> {
       if (this.state.sessionId) await this.d.checkpoint?.(this.state.sessionId, turn, more)
       this.state = { ...this.state, status: more ? 'running' : 'idle' }
       this.d.emit('agent:state', this.state)
@@ -85,6 +87,7 @@ vi.mock('./agent', () => ({
     setMode = vi.fn(async () => undefined)
     configure = vi.fn(async () => undefined)
     close(): void {
+      if (this.keepOnClose) void this.d.checkpoint?.(this.state.sessionId!, this.keepOnClose)
       this.state = {
         provider: 'claude',
         status: 'off',
@@ -412,6 +415,33 @@ it('steers a running turn, starts one when it just ended, and checkpoints a foll
     throw new Error('No turn is running.')
   })
   await expect(steer()).rejects.toThrow('No turn is running.')
+})
+
+it('checkpoints a message a self-started turn left unread, and a complete turn whose chat closes', async () => {
+  const { agent, send } = await pool()
+  mkdirSync(join(root, 'builds', 'tower'), { recursive: true })
+  const file = join(root, 'builds', 'tower', 'build.py')
+  writeFileSync(file, 'v0')
+  await send('t1', S1)
+  const svc = fake.made.find((m) => m.state === agent.state().threads.t1)!
+  writeFileSync(file, 'v1')
+  await svc.completeTurn!('u1')
+
+  // Claude goes on by itself, so nothing was captured; a second request keeps the first capture
+  await svc.completeTurn!(undefined, true)
+  await svc.completeTurn!(undefined, true)
+  writeFileSync(file, 'v2')
+  svc.keepOnClose = 'u2'
+  agent.close('t1')
+
+  const points = [
+    { id: 'u1', text: 'go' },
+    { id: 'u2', text: 'use spruce' }
+  ]
+  fake.rewindPoints.mockResolvedValueOnce(points)
+  await expect(agent.rewindPreview({ provider: 'claude', id: S1 }, 'tower', 'u1')).resolves.toEqual(
+    { files: ['build.py'], unavailable: null }
+  )
 })
 
 it('persists turn checkpoints across ProviderAgent restarts and coordinates rewind aliasing', async () => {

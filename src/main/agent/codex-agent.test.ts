@@ -386,14 +386,17 @@ describe('Codex app-server provider', () => {
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(66, expect.objectContaining({ success: false }))
     )
+  })
 
-    // completing a lane turn preserves its `build#lane` ownership so it never leaks into main Chat
-    // and can be resumed on subsequent variant turns
+  it('keeps a variant session with its lane after a turn, so a follow-up resumes it', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send(t.send)
     t.complete()
+    await expect(t.agent.send({ ...t.send, resume: { provider: 'codex', id: ID } })).resolves.toBe(
+      'turn-1'
+    )
     expect(await t.agent.sessions('tower')).toEqual([])
-    await expect(
-      t.agent.send({ ...t.send, text: 'follow up', resume: { provider: 'codex', id: ID } })
-    ).resolves.toBe('turn-1')
+    expect((await t.agent.sessions('tower#A')).map((s) => s.id)).toEqual([ID])
   })
 
   it('lets go of a fork when the forking agent has no session of its own', async () => {

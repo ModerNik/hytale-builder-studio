@@ -30,7 +30,7 @@ import type {
 } from '@shared/api'
 import { offState } from '@shared/constants'
 import { LANE_TOOLS, STUDIO_TOOLS, type McpDeps } from './mcp'
-import { guard, ruleAllows, suggestRule } from './permissions'
+import { guard, outsideRef, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
@@ -52,7 +52,7 @@ import { toolPath } from '../workspace/paths'
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
 const DISALLOWED = ['mcp__hytale-builder-studio']
 const STOP_TIMEOUT_MS = 10_000
-// allowed without canUseTool; the rest ask there (alwaysAsk still catches an add_ref from outside the workspace)
+// allowed without canUseTool; the rest ask there (alwaysAsk still catches an add_ref from the web or from outside the workspace)
 const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
 const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => !LANE_TOOLS.has(t.name)).map(
   (t) => `mcp__studio__${t.name}`
@@ -830,8 +830,8 @@ export class AgentService {
     this.asks.permit(p)
   }
 
-  /** Guarded calls (git push, deletes outside out/, paths outside the repo) always reach canUseTool, even
-   *  where a settings allow rule would have let them through. */
+  /** Guarded calls (git push, deletes outside out/, paths outside the repo, web images) always reach canUseTool,
+   *  even where a settings allow rule would have let them through. */
   private alwaysAsk: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {}
     const own = this.laneDenies(
@@ -875,11 +875,25 @@ export class AgentService {
     const question = tool === 'AskUserQuestion'
     const interactive = plan || question
     const g = guard(tool, input, s.workspace)
-    // plan and question cards still show in Auto/Accept edits; destructive guards still ask in Accept edits
-    if (!interactive && (this.state.mode === 'auto' || (this.state.mode === 'acceptEdits' && !g)))
-      return allow()
+    // plan and question cards still show in Auto/Accept edits; guarded calls still ask in Accept edits
     if (
       !interactive &&
+      (this.state.mode === 'auto'
+        ? !outsideRef(tool, input, s.workspace)
+        : this.state.mode === 'acceptEdits' && !g)
+    )
+      return allow()
+    const studio = STUDIO_TOOLS.find((t) => `mcp__studio__${t.name}` === tool)
+    if (
+      typeof studio?.requiresApproval === 'function' &&
+      !(await studio.requiresApproval(this.d.tools, input).catch(() => true))
+    )
+      return allow()
+    // the rules belong to this thread's build, and a studio tool can name another one
+    const otherBuild = !!studio && 'build' in input && input.build !== build
+    if (
+      !interactive &&
+      !otherBuild &&
       (s.agentAllow[build] ?? []).some((r) => ruleAllows(r, tool, input, s.workspace))
     )
       return allow()
@@ -894,7 +908,7 @@ export class AgentService {
       reason: opts.decisionReason ?? null,
       guard: g,
       rule:
-        g || opts.suppressAlwaysAllowRule || interactive
+        g || opts.suppressAlwaysAllowRule || interactive || otherBuild
           ? null
           : suggestRule(tool, input, s.workspace),
       agent: opts.agentID ?? null

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { McpDeps } from '../studio-tool'
 import { refTools } from './refs'
@@ -70,13 +71,16 @@ it('refuses wrong arguments, files that are not images and paths out of the work
   await expect(add({ link: 'file:///c:/x' })).rejects.toThrow('not a web link')
   await expect(add({ image: 'fake.png' })).rejects.toThrow('not a png')
   await expect(add({ image: 'linked/a.png' })).rejects.toThrow('through a link')
+  // no spelling guard() takes for a path inside may open one outside
+  await expect(add({ image: pathToFileURL(join(root, 'outside.png')).href })).rejects.toThrow()
+  await expect(add({ image: 'file://nas/share/a.png' })).rejects.toThrow()
   await expect(add({ image: 'http://127.0.0.1:9/a.png' })).rejects.toThrow('local network')
   await expect(add({ build: 'nope', note: 'x' })).rejects.toThrow('no build nope')
   await expect(add({ build: '../..', note: 'x' })).rejects.toThrow('no build')
   expect(await list()).toEqual([])
 })
 
-it('asks before a removal only', () => {
+it('needs approval for a removal; guard() covers the images', () => {
   expect(refTools.filter((t) => t.requiresApproval).map((t) => t.name)).toEqual(['remove_ref'])
   expect(refTools.every((t) => t.mcpName === t.name)).toBe(true)
 })

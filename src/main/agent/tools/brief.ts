@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { setBrief } from '@shared/brief'
+import { getBrief, setBrief } from '@shared/brief'
 import { defineTool, text, type StudioTool } from '../studio-tool'
 
 export const briefTools: StudioTool[] = [
@@ -11,6 +11,8 @@ export const briefTools: StudioTool[] = [
       'and keeps Status and the rest of the file. It does not start a new thread: go on in the current one. ' +
       'brief: markdown, headings only ### or lower.',
     shape: { build: z.string(), brief: z.string() },
+    // the first brief replaces nothing
+    requiresApproval: async (d, { build }) => !!getBrief(await d.build.design.readDesign(build)),
     async run(d, { build, brief }) {
       const body = brief.trim()
       if (!body) throw new Error('the brief is empty')

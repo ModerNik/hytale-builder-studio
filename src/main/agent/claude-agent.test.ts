@@ -25,6 +25,7 @@ const sdk = vi.hoisted(() => ({
   setModel: vi.fn<(model?: string) => Promise<void>>(async () => undefined),
   models: vi.fn(),
   usage: vi.fn(),
+  request: undefined as ReturnType<typeof vi.fn> | undefined, // the SDK's own control request
   close: vi.fn(),
   messages: [] as unknown[], // yielded before the query waits
   prompt: null as AsyncIterable<{ uuid: string }> | null,
@@ -38,7 +39,7 @@ const sdk = vi.hoisted(() => ({
   fork: vi.fn(),
   tag: vi.fn(),
   setPermissionMode: vi.fn(),
-  interrupt: vi.fn(async () => {}),
+  interrupt: vi.fn(async (): Promise<unknown> => undefined),
   wake: (): void => {}, // yields what was added to messages since
   fail: (error: Error): void => {
     throw error
@@ -106,7 +107,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       setModel: sdk.setModel,
       applyFlagSettings: sdk.flags,
       supportedModels: sdk.models,
-      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage,
+      request: sdk.request
     }
   }
 }))
@@ -496,6 +498,49 @@ it('does not send a steer when Stop is pressed while its model is set', async ()
   }
 })
 
+it('lets Claude Code say which steers a Stop still cancels once their turn may have begun', async () => {
+  const t = await steering()
+  const receipt = (...cancelled: string[]): void =>
+    void sdk.interrupt.mockResolvedValueOnce({ still_queued: [], cancelled })
+  try {
+    // Claude starts the next turn while the ended one's files are still being recorded
+    let saved = (): void => {}
+    t.checkpoint.mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)))
+    await t.steer(STEER)
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.feed(lifecycle(STEER, 'started'))
+    receipt()
+    await t.agent.interrupt()
+    expect(t.seen).toEqual([])
+    saved()
+    await t.feed({
+      type: 'result',
+      subtype: 'error_during_execution',
+      usage: {},
+      total_cost_usd: 1
+    })
+    await t.feed(session('idle'))
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'turn', point: STEER }])
+    expect(t.ended.at(-1)).toBe('Stopped')
+    expect(t.agent.state.status).toBe('idle')
+
+    await t.agent.send(turn)
+    await t.steer(STEER2)
+    await t.result()
+    vi.useFakeTimers()
+    receipt(STEER2)
+    await t.agent.interrupt()
+    expect(t.seen.at(-1)).toEqual({ type: 'steer', id: STEER2, state: 'dropped' })
+    expect(t.agent.state.status).toBe('idle')
+    vi.advanceTimersByTime(20_000)
+    expect(t.agent.state.status).toBe('idle') // the Stop is over, so its timeout closes nothing
+  } finally {
+    vi.useRealTimers()
+    t.agent.close()
+  }
+})
+
 it('applies reasoning and speed to the running turn, and another model with the next message', async () => {
   const t = await steering()
   sdk.flags.mockClear()
@@ -598,6 +643,54 @@ it('is idle while only a background command runs and works again when its end wa
     t.agent.close()
   }
 })
+
+it('asks for a checkpoint of a steer that a turn Claude started by itself did not read', async () => {
+  const t = await steering()
+  try {
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.feed(session('idle'))
+    await t.feed(session('running'))
+    await t.feed(INIT)
+    await t.steer(STEER)
+    await t.result()
+    await t.feed(lifecycle(STEER, 'started'))
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    await t.result(STEER)
+    await t.feed(session('idle'))
+    expect(t.checkpoint.mock.calls).toEqual([
+      ['session', t.first, false],
+      ['session', undefined, true],
+      ['session', STEER, false]
+    ])
+  } finally {
+    t.agent.close()
+  }
+})
+
+it.each(['close', 'failure'] as const)(
+  'keeps the checkpoint of an ended turn on %s while only its subagents run',
+  async (end) => {
+    const t = await steering()
+    const stop = async (): Promise<void> => {
+      if (end === 'close') t.agent.close()
+      else sdk.fail(new Error('provider disconnected'))
+      await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
+    }
+    try {
+      await t.feed(session('running'))
+      await t.result(t.first)
+      expect(t.checkpoint).not.toHaveBeenCalled()
+      await stop()
+      expect(t.checkpoint.mock.calls).toEqual([['session', t.first]])
+    } finally {
+      t.agent.close()
+    }
+    const cut = await steering()
+    cut.agent.close()
+    expect(cut.checkpoint).not.toHaveBeenCalled() // cut off mid-turn
+  }
+)
 
 it.each(['close', 'failure'] as const)(
   'knows whether background work is live, and forgets it on %s',
@@ -732,6 +825,23 @@ it('tags a new session before its first turn ends, so a crash cannot hide the th
   }
 })
 
+it('tags the session again before each turn end, which a long transcript needs to stay listed', async () => {
+  const t = await steering()
+  sdk.tag.mockClear()
+  let listed = -1
+  sdk.tag.mockImplementation(async () => void (listed = t.ended.length))
+  try {
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    expect(sdk.tag).not.toHaveBeenCalled()
+    await t.result(t.first)
+    expect(sdk.tag.mock.calls).toEqual([['session', 'tower', { dir: 'workspace' }]])
+    expect([listed, t.ended.length]).toEqual([0, 1])
+  } finally {
+    sdk.tag.mockReset().mockResolvedValue(undefined)
+    t.agent.close()
+  }
+})
+
 it('runs only on the account signed in to Claude Code', async () => {
   const agent = planner()
   const ambient = {
@@ -822,6 +932,19 @@ it('reads plan limits without a session and passes a failure on', async () => {
   await expect(agent.limits()).rejects.toThrow('Claude didn’t answer')
   sdk.usage.mockRejectedValueOnce(new Error('unknown request'))
   await expect(agent.limits()).rejects.toThrow('unknown request')
+
+  // detached, so a message or Stop sent to a live chat meanwhile does not wait for it
+  sdk.request = vi.fn(async () => ({ response: { subscription_type: 'pro', rate_limits: null } }))
+  try {
+    await expect(agent.limits()).resolves.toEqual({ plan: 'Pro', limits: [] })
+    expect(sdk.request).toHaveBeenCalledWith({
+      subtype: 'get_usage',
+      skip_behaviors: true,
+      detached: true
+    })
+  } finally {
+    sdk.request = undefined
+  }
 })
 
 it('asks Claude Code for its models without a session, and falls back when it cannot', async () => {

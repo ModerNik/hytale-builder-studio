@@ -664,6 +664,20 @@ describe('Codex app-server provider', () => {
     })
   })
 
+  it('ends quick speed picks on the last one', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await Promise.all([
+      t.agent.configure(null, null, 'priority'),
+      t.agent.configure(null, null, null) // picked before Codex answered the first one
+    ])
+    expect(t.callsFor('thread/settings/update').map((p) => p.serviceTier)).toEqual([
+      'priority',
+      'default'
+    ])
+    expect(t.agent.state.speed).toBeNull()
+  })
+
   it('reads plan limits per window, and none for Ollama', async () => {
     const plan = {
       limitId: 'codex',

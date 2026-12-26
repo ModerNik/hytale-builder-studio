@@ -107,6 +107,7 @@ export class CodexAgent {
   private disabled = new Set<string>() // MCP servers switched off for this thread (mcpToggle)
   private edits = new Map<string, string[]>() // fileChange item id -> its paths, for laneGuard
   private tier: string | null = null // the live Codex thread's sticky service tier
+  private applying: Promise<void> = Promise.resolve()
   private threadPlanMode = false // true while the live Codex thread may be in sticky plan collaboration mode
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
@@ -557,22 +558,26 @@ export class CodexAgent {
     if (this.state.status === 'running') return this.applySpeed(speed)
     if (this.state.status !== 'starting') this.set({ model, effort, speed })
   }
-  private async applySpeed(speed: string | null): Promise<void> {
+  /** One at a time, so quick picks end on the last one. */
+  private applySpeed(speed: string | null): Promise<void> {
     const { rpc, epoch } = this
-    if (!rpc || speed === this.tier) return
-    try {
-      await rpc.request('thread/settings/update', {
-        threadId: this.state.sessionId,
-        serviceTier: speed ?? 'default'
-      })
-    } catch (e) {
-      // the next turn sends the speed again
-      console.error(`thread/settings/update: ${e}`)
-      return
+    const run = async (): Promise<void> => {
+      if (!rpc || epoch !== this.epoch || speed === this.tier) return
+      try {
+        await rpc.request('thread/settings/update', {
+          threadId: this.state.sessionId,
+          serviceTier: speed ?? 'default'
+        })
+      } catch (e) {
+        // the next turn sends the speed again
+        console.error(`thread/settings/update: ${e}`)
+        return
+      }
+      if (epoch !== this.epoch) return
+      this.tier = speed
+      this.set({ speed })
     }
-    if (epoch !== this.epoch) return
-    this.tier = speed
-    this.set({ speed })
+    return (this.applying = this.applying.then(run))
   }
   /** Takes effect with the next turn's collaboration mode. */
   async setMode(mode: AgentMode): Promise<void> {

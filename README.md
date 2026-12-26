@@ -146,13 +146,13 @@ npm run dev
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
 | `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/hy-renderer/`)          |
 
-To test against a clean profile without touching your own app settings, run with a throwaway user-data folder under `out/` and delete it afterwards:
+To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\hytale-builder-studio\settings.json` and `.env*` overrides so engine and Hytale paths work immediately. **It opens your real workspace too:** set `BS_WORKSPACE` to a separate copy, and the export folders such as `BS_PREFABS`, before you change or export builds:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-To avoid re-entering workspace, runtime, Hytale, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 

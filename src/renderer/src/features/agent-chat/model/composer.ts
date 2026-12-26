@@ -45,8 +45,8 @@ export const useAgentCommands = (provider: Provider, id: string, live: boolean) 
     queryFn: () => studio.agent.commands(provider, live ? id : null)
   })
 
-export const attachFile = async (build: string, name: string, f: File): Promise<string> =>
-  studio.agent.attach(build, name, new Uint8Array(await f.arrayBuffer()))
+export const attachFile = (build: string, name: string, f: File): Promise<string> =>
+  studio.agent.attach(build, name, f)
 
 export const configureModel = (id: string, { model, effort, speed }: ModelPick): void =>
   void studio.agent

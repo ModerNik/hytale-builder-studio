@@ -323,7 +323,7 @@ export class CodexAgent {
       throw new Error('The agent is still working. Stop it before sending another turn.')
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('Select a workspace in Settings first.')
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(s.workspace, a.attachments ?? [])
     for (const f of files) toolPath(s.workspace, f)
     const imagePaths = images.map((p) => toolPath(s.workspace, p))
     // lanes keep their sessions under <build>#<lane>, apart from the Agent panel's list
@@ -442,7 +442,7 @@ export class CodexAgent {
     const { rpc, turn } = this
     if (!rpc || !turn || this.abort.signal.aborted) throw new Error('No turn is running.')
     const { workspace } = this.d.settings()
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(workspace, a.attachments ?? [])
     for (const f of files) toolPath(workspace, f)
     const imagePaths = images.map((p) => toolPath(workspace, p))
     const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))

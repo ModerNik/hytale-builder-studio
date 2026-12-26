@@ -490,7 +490,7 @@ export function StudioRail({
                 label="Saturation"
                 value={settings.saturation}
                 display={`${settings.saturation >= 0 ? '+' : ''}${Math.round(settings.saturation * 100)}%`}
-                min={-0.6}
+                min={-1}
                 max={0.6}
                 step={0.02}
                 onChange={(saturation) => onPatch({ saturation }, true)}
@@ -522,14 +522,12 @@ export function StudioRail({
               />
             </CollapsibleContent>
           </Collapsible>
-
-          <div className="pt-1">
-            <Button size="sm" variant="ghost" className="w-full" onClick={onReset}>
-              <RotateCcw aria-hidden="true" />
-              Reset look to defaults
-            </Button>
-          </div>
         </div>
+
+        <Button size="sm" variant="ghost" className="w-full shrink-0" onClick={onReset}>
+          <RotateCcw aria-hidden="true" />
+          Reset look to defaults
+        </Button>
       </TabsContent>
 
       <TabsContent

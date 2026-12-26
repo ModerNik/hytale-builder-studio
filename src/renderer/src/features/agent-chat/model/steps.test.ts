@@ -94,6 +94,23 @@ describe('steps', () => {
     expect(toolStatus(open, true)).toBe('running')
     expect(toolStatus(open, false)).toBe('stopped')
   })
+  it.each(['ask_questions', 'mcp__studio__ask_questions', 'request_user_input'])(
+    'keeps multiline answers and skips in %s history',
+    (name) => {
+      const result = JSON.stringify({
+        answers: [
+          { question: 'Design?', answer: ['A', 'B'] },
+          { question: 'Reference?', answer: ['"Lava"\nexample'] },
+          { question: 'Mode?', answer: [] }
+        ]
+      })
+      expect(questionAnswers(tool(name, {}, { result }))).toEqual([
+        { question: 'Design?', answer: 'A, B' },
+        { question: 'Reference?', answer: '"Lava"\nexample' },
+        { question: 'Mode?', answer: null }
+      ])
+    }
+  )
   it('reads answers and pictures back from results', () => {
     const asked = tool(
       'AskUserQuestion',

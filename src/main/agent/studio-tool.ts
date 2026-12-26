@@ -1,6 +1,7 @@
 // What a studio tool is; the tools themselves are listed in mcp.ts.
 import type { z } from 'zod'
 import type {
+  AgentQuestion,
   AgentState,
   BridgeMethod,
   BridgeMethods,
@@ -15,6 +16,7 @@ import type { WorldWorkerPool } from '../world/world-worker-pool'
 import type { VariantService } from './variants'
 
 export interface McpDeps {
+  questions?(questions: AgentQuestion[], signal?: AbortSignal): Promise<Record<string, string[]>>
   show(path: string, build: string): void | Promise<void>
   sheet(paths: string[], build: string): void | Promise<void> // throws if a file is missing
   status(): unknown

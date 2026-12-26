@@ -1,5 +1,5 @@
 import { isBuildRun, type Item } from './transcript'
-import { shownRenders } from './steps'
+import { shownRenders, toolKind } from './steps'
 
 export const VIRTUALIZE_THRESHOLD = 24
 export const DEFAULT_VIEWPORT_HEIGHT = 640
@@ -121,8 +121,8 @@ function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean 
 function isFilteredOpenAsk(item: Item, openAskIds: ReadonlySet<string>): boolean {
   return (
     item.kind === 'tool' &&
-    (item.name === 'ExitPlanMode' || item.name === 'AskUserQuestion') &&
-    openAskIds.has(item.id)
+    ((item.name === 'ExitPlanMode' && openAskIds.has(item.id)) ||
+      (toolKind(item.name) === 'question' && item.result === undefined))
   )
 }
 

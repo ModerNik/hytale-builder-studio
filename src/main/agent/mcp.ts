@@ -13,10 +13,13 @@ import { parseBuildSheetPath, parseBuildVersionPath } from '../workspace/project
 import { defineTool, text, type McpDeps, type StudioTool } from './studio-tool'
 import { briefTools } from './tools/brief'
 import { locationTools } from './tools/location'
+import { questionTools } from './tools/questions'
 import { refTools } from './tools/refs'
 import { variantTools } from './tools/variants'
 
 export type { McpDeps } from './studio-tool'
+
+export const LANE_TOOLS = new Set(['status', 'ask_questions'])
 
 function allowedHosts(port: number): Set<string> {
   return new Set([`127.0.0.1:${port}`, `localhost:${port}`])
@@ -24,6 +27,7 @@ function allowedHosts(port: number): Set<string> {
 
 /** Every studio tool, for all three hosts: the companion MCP server, Claude's in-process server and Codex's dynamic tools. */
 export const STUDIO_TOOLS: readonly StudioTool[] = [
+  ...questionTools,
   defineTool({
     name: 'show_in_viewer',
     mcpName: 'show',
@@ -159,7 +163,7 @@ function tools(
     async () => text(guide())
   )
   for (const t of STUDIO_TOOLS) {
-    if (!t.mcpName) continue
+    if (!t.mcpName || (t.name === 'ask_questions' && !d.questions)) continue
     // always a schema, even an empty one: without it the SDK leaves out the args parameter
     const config = { description: t.description, inputSchema: t.shape }
     s.registerTool(t.mcpName, config, async (args, extra) => {
@@ -191,6 +195,21 @@ function tools(
   return s
 }
 
+// Only an embedded ACP client has a chat to receive its questions. Other MCP clients
+// (including other sessions on the same build) must not be routed to that chat.
+const questionSessions = new Map<string, NonNullable<McpDeps['questions']>>()
+const sessionHeader = 'x-studio-chat'
+export function bindChat(
+  key: string,
+  ask: NonNullable<McpDeps['questions']>
+): { name: string; value: string } {
+  questionSessions.set(key, ask)
+  return { name: sessionHeader, value: key }
+}
+export function unbindChat(key: string): void {
+  questionSessions.delete(key)
+}
+
 export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Server {
   const http = createServer((req, res) => {
     const addr = http.address()
@@ -207,7 +226,9 @@ export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Serv
     loadSdk()
       .then(([{ McpServer }, { StreamableHTTPServerTransport }]) => {
         const ac = new AbortController()
-        const server = tools(McpServer, d, guide, ac.signal)
+        const key = req.headers[sessionHeader]
+        const questions = typeof key === 'string' ? questionSessions.get(key) : undefined
+        const server = tools(McpServer, questions ? { ...d, questions } : d, guide, ac.signal)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
           if (!res.writableEnded) ac.abort()

@@ -4,6 +4,7 @@ import {
   PermissionCard,
   PlanCard,
   QuestionCard,
+  QuestionSummary,
   type PermitDecision
 } from '@/features/agent-chat/ui/Cards'
 import {
@@ -20,6 +21,7 @@ import { ThreadStarters } from '@/features/agent-chat/ui/ThreadStarters'
 import { JobCard, SubagentRow, ToolCallRow, ToolResult } from '@/features/agent-chat/ui/ToolCallRow'
 import { Transcript } from '@/features/agent-chat/ui/Transcript'
 import { DiffView } from '@/shared/ui/code/DiffView'
+import { Button } from '@/shared/ui/primitives/button'
 import type { AgentQuestion, PermissionAsk, ToolOutputChunk, ToolOutputRef } from '@shared/api'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import hero from '../../../../../../.github/assets/hero.png?url'
@@ -59,6 +61,8 @@ const QUIZ: AgentQuestion[] = [
     id: 'palette',
     header: 'Palette',
     question: 'Which stone palette should the watchtower walls use?',
+    context: 'Dark walls will make the lanterns stand out from the river.',
+    recommended: 'Weathered Basalt',
     multiSelect: false,
     allowOther: true,
     options: [
@@ -85,6 +89,15 @@ const QUIZ: AgentQuestion[] = [
       { label: 'Banner pennants', description: 'Hanging wool flags on the upper windows' },
       { label: 'Torch sconces', description: 'Iron wall brackets with warm lanterns' }
     ]
+  },
+  {
+    id: 'reference',
+    header: 'Reference',
+    question: 'Do you have a reference for the roof?',
+    context: 'Paste a link or describe the silhouette.',
+    multiSelect: false,
+    allowOther: true,
+    options: []
   }
 ]
 
@@ -243,7 +256,7 @@ export default function AgentTranscript(): ReactElement {
   const [openSteps, setOpenSteps] = useState({ live: false, done: true, fold: true })
   const [decided, setDecided] = useState<PermitDecision | null>(null)
   const [plan, setPlan] = useState<string>('open')
-  const [quizResult, setQuizResult] = useState<string | null>(null)
+  const [quizResult, setQuizResult] = useState<Record<string, string[]> | null>(null)
   const [msgText, setMsgText] = useState(
     'Make the keep taller and give it a darker roof. The gatehouse stays as it is.'
   )
@@ -650,25 +663,27 @@ export default function AgentTranscript(): ReactElement {
               <PlanCard plan={PLAN_V1} revision={1} />
             </div>
           </Cell>
-          <Cell
-            label={
-              quizResult
-                ? `QuestionCard: ${quizResult} (demo)`
-                : 'QuestionCard: multi-step quiz with previews and Other'
-            }
-          >
+          <Cell label="QuestionCard with choices, previews and free text">
             <Narrow width={23.25}>
-              <QuestionCard
-                questions={QUIZ}
-                onSubmit={(answers) =>
-                  setQuizResult(
-                    Object.entries(answers)
-                      .map(([k, v]) => `${k}=${v.join(', ')}`)
-                      .join(' · ')
-                  )
-                }
-                onSkip={() => setQuizResult('skipped')}
-              />
+              {quizResult ? (
+                <div className="flex flex-col gap-2">
+                  <QuestionSummary
+                    answers={QUIZ.map((q) => ({
+                      question: q.question,
+                      answer: quizResult[q.id]?.join(', ') ?? null
+                    }))}
+                  />
+                  <Button size="sm" variant="ghost" onClick={() => setQuizResult(null)}>
+                    Replay quiz
+                  </Button>
+                </div>
+              ) : (
+                <QuestionCard
+                  questions={QUIZ}
+                  onSubmit={setQuizResult}
+                  onSkip={() => setQuizResult({})}
+                />
+              )}
             </Narrow>
           </Cell>
           <Cell label={decided ? `Bash ask: ${decided} (demo)` : 'Bash, with an Always rule'}>

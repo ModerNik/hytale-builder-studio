@@ -28,7 +28,7 @@ const KINDS: [RegExp, StepKind][] = [
   [/^(WebFetch|WebSearch|webSearch)$/, 'web'],
   [/^TodoWrite$/, 'todo'],
   [/^ExitPlanMode$/, 'plan'],
-  [/^(AskUserQuestion|request_user_input)$/, 'question'],
+  [/^(AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/, 'question'],
   [/^(Agent|Task|collabAgentToolCall)$/, 'agent'],
   [/^mcp__/, 'mcp']
 ]
@@ -239,11 +239,26 @@ export const lineCounts = ({ name, input }: ToolCall): { added: number; removed:
   removed: name === 'Edit' ? lines(input.old_string) : 0
 })
 
-/**
- * Each asked question with what the user answered, read back from the tool's `"question"="answer"` result.
- * shortcut: an answer that contains a quote mark is cut there, needs answers kept as data to do better.
- */
 export function questionAnswers(t: Tool): { question: string; answer: string | null }[] {
+  if (t.name !== 'AskUserQuestion') {
+    try {
+      const { answers } = JSON.parse(t.result ?? '')
+      if (!Array.isArray(answers)) return []
+      return answers.flatMap((a) =>
+        typeof a?.question === 'string' && Array.isArray(a.answer)
+          ? [
+              {
+                question: a.question,
+                answer: a.answer.filter((v: unknown) => typeof v === 'string').join(', ') || null
+              }
+            ]
+          : []
+      )
+    } catch {
+      return []
+    }
+  }
+  // Claude's native tool writes a list of "question"="answer" pairs in prose.
   const asked = Array.isArray(t.input.questions) ? t.input.questions : []
   return asked.flatMap((q) => {
     if (typeof q?.question !== 'string') return []

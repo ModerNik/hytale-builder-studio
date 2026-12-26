@@ -1,12 +1,12 @@
-// Step-by-step interactive quiz card for model questions (Claude AskUserQuestion & Codex request_user_input).
 import { useId, useState, type ReactElement } from 'react'
-import { Check, MessageCircleQuestion } from 'lucide-react'
+import { Check, ChevronRight, MessageCircleQuestion, Send } from 'lucide-react'
 import type { AgentQuestion } from '@shared/api'
 import { cn } from '@/shared/lib/utils'
-import { Badge } from '@/shared/ui/primitives/badge'
+import { Tip } from '@/shared/ui/common/Tip'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { Input } from '@/shared/ui/primitives/input'
+import { Textarea } from '@/shared/ui/primitives/textarea'
 import { Prose } from '@/shared/ui/code/Prose'
 
 export interface QuestionCardProps {
@@ -19,6 +19,44 @@ export interface QuestionCardProps {
   className?: string
 }
 
+const card =
+  'min-w-0 rounded-2xl border border-primary-subtle-border bg-surface-raised p-4 wrap-anywhere'
+const heading = 'flex items-center gap-2 text-sm font-semibold text-primary-text'
+const counter = 'ml-auto text-xs font-medium text-fg-secondary tabular-nums'
+
+export function QuestionSummary({
+  answers
+}: {
+  answers: { question: string; answer: string | null }[]
+}): ReactElement {
+  const count = answers.filter((a) => a.answer).length
+  return (
+    <section className={card}>
+      <h3 className={heading}>
+        <Check aria-hidden className="size-4" />
+        {count ? 'Answers sent' : 'Questions skipped'}
+        <span className={counter}>
+          {count} of {answers.length} answered
+        </span>
+      </h3>
+      <dl className="mt-2 divide-y divide-border-default">
+        {answers.map(({ question, answer }, i) => (
+          <div key={i} className="py-2 last:pb-0">
+            <dt className="text-sm text-fg-secondary">{question}</dt>
+            <dd className="font-medium whitespace-pre-wrap text-fg">{answer ?? 'Skipped'}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+type Draft = { picked: string[]; custom: string }
+const empty: Draft = { picked: [], custom: '' }
+function values({ picked, custom }: Draft = empty): string[] {
+  return custom.trim() ? [...picked, custom.trim()] : picked
+}
+
 export function QuestionCard({
   questions,
   onSubmit,
@@ -27,291 +65,211 @@ export function QuestionCard({
 }: QuestionCardProps): ReactElement | null {
   const titleId = useId()
   const [step, setStep] = useState(0)
-  const [selected, setSelected] = useState<Record<string, string[]>>({})
-  const [other, setOther] = useState<Record<string, string>>({})
-  const [hoveredPreview, setHoveredPreview] = useState<string | null>(null)
-
-  if (!questions.length) return null
-  const current = questions[Math.min(step, questions.length - 1)]
-  const multiStep = questions.length > 1
-
-  const answersFor = (
-    q: AgentQuestion,
-    sel: Record<string, string[]> = selected,
-    oth: Record<string, string> = other
-  ): string[] => {
-    const picked = sel[q.id] ?? []
-    const custom = (oth[q.id] ?? '').trim()
-    return custom ? [...picked, custom] : picked
-  }
-
-  const totalAnswered = questions.filter((q) => answersFor(q).length > 0).length
-  const picked = selected[current.id] ?? []
-  const customValue = other[current.id] ?? ''
-  const hasPreviews = current.options.some((o) => !!o.preview)
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({})
+  const [preview, setPreview] = useState<string>()
+  const current = questions[step]
+  if (!current) return null
+  const { picked, custom } = drafts[step] ?? empty
+  const last = step === questions.length - 1
+  const earlier = questions.some((_, i) => i < step && values(drafts[i]).length)
   const activePreview =
-    hoveredPreview ??
-    current.options.find((o) => picked.includes(o.label) && o.preview)?.preview ??
-    null
-
-  const advance = (
-    nextSelected: Record<string, string[]>,
-    nextOther: Record<string, string>
-  ): void => {
-    if (!multiStep) return
-    const nextUnanswered = questions.findIndex(
-      (q, i) => i > step && answersFor(q, nextSelected, nextOther).length === 0
-    )
-    if (nextUnanswered >= 0) setStep(nextUnanswered)
-    else if (step < questions.length - 1) setStep(step + 1)
+    preview ?? current.options.find((o) => picked.includes(o.label) && o.preview)?.preview
+  const update = (draft: Draft): void => setDrafts({ ...drafts, [step]: draft })
+  const go = (i: number): void => {
+    setPreview(undefined)
+    setStep(i)
   }
-
-  const pickSingle = (label: string): void => {
-    const nextSelected = { ...selected, [current.id]: [label] }
-    const nextOther = { ...other, [current.id]: '' }
-    setSelected(nextSelected)
-    setOther(nextOther)
-    setHoveredPreview(null)
-    // Pause auto-advance when options carry previews so the reader can inspect them before moving on.
-    if (!hasPreviews) advance(nextSelected, nextOther)
+  const advance = (skip: boolean): void => {
+    if (!last) {
+      if (skip) update(empty)
+      go(step + 1)
+      return
+    }
+    const answers = new Map<string, string[]>()
+    const annotations = new Map<string, { preview: string }>()
+    questions.forEach((q, i) => {
+      const vals = values(drafts[i])
+      if ((skip && i === step) || !vals.length) return
+      answers.set(q.id, vals)
+      const selectedPreview = q.options.find((o) => vals.includes(o.label) && o.preview)?.preview
+      if (selectedPreview) annotations.set(q.id, { preview: selectedPreview })
+    })
+    if (!answers.size) onSkip()
+    else
+      onSubmit(
+        Object.fromEntries(answers),
+        annotations.size ? Object.fromEntries(annotations) : undefined
+      )
   }
-
-  const toggleMulti = (label: string): void => {
-    const exists = picked.includes(label)
-    const next = exists ? picked.filter((x) => x !== label) : [...picked, label]
-    setSelected({ ...selected, [current.id]: next })
-  }
-
-  const setCustom = (value: string): void => {
-    setOther({ ...other, [current.id]: value })
-    if (!current.multiSelect && value.trim()) {
-      setSelected({ ...selected, [current.id]: [] })
+  const field = {
+    value: custom,
+    'aria-label': current.options.length ? 'Custom answer' : current.question,
+    placeholder: current.options.length ? 'Or type your own answer…' : 'Type your answer…',
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = e.target.value
+      update({ picked: current.multiSelect || !value.trim() ? picked : [], custom: value })
     }
   }
-
-  const submit = (): void => {
-    const answers: Record<string, string[]> = {}
-    const annotations: Record<string, { preview?: string }> = {}
-    for (const q of questions) {
-      const vals = answersFor(q)
-      if (!vals.length) continue
-      answers[q.id] = vals
-      const preview = q.options.find((o) => vals.includes(o.label) && o.preview)?.preview
-      if (preview) annotations[q.id] = { preview }
-    }
-    onSubmit(answers, Object.keys(annotations).length ? annotations : undefined)
-  }
-
-  const isLast = step >= questions.length - 1
 
   return (
-    <section
-      aria-labelledby={titleId}
-      className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-2xl border border-primary-subtle-border bg-surface-raised p-2',
-        className
-      )}
-    >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <MessageCircleQuestion aria-hidden className="size-4 shrink-0 text-primary-text" />
-          {multiStep ? (
-            <div role="tablist" aria-label="Questions" className="flex min-w-0 flex-wrap gap-1">
-              {questions.map((q, i) => {
-                const done = answersFor(q).length > 0
-                const active = i === step
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setStep(i)
-                      setHoveredPreview(null)
-                    }}
-                    className={cn(
-                      'focus-ring inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-[color,background-color,border-color] duration-fast ease-standard',
-                      active
-                        ? 'border-primary-subtle-border bg-primary-subtle text-primary-text'
-                        : 'border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg'
-                    )}
-                  >
-                    {done && <Check aria-hidden className="size-3 shrink-0" />}
-                    <span className="truncate">{q.header || `Q${i + 1}`}</span>
-                    {done && <span className="sr-only">answered</span>}
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <Badge variant="accent">{current.header || 'Question'}</Badge>
-          )}
-        </div>
-        {multiStep && (
-          <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-            {step + 1}/{questions.length}
+    <section aria-labelledby={titleId} className={cn(card, className)}>
+      <div className={heading}>
+        <MessageCircleQuestion aria-hidden className="size-4.5" />
+        Questions for you
+        {questions.length > 1 && (
+          <span className={counter}>
+            {step + 1} of {questions.length}
           </span>
         )}
       </div>
-
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 id={titleId} className="text-base font-medium wrap-anywhere text-fg">
-          {current.question}
-        </h3>
-        {current.multiSelect && (
-          <p className="text-xs text-fg-secondary">Select one or more options.</p>
-        )}
-      </div>
-
-      {current.options.length > 0 && (
-        <div
-          role={current.multiSelect ? 'group' : 'radiogroup'}
-          aria-labelledby={titleId}
-          className="flex min-w-0 flex-col gap-1.5"
-        >
-          {current.options.map((opt) => {
-            const isPicked = picked.includes(opt.label)
-            if (current.multiSelect) {
-              return (
-                <label
-                  key={opt.label}
-                  onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                  onMouseLeave={() => setHoveredPreview(null)}
-                  className={cn(
-                    'flex min-h-(--density-row) min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 transition-[border-color,background-color] duration-fast ease-standard',
-                    isPicked
-                      ? 'border-primary-solid bg-primary-subtle'
-                      : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                  )}
-                >
-                  <Checkbox
-                    checked={isPicked}
-                    onCheckedChange={() => toggleMulti(opt.label)}
-                    className="mt-0.5"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                    {opt.description && (
-                      <span className="text-sm wrap-anywhere text-fg-secondary">
-                        {opt.description}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )
-            }
+      {questions.length > 1 && (
+        <nav aria-label="Questions" className="flex gap-1">
+          {questions.map((q, i) => {
+            const answered = values(drafts[i]).length > 0
             return (
-              <button
-                key={opt.label}
-                type="button"
-                role="radio"
-                aria-checked={isPicked}
-                onClick={() => pickSingle(opt.label)}
-                onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                onMouseLeave={() => setHoveredPreview(null)}
-                onFocus={() => opt.preview && setHoveredPreview(opt.preview)}
-                className={cn(
-                  'focus-ring flex min-h-(--density-row) w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 text-left transition-[border-color,background-color] duration-fast ease-standard',
-                  isPicked
-                    ? 'border-primary-solid bg-primary-subtle'
-                    : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface-sunken',
-                    isPicked ? 'border-primary-solid' : 'border-border-strong'
-                  )}
+              <Tip key={i} label={q.question}>
+                <button
+                  type="button"
+                  aria-current={i === step ? 'step' : undefined}
+                  aria-label={`Question ${i + 1}, ${q.header || q.question}, ${answered ? 'answered' : 'unanswered'}`}
+                  onClick={() => go(i)}
+                  className="focus-ring group flex h-(--density-control-sm) flex-1 cursor-pointer items-center rounded-md"
                 >
-                  {isPicked && <span className="size-2 rounded-full bg-primary-solid" />}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                  {opt.description && (
-                    <span className="text-sm wrap-anywhere text-fg-secondary">
-                      {opt.description}
-                    </span>
-                  )}
-                </span>
-              </button>
+                  <span
+                    className={cn(
+                      'h-1 w-full rounded-full group-hover:bg-primary-text',
+                      i === step
+                        ? 'bg-primary-solid'
+                        : answered
+                          ? 'bg-primary-subtle-border'
+                          : 'bg-surface-active'
+                    )}
+                  />
+                </button>
+              </Tip>
             )
           })}
-        </div>
+        </nav>
       )}
-
-      {activePreview && (
-        <div className="max-h-40 overflow-auto rounded-md border border-border-subtle bg-surface-sunken p-2">
-          <Prose variant="chat">{activePreview}</Prose>
-        </div>
-      )}
-
-      {(current.allowOther || current.options.length === 0) && (
-        <Input
-          type={current.secret ? 'password' : 'text'}
-          value={customValue}
-          onChange={(e) => setCustom(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-            e.preventDefault()
-            if (!isLast) {
-              setStep(step + 1)
-              setHoveredPreview(null)
-            } else if (totalAnswered > 0) {
-              submit()
-            }
-          }}
-          aria-label={
-            current.options.length === 0
-              ? `Answer for ${current.header || current.question}`
-              : `Other answer for ${current.header || current.question}`
-          }
-          placeholder={
-            current.options.length === 0 ? 'Type your answer…' : 'Other (type a custom answer)…'
-          }
-        />
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2">
-        {multiStep && step > 0 && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-(--density-control-sm)"
-            onClick={() => {
-              setStep(step - 1)
-              setHoveredPreview(null)
-            }}
-          >
-            Back
-          </Button>
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className={questions.length === 1 ? 'mt-3' : undefined}
+      >
+        <h3 id={titleId} className="text-base leading-snug font-semibold text-fg">
+          {current.question}
+        </h3>
+        {current.context && <p className="mt-1 text-sm text-fg-secondary">{current.context}</p>}
+        {current.multiSelect && (
+          <p className="mt-1 text-sm text-fg-secondary">Select one or more options.</p>
         )}
-        <Button size="sm" variant="ghost" className="h-(--density-control-sm)" onClick={onSkip}>
-          Skip
-        </Button>
-        <span className="flex-1" />
-        {!isLast ? (
-          <Button
-            size="sm"
-            className="h-(--density-control-sm)"
-            onClick={() => {
-              setStep(step + 1)
-              setHoveredPreview(null)
-            }}
-          >
-            Next
-          </Button>
+      </div>
+      <div key={step} role="group" aria-labelledby={titleId} className="mt-3 flex flex-col gap-1.5">
+        {current.options.map((opt) => {
+          const checked = picked.includes(opt.label)
+          return (
+            <label
+              key={opt.label}
+              onMouseEnter={() => setPreview(opt.preview)}
+              onMouseLeave={() => setPreview(undefined)}
+              onFocus={() => setPreview(opt.preview)}
+              onBlur={() => setPreview(undefined)}
+              className={cn(
+                'flex min-h-(--density-row) cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 has-focus-visible:outline-2 has-focus-visible:outline-primary-solid',
+                checked
+                  ? 'border-primary-solid bg-primary-subtle'
+                  : 'border-border-default bg-surface-panel can-hover:bg-surface-hover'
+              )}
+            >
+              {current.multiSelect ? (
+                <Checkbox
+                  className="mt-0.5"
+                  checked={checked}
+                  onCheckedChange={(value) =>
+                    update({
+                      picked: value
+                        ? [...picked, opt.label]
+                        : picked.filter((label) => label !== opt.label),
+                      custom
+                    })
+                  }
+                />
+              ) : (
+                <input
+                  type="radio"
+                  name={titleId}
+                  checked={checked}
+                  onChange={() => update({ picked: [opt.label], custom: '' })}
+                  className="mt-1 size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-border-strong bg-surface-sunken checked:border-primary-solid checked:bg-primary-solid checked:p-0.75 checked:bg-clip-content"
+                />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center justify-between gap-x-2 font-medium text-fg">
+                  {opt.label}
+                  {current.recommended === opt.label && (
+                    <span className="text-xs text-primary-text">Recommended</span>
+                  )}
+                </span>
+                {opt.description && (
+                  <span className="block text-sm text-fg-secondary">{opt.description}</span>
+                )}
+              </span>
+            </label>
+          )
+        })}
+        {activePreview && (
+          <div className="max-h-40 overflow-auto rounded-md border border-border-subtle bg-surface-sunken p-2">
+            <Prose variant="chat">{activePreview}</Prose>
+          </div>
+        )}
+        {!current.options.length && !current.secret ? (
+          <Textarea {...field} rows={3} />
         ) : (
+          (current.allowOther || !current.options.length) && (
+            <Input
+              {...field}
+              type={current.secret ? 'password' : 'text'}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  !e.nativeEvent.isComposing &&
+                  values(drafts[step]).length
+                ) {
+                  e.preventDefault()
+                  advance(false)
+                }
+              }}
+            />
+          )
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border-default pt-3">
+        <Button size="sm" variant="ghost" className="px-1 text-sm" onClick={() => advance(true)}>
+          {last && earlier ? 'Skip & send' : 'Skip question'}
+        </Button>
+        <div className="ml-auto flex items-center gap-1">
+          {step > 0 && (
+            <Button size="sm" variant="ghost" className="px-2 text-sm" onClick={() => go(step - 1)}>
+              Back
+            </Button>
+          )}
           <Button
             size="sm"
-            className="h-(--density-control-sm)"
-            disabled={totalAnswered === 0}
-            onClick={submit}
+            className="text-sm"
+            disabled={!values(drafts[step]).length}
+            onClick={() => advance(false)}
           >
-            {multiStep ? `Submit (${totalAnswered}/${questions.length})` : 'Submit'}
+            {last ? (
+              <>
+                Send answers <Send aria-hidden />
+              </>
+            ) : (
+              <>
+                Next <ChevronRight aria-hidden />
+              </>
+            )}
           </Button>
-        )}
+        </div>
       </div>
     </section>
   )

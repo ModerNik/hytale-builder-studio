@@ -1217,6 +1217,8 @@ export interface AgentQuestion {
   id: string // Claude: question text; Codex: question.id
   header: string
   question: string
+  context?: string
+  recommended?: string
   options: QuestionOption[] // empty => free-text question
   multiSelect: boolean
   allowOther: boolean

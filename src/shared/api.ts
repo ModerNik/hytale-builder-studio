@@ -1283,6 +1283,10 @@ export interface AgentSession {
   modified: number
 }
 
+/** The id a streamed text or thought keeps until its final version (`replaceLive`) takes its place. */
+export const liveId = (m: { parent: string | null; thought?: boolean }): string =>
+  `live:${m.parent ?? ''}${m.thought ? ':thought' : ''}`
+
 /** Provider-independent events. Native SDK/protocol payloads stay in main. */
 export type AgentMsg =
   | { type: 'user'; id: string; text: string; point?: string; timestamp?: number; steer?: boolean }
@@ -1296,6 +1300,7 @@ export type AgentMsg =
       delta?: boolean
       replaceLive?: boolean
       plan?: boolean // a Codex plan-mode proposal
+      thought?: boolean // the model's reasoning, not a reply
       timestamp?: number
     }
   | {
@@ -1304,6 +1309,7 @@ export type AgentMsg =
       name: string
       input: Record<string, unknown>
       parent: string | null
+      timestamp?: number
     }
   | {
       type: 'tool-result'
@@ -1313,7 +1319,7 @@ export type AgentMsg =
       events?: McbEvent[]
       output?: ToolOutputRef
     }
-  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
+  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean; timestamp?: number }
   | { type: 'suggestion'; id: string; text: string | null }
 
 /** What each empty settings path field resolves to on this machine; null when nothing is found. */

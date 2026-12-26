@@ -602,7 +602,10 @@ export class AgentService {
           title: a.resume ? undefined : a.title,
           model: a.model ?? undefined,
           effort: a.effort ?? undefined,
-          settings: { fastMode: a.speed === 'fast' }, // over the user's own setting: the picker shows the speed
+          settings: {
+            fastMode: a.speed === 'fast', // over the user's own setting: the picker shows the speed
+            showThinkingSummaries: true // without it the thoughts arrive empty
+          },
           env,
           stderr: (t) => {
             this.stderr = [...this.stderr, ...t.split(/\r?\n/).filter(Boolean)].slice(-50)

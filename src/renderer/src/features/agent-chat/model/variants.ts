@@ -7,7 +7,7 @@ import {
   findToolById,
   isBuildRun,
   jobSummary,
-  reduce,
+  reduceLive,
   type Item
 } from './transcript'
 import {
@@ -90,7 +90,7 @@ const otherLanes = (build: string, lane: string): string[] =>
 studio.variants.onMsg(({ build, lane, data }) => {
   let wroteCapture: { toolId: string; path: string } | null = null
   patch(build, lane, (l) => {
-    const items = reduce(l.items, data)
+    const items = reduceLive(l.items, data)
     if (data.type === 'tool-result') {
       const tool = findToolById(items, data.id)
       if (tool && (isBuildRun(tool.input) || tool.events?.length)) {
@@ -135,7 +135,7 @@ export function begin(build: string, prompts: Record<string, string>, round?: Ro
   const lanes = Object.fromEntries(
     Object.entries(prompts).map(([l, text]): [string, Lane] => [
       l,
-      { ...empty(), startedAt: now, items: [{ kind: 'user', id: `me:${l}`, text }] }
+      { ...empty(), startedAt: now, items: [{ kind: 'user', id: `me:${l}`, text, timestamp: now }] }
     ])
   )
   useVariants.setState((s) => ({ builds: { ...s.builds, [build]: { round, lanes } } }))
@@ -150,7 +150,12 @@ export function addUser(build: string, lane: string, text: string): void {
     startedAt: Date.now(),
     endedAt: undefined,
     lastOutcome: undefined,
-    items: appendTranscriptItem(l.items, { kind: 'user', id: `me:${Date.now()}`, text })
+    items: appendTranscriptItem(l.items, {
+      kind: 'user',
+      id: `me:${Date.now()}`,
+      text,
+      timestamp: Date.now()
+    })
   }))
 }
 

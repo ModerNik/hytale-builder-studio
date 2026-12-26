@@ -710,7 +710,13 @@ it('hydrates stored session history via indexed builder in both openSession and 
   expect(restored.active().restoreHistory).toBe(false)
   expect(restored.active().items).toEqual([
     ...expected,
-    { kind: 'note', id: 'live-note', text: 'arrived during load', error: undefined }
+    {
+      kind: 'note',
+      id: 'live-note',
+      text: 'arrived during load',
+      error: undefined,
+      timestamp: expect.any(Number)
+    }
   ])
 })
 

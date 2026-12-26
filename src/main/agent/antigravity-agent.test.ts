@@ -97,6 +97,16 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
       }
     })
+  // thoughts and replies share one stream without ids
+  for (const [sessionUpdate, text] of [
+    ['agent_thought_chunk', 'Look '],
+    ['agent_thought_chunk', 'first'],
+    ['agent_message_chunk', 'Then answer']
+  ])
+    stub.receive({
+      method: 'session/update',
+      params: { sessionId: id, update: { sessionUpdate, content: { type: 'text', text } } }
+    })
   stub.receive({
     method: 'session/update',
     params: {
@@ -110,6 +120,8 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
   expect(await agent.history(id)).toMatchObject([
     { type: 'user' },
     { type: 'text', text: 'Hello' },
+    { type: 'text', text: 'Look first', thought: true },
+    { type: 'text', text: 'Then answer' },
     { type: 'tool', name: 'Read' },
     { type: 'turn-end', error: false }
   ])

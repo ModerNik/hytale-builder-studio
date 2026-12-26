@@ -66,9 +66,18 @@ The model button in the message box (or `/model`) opens one picker for all of th
 You can change them while the assistant works. With Claude, **Reasoning** and **Speed** apply to the
 running turn right away, and another model takes over with your next message, even one that steers the turn. With the
 other providers changes apply from the next turn. Each provider remembers its last choice.
-A thread stays with the provider it started on: picking another one opens a new thread and takes your
-unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
-setting and uses the model chosen in Settings.
+Ollama has no reasoning or speed setting and uses the model chosen in Settings.
+
+You can also pick a model of another provider in a running thread. The thread stays the same, and the new
+model takes over with your next message:
+
+- It gets the conversation so far: your messages, the replies, plans, answered questions and short notes on
+  the tool work. A long conversation is shortened, keeping your first request and the newest messages.
+- Attached images, reasoning and full tool output are not handed over. The build's files are, because every
+  provider works in the same folder.
+- Wait for the turn to finish, or stop it, before you switch.
+- Rewind, fork and edit work for the messages since the last switch. Rewind to the first of them to get back to
+  the conversation as it was before the switch.
 
 ### Questions in chat
 

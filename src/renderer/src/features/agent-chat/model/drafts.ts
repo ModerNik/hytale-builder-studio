@@ -292,24 +292,20 @@ export function matchingDrafts(build: string): Draft[] {
   loadDrafts()
   return Object.values(useDrafts.getState().byId).filter((d) => d.build === build)
 }
-/** Hands the unsent message to `to`: another thread, or the same one on another provider. Plan feedback stays. */
-export function reassignDraft(from: string, to: Owner): void {
-  const d = getDraft(from)
+/** Keeps an unsent thread's draft with the provider picked for it. */
+export function reassignDraft({ id, state }: Owner): void {
+  const d = getDraft(id)
   if (!d) return
-  if (from === to.id) put(from, { ...d, provider: to.state.provider })
-  else {
-    const { text, selection, files, refIds, ask } = d
-    changeDraft(to, { text, selection, files, refIds, ask })
-    put(from, { ...d, text: '', selection: [0, 0, 'none'], files: [], refIds: [], ask: null })
-  }
+  put(id, { ...d, provider: state.provider })
   flushDrafts()
 }
 export function associate(t: Owner, session: string): void {
   const sent = inFlight.get(t.id)
-  if (sent) inFlight.set(t.id, { ...sent, session })
+  const { provider } = t.state
+  if (sent) inFlight.set(t.id, { ...sent, session, provider })
   const current = getDraft(t.id)
   if (current && current.session !== session) {
-    put(t.id, { ...current, session })
+    put(t.id, { ...current, session, provider })
     flushDrafts()
   }
 }

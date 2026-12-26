@@ -38,7 +38,8 @@ export interface ToolOutputStoreOptions {
 }
 
 // the chat shows these results as an answers card, which needs the whole text
-const QUESTION_TOOL = /^(?:AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/
+export const QUESTION_TOOL =
+  /^(?:AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/
 
 interface OutputMeta {
   id: string

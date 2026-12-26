@@ -1,7 +1,7 @@
 // The Agent panel's store: one thread per conversation, several live at once, each with its transcript, open
 // permission asks and agent state, fed by main's agent:* events. A thread belongs to `build`; `session` is the
 // stored session its next send resumes. `primary` is the state of the provider picked for new threads (login).
-// A started thread keeps the provider it began with.
+// A started thread keeps its provider until the user picks another one for it.
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -18,7 +18,7 @@ import {
   type ToolOutputChunk,
   type ToolOutputExportRequest
 } from '@shared/api'
-import { CAPABILITIES, EFFORTS, offState } from '@shared/constants'
+import { CAPABILITIES, EFFORTS, offState, switchNote } from '@shared/constants'
 import { queryClient, studio } from '@/shared/api/studio'
 import {
   associate,
@@ -53,6 +53,7 @@ export type Thread = {
   id: string
   build: string
   session: string | null
+  from?: SessionRef // another provider was picked: its new session takes over from this one, and `session` is null
   title: string | null // the next new session's title
   restoreHistory?: boolean
   historyCursor?: string | null
@@ -188,12 +189,23 @@ const blank = (id: string, build: string, provider: Provider): Thread => ({
   mode: startMode(provider),
   state: { ...offState(provider), build }
 })
-/** No message sent yet, so the thread can still change its provider. */
+/** The stored session that holds the thread's conversation so far. */
+export const sessionRef = (t: Thread): SessionRef | null =>
+  t.from ?? (t.session ? { provider: t.state.provider, id: t.session } : null)
+/** No message sent yet, so the thread has nothing to take to another provider. */
 export const unstarted = (t: Thread): boolean =>
-  !t.sending && !t.session && t.state.status === 'off' && !t.items.some((i) => i.kind === 'user')
+  !t.sending &&
+  !sessionRef(t) &&
+  t.state.status === 'off' &&
+  !t.items.some((i) => i.kind === 'user')
 /** A thread nothing has happened in yet; switching away drops it. */
 const pristine = (t: Thread | undefined): boolean =>
-  !!t && !getDraft(t.id) && !t.sending && !t.session && !t.items.length && t.state.status === 'off'
+  !!t &&
+  !getDraft(t.id) &&
+  !t.sending &&
+  !sessionRef(t) &&
+  !t.items.length &&
+  t.state.status === 'off'
 
 // the stand-in while no thread is active, cached so selectors that return it stay stable
 const none: Partial<Record<Provider, Thread>> = {}
@@ -290,27 +302,30 @@ function receivePrimary(state: AgentState): void {
 }
 
 function reprovide(t: Thread, provider: Provider): void {
+  const from = sessionRef(t)
   patch(t.id, () => ({
     state: { ...offState(provider), build: t.build },
-    mode: CAPABILITIES[provider].modes.includes(t.mode) ? t.mode : 'default'
+    mode: CAPABILITIES[provider].modes.includes(t.mode) ? t.mode : 'default',
+    suggestion: null,
+    // picked back before a message was sent: the session goes on as if nothing happened
+    ...(from?.provider === provider
+      ? { session: from.id, from: undefined }
+      : { session: null, from: from ?? undefined })
   }))
-  reassignDraft(t.id, { ...t, state: { provider } })
+  // a started thread's draft stays with the stored session: that is what a restart can reopen
+  if (!from) reassignDraft({ ...t, state: { provider } })
 }
 
-/**
- * Moves the composer to another provider: the same thread before its first message, otherwise a new
- * thread that takes the draft along. False while an upload or a send still belongs to the thread.
- */
-export function switchProvider(provider: Provider): boolean {
+/** Moves the thread to another provider, from the next message on. Returns what to wait for when it cannot yet. */
+export function switchProvider(provider: Provider): string | null {
   const t = activeThread(useAgent.getState())
-  if (!t.build || t.state.provider === provider) return true
-  if (t.sending || getDraft(t.id)?.uploads.length) return false
-  if (unstarted(t)) reprovide(t, provider)
-  else {
-    const id = newThread(t.build, null, provider)
-    reassignDraft(t.id, useAgent.getState().threads[id])
-  }
-  return true
+  if (!t.build || t.state.provider === provider) return null
+  if (t.sending) return 'Wait for the message to be sent.'
+  if (busy(t.state))
+    return 'Wait for the turn to finish, or stop it, before you switch the provider.'
+  if (getDraft(t.id)?.uploads.length) return 'Wait for the attachments to finish uploading.'
+  reprovide(t, provider)
+  return null
 }
 const interruptedThreads = new Map<string, number>() // when Stop was pressed
 // threads stopped before their message was accepted: it returns to the composer without an error
@@ -370,7 +385,9 @@ function receiveState(id: string, state: AgentState): void {
       ...(wasBusy && !isBusy ? { compacting: false } : {}),
       ...(isBusy ? { suggestion: null } : {}),
       ...(state.status !== 'off' ? { mode: state.mode } : {}),
-      ...(state.build === cur.build && state.sessionId ? { session: state.sessionId } : {})
+      ...(state.build === cur.build && state.sessionId
+        ? { session: state.sessionId, from: undefined }
+        : {})
     }
   })
 }
@@ -515,7 +532,7 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
   if (!build) return
   const findLive = (): Thread | undefined =>
     Object.values(useAgent.getState().threads).find(
-      (t) => t.build === build && t.session === ref.id && t.state.provider === ref.provider
+      (t) => t.build === build && sessionRef(t)?.id === ref.id
     )
   const live = findLive()
   if (live) return activate(live.id)
@@ -548,20 +565,15 @@ export async function openSession(ref: SessionRef, onBuild?: string): Promise<vo
 /** Loads and prepends the next older page of stored history for `id`, if available. */
 export async function loadOlderHistory(id: string): Promise<void> {
   const t = useAgent.getState().threads[id]
-  if (!t?.session || !t.hasOlderHistory || !t.historyCursor || t.loadingOlderHistory) return
-  const ref: SessionRef = { provider: t.state.provider, id: t.session }
+  const ref = t && sessionRef(t)
+  if (!ref || !t.hasOlderHistory || !t.historyCursor || t.loadingOlderHistory) return
   const cursor = t.historyCursor
   patch(id, () => ({ loadingOlderHistory: true }))
   try {
     const page = await fetchHistoryPage(ref, { cursor })
     const cur = useAgent.getState().threads[id]
-    if (
-      !cur ||
-      cur.session !== ref.id ||
-      cur.state.provider !== ref.provider ||
-      cur.historyCursor !== cursor
-    )
-      return
+    // the cursor names its own session, so the page still fits when the provider changed meanwhile
+    if (!cur || cur.historyCursor !== cursor) return
     const older = buildTranscript(page.messages)
     patch(id, (latest) => {
       if (!older.length) {
@@ -602,6 +614,10 @@ export async function send(
   const uuid = crypto.randomUUID()
   const itemId = `me:${uuid}`
   const steer = !opts.command && t.state.status === 'running'
+  const { provider } = t.state
+  // a steer joins the turn that already took the conversation over
+  const from = steer ? undefined : t.from
+  const note = from && { ...switchNote(uuid, provider), kind: 'note' as const }
   const item: UserItem = {
     kind: 'user',
     id: itemId,
@@ -613,12 +629,11 @@ export async function send(
   else if (!opts.command) {
     beginTurnArtifacts(threadArtifactScope(active), t.build)
     patch(active, (t) => ({
-      title: t.session ? t.title : null,
+      title: sessionRef(t) ? t.title : null,
       suggestion: null,
-      items: appendTranscriptItem(t.items, item)
+      items: appendTranscriptItem(note ? appendTranscriptItem(t.items, note) : t.items, item)
     }))
   } else patch(active, () => ({ suggestion: null, compacting: true }))
-  const { provider } = t.state
   return requestAgentPrefs(provider)
     .then((pick) => {
       if (!useAgent.getState().threads[active]) throw Error('The conversation was closed.')
@@ -627,6 +642,7 @@ export async function send(
         build: t.build,
         text,
         resume: t.session ? { provider, id: t.session } : null,
+        ...(from ? { handoff: from } : {}),
         ...pick,
         title: t.session ? undefined : (opts.title ?? t.title ?? undefined),
         mode: t.mode,
@@ -635,6 +651,13 @@ export async function send(
       })
     })
     .then((point) => {
+      // earlier turns are rewound and forked in their own session, which is no longer the thread's
+      if (from)
+        patch(active, (cur) => ({
+          items: cur.items.map((x) =>
+            x.kind === 'user' && x.point ? { ...x, point: undefined } : x
+          )
+        }))
       if (point && !opts.command)
         patch(active, (cur) => ({
           items: patchUserPoint(cur.items, itemId, point)
@@ -642,8 +665,10 @@ export async function send(
       return true
     })
     .catch((e: unknown) => {
+      if (from) associate({ ...t, state: from }, from.id)
       patch(active, (cur) => ({
-        items: cur.items.filter((x) => x.id !== itemId),
+        ...(from ? { session: null, from } : {}),
+        items: cur.items.filter((x) => x.id !== itemId && x.id !== note?.id),
         steers: cur.steers?.filter((x) => x.id !== itemId),
         title: cur.title ?? t.title,
         ...(opts.command ? { compacting: false } : {})

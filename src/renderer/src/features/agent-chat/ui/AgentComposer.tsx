@@ -116,9 +116,10 @@ export function AgentComposer({
   const id = useThread((t) => t.id)
   const build = useThread((t) => t.build)
   const session = useThread((t) => t.session)
+  const from = useThread((t) => t.from)
   const sending = useThread((t) => t.sending)
   const provider = useThread((t) => t.state.provider)
-  const thread = { id, build, session, state: { provider } }
+  const thread = { id, build, session: from?.id ?? session, state: from ?? { provider } }
   const draft = useDraft(id)
   const warning = useDrafts((s) => s.warning)
   const { files = [], uploads = [], refIds = [], ask } = draft ?? {}
@@ -171,12 +172,9 @@ export function AgentComposer({
     )
   }
   const pick = (to: Provider, p: Partial<ModelPick>): void => {
-    if (!switchProvider(to)) {
-      toast.info(
-        sending
-          ? 'Wait for the message to be sent.'
-          : 'Wait for the attachments to finish uploading.'
-      )
+    const wait = switchProvider(to)
+    if (wait) {
+      toast.info(wait)
       return
     }
     setPick(to, p)

@@ -16,9 +16,8 @@ import type { Settings } from '@shared/api'
 import { AvailabilityChecks } from '@/entities/availability/ui/AvailabilityChecks'
 import { focusIssue, REPAIR_SECTION } from '@/entities/availability/model/setupIssues'
 import { SettingInput } from './bits'
-import { useLocations } from '@/entities/settings/model/save'
+import { RELOAD_HINT, useLocations } from '@/entities/settings/model/save'
 
-const RELOADS = 'Changing it reloads the window.'
 const FIELDS: {
   key:
     | 'claude'
@@ -35,8 +34,8 @@ const FIELDS: {
   hint?: string
 }[] = [
   { key: 'claude', label: 'Claude Code program' },
-  { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: RELOADS },
-  { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: RELOADS },
+  { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: RELOAD_HINT },
+  { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: RELOAD_HINT },
   { key: 'python', label: 'Python runtime', empty: 'Managed by Hytale Builder Studio' },
   {
     key: 'runtimeHome',

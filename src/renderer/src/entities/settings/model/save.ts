@@ -8,6 +8,9 @@ import type { Settings } from '@shared/api'
 
 /** Settings that only take effect after the window reloads. */
 const RELOAD_KEYS = ['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+/** The hint of each of their fields. */
+export const RELOAD_HINT =
+  'Changing it reloads the window, clears the variants’ transcripts and ends background work.'
 const HYTALE_ASSET_KEYS = ['hytaleHome', 'patchline', 'assetsZip', 'pack', 'extraPacks'] as const
 const EXPORT_WORLD_KEYS = [
   'saves',

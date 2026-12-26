@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
   install: vi.fn(async () => {}),
   runtimeSave: null as ((s: Settings) => void) | null,
   create: vi.fn(async () => 'starter'),
+  schematicCommit: vi.fn(async () => ({ build: 'starter' })),
   preview: vi.fn(async () => ({})),
   run: vi.fn(async () => 'D:/new workspace'),
   cancel: vi.fn(),
@@ -192,6 +193,13 @@ vi.mock('./workspace/review', () => ({
   writeAtomic: state.writeAtomic,
   ReviewQueue: class {
     list = (): typeof state.reviews => state.reviews
+  }
+}))
+vi.mock('./workspace/schematic-import', async (original) => ({
+  ...(await original<typeof import('./workspace/schematic-import')>()),
+  SchematicImports: class {
+    buildOf = (): string => 'starter'
+    commit = state.schematicCommit
   }
 }))
 vi.mock('./app/protocols', () => ({ registerSchemes: vi.fn(), handleProtocols: vi.fn() }))
@@ -450,6 +458,35 @@ it('creates builds while other builds work, one at a time, without closing their
     invoke('builds:upgrade', { name: 'starter', patchline: 'pre-release' })
   ).rejects.toThrow('on starter to finish')
   await expect(invoke('builds:archive', 'starter')).rejects.toThrow('on starter to finish')
+})
+
+it('refuses changes to a build while its variants, agent, review or job work', async () => {
+  const changes = [
+    ['builds:upgrade', { name: 'starter', patchline: 'pre-release' }],
+    ['builds:archive', 'starter'],
+    ['schematic:commit', { id: '56efb773-4f9a-4af1-aa28-2deacb1e58c6' }]
+  ] as const
+  const refused = async (message: string): Promise<void> => {
+    for (const [channel, arg] of changes)
+      await expect(invoke(channel, arg)).rejects.toThrow(message)
+  }
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'running' } }]
+  await refused('on starter to finish')
+  state.variants = []
+  state.busyBuild = 'starter'
+  await refused('on starter to finish')
+  state.busyBuild = ''
+  state.reviews = [{ build: 'starter' }]
+  await refused('on starter to finish')
+  state.reviews = []
+  state.jobs = [{ state: 'running', spec: { build: 'starter' } }]
+  await refused('a job is running on starter')
+  expect(state.schematicCommit).not.toHaveBeenCalled()
+  expect(state.writeAtomic).not.toHaveBeenCalled()
+  expect(state.dispose).not.toHaveBeenCalled()
+  state.jobs = []
+  await invoke(...changes[2])
+  expect(state.schematicCommit).toHaveBeenCalled()
 })
 
 it('guards concurrent IPC and companion requests, permits cancellation, then activates through existing settings lifecycle', async () => {

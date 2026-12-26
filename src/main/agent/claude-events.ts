@@ -10,6 +10,20 @@ const text = (v: unknown): string =>
     .join('\n')
 let n = 0
 
+// what the CLI writes into the conversation, as the user, when a turn is stopped
+const STOP_MARKER = /^\[Request interrupted by user(?: for tool use)?\]$/
+const isMarker = (b: Block): boolean => b.type === 'text' && STOP_MARKER.test(String(b.text))
+export const isStopMarker = (m: Native): boolean =>
+  m.type === 'user' &&
+  !m.parent_tool_use_id &&
+  blocks((m.message as { content: unknown }).content).some(isMarker)
+export const stoppedEvent = (id: string): AgentMsg => ({
+  type: 'turn-end',
+  id: `${id}:stopped`,
+  text: 'Stopped',
+  error: false
+})
+
 function parseTimestamp(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value))
     return value > 1e12 ? value : value * 1000
@@ -85,7 +99,7 @@ export function claudeEvents(m: Native): AgentMsg[] {
           error: b.is_error === true
         })
     const said = content
-      .filter((b) => b.type === 'text')
+      .filter((b) => b.type === 'text' && !isMarker(b))
       .map((b) => String(b.text))
       .join('\n')
       .trim()

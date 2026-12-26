@@ -4,6 +4,7 @@
 // whatever the prompt said.
 import {
   CAPABILITIES,
+  type AgentSend,
   type AgentState,
   type LaneEvent,
   type Permit,
@@ -19,6 +20,8 @@ interface LaneEntry {
   lane: string
   service: Service
   parked?: AgentState // its last state, while its idle session is closed to free the process
+  sent?: AgentSend // the last message
+  stopped?: AgentState // what the user's stop interrupted: it can close the session, which clears its state
 }
 
 export class VariantService {
@@ -74,6 +77,19 @@ export class VariantService {
     return this.running(build).length > 0
   }
 
+  private async submit(entry: LaneEntry, m: AgentSend): Promise<void> {
+    const before = entry.stopped
+    entry.sent = m
+    entry.stopped = undefined
+    try {
+      await entry.service.send(m)
+    } catch (e) {
+      if (entry.stopped) return // the user stopped it while it started
+      entry.stopped = before
+      throw e
+    }
+  }
+
   /** Forks `from` (the main panel's session) per lane, or starts fresh, and sends each lane its prompt. */
   async start(v: VariantStart): Promise<void> {
     const provider = this.provider()
@@ -99,11 +115,13 @@ export class VariantService {
     this.park((build) => build !== v.build)
     for (const { lane, text } of v.lanes) {
       const s = this.lane(v.build, lane, provider)
-      this.lanes.get(`${v.build}#${lane}`)!.parked = undefined
+      const entry = this.lanes.get(`${v.build}#${lane}`)!
+      entry.parked = undefined
+      entry.stopped = undefined
       s.close()
       // the lane forks for itself: a Codex fork stays write-locked in the app-server that made it
       const resume = v.from ? await s.fork(v.from, `${v.build}#${lane}`) : null
-      await s.send({
+      await this.submit(entry, {
         provider,
         build: v.build,
         text,
@@ -119,14 +137,15 @@ export class VariantService {
 
   async send(build: string, lane: string, text: string): Promise<void> {
     const entry = this.lanes.get(`${build}#${lane}`)
-    const state = entry?.parked ?? entry?.service.state
+    const live = entry?.parked ?? entry?.service.state
+    const state = live?.build ? live : entry?.stopped
     if (!entry || !state?.build) throw new Error(`no variant ${lane}`)
     const running = this.running(build)
     if (!running.includes(lane) && running.length >= this.cap())
       throw new Error(`at most ${this.cap()} variants of a build at once (Settings)`)
     this.park((other) => other !== build)
     const { provider, sessionId, model, effort, speed, mode } = state
-    await entry.service.send({
+    await this.submit(entry, {
       provider,
       build,
       text,
@@ -147,8 +166,17 @@ export class VariantService {
     }
   }
 
-  interrupt(build: string, lane: string): Promise<void> {
-    return this.get(build, lane)?.interrupt() ?? Promise.resolve()
+  async interrupt(build: string, lane: string): Promise<void> {
+    const entry = this.lanes.get(`${build}#${lane}`)
+    if (!entry) return
+    const { state } = entry.service
+    if (entry.sent) {
+      // a session that is still starting does not report all of this yet
+      const { model, effort, speed = null, mode = 'default', resume } = entry.sent
+      const sessionId = state.sessionId ?? resume?.id ?? null
+      entry.stopped = { ...state, build, sessionId, model, effort, speed, mode }
+    }
+    await entry.service.interrupt()
   }
 
   /** Ends the live queries of one build's lanes, or of every lane (the sessions stay resumable). */
@@ -156,6 +184,7 @@ export class VariantService {
     for (const l of this.lanes.values()) {
       if (build && l.build !== build) continue
       l.parked = undefined
+      l.stopped = undefined
       l.service.close()
     }
   }

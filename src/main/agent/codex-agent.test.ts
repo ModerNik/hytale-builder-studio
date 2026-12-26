@@ -670,7 +670,13 @@ describe('Codex app-server provider', () => {
     expect(t.queue.list()).toEqual([])
     expect(t.agent.pending()).toEqual([])
     t.notify('turn/completed', { turn: { id: 'turn-1', status: 'interrupted' } })
-    expect(t.agent.state.status).toBe('idle')
+    expect(t.agent.state).toMatchObject({ status: 'idle', error: null })
+    expect(t.messages()).toContainEqual({
+      type: 'turn-end',
+      id: 'turn-1',
+      text: 'Stopped',
+      error: false
+    })
     t.failed(new Error('fixture crashed'))
     expect(t.agent.state).toMatchObject({ status: 'off', error: 'fixture crashed' })
   })

@@ -9,6 +9,21 @@ export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
 export const PROVIDERS = ['claude', 'codex', 'antigravity', 'ollama'] as const
 export type Provider = (typeof PROVIDERS)[number]
+export const PROVIDER_NAMES: Record<Provider, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+  ollama: 'Ollama'
+}
+/** The transcript line where a chat goes on with another provider. */
+export const switchNote = (
+  id: string,
+  to: Provider
+): { type: 'note'; id: string; text: string } => ({
+  type: 'note',
+  id: `switch:${id}`,
+  text: `Switched to ${PROVIDER_NAMES[to]}`
+})
 // the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
 export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const
 export type AgentMode = (typeof MODES)[number]

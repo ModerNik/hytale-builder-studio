@@ -3,10 +3,27 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import type { Permit, SessionRef } from '@shared/api'
+import type { Permit, Provider, SessionRef } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
-import { newThread, openSession, send, setThreadTitle, useAgent } from './agent'
+import {
+  activeThread,
+  newThread,
+  openSession,
+  send,
+  sessionRef,
+  setThreadTitle,
+  switchProvider,
+  useAgent
+} from './agent'
+
+/** The provider picked for the open chat; a rewound copy goes on with it even when it is stored elsewhere. */
+const pickedProvider = (): Provider => activeThread(useAgent.getState()).state.provider
+async function openRewound(fork: SessionRef, build: string, provider: Provider): Promise<void> {
+  await openSession(fork, build)
+  const { active, threads } = useAgent.getState()
+  if (threads[active]?.session === fork.id) switchProvider(provider)
+}
 
 export async function renameThread(
   ref: SessionRef | null,
@@ -40,13 +57,14 @@ export async function editMessageTurn(
   attachments?: string[]
 ): Promise<void> {
   const origin = useAgent.getState().active
+  const provider = pickedProvider()
   const fork = await studio.agent.rewind(ref, build, point, files)
   if (useAgent.getState().active !== origin) return
-  if (fork) await openSession(fork, build)
+  if (fork) await openRewound(fork, build, provider)
   else newThread(build)
   void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
   const { active, threads } = useAgent.getState()
-  if (fork && threads[active]?.session !== fork.id) return
+  if (fork && sessionRef(threads[active])?.id !== fork.id) return
   await send(text, { attachments, thread: active })
 }
 
@@ -92,9 +110,10 @@ export function useRewind(
     if (running || !resolvedPoint) return
     setRunning(true)
     setError(undefined)
+    const provider = pickedProvider()
     try {
       const fork = await studio.agent.rewind(refId, build, resolvedPoint, files)
-      if (fork) await openSession(fork, build)
+      if (fork) await openRewound(fork, build, provider)
       else newThread(build)
       void queryClient.invalidateQueries({ queryKey: ['agent-sessions', build] })
       onClose()

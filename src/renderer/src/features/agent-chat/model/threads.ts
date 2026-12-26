@@ -3,7 +3,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { AgentSession } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import { matchingDrafts, discardDraft } from './drafts'
-import { closeThread, openSession, type Thread } from './agent'
+import { closeThread, openSession, sessionRef, type Thread } from './agent'
 
 export const useAgentSessions = (build: string): UseQueryResult<AgentSession[]> =>
   useQuery({
@@ -25,9 +25,7 @@ export async function removeSession(
   threads: Thread[],
   build: string
 ): Promise<void> {
-  const live = threads.find(
-    (t) => t.session === s.id && t.build === build && t.state.provider === s.provider
-  )
+  const live = threads.find((t) => sessionRef(t)?.id === s.id && t.build === build)
   if (live) await closeThread(live.id, true)
   await studio.agent.remove({ provider: s.provider, id: s.id })
   // also a message still on its way, or its failed send would bring the draft back

@@ -35,6 +35,7 @@ const isReply = (i: Item): boolean => i.kind === 'text' && !i.thought
 export const isCompaction = (i: Item): boolean =>
   i.kind === 'note' && i.text === 'context compacted'
 export const isStop = (i: Item): boolean => i.kind === 'note' && !i.error && i.text === 'Stopped'
+const isSwitch = (i: Item): boolean => i.kind === 'note' && i.id.startsWith('switch:')
 /** How a provider reports a turn that ended well: Claude with its duration, the others with a status. */
 const DONE = /^(?:done in ([\d.]+) s\b.*|completed|end_turn)$/
 const isThought = (i: Item): boolean => i.kind === 'text' && !!i.thought
@@ -150,7 +151,7 @@ function foldedRows(
   body.forEach((r, i) => {
     const { item } = r
     if (i === end || r === lastCompaction || kept.has(r) || item.kind === 'user') return
-    if (item.kind === 'note' && item.error) return
+    if (item.kind === 'note' && (item.error || isSwitch(item))) return
     if (isAnsweredQuestion(item)) return
     if (item.kind === 'tool' && item.events?.some((e) => e.event === 'wrote')) return
     if (shownRenders(item).length) return

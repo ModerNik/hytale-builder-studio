@@ -432,7 +432,7 @@ export default function AgentComposer(): ReactElement {
           <Cell label="Fast, new thread">
             <ModelPickerDemo start="claude" />
           </Cell>
-          <Cell label="Started thread: another provider opens a new one">
+          <Cell label="Started thread: another provider continues it">
             <ModelPickerDemo start="codex" started />
           </Cell>
           <Cell label="No levels or speeds">

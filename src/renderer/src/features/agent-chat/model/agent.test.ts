@@ -156,29 +156,77 @@ it('keeps started threads on their provider and moves an unstarted one with the 
   expect(startMode('codex')).toBe('default')
 })
 
-it('switches provider in place before the first message and in a new thread after it', async () => {
+it('switches provider in the same thread, before and after its first message', async () => {
   const { a, d, active } = await boot()
-  const first = active()
-  d.changeDraft(first, { text: 'wall', refIds: ['x'] })
-  expect(a.switchProvider('codex')).toBe(true)
-  expect(active()).toMatchObject({ id: first.id, state: { provider: 'codex' } })
-  expect(d.getDraft(first.id)).toMatchObject({ text: 'wall', provider: 'codex' })
+  const { id } = active()
+  d.changeDraft(active(), { text: 'wall', refIds: ['x'] })
+  expect(a.switchProvider('codex')).toBeNull()
+  expect(active()).toMatchObject({ id, from: undefined, state: { provider: 'codex' } })
+  expect(d.getDraft(id)).toMatchObject({ text: 'wall', provider: 'codex' })
 
-  state.onMsg({ thread: first.id, data: { type: 'user', id: 'u', text: 'hi' } })
+  const codex = { provider: 'codex' as const, id: crypto.randomUUID() }
+  const claude = { provider: 'claude' as const, id: crypto.randomUUID() }
+  const report = (ref: typeof codex | typeof claude, status: AgentState['status']): void =>
+    state.onState({
+      thread: id,
+      data: {
+        ...OFF,
+        provider: ref.provider,
+        capabilities: CAPABILITIES[ref.provider],
+        build: 'castle',
+        sessionId: ref.id,
+        status
+      }
+    })
+  await a.send('build a wall')
+  report(codex, 'running')
+  expect(a.switchProvider('claude')).toMatch(/turn to finish/)
+  report(codex, 'idle')
   const [upload] = d.beginUploads(active(), ['a.png'])
-  expect(a.switchProvider('claude')).toBe(false)
-  expect(active().id).toBe(first.id)
+  expect(a.switchProvider('claude')).toMatch(/uploading/)
   d.finishUpload(active(), upload, 'builds/castle/attachments/a.png')
-  expect(a.switchProvider('claude')).toBe(true)
-  expect(active()).toMatchObject({ build: 'castle', items: [], state: { provider: 'claude' } })
-  expect(active().id).not.toBe(first.id)
-  expect(d.getDraft(active().id)).toMatchObject({
-    text: 'wall',
-    refIds: ['x'],
-    files: ['builds/castle/attachments/a.png']
+  expect(active()).toMatchObject({ session: codex.id, state: { provider: 'codex' } })
+
+  // picked and picked back before a message: the session just goes on
+  expect(a.switchProvider('claude')).toBeNull()
+  expect(active()).toMatchObject({ id, session: null, from: codex, state: { provider: 'claude' } })
+  expect(active().items).toHaveLength(1)
+  a.switchProvider('codex')
+  expect(active()).toMatchObject({ session: codex.id, from: undefined })
+
+  // a message that fails leaves the chat where it was, even when the new session had begun
+  a.switchProvider('claude')
+  state.api.send.mockImplementationOnce(async () => {
+    report(claude, 'starting')
+    state.onState({ thread: id, data: { ...OFF, build: 'castle' } })
+    throw new Error('offline')
   })
-  expect(d.getDraft(first.id)).toBeUndefined()
-  expect(a.useAgent.getState().threads[first.id].state.provider).toBe('codex')
+  await a.send('add a door')
+  expect(active()).toMatchObject({ session: null, from: codex })
+  expect(active().items).toMatchObject([{ text: 'build a wall' }, { text: 'offline', error: true }])
+
+  state.api.send.mockResolvedValueOnce('point-2')
+  await a.send('add a door')
+  expect(state.api.send).toHaveBeenLastCalledWith(
+    id,
+    expect.objectContaining({ provider: 'claude', resume: null, handoff: codex })
+  )
+  // a steer sent before the new session has an id joins its turn
+  state.onState({ thread: id, data: { ...OFF, build: 'castle', status: 'running' } })
+  await a.send('with a lock')
+  expect(state.api.send.mock.lastCall).toHaveProperty('1.steer')
+  expect(state.api.send.mock.lastCall).not.toHaveProperty('1.handoff')
+  report(claude, 'idle')
+  expect(active()).toMatchObject({ id, session: claude.id, from: undefined })
+  expect(active().items).toMatchObject([
+    { text: 'build a wall', point: undefined },
+    { text: 'offline' },
+    { kind: 'note', text: 'Switched to Claude' },
+    { text: 'add a door', point: 'point-2' }
+  ])
+  await a.send('and a roof')
+  expect(state.api.send).toHaveBeenLastCalledWith(id, expect.objectContaining({ resume: claude }))
+  expect(state.api.send.mock.lastCall).not.toHaveProperty('1.handoff')
 })
 
 it('reads the preferences saved by earlier versions', async () => {

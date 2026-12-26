@@ -1128,6 +1128,7 @@ export const AgentSendSchema = z.object({
   build: z.string().min(1),
   text: z.string().min(1),
   resume: SessionRefSchema.nullable(),
+  handoff: SessionRefSchema.optional(), // the session, usually another provider's, that a new one takes over from
   model: z.string().nullable(), // null = the CLI's default
   effort: z.enum(EFFORTS).nullable(),
   speed: SpeedSchema,

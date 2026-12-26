@@ -29,7 +29,7 @@ type Props = {
   onPick: (provider: Provider, pick: Partial<ModelPick>) => void
   onFavorite: (key: string) => void
   onSetUp: () => void
-  /** The thread has begun, so another provider means a new one. */
+  /** The thread has begun, so another provider takes over its conversation. */
   started?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -279,7 +279,8 @@ function Body({
             </CommandList>
             {started && rail !== provider && (
               <p className="border-t border-border-subtle px-3 py-2 text-xs text-fg-muted">
-                Another provider opens a new thread and takes your draft along.
+                Another provider continues this chat from your next message. It gets the
+                conversation so far, shortened if it is long.
               </p>
             )}
           </Command>

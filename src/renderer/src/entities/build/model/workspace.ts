@@ -98,6 +98,16 @@ export function renderLabel(path: string): string {
   return CAMERA_LABELS[stem as ViewName] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** Names for renders shown together: two of the same view, say an overview and a close-up, add their folder. */
+export function renderLabels(paths: readonly string[]): string[] {
+  const labels = paths.map(renderLabel)
+  return labels.map((label, i) =>
+    labels.indexOf(label) === labels.lastIndexOf(label)
+      ? label
+      : `${label} · ${paths[i].split(/[\\/]/).at(-2)}`
+  )
+}
+
 export const CHECK_LABELS: Record<string, string> = {
   invalid: 'Invalid blocks or rotations',
   filler_broken: 'Broken multi-blocks',

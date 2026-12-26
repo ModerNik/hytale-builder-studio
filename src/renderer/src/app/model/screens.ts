@@ -1,5 +1,8 @@
 // Build tab definitions and per-tab Chat dock availability.
 // Chat is only available inside a build, on tabs where `chat` is true.
+import type { Thread } from '@/features/agent-chat/model/agent'
+import { isShowRenders } from '@/features/agent-chat/model/steps'
+
 /**
  * All build tabs in display order. Set `chat: false` on any tab to hide the Chat dock, its toggle and
  * its Ctrl+J shortcut on that tab.
@@ -25,6 +28,25 @@ export interface BuildScreen {
 }
 
 export const BUILD_ROUTE = /^\/build\/(.+?)(?:\/(review|log|ship|site|refs|variants))?$/
+
+/** The open build's name, or null on an app page. */
+export function routeBuild(pathname: string): string | null {
+  const name = BUILD_ROUTE.exec(pathname)?.[1]
+  return name ? decodeURIComponent(name) : null
+}
+
+/** The open build's own chat is about to show the renders an agent sent, as a card. */
+export const rendersInChat = (
+  pathname: string,
+  build: string,
+  threads: readonly Pick<Thread, 'build' | 'items'>[]
+): boolean =>
+  routeBuild(pathname) === build &&
+  threads.some(
+    (t) =>
+      t.build === build &&
+      t.items.some((i) => i.kind === 'tool' && i.result === undefined && isShowRenders(i.name))
+  )
 
 /** True when the current route hosts the Assistant (Chat) dock. */
 export function hasChatDock(

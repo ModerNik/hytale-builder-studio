@@ -9,7 +9,7 @@ import {
 import type { Components, ExtraProps } from 'react-markdown'
 import { Prose } from '@/shared/ui/code/Prose'
 import { Tip } from '@/shared/ui/common/Tip'
-import { renderLabel } from '@/entities/build/model/workspace'
+import { renderLabel, renderLabels } from '@/entities/build/model/workspace'
 import { replyPicturePath, withoutOpenPicture } from '../model/reply-pictures'
 import { ShownRenders } from './ActivityRow'
 
@@ -31,16 +31,19 @@ const Pictures = createContext<{
 
 /** The pictures of a paragraph that holds nothing else, or null. */
 function picturesOf(node: ExtraProps['node']): { path: string; label: string }[] | null {
-  const pictures: { path: string; label: string }[] = []
+  const pictures: { path: string; alt: string }[] = []
   for (const child of node?.children ?? []) {
     if (child.type === 'text' && !child.value.trim()) continue
     if (child.type === 'element' && child.tagName === 'br') continue
     if (child.type !== 'element' || child.tagName !== 'img') return null
     const path = replyPicturePath(String(child.properties.src ?? ''))
     if (!path) return null
-    pictures.push({ path, label: String(child.properties.alt || renderLabel(path)) })
+    pictures.push({ path, alt: String(child.properties.alt ?? '') })
   }
-  return pictures.length ? pictures : null
+  const names = renderLabels(pictures.map((p) => p.path))
+  return pictures.length
+    ? pictures.map(({ path, alt }, i) => ({ path, label: alt || names[i] }))
+    : null
 }
 
 function Paragraph({ node, children }: ComponentProps<'p'> & ExtraProps): ReactElement {

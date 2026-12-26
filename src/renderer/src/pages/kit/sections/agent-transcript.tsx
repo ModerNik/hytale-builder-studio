@@ -48,6 +48,7 @@ const REPLY_WITH_RENDERS = `Two roofs to choose from:
 ### B: Spire
 
 ![B: Spire, from the southeast](builds/stone_watchtower/out/b_3d/iso_se.png)
+![B: Spire, eye level (deleted)](builds/stone_watchtower/out/gone_eye_s.png)
 
 | Roof | Height | View |
 | --- | --- | --- |

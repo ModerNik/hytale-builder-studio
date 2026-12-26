@@ -1,6 +1,6 @@
 // Model hooks for Render Studio: loads build/version/pack/edits and runs IPC image exports.
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
 import { EMPTY_BLOCK, parseCellState } from '@shared/hytale-edits'
@@ -27,7 +27,8 @@ import {
   useRenderStudio,
   useSheetViewer,
   useStudioSettings,
-  type RenderStudioLaunch
+  type RenderStudioLaunch,
+  type SheetViewerItem
 } from './store'
 
 function decodeEditsFile(
@@ -174,16 +175,23 @@ export function useRenderStudioControls(): {
   return { settings, applyPreset, patch, reset }
 }
 
+/** The single views of a sheet.png. Off while the viewer is closed, so opening it reads them again. */
+export const sheetViewsQuery = (
+  item: SheetViewerItem | null,
+  open: boolean
+): UseQueryOptions<string[]> => ({
+  queryKey: ['render-views', item?.path],
+  queryFn: () => studio.render.views(item!.path),
+  enabled: open && !!item && !(item.group && item.group.length > 1),
+  staleTime: 0
+})
+
 /** The renders open in the viewer: the ones shown together, or a sheet.png as its single views. */
 export function useSheetViewerPaths(): readonly string[] {
+  const open = useSheetViewer((s) => s.open)
   const item = useSheetViewer((s) => s.item)
   const group = item?.group && item.group.length > 1 ? item.group : null
-  const views = useQuery({
-    queryKey: ['render-views', item?.path],
-    queryFn: () => studio.render.views(item!.path),
-    enabled: !!item && !group,
-    staleTime: 0
-  })
+  const views = useQuery(sheetViewsQuery(item, open))
   return group ?? views.data ?? (item && views.isError ? [item.path] : [])
 }
 

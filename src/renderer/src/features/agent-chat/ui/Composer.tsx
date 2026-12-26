@@ -200,7 +200,7 @@ export function Composer({
   running?: boolean
   /** The running turn takes messages: Send joins Stop once there is text. */
   steerable?: boolean
-  /** Why the assistant cannot take a message now; shows under the input and disables Send. */
+  /** Why the assistant cannot take a message now; shows above the card and disables Send. */
   disabledReason?: string
   /** "/" for Claude Code, "$" and "/" for Codex and Ollama. */
   /** The disabled reason is a short wait, so it shows a spinner. */

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { toast } from 'sonner'
 import type { PartInfo, Settings } from '@shared/api'
 import { PROVIDERS, type Provider } from '@shared/constants'
 import { queryClient } from '@/shared/api/studio'
@@ -186,6 +187,8 @@ const hasWork = (d: Saved): boolean =>
 
 /** Sent messages the provider has not accepted yet: out of the composer, back in it when the send fails. */
 const inFlight = new Map<string, Draft>()
+/** A draft, or a message on its way that a failed send would bring back: closing the thread loses it. */
+export const hasUnsent = (id: string): boolean => !!getDraft(id) || inFlight.has(id)
 /** The thread's draft with its in-flight message put back, ahead of anything typed since. */
 const withUnsent = (sent: Draft): Draft => {
   const now = getDraft(sent.id)
@@ -390,6 +393,16 @@ export async function submitDraft(t: Owner, submit: () => Promise<boolean>): Pro
   const sent = inFlight.get(t.id)
   if (!sent) return // the thread was closed
   inFlight.delete(t.id)
-  put(t.id, accepted ? getDraft(t.id) : { ...withUnsent(sent), revision: ++revision })
+  const now = getDraft(t.id)
+  if (accepted) put(t.id, now)
+  else {
+    const merged = withUnsent(sent)
+    const lost = new Set([...sent.files, ...(now?.files ?? [])]).size - merged.files.length
+    if (lost > 0)
+      toast.warning(
+        `Up to 10 files per message: ${lost} ${lost === 1 ? 'file was' : 'files were'} left out.`
+      )
+    put(t.id, { ...merged, revision: ++revision })
+  }
   flushDrafts()
 }

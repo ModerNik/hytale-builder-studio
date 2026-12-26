@@ -209,10 +209,10 @@ A neutral surface family carries the interface; primary marks the actionable and
 - **Background** (`surface-bg`, Tailwind `surface`): the app background and the title bar; the window background uses this exact color.
 - **Panel** (`surface-panel`): sidebars, docks (Editor, Assistant, Activity), the settings rail.
 - **Raised** (`surface-raised`): cards, settings panels, gallery tiles.
-- **Overlay** (`surface-overlay`): menus, popovers, dialogs, toasts and, at 92% opacity, the glass over the 3D view.
+- **Overlay** (`surface-overlay`): menus, popovers, tooltips, dialogs, toasts and, at 92% opacity, the glass over the 3D view.
 - **Hover / Active** (`surface-hover`, `surface-active`): state fills only, never resting backgrounds.
 - **Viewer Backdrop** (`surface-viewer`): the 3D view, preview and map backdrop. Pure gray (chroma 0) so blocks read true.
-- **Scrim and Inverse** (`surface-scrim`; `surface-inverse` with `fg-inverse`): modal scrim; tooltips and the selected pin.
+- **Scrim and Inverse** (`surface-scrim`; `surface-inverse` with `fg-inverse`): modal scrim; inverse ink on colored markers (axis gizmo letters, ruler badges) and the selected pin.
 - **Text tiers:** `fg` (primary text and icons), `fg-secondary` (labels, secondary values), `fg-muted` (hints, meta, placeholders), `fg-disabled` (disabled only; exempt from contrast).
 - **Borders:** `border-subtle` (dividers inside a panel), `border-default` (panel and card edges), `border-strong` (input and control outlines; meets 3:1). Separators inside menus, context menus, selects and the command list are `border-strong` at 40%: `border-subtle` is darker than `surface-overlay` in dark and disappears there.
 - **Neutral ramp** (`--neutral-0` to `--neutral-975`, Tailwind `neutral-*`): the absolute neutral ladder the roles pick from. UI code uses roles; the ramp is for illustration and charts.
@@ -292,14 +292,14 @@ The chosen shell (built in a later phase) is a workbench: a title bar, document 
 
 ## Elevation & Depth
 
-Depth is tonal first: in dark, higher surfaces are lighter (sunken, bg, panel, raised, overlay); in light, panels turn white over a gray background. Flat panels and cards use a softened `border-default/80` hairline (lifting to `border-strong` on interactive hover) with no shadow. Floating layers (menus, popovers, dialogs, toasts, the viewer glass) always use a 1px `border-default` ring (never `border-subtle`, which disappears on `surface-overlay` in dark) plus a shadow with a subtle top inner bevel.
+Depth is tonal first: in dark, higher surfaces are lighter (sunken, bg, panel, raised, overlay); in light, panels turn white over a gray background. Flat panels and cards use a softened `border-default/80` hairline (lifting to `border-strong` on interactive hover) with no shadow. Floating layers (menus, popovers, tooltips, dialogs, toasts, the viewer glass) always use a 1px `border-default` ring (never `border-subtle`, which disappears on `surface-overlay` in dark) plus a shadow with a subtle top inner bevel.
 
 ### Shadow Vocabulary
 
 Tailwind `shadow-sm` to `shadow-xl` map to `--elevation-*`, which differ per theme (deep black in dark, soft neutral shadow in light). Floating elevations (`shadow-md`, `shadow-lg`, `shadow-xl`) include a subtle 1px top inset highlight (`--surface-bevel-top`) so floating surfaces separate cleanly from dark docks.
 
 - **sm:** sticky headers, pressed-in controls.
-- **md:** menus, popovers, toasts, the viewer glass (`--shadow-overlay`).
+- **md:** menus, popovers, tooltips, toasts, the viewer glass (`--shadow-overlay`).
 - **lg:** dialogs and sheets.
 - **xl:** the command palette.
 

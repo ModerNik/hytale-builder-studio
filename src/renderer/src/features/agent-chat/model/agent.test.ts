@@ -440,6 +440,7 @@ it('associates the first session once, including edits made before acceptance, a
   state.api.send.mockReturnValueOnce(pending.promise)
   d.changeDraft(t, { text: 'first' })
   const result = d.submitDraft(t, () => a.send('first'))
+  expect(d.getDraft(t.id)).toBeUndefined()
   await vi.waitFor(() => expect(state.api.send).toHaveBeenCalledOnce())
   d.changeDraft(t, { text: 'next' })
   d.updatePlan(t, 'one', {
@@ -491,6 +492,37 @@ it('keeps rejected prompts for explicit retry and only clears the submitted revi
   await d.submitDraft(t, () => a.send('retry'))
   expect(state.api.send).toHaveBeenCalledTimes(2)
   expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('returns an unaccepted message to the composer after a failure or a restart, not after a close', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  const session = crypto.randomUUID()
+  const rejected = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { text: 'first', files: ['builds/castle/attachments/a.png'], refIds: ['a'] })
+  const failed = d.submitDraft(t, () => rejected.promise)
+  expect(d.getDraft(t.id)).toBeUndefined()
+  d.associate(t, session)
+  d.changeDraft(t, { text: 'second', selection: [6, 6, 'none'], refIds: ['b'] })
+  d.flushDrafts()
+  const both = {
+    text: 'first\n\nsecond',
+    selection: [13, 13, 'none'],
+    files: ['builds/castle/attachments/a.png'],
+    refIds: ['a', 'b']
+  }
+  expect((await boot()).d.getDraft(t.id)).toMatchObject(both)
+  rejected.resolve(false)
+  await failed
+  expect(d.getDraft(t.id)).toMatchObject(both)
+
+  const closed = Promise.withResolvers<boolean>()
+  const dropped = d.submitDraft(t, () => closed.promise)
+  await a.closeThread(t.id)
+  closed.resolve(false)
+  await dropped
+  expect(d.getDraft(t.id)).toBeUndefined()
+  expect((await boot()).d.matchingDrafts('castle')).toEqual([])
 })
 
 it('reserves upload slots and ignores late completions after discard', async () => {

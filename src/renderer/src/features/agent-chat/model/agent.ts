@@ -677,7 +677,7 @@ export async function closeThread(id: string, keepDraft = false): Promise<void> 
   const t = useAgent.getState().threads[id]
   if (!t) return
   await studio.agent.close(id)
-  if (!keepDraft) discardDraft(id)
+  if (!keepDraft) discardDraft(id, true)
   clearReadingPosition(id)
   clearTurnArtifacts(threadArtifactScope(id))
   useAgent.setState((s) => {

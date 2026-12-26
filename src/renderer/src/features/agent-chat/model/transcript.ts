@@ -11,6 +11,8 @@ export type Item =
       attachments?: string[]
       point?: string
       timestamp?: number
+      /** Sent while a turn ran, so it belongs to that turn. */
+      steer?: 'read' | 'dropped'
     } // workspace-relative paths
   | {
       kind: 'text'
@@ -83,7 +85,7 @@ function makeTextItem(
 }
 
 function makeSimpleItem(
-  m: Exclude<AgentMsg, { type: 'suggestion' | 'tool-result' | 'text' }>,
+  m: Exclude<AgentMsg, { type: 'suggestion' | 'steer' | 'tool-result' | 'text' }>,
   previous: Item | undefined
 ): Item {
   if (m.type === 'tool')
@@ -95,6 +97,7 @@ function makeSimpleItem(
       id: m.id,
       text: m.text,
       ...(m.point ? { point: m.point } : {}),
+      ...(m.steer ? { steer: 'read' } : {}),
       ...(timestamp !== undefined ? { timestamp } : {})
     }
   }
@@ -229,7 +232,7 @@ export class TranscriptBuilder {
   }
 
   push(m: AgentMsg): this {
-    if (m.type === 'suggestion') return this
+    if (m.type === 'suggestion' || m.type === 'steer') return this
     if (m.type === 'tool-result') {
       const at = this.idx.toolById.get(m.id)
       if (at === undefined) return this
@@ -365,7 +368,7 @@ export function buildTranscript(msgs: Iterable<AgentMsg>, initial?: readonly Ite
 }
 
 function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
-  if (m.type === 'suggestion') return items
+  if (m.type === 'suggestion' || m.type === 'steer') return items
   if (m.type === 'tool-result') {
     const readIdx = getOrCreateIndex(items)
     const at = readIdx.toolById.get(m.id)

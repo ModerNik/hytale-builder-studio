@@ -754,6 +754,7 @@ function RowItem({
     return (
       <MessageBubble
         timestamp={i.timestamp}
+        steer={i.steer}
         attachments={i.attachments?.map((path): Attachment => ({ path, url: fileUrl?.(path) }))}
         onEdit={i.point && onEditMessage ? () => onEditMessage(i) : undefined}
         onFork={i.point && onForkMessage ? () => onForkMessage(i) : undefined}

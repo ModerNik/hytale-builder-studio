@@ -25,6 +25,7 @@ const sdk = vi.hoisted(() => ({
   usage: vi.fn(),
   close: vi.fn(),
   messages: [] as unknown[], // yielded before the query waits
+  prompt: null as AsyncIterable<{ uuid: string }> | null,
   queries: [] as {
     resume: string | undefined
     finish: () => void
@@ -56,8 +57,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   forkSession: sdk.fork,
   tagSession: sdk.tag,
   query: ({
+    prompt,
     options
   }: {
+    prompt: AsyncIterable<{ uuid: string }>
     options: {
       canUseTool: CanUseTool
       env: Record<string, string | undefined>
@@ -76,6 +79,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     const close = vi.fn(() => sdk.close())
     sdk.queries.push({ resume: options.resume, finish, fail, close })
     sdk.options = options
+    sdk.prompt = prompt
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
@@ -87,6 +91,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
           yield* sdk.messages.splice(0)
           const woken = new Promise<boolean>((resolve) => {
             sdk.wake = () => resolve(true)
+            if (sdk.messages.length) resolve(true)
           })
           if (!(await Promise.race([woken, exit.then(() => false)]))) return
         }
@@ -168,7 +173,10 @@ it.each(['interrupt', 'close', 'failure'] as const)(
   }
 )
 
-const planner = (emit: AgentDeps['emit'] = vi.fn()): AgentService =>
+const planner = (
+  emit: AgentDeps['emit'] = vi.fn(),
+  checkpoint?: AgentDeps['checkpoint']
+): AgentService =>
   new AgentService({
     settings: () =>
       SettingsSchema.parse({
@@ -181,7 +189,8 @@ const planner = (emit: AgentDeps['emit'] = vi.fn()): AgentService =>
       }),
     emit,
     addRule: vi.fn(),
-    tools: {} as never
+    tools: {} as never,
+    checkpoint
   })
 const turn = {
   provider: 'claude' as const,
@@ -317,6 +326,166 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
   await expect(agent.fork('source', 'tower', 'u2')).resolves.toBe('forked')
   expect(sdk.fork).toHaveBeenLastCalledWith('source', { dir: 'workspace' })
   await expect(agent.fork('source', 'tower', 'missing')).rejects.toThrow(/no longer/)
+})
+
+const STEER = '00000000-0000-4000-8000-000000000001'
+const STEER2 = '00000000-0000-4000-8000-000000000002'
+/** A running turn, with what the agent emitted about steers and the checkpoints it finished. */
+const steering = async (): Promise<{
+  agent: AgentService
+  first: string
+  seen: unknown[]
+  checkpoint: ReturnType<typeof vi.fn>
+  steer: (id: string) => Promise<void>
+  feed: (m: Record<string, unknown>) => Promise<void>
+  result: (...named: string[]) => Promise<void>
+}> => {
+  const seen: unknown[] = []
+  const checkpoint = vi.fn(async () => {})
+  const agent = planner((_channel, m) => {
+    if ((m as { type?: string }).type === 'steer') seen.push(m)
+  }, checkpoint)
+  sdk.tag.mockResolvedValue(undefined)
+  sdk.messages.push({ type: 'system', subtype: 'init', session_id: 'session' })
+  const first = await agent.send(turn)
+  await vi.waitFor(() => expect(agent.state.sessionId).toBe('session'))
+  const feed = async (m: Record<string, unknown>): Promise<void> => {
+    sdk.messages.push(m)
+    sdk.wake()
+    await new Promise((resolve) => setTimeout(resolve))
+  }
+  return {
+    agent,
+    first,
+    seen,
+    checkpoint,
+    feed,
+    steer: (id) => agent.steer({ ...turn, text: 'use spruce', steer: id }),
+    result: (...named) =>
+      feed({
+        type: 'result',
+        subtype: 'success',
+        usage: {},
+        total_cost_usd: 1,
+        user_message_uuids: named
+      })
+  }
+}
+const lifecycle = (command_uuid: string, state: string): Record<string, unknown> => ({
+  type: 'command_lifecycle',
+  command_uuid,
+  state
+})
+
+it('adds a steer to the running turn and reports when Claude reads it', async () => {
+  const t = await steering()
+  try {
+    await t.steer(STEER)
+    const sent = sdk.prompt![Symbol.asyncIterator]()
+    await sent.next()
+    expect((await sent.next()).value).toMatchObject({ uuid: STEER, priority: 'next' })
+    await t.feed(lifecycle(STEER, 'queued'))
+    expect(t.seen).toEqual([])
+    await t.feed(lifecycle(STEER, 'started'))
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'read' }])
+    await t.result(t.first, STEER)
+    expect(t.agent.state.status).toBe('idle')
+    expect(t.checkpoint.mock.calls).toEqual([['session', t.first, false]])
+    await expect(t.steer(STEER2)).rejects.toThrow('No turn is running.')
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('keeps running when a turn ends before Claude reads a steer, which becomes the next turn', async () => {
+  const t = await steering()
+  try {
+    await t.steer(STEER)
+    await t.steer(STEER2)
+    await t.result(t.first)
+    expect(t.agent.state.status).toBe('running')
+    await t.feed(lifecycle(STEER, 'started'))
+    await t.feed(lifecycle(STEER2, 'started'))
+    // Claude Code stores both under the second one's id
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    expect(t.seen).toEqual([
+      { type: 'steer', id: STEER, state: 'turn' },
+      { type: 'steer', id: STEER2, state: 'turn', point: STEER2 }
+    ])
+    await t.result(STEER, STEER2)
+    expect(t.agent.state.status).toBe('idle')
+    expect(t.checkpoint.mock.calls).toEqual([
+      ['session', t.first, true],
+      ['session', STEER2, false]
+    ])
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('drops unread steers on Stop and on a refusal, so none runs afterwards', async () => {
+  const t = await steering()
+  try {
+    await t.steer(STEER)
+    await t.steer(STEER2)
+    await t.feed(lifecycle(STEER, 'refused'))
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'dropped' }])
+    await t.agent.interrupt()
+    expect(sdk.interrupt).toHaveBeenLastCalledWith({ cancelQueued: true })
+    expect(t.seen.at(-1)).toEqual({ type: 'steer', id: STEER2, state: 'dropped' })
+    await t.result(t.first)
+    expect(t.agent.state.status).toBe('idle')
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('keeps a stored steer inside its turn', async () => {
+  sdk.history.mockResolvedValue([
+    { uuid: 'u1', type: 'user', message: { content: 'First prompt' } },
+    { uuid: 's1', type: 'user', isQueuedCommand: true, message: { content: 'Use spruce' } },
+    { uuid: 'a1', type: 'assistant', message: { content: [] } }
+  ])
+  const agent = planner()
+  expect((await agent.history('source')).filter((m) => m.type === 'user')).toEqual([
+    { type: 'user', id: 'u1:0', text: 'First prompt', point: 'u1' },
+    { type: 'user', id: 's1:0', text: 'Use spruce', steer: true }
+  ])
+  await expect(agent.rewindPoints('source')).resolves.toEqual([{ id: 'u1', text: 'First prompt' }])
+  await expect(agent.rewind('source', 'tower', 's1')).rejects.toThrow(/no longer/)
+})
+
+it('sends a steer once when its session closed and is still exiting', async () => {
+  // the closed sessions of the tests above share this one's id
+  for (const q of sdk.queries.splice(0)) q.finish()
+  const t = await steering()
+  try {
+    await t.steer(STEER)
+    t.agent.close() // as after a stop Claude Code ignored
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'dropped' }])
+
+    const again = {
+      ...turn,
+      text: 'use basalt',
+      resume: { provider: 'claude' as const, id: 'session' }
+    }
+    const resuming = t.agent.send(again)
+    await flushMicrotasks()
+    expect(t.agent.state.status).toBe('starting')
+    // not queued for the new session: the text goes back to the composer
+    await expect(t.steer(STEER2)).rejects.toThrow('No turn is running.')
+
+    sdk.queries[0].finish()
+    const sent = await resuming
+    const inbox = sdk.prompt![Symbol.asyncIterator]()
+    expect((await inbox.next()).value).toMatchObject({ uuid: sent })
+    const more = inbox.next()
+    t.agent.close()
+    expect((await more).done).toBe(true)
+  } finally {
+    for (const q of sdk.queries) q.finish()
+    t.agent.close()
+  }
 })
 
 it('tags a new session before its first turn ends, so a crash cannot hide the thread', async () => {

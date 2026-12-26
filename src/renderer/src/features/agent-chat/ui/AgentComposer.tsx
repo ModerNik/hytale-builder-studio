@@ -128,6 +128,7 @@ export function AgentComposer({
   const checks = useDraftFiles(id, files)
   const mode = useThread((t) => t.mode)
   const running = useThread((t) => busy(t.state))
+  const steerable = useThread((t) => t.state.status === 'running')
   const live = useThread((t) => t.state.status !== 'off')
   const suggestion = useThread((t) => (t.asks.length ? null : t.suggestion))
   const capabilities = useThread((t) => t.state.capabilities)
@@ -226,6 +227,7 @@ export function AgentComposer({
       onSend={go}
       onStop={() => void interrupt()}
       running={running}
+      steerable={steerable}
       disabledReason={disabledReason}
       waiting={waiting}
       disabledAction={

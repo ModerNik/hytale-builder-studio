@@ -342,6 +342,7 @@ export function deriveTurnJobArtifacts(params: {
 
   for (const item of items) {
     if (item.kind === 'user') {
+      if (item.steer) continue
       turnIndex++
       currentUser = item
       continue

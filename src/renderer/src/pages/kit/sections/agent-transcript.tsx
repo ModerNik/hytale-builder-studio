@@ -261,6 +261,11 @@ export default function AgentTranscript(): ReactElement {
               Turn running — Copy stays active while Edit, Fork and Rewind disable.
             </MessageBubble>
           </Cell>
+          <Cell label="Steer: waiting, read, not read" className="flex flex-col gap-3">
+            <MessageBubble steer="waiting">Use basalt for the stairs instead.</MessageBubble>
+            <MessageBubble steer="read">Keep the north wall as it is.</MessageBubble>
+            <MessageBubble steer="dropped">Add a second window.</MessageBubble>
+          </Cell>
           <Cell label="Narrow, long words" className="flex flex-col gap-3">
             <Narrow width={18.75}>
               <div className="flex flex-col gap-3">

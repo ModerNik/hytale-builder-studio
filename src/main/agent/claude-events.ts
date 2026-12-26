@@ -108,7 +108,12 @@ export function claudeEvents(m: Native): AgentMsg[] {
         type: 'user',
         id: `${id}:0`,
         text: said,
-        ...(typeof m.uuid === 'string' ? { point: m.uuid } : {}),
+        // read mid-turn: part of that turn, so not a point to rewind to
+        ...(m.isQueuedCommand
+          ? { steer: true }
+          : typeof m.uuid === 'string'
+            ? { point: m.uuid }
+            : {}),
         ...(timestamp !== undefined ? { timestamp } : {})
       })
     return result

@@ -282,11 +282,21 @@ function MessageTimestamp({ timestamp }: { timestamp?: number }): ReactElement |
   )
 }
 
+const STEER = {
+  waiting: {
+    label: <LoadingText>Waiting to be read</LoadingText>,
+    tip: 'The assistant reads this between steps, after a running command finishes'
+  },
+  read: { label: 'Steer', tip: 'Sent while the assistant was working' },
+  dropped: { label: 'Not read', tip: 'The turn stopped before the assistant read this' }
+}
+
 /** The user's message: right-aligned, plain text as typed, with attachments and hover/focus quick actions. */
 export function MessageBubble({
   children,
   attachments,
   timestamp,
+  steer,
   copyable = true,
   onEdit,
   onFork,
@@ -298,6 +308,8 @@ export function MessageBubble({
   children: string
   attachments?: Attachment[]
   timestamp?: number
+  /** Sent while a turn ran: whether the assistant has read it. */
+  steer?: keyof typeof STEER
   copyable?: boolean
   onEdit?: () => void
   onFork?: () => void
@@ -323,6 +335,20 @@ export function MessageBubble({
         className
       )}
     >
+      {steer && (
+        <Tip label={STEER[steer].tip}>
+          <span
+            role="note"
+            tabIndex={0}
+            className={cn(
+              'focus-ring rounded-sm px-1 text-2xs text-fg-muted select-none',
+              steer === 'dropped' && 'text-warning-text'
+            )}
+          >
+            {STEER[steer].label}
+          </span>
+        </Tip>
+      )}
       <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-2xl bg-surface-active px-3 py-2">
         <span className="sr-only">You said:</span>
         <div className="min-w-0 max-w-full break-words whitespace-pre-wrap select-text">

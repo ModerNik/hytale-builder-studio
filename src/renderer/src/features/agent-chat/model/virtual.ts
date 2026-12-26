@@ -69,7 +69,9 @@ export function estimateRowHeight(
   if (item.kind === 'note') return turnFooterLabel(item) === undefined ? 32 : 16
   if (item.kind === 'user') {
     const lines = Math.ceil(Math.max(1, item.text.length) / 52) + countNewlines(item.text)
-    return 30 + Math.min(360, lines * 22) + (item.attachments?.length ? 56 : 0)
+    return (
+      30 + Math.min(360, lines * 22) + (item.attachments?.length ? 56 : 0) + (item.steer ? 20 : 0)
+    )
   }
   if (item.kind === 'text') {
     if (item.plan && !item.live) return 240

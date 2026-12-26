@@ -459,6 +459,73 @@ describe('Codex app-server provider', () => {
     )
   })
 
+  it('steers the running turn, except with a skill, and drops what Codex never read', async () => {
+    const t = setup()
+    const steer = (id: string, text = 'use $HYB_PYTHON'): Promise<void> =>
+      t.agent.steer({ ...t.send, text, steer: id })
+    await expect(steer('early')).rejects.toThrow('No turn is running.')
+    await t.agent.send(t.send)
+    await steer('one')
+    const steered = vi.mocked(t.conn.request).mock.calls.filter(([m]) => m === 'turn/steer')
+    expect(steered.map(([, params]) => params)).toEqual([
+      {
+        threadId: ID,
+        expectedTurnId: 'turn-1',
+        clientUserMessageId: 'one',
+        input: [{ type: 'text', text: 'use $HYB_PYTHON', text_elements: [] }]
+      }
+    ])
+    await expect(steer('skill', 'use $castle')).rejects.toThrow(/Skills start with a new turn/)
+    await steer('two')
+    const read = { type: 'userMessage', id: 'item', clientId: 'one', content: [] }
+    t.notify('item/started', { item: read })
+    t.notify('item/completed', { item: read })
+    t.complete()
+    expect(t.messages().filter((m) => m.type === 'steer')).toEqual([
+      { type: 'steer', id: 'one', state: 'read' },
+      { type: 'steer', id: 'two', state: 'dropped' }
+    ])
+
+    const said = { type: 'userMessage', id: 'first', content: [{ type: 'text', text: 'one' }] }
+    const stored = { id: 'one', status: 'completed', items: [said, { ...said, id: 'steer' }] }
+    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: [stored], nextCursor: null })
+    expect((await t.agent.history(ID)).filter((m) => m.type === 'user')).toEqual([
+      { type: 'user', id: 'first', text: 'one', point: 'one' },
+      { type: 'user', id: 'steer', text: 'one', steer: true }
+    ])
+  })
+
+  it('settles a steer that crosses the end of its turn by what Codex answers', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    const steer = (id: string): { sent: Promise<void>; answer(error?: Error): void } => {
+      let answer!: (error?: Error) => void
+      vi.mocked(t.conn.request).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = (e) => (e ? reject(e) : resolve({}))
+        })
+      )
+      return { sent: t.agent.steer({ ...t.send, steer: id }), answer }
+    }
+    const steers = (): AgentMsg[] => t.messages().filter((m) => m.type === 'steer')
+
+    // refused: the caller sends it as the next turn, so it must not read as dropped
+    const refused = steer('refused')
+    t.complete()
+    refused.answer(new Error('no active turn to steer'))
+    await expect(refused.sent).rejects.toThrow('no active turn')
+    expect(t.agent.state.status).toBe('idle')
+    expect(steers()).toEqual([])
+
+    await t.agent.send(t.send)
+    const taken = steer('taken')
+    t.complete()
+    expect(steers()).toEqual([])
+    taken.answer()
+    await taken.sent
+    expect(steers()).toEqual([{ type: 'steer', id: 'taken', state: 'dropped' }])
+  })
+
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
     const t = setup()
     const turns = (): Record<string, unknown>[] =>

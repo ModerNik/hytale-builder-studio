@@ -166,6 +166,7 @@ export function Composer({
   onSend,
   onStop,
   running = false,
+  steerable = false,
   disabledReason,
   waiting = false,
   disabledAction,
@@ -197,6 +198,8 @@ export function Composer({
   onSend: (text: string) => void
   onStop: () => void
   running?: boolean
+  /** The running turn takes messages: Send joins Stop once there is text. */
+  steerable?: boolean
   /** Why the assistant cannot take a message now; shows under the input and disables Send. */
   disabledReason?: string
   /** "/" for Claude Code, "$" and "/" for Codex and Ollama. */
@@ -312,8 +315,10 @@ export function Composer({
   const describedBy = [disabledReason ? `${id}-why` : '', showGhost ? `${id}-suggestion` : '']
     .filter(Boolean)
     .join(' ')
+  const steering = running && steerable && !selected
   const canSend =
-    (!!text.trim() && (selected || (!running && !uploading && !disabledReason))) || showGhost
+    (!!text.trim() && (selected || ((!running || steerable) && !uploading && !disabledReason))) ||
+    showGhost
   const sigil = sigils[0]
   const hasCommands = Boolean(onCommand || commands.length > 0)
 
@@ -593,7 +598,9 @@ export function Composer({
                 : running
                   ? compact
                     ? 'Working…'
-                    : 'The assistant is working…'
+                    : steerable
+                      ? 'Steer the assistant while it works'
+                      : 'The assistant is working…'
                   : (placeholder ??
                     `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
             }
@@ -693,7 +700,20 @@ export function Composer({
             {modelPicker}
             <span className="flex-1" />
             {meter}
-            {running ? (
+            {(!running || (steerable && !!text.trim())) && (
+              <Tip label={steering ? 'Steer (Enter)' : 'Send (Enter)'}>
+                <Button
+                  size="icon-sm"
+                  aria-label={steering ? 'Steer' : 'Send'}
+                  className="ml-1 disabled:bg-surface-active disabled:text-fg-muted disabled:opacity-100"
+                  disabled={!canSend}
+                  onClick={send}
+                >
+                  <ArrowUp aria-hidden className="size-4.5" />
+                </Button>
+              </Tip>
+            )}
+            {running && (
               <Tip label="Stop">
                 <Button
                   size="icon-sm"
@@ -703,18 +723,6 @@ export function Composer({
                   onClick={onStop}
                 >
                   <Square aria-hidden className="size-3.5 fill-current" />
-                </Button>
-              </Tip>
-            ) : (
-              <Tip label="Send (Enter)">
-                <Button
-                  size="icon-sm"
-                  aria-label="Send"
-                  className="ml-1 disabled:bg-surface-active disabled:text-fg-muted disabled:opacity-100"
-                  disabled={!canSend}
-                  onClick={send}
-                >
-                  <ArrowUp aria-hidden className="size-4.5" />
                 </Button>
               </Tip>
             )}

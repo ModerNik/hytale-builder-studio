@@ -8,6 +8,7 @@ import { persist } from 'zustand/middleware'
 import {
   type AgentModel,
   type AgentMode,
+  type AgentMsg,
   type AgentState,
   type Effort,
   type HistoryPage,
@@ -47,6 +48,7 @@ import {
 } from './turn-artifacts'
 import { clearReadingPosition } from './reading-position'
 
+type UserItem = Extract<Item, { kind: 'user' }>
 export type Thread = {
   id: string
   build: string
@@ -62,6 +64,7 @@ export type Thread = {
   runEndedAt?: number
   lastOutcome?: 'done' | 'failed' | 'canceled'
   items: Item[]
+  steers?: UserItem[] // sent into the running turn, not read yet
   asks: PermissionAsk[]
   suggestion: string | null
   state: AgentState
@@ -372,8 +375,26 @@ function receiveState(id: string, state: AgentState): void {
   })
 }
 
+/** Moves a waiting steer to where the agent read it, or to where the turn ended without that. */
+function settleSteer(id: string, m: Extract<AgentMsg, { type: 'steer' }>): void {
+  const t = useAgent.getState().threads[id]
+  const item = t?.steers?.find((x) => x.id === `me:${m.id}`)
+  if (!t || !item) return
+  if (m.state === 'turn') beginTurnArtifacts(threadArtifactScope(id), t.build)
+  const settled: UserItem =
+    m.state === 'turn'
+      ? { ...item, ...(m.point ? { point: m.point } : {}) }
+      : { ...item, steer: m.state }
+  patch(id, (t) => ({
+    steers: t.steers?.filter((x) => x.id !== item.id),
+    items: appendTranscriptItem(t.items, settled),
+    ...(m.state === 'turn' ? { compacting: false } : {}) // the /compact turn is over
+  }))
+}
+
 studio.agent.onMsg(({ thread, data }) => {
   if (thread) {
+    if (data.type === 'steer') return settleSteer(thread, data)
     if (data.type === 'suggestion')
       patch(thread, (t) => ({
         suggestion: !busy(t.state) && !t.asks.length ? data.text : null
@@ -559,6 +580,7 @@ export function setThreadTitle(id: string, title: string): void {
   patch(id, () => ({ title }))
 }
 
+/** Sends a message; while a turn runs it joins that turn (a steer). */
 export async function send(
   text: string,
   opts: { title?: string; attachments?: string[]; command?: boolean; thread?: string } = {}
@@ -569,19 +591,23 @@ export async function send(
   stoppedSends.delete(active)
   patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
-  const itemId = `me:${crypto.randomUUID()}`
-  if (!opts.command) {
+  const uuid = crypto.randomUUID()
+  const itemId = `me:${uuid}`
+  const steer = !opts.command && t.state.status === 'running'
+  const item: UserItem = {
+    kind: 'user',
+    id: itemId,
+    text,
+    timestamp: Date.now(),
+    ...(attachments ? { attachments } : {})
+  }
+  if (steer) patch(active, (t) => ({ steers: [...(t.steers ?? []), item] }))
+  else if (!opts.command) {
     beginTurnArtifacts(threadArtifactScope(active), t.build)
     patch(active, (t) => ({
       title: t.session ? t.title : null,
       suggestion: null,
-      items: appendTranscriptItem(t.items, {
-        kind: 'user',
-        id: itemId,
-        text,
-        timestamp: Date.now(),
-        ...(attachments ? { attachments } : {})
-      })
+      items: appendTranscriptItem(t.items, item)
     }))
   } else patch(active, () => ({ suggestion: null, compacting: true }))
   const { provider } = t.state
@@ -596,7 +622,8 @@ export async function send(
         ...pick,
         title: t.session ? undefined : (opts.title ?? t.title ?? undefined),
         mode: t.mode,
-        attachments
+        attachments,
+        ...(steer ? { steer: uuid } : {})
       })
     })
     .then((point) => {
@@ -609,6 +636,7 @@ export async function send(
     .catch((e: unknown) => {
       patch(active, (cur) => ({
         items: cur.items.filter((x) => x.id !== itemId),
+        steers: cur.steers?.filter((x) => x.id !== itemId),
         title: cur.title ?? t.title,
         ...(opts.command ? { compacting: false } : {})
       }))

@@ -42,6 +42,17 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
 - Pickers in the message box: **permission mode** and the model picker below.
 
+### Steer a running turn
+
+Send a message while the assistant works to change its course without stopping it. It reads the message
+between steps, after a running command finishes, and carries on with what it was doing.
+
+- The message shows **Waiting to be read** until then. A turn that ends first answers it right after.
+- **Stop** ends the turn and drops messages the assistant has not read yet. They stay in the
+  transcript, marked **Not read**.
+- Codex and Ollama load `$` skills only at the start of a turn, so a steer cannot use one.
+- A steer is part of its turn: rewind, fork and edit work from the message that started the turn.
+
 ### Provider, model, reasoning and speed
 
 The model button in the message box (or `/model`) opens one picker for all of them:

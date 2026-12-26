@@ -178,7 +178,8 @@ export interface AgentDeps {
   projectSettings?(build: string): Settings
   addRule(build: string, rule: string): void
   tools: McpDeps
-  checkpoint?(session: string, turn: string): void | Promise<void>
+  /** more: the session goes straight on with another turn. */
+  checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -285,11 +286,15 @@ export class AgentService {
   private tagged = false
   private stderr: string[] = []
   private reviewAbort = new AbortController()
-  private checkpoint: ReturnType<typeof randomUUID> | undefined
   private exits: ClaudeExitTracker
   private exitWaitMs: number
   // set from the user's Stop until the turn's result: closes a CLI that does not answer
   private stopping: NodeJS.Timeout | undefined
+  private checkpoint: string | undefined
+  private settling: Promise<void> | undefined // the finished turn's checkpoint
+  private steers = new Set<string>() // sent into the running turn and not read yet
+  private held = false // that turn ended before reading them, so the CLI starts another by itself
+  private opening: string[] = [] // the steers that other turn starts with
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
@@ -367,6 +372,71 @@ export class AgentService {
     })
     this.set({ status: 'running', error: null })
     return uuid
+  }
+
+  /** Adds a message to the running turn; Claude Code reads it between steps. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    await this.settling
+    if (!this.box || this.state.status !== 'running') throw new Error('No turn is running.')
+    const content = this.content(a)
+    this.steers.add(a.steer)
+    this.box.push({
+      type: 'user',
+      uuid: a.steer as ReturnType<typeof randomUUID>,
+      priority: 'next',
+      message: { role: 'user', content },
+      parent_tool_use_id: null
+    })
+  }
+
+  private readSteer(id: string): void {
+    if (!this.steers.delete(id)) return
+    if (this.held) this.opening.push(id)
+    else this.d.emit('agent:msg', { type: 'steer', id, state: 'read' })
+  }
+
+  private openTurn(): void {
+    // Claude Code stores steers it starts a turn with as one message, under the last one's id
+    const point = this.opening.at(-1)
+    if (!point) return
+    this.held = false
+    this.checkpoint = this.d.checkpoint ? point : undefined
+    this.reviewAbort = new AbortController()
+    for (const id of this.opening.splice(0))
+      this.d.emit('agent:msg', {
+        type: 'steer',
+        id,
+        state: 'turn',
+        ...(id === point ? { point } : {})
+      })
+  }
+
+  private dropSteers(ids: Iterable<string> = [...this.steers]): void {
+    for (const id of ids)
+      if (this.steers.delete(id)) this.d.emit('agent:msg', { type: 'steer', id, state: 'dropped' })
+    if (!this.held || this.steers.size || this.opening.length) return
+    this.held = false
+    if (this.state.status === 'running') this.set({ status: 'idle' })
+  }
+
+  /** The message ids a CLI message names; its lifecycle messages are missing from the SDK's types. */
+  private trackSteers(m: object): string[] {
+    const { type, command_uuid, state, user_message_uuid, user_message_uuids } = m as {
+      type: string
+      command_uuid?: string
+      state?: string
+      user_message_uuid?: string
+      user_message_uuids?: string[]
+    }
+    if (type === 'command_lifecycle' && command_uuid) {
+      if (state === 'started') this.readSteer(command_uuid)
+      if (state === 'cancelled' || state === 'discarded' || state === 'refused')
+        this.dropSteers([command_uuid])
+    }
+    const named = user_message_uuids ?? (user_message_uuid ? [user_message_uuid] : [])
+    named.forEach((id) => this.readSteer(id))
+    if (type === 'stream_event' || type === 'assistant' || type === 'result') this.openTurn()
+    return named
   }
 
   /** The turn's text, with attached images inline and other attached files named for the agent to Read. */
@@ -539,6 +609,7 @@ export class AgentService {
           this.set({ error: mismatch })
           return
         }
+        const named = this.trackSteers(m)
         // the CLI reports a stopped turn as a failed one
         const stopped =
           m.type === 'result' && this.stopping && (m.subtype !== 'success' || m.is_error)
@@ -556,11 +627,16 @@ export class AgentService {
         if (m.type === 'result') {
           this.clearStop()
           this.reviewAbort.abort()
+          // a CLI that names no messages does not say what it read either, so nothing would end the wait
+          if (!named.length) this.steers.forEach((id) => this.readSteer(id))
+          this.held = this.steers.size > 0
           if (this.checkpoint && this.state.sessionId)
-            await this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
+            await (this.settling = Promise.resolve(
+              this.d.checkpoint?.(this.state.sessionId, this.checkpoint, this.held)
+            ))
           this.checkpoint = undefined
           this.set({
-            status: 'idle',
+            status: this.held ? 'running' : 'idle',
             cost: (this.state.cost ?? 0) + m.total_cost_usd,
             usage: {
               input: m.usage.input_tokens,
@@ -570,7 +646,9 @@ export class AgentService {
               reasoning: null
             }
           })
-          const u = await q.getContextUsage({ detail: 'summary' }).catch(() => null)
+          const u = this.held
+            ? null
+            : await q.getContextUsage({ detail: 'summary' }).catch(() => null)
           if (u && q === this.q)
             this.set({
               context: {
@@ -618,6 +696,9 @@ export class AgentService {
     this.active = null
     this.box = null
     this.denyAll()
+    this.openTurn()
+    this.held = false
+    this.dropSteers()
     this.set({ status: 'off', error })
   }
 
@@ -628,7 +709,10 @@ export class AgentService {
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
     this.denyAll()
-    const q = this.q
+    this.dropSteers()
+    // missing from the SDK's types; without it an unread steer starts a turn of its own after Stop
+    const q = this.q as
+      (Query & { interrupt(o: { cancelQueued: boolean }): Promise<unknown> }) | null
     if (this.state.status === 'starting') return this.close()
     if (this.state.status === 'running') {
       this.clearStop()
@@ -638,7 +722,7 @@ export class AgentService {
       }, STOP_TIMEOUT_MS).unref()
     }
     try {
-      await q?.interrupt()
+      await q?.interrupt({ cancelQueued: true })
     } catch (e) {
       if (q === this.q) throw e // otherwise the session closed meanwhile, which stopped the turn too
     }
@@ -658,6 +742,9 @@ export class AgentService {
     this.box?.end()
     this.box = null
     this.denyAll()
+    this.openTurn()
+    this.held = false
+    this.dropSteers()
     if (run && !run.settled && run.sessionId) this.exits.track(run.sessionId, run.exit)
     q?.close()
     this.set(offState('claude'))
@@ -851,7 +938,7 @@ export class AgentService {
     if (point) {
       const messages = await getSessionMessages(id, { dir })
       const isUserTurn = (m: (typeof messages)[number]): boolean =>
-        claudeEvents({ ...m }).some((e) => e.type === 'user')
+        claudeEvents({ ...m }).some((e) => e.type === 'user' && !e.steer)
       const at = messages.findIndex((m) => m.uuid === point && isUserTurn(m))
       if (at < 0) throw new Error('That turn is no longer in the conversation.')
       const nextUser = messages.findIndex((m, idx) => idx > at && isUserTurn(m))
@@ -870,7 +957,7 @@ export class AgentService {
     })
     return messages.flatMap((m) =>
       claudeEvents({ ...m }).flatMap((e) =>
-        e.type === 'user' ? [{ id: m.uuid, text: e.text }] : []
+        e.type === 'user' && !e.steer ? [{ id: m.uuid, text: e.text }] : []
       )
     )
   }
@@ -880,7 +967,7 @@ export class AgentService {
     const { forkSession, getSessionMessages, tagSession } = await sdk()
     const messages = await getSessionMessages(id, { dir })
     const at = messages.findIndex(
-      (m) => m.uuid === point && claudeEvents({ ...m }).some((e) => e.type === 'user')
+      (m) => m.uuid === point && claudeEvents({ ...m }).some((e) => e.type === 'user' && !e.steer)
     )
     if (at < 0) throw new Error('That turn is no longer in the conversation.')
     if (at === 0) return null

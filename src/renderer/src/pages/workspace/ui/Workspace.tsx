@@ -125,16 +125,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     <div ref={setEditorHost} className="flex h-full min-h-0 flex-col" />
   ))
   const [activityContent] = useState(() => <div ref={setActivityHost} className="h-full min-h-0" />)
-  const activityBadgeTone =
-    job?.state === 'running' ? 'running' : job?.state === 'failed' ? 'danger' : undefined
-  const activityBadgeLabel =
-    job?.state === 'running'
-      ? job.stage
-        ? `${JOB_LABELS[job.spec.part]}: ${job.stage}`
-        : `${JOB_LABELS[job.spec.part]} running`
-      : job?.state === 'failed'
-        ? `${JOB_LABELS[job.spec.part]} failed`
-        : undefined
   const panels = useMemo<WorkbenchPanel[]>(
     () => [
       {
@@ -156,13 +146,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         keys: 'Ctrl+`',
         scope: 'workspace',
         size: '--dock-activity',
-        badge: activityBadgeTone ? 'dot' : undefined,
-        badgeTone: activityBadgeTone,
-        badgeLabel: activityBadgeLabel,
         content: activityContent
       }
     ],
-    [editorContent, activityContent, activityBadgeTone, activityBadgeLabel]
+    [editorContent, activityContent]
   )
   useEffect(() => {
     setScreenPanels(panels)
@@ -177,8 +164,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     setPreviousWrite(wrote)
     if (wrote) setPicked(wrote)
   }
-  // the agent showed a version or a preview sheet (MCP show / show_sheet): consume once so
-  // reopening the Workspace tab later returns to 3D mode instead of replaying a stale preview
+  // the agent showed a version (MCP show): consume once so reopening the Workspace tab later
+  // doesn't replay it
   const shown = useShow()
   const [previousShow, setPreviousShow] = useState<typeof shown | null>(null)
   if (previousShow !== shown) {
@@ -195,13 +182,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     }
   }
   useEffect(() => {
-    const match = matchShow(shown, name)
-    if (!match) return
-    if ('sheet' in match) {
-      openSheetViewer({ build: name, path: match.sheet, mtime: Math.round(build?.mtime ?? 0) })
-    }
-    clearShow(shown)
-  }, [name, shown, build?.mtime])
+    if (matchShow(shown, name)) clearShow(shown)
+  }, [name, shown])
 
   const writer = jobs.find((j) => version && lastOf(j).wrote?.path === version.path)
   const jobCounts = writer && lastOf(writer).lint?.counts

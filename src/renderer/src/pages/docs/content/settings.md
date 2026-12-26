@@ -142,7 +142,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `ollamaEndpoint`  | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                     |
 | `ollamaModel`     | string                                                    | `""`                                    | An installed Ollama model                                                         |
 | `agentAllow`      | `{ [build]: string[] }`                                   | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                   |
-| `variantCap`      | 2–6                                                       | `3`                                     | Variant sessions at once                                                          |
+| `variantCap`      | 2–6                                                       | `3`                                     | Variant sessions at once for each build                                           |
 | `appearance`      | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                           |
 | `linter`          | `{ enabled: boolean, rules: Record<LintRule, boolean> }`  | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (7 Hytale rules, all `true` by default) |
 | `shortcuts`       | `{ [command]: keys \| null }`                             | `{}`                                    | Changed keyboard shortcuts by command ID; `null` means no keys                    |

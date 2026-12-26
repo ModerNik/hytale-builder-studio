@@ -4,24 +4,24 @@ import {
   PermissionCard,
   PlanCard,
   QuestionCard,
-  WorkingIndicator,
+  QuestionSummary,
   type PermitDecision
 } from '@/features/agent-chat/ui/Cards'
 import {
-  AssistantMessage,
-  MessageBubble,
-  SystemNote,
-  TurnFooter
-} from '@/features/agent-chat/ui/Messages'
+  ShownRenders,
+  StepGroup,
+  ThinkingRow,
+  ThoughtRow,
+  TurnFold,
+  WorkingLine
+} from '@/features/agent-chat/ui/ActivityRow'
+import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
+import type { Step } from '@/features/agent-chat/model/steps'
 import { ThreadStarters } from '@/features/agent-chat/ui/ThreadStarters'
-import {
-  JobCard,
-  SubagentCard,
-  ToolCallRow,
-  ToolResult
-} from '@/features/agent-chat/ui/ToolCallRow'
+import { JobCard, SubagentRow, ToolCallRow, ToolResult } from '@/features/agent-chat/ui/ToolCallRow'
 import { Transcript } from '@/features/agent-chat/ui/Transcript'
 import { DiffView } from '@/shared/ui/code/DiffView'
+import { Button } from '@/shared/ui/primitives/button'
 import type { AgentQuestion, PermissionAsk, ToolOutputChunk, ToolOutputRef } from '@shared/api'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import hero from '../../../../../../.github/assets/hero.png?url'
@@ -37,11 +37,32 @@ const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with basalt quoins
 2. Replace the softwood roof with steep darkwood gables and dormers
 3. Run \`build.py proto\` and send the sheet for review`
 
+const REPLY_WITH_RENDERS = `Two roofs to choose from:
+
+### A: Gable
+
+![A: Gable, from the southeast](builds/stone_watchtower/out/a_3d/iso_se.png)
+![A: Gable, eye level](builds/stone_watchtower/out/a_3d/eye_s.png)
+![A: Gable, from above](builds/stone_watchtower/out/a_3d/top.png)
+
+### B: Spire
+
+![B: Spire, from the southeast](builds/stone_watchtower/out/b_3d/iso_se.png)
+
+| Roof | Height | View |
+| --- | --- | --- |
+| A | 8 | ![A: Gable, front](builds/stone_watchtower/out/a_3d/elev_s.png) |
+| B | 14 | ![B: Spire, front (deleted)](builds/stone_watchtower/out/gone.png) |
+
+Which one should I build?`
+
 const QUIZ: AgentQuestion[] = [
   {
     id: 'palette',
     header: 'Palette',
     question: 'Which stone palette should the watchtower walls use?',
+    context: 'Dark walls will make the lanterns stand out from the river.',
+    recommended: 'Weathered Basalt',
     multiSelect: false,
     allowOther: true,
     options: [
@@ -68,6 +89,15 @@ const QUIZ: AgentQuestion[] = [
       { label: 'Banner pennants', description: 'Hanging wool flags on the upper windows' },
       { label: 'Torch sconces', description: 'Iron wall brackets with warm lanterns' }
     ]
+  },
+  {
+    id: 'reference',
+    header: 'Reference',
+    question: 'Do you have a reference for the roof?',
+    context: 'Paste a link or describe the silhouette.',
+    multiSelect: false,
+    allowOther: true,
+    options: []
   }
 ]
 
@@ -101,7 +131,37 @@ const loadKitOutput = async (
   }
 }
 const ITEMS: Item[] = [
-  { kind: 'note', id: 'n', text: 'New session · stone_watchtower' },
+  {
+    kind: 'user',
+    id: 'u0',
+    text: 'How tall is the keep?',
+    timestamp: NOW - 9 * 60_000
+  },
+  {
+    kind: 'text',
+    id: 'h0',
+    parent: null,
+    thought: true,
+    text: 'The walls are set in build.py.',
+    timestamp: NOW - 9 * 60_000
+  },
+  {
+    kind: 'tool',
+    id: 'r0',
+    parent: null,
+    name: 'Read',
+    input: { file_path: 'builds/stone_watchtower/build.py' },
+    result: 'c.box((0, 0, 0), (15, 18, 15), b.Rock_Stone_Brick)',
+    timestamp: NOW - 9 * 60_000
+  },
+  {
+    kind: 'text',
+    id: 't0',
+    parent: null,
+    text: 'The keep is 18 blocks tall, and its roof adds 6.',
+    timestamp: NOW - 8 * 60_000
+  },
+  { kind: 'note', id: 'n0', text: 'done in 12.4 s · 2 turns' },
   {
     kind: 'user',
     id: 'u',
@@ -128,6 +188,56 @@ const ITEMS: Item[] = [
     result: 'The file was updated.'
   }
 ]
+const step = (id: string, name: string, input: Record<string, unknown>, more = {}): Step => ({
+  kind: 'tool',
+  id,
+  name,
+  input,
+  parent: null,
+  result: '',
+  timestamp: NOW - 3 * 60_000,
+  ...more
+})
+const DONE_STEPS: Step[] = [
+  step('s1', 'Bash', {
+    command: '"$HYB_PYTHON" builds/stone_watchtower/measure.py keep',
+    description: 'Measure the keep walls'
+  }),
+  step('s2', 'Bash', { command: 'git diff --stat' }),
+  {
+    kind: 'text',
+    id: 's3',
+    parent: null,
+    thought: true,
+    timestamp: NOW - 2 * 60_000,
+    text: 'The roof already ends at y=23, so raising the walls by four blocks moves the eaves as well.'
+  },
+  step('s4', 'mcp__studio__show_in_viewer', { path: 'builds/stone_watchtower/out/v4.prefab.json' })
+]
+const LIVE_STEPS: Step[] = [
+  ...DONE_STEPS.slice(0, 3),
+  step('s5', 'Bash', { command: '"$HYB_PYTHON" -m tools.catalog --doc' }, { result: undefined })
+]
+const FAILED_STEPS: Step[] = [
+  step('s6', 'Read', { file_path: 'builds/stone_watchtower/DESIGN.md' }),
+  step('s7', 'Bash', { command: 'python roof.py' }, { error: true })
+]
+const kitStep = (s: Step): ReactElement =>
+  s.kind === 'text' ? (
+    <ThoughtRow key={s.id} text={s.text} timestamp={s.timestamp}>
+      {s.text}
+    </ThoughtRow>
+  ) : (
+    <ToolCallRow
+      key={s.id}
+      name={s.name}
+      input={s.input}
+      status={s.result === undefined ? 'running' : 'done'}
+      timestamp={s.timestamp}
+    >
+      <ToolResult text={s.result ?? ''} />
+    </ToolCallRow>
+  )
 const ASKS: PermissionAsk[] = [
   {
     id: 'a',
@@ -143,9 +253,10 @@ const ASKS: PermissionAsk[] = [
 ]
 
 export default function AgentTranscript(): ReactElement {
+  const [openSteps, setOpenSteps] = useState({ live: false, done: true, fold: true })
   const [decided, setDecided] = useState<PermitDecision | null>(null)
   const [plan, setPlan] = useState<string>('open')
-  const [quizResult, setQuizResult] = useState<string | null>(null)
+  const [quizResult, setQuizResult] = useState<Record<string, string[]> | null>(null)
   const [msgText, setMsgText] = useState(
     'Make the keep taller and give it a darker roof. The gatehouse stays as it is.'
   )
@@ -232,11 +343,18 @@ export default function AgentTranscript(): ReactElement {
                 'I raised the keep to **22 blocks** and swapped the roof to `Wood_Darkwood_Planks` with stairs on the eaves. Lint reports 2 blocks without support; want me to fix those next?'
               }
             </AssistantMessage>
+            <AssistantMessage
+              timestamp={NOW - 3 * 60_000}
+              fileUrl={(path) => (path.includes('gone') ? 'data:image/png,' : `${hero}#${path}`)}
+            >
+              {REPLY_WITH_RENDERS}
+            </AssistantMessage>
             <AssistantMessage footer={false}>
               A reply between tool calls has no footer; hover it for Copy.
             </AssistantMessage>
-            <TurnFooter copy="Done." label="Worked for 48s" detail="done in 48.2 s · 12 turns" />
-            <SystemNote tone="error">The session ended: claude exited with code 1</SystemNote>
+            <SystemNote kind="compacted">Context compacted</SystemNote>
+            <SystemNote kind="stopped">You stopped this response</SystemNote>
+            <SystemNote kind="error">The session ended: claude exited with code 1</SystemNote>
           </Cell>
           <Cell label="Inline edit with build-file undo preview" className="flex flex-col gap-3">
             <MessageBubble
@@ -260,6 +378,11 @@ export default function AgentTranscript(): ReactElement {
             >
               Turn running — Copy stays active while Edit, Fork and Rewind disable.
             </MessageBubble>
+          </Cell>
+          <Cell label="Steer: waiting, read, not read" className="flex flex-col gap-3">
+            <MessageBubble steer="waiting">Use basalt for the stairs instead.</MessageBubble>
+            <MessageBubble steer="read">Keep the north wall as it is.</MessageBubble>
+            <MessageBubble steer="dropped">Add a second window.</MessageBubble>
           </Cell>
           <Cell label="Narrow, long words" className="flex flex-col gap-3">
             <Narrow width={18.75}>
@@ -302,7 +425,7 @@ export default function AgentTranscript(): ReactElement {
       </Sub>
       <Sub
         title="ToolCallRow"
-        note="One quiet row per call: icon, verb, gist, +/− lines, and its state. Click opens what it was given and what came back."
+        note="One quiet row per call: icon, label, +/− lines, and the time on hover. A running call shimmers, a failed one says so. Click opens what it was given and what came back."
       >
         <Cell label="A turn's tool calls">
           <div className="flex flex-col">
@@ -367,8 +490,8 @@ export default function AgentTranscript(): ReactElement {
         </Cell>
       </Sub>
       <Sub
-        title="JobCard and SubagentCard"
-        note="A build.py run as one card: version links, time, lint and block diff on the first line, 3D / Compare / Review / Sheet below, the command and its output behind the chevron; a subagent's own steps nest on a rail."
+        title="JobCard and SubagentRow"
+        note="A build.py run as one card: version links, time, lint and block diff on the first line, 3D / Compare / Review / Sheet below, the command and its output behind the chevron; a subagent is one row that opens to its own steps."
       >
         <Grid min="22rem">
           <Cell label="Finished draft with visual diff and actions">
@@ -459,7 +582,8 @@ export default function AgentTranscript(): ReactElement {
             </div>
           </Cell>
           <Cell label="Subagent with nested steps">
-            <SubagentCard
+            <SubagentRow
+              timestamp={started}
               type="render-critic"
               description="Judge v4 against the brief"
               status="running"
@@ -476,7 +600,31 @@ export default function AgentTranscript(): ReactElement {
                 input={{ pattern: 'roof', path: 'builds/stone_watchtower/build.py' }}
                 status="running"
               />
-            </SubagentCard>
+            </SubagentRow>
+          </Cell>
+        </Grid>
+      </Sub>
+      <Sub
+        title="ShownRenders"
+        note="The renders the assistant shows, each named by its view. A click opens them full size in the Lightbox; nothing opens by itself."
+      >
+        <Grid min="24rem">
+          {[1, 2, 3].map((n) => (
+            <Cell key={n} label={n === 1 ? 'One render' : `${n} renders`}>
+              <ShownRenders
+                images={['iso_se', 'eye_s', 'roof_detail'].slice(0, n).map((view) => ({
+                  path: `builds/stone_watchtower/out/v4_3d/${view}.png`,
+                  url: `${hero}#${view}`
+                }))}
+                onOpen={() => undefined}
+              />
+            </Cell>
+          ))}
+          <Cell label="Files deleted">
+            <ShownRenders
+              images={[{ path: 'builds/stone_watchtower/out/gone.png', url: 'data:image/png,' }]}
+              onOpen={() => undefined}
+            />
           </Cell>
         </Grid>
       </Sub>
@@ -515,25 +663,27 @@ export default function AgentTranscript(): ReactElement {
               <PlanCard plan={PLAN_V1} revision={1} />
             </div>
           </Cell>
-          <Cell
-            label={
-              quizResult
-                ? `QuestionCard: ${quizResult} (demo)`
-                : 'QuestionCard: multi-step quiz with previews and Other'
-            }
-          >
+          <Cell label="QuestionCard with choices, previews and free text">
             <Narrow width={23.25}>
-              <QuestionCard
-                questions={QUIZ}
-                onSubmit={(answers) =>
-                  setQuizResult(
-                    Object.entries(answers)
-                      .map(([k, v]) => `${k}=${v.join(', ')}`)
-                      .join(' · ')
-                  )
-                }
-                onSkip={() => setQuizResult('skipped')}
-              />
+              {quizResult ? (
+                <div className="flex flex-col gap-2">
+                  <QuestionSummary
+                    answers={QUIZ.map((q) => ({
+                      question: q.question,
+                      answer: quizResult[q.id]?.join(', ') ?? null
+                    }))}
+                  />
+                  <Button size="sm" variant="ghost" onClick={() => setQuizResult(null)}>
+                    Replay quiz
+                  </Button>
+                </div>
+              ) : (
+                <QuestionCard
+                  questions={QUIZ}
+                  onSubmit={setQuizResult}
+                  onSkip={() => setQuizResult({})}
+                />
+              )}
             </Narrow>
           </Cell>
           <Cell label={decided ? `Bash ask: ${decided} (demo)` : 'Bash, with an Always rule'}>
@@ -569,16 +719,45 @@ export default function AgentTranscript(): ReactElement {
         </Grid>
       </Sub>
       <Sub
-        title="WorkingIndicator"
-        note="The working dot, a shimmering label and the turn's time. Under reduced motion both hold still and the words carry it."
+        title="Activity rows"
+        note="What the assistant does between two replies takes one row: the current step while it runs, a summary after. A finished turn folds its work under how long it took. Under reduced motion the shimmer holds still and the words carry it."
       >
-        <Cell label="Mid-turn">
-          <WorkingIndicator label="Editing build.py" startedAt={started} />
-        </Cell>
+        <Grid min="22rem">
+          <Cell label="A running turn" className="flex flex-col gap-3">
+            <WorkingLine since={started} />
+            <StepGroup
+              steps={LIVE_STEPS}
+              live
+              open={openSteps.live}
+              onToggle={() => setOpenSteps((o) => ({ ...o, live: !o.live }))}
+            >
+              {LIVE_STEPS.map(kitStep)}
+            </StepGroup>
+            <ThinkingRow />
+            <WorkingLine since={started} compacting />
+          </Cell>
+          <Cell label="A finished turn" className="flex flex-col gap-3">
+            <TurnFold
+              label="Worked for 1m 12s"
+              open={openSteps.fold}
+              onToggle={() => setOpenSteps((o) => ({ ...o, fold: !o.fold }))}
+            />
+            <StepGroup
+              steps={DONE_STEPS}
+              open={openSteps.done}
+              onToggle={() => setOpenSteps((o) => ({ ...o, done: !o.done }))}
+            >
+              {DONE_STEPS.map(kitStep)}
+            </StepGroup>
+            <StepGroup steps={FAILED_STEPS} open={false} onToggle={() => undefined}>
+              {null}
+            </StepGroup>
+          </Cell>
+        </Grid>
       </Sub>
       <Sub
         title="Transcript"
-        note="The items composed: notes, messages, tool rows, then the open ask right above the composer and the working line. Sticks to the bottom; long conversations virtualize top-level rows, anchor on diff expansion or prepended history, and remember reading position per thread."
+        note="The items composed: notes, messages, tool rows, then the open ask right above the composer. Sticks to the bottom; long conversations virtualize top-level rows, anchor on diff expansion or prepended history, and remember reading position per thread."
       >
         <Grid min="22rem">
           <Cell label="Awaiting approval, 372px dock">

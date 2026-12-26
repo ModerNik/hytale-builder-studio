@@ -66,6 +66,7 @@ import { SetupChip, SetupMenuItem } from '@/entities/availability/ui/SetupChip'
 import { useSetupNotices } from '@/entities/availability/model/setupFix'
 import { useAppSubscriptions } from '../model/subscriptions'
 import { BUILD_ROUTE, BUILD_SCREENS, hasChatDock, type ScreenId } from '../model/screens'
+import { UsageLimits } from '@/features/agent-chat/ui/UsageLimits'
 import { RenderStudioPortal } from '@/features/render-studio/ui/RenderStudioPortal'
 import { recordCommit } from '@/widgets/perf-hud/model/perf'
 import {
@@ -82,7 +83,7 @@ const AgentPanel = lazy(() =>
   import('@/features/agent-chat/ui/Agent').then((m) => ({ default: m.AgentPanel }))
 )
 const SheetViewerHost = lazy(() =>
-  import('@/features/render-studio/ui/SheetViewerLightbox').then((m) => ({
+  import('@/features/render-studio/ui/SheetViewerHost').then((m) => ({
     default: m.SheetViewerHost
   }))
 )
@@ -129,16 +130,14 @@ export function Shell(): ReactElement {
   const needsYou = Object.values(threads).reduce((n, t) => n + t.asks.length, 0)
   const drafts = useReview((s) => s.drafts)
   const reviewAsked = !!current && !!drafts[current]?.requestId
-  const variantBuild = useVariants((s) => s.build)
-  const variantLanes = useVariants((s) => s.lanes)
-  const lanesAsking =
-    variantBuild === current
-      ? Object.values(variantLanes).filter((l) => l.asks.length > 0).length
-      : 0
+  const variants = useVariants((s) => s.builds)
+  const lanesAsking = Object.values((current && variants[current]?.lanes) || {}).filter(
+    (l) => l.asks.length > 0
+  ).length
   const pendingApprovals = totalPendingApprovals({
     activeThreadId,
     threads,
-    variants: { build: variantBuild, lanes: variantLanes },
+    variants,
     reviews: drafts
   })
   const activityCounts = useActivityCounts(current)
@@ -157,7 +156,7 @@ export function Shell(): ReactElement {
       {
         activeThreadId: agentState.active,
         threads: agentState.threads,
-        variants: variantState,
+        variants: variantState.builds,
         reviews: reviewState.drafts
       },
       current
@@ -605,6 +604,7 @@ export function Shell(): ReactElement {
               }))
         }
         panels={panels}
+        panelActions={chatEnabled && <UsageLimits />}
         skipLabel="Skip to the page"
       >
         <AssistantBridge enabled={chatEnabled} />

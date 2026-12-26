@@ -6,6 +6,8 @@ import { SettingsSchema, type AgentMsg, type AgentSend, type Settings } from '@s
 import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
 import { ReviewQueue } from '../workspace/review'
+import { listRefs } from '../workspace/refs'
+import { LANE_TOOLS, STUDIO_TOOLS } from './mcp'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
 
 vi.mock('../app/settings', () => ({
@@ -60,6 +62,7 @@ function setup(
   complete(): void
   queue: ReviewQueue
   messages(): AgentMsg[]
+  callsFor(method: string): Record<string, unknown>[]
   failed(e: Error): void
 } {
   const root = mkdtempSync(join(tmpdir(), 'studio provider сборка '))
@@ -170,7 +173,8 @@ function setup(
       status: () => ({ tab: 'workspace' }),
       versions: async () => [VERSION],
       ask: (req, signal) => queue.ask(req, signal),
-      logRound: vi.fn(async () => {})
+      logRound: vi.fn(async () => {}),
+      build: {} as never
     },
     connect: vi.fn((_file, _args, _options, onMessage, onError) => {
       receive = onMessage
@@ -197,6 +201,11 @@ function setup(
     events.filter((e) => e.channel === 'agent:msg').map((e) => e.payload as AgentMsg)
   const complete = (): void =>
     notify('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
+  const callsFor = (method: string): Record<string, unknown>[] =>
+    vi
+      .mocked(conn.request)
+      .mock.calls.filter(([m]) => m === method)
+      .map(([, p]) => p as Record<string, unknown>)
   return {
     agent,
     settings,
@@ -208,6 +217,7 @@ function setup(
     complete,
     queue,
     messages,
+    callsFor,
     failed: (e: Error) => failed(e)
   }
 }
@@ -351,7 +361,10 @@ describe('Codex app-server provider', () => {
       'thread/start',
       expect.objectContaining({
         approvalPolicy: 'untrusted',
-        dynamicTools: [expect.objectContaining({ name: 'status' })]
+        dynamicTools: [
+          expect.objectContaining({ name: 'ask_questions' }),
+          expect.objectContaining({ name: 'status' })
+        ]
       })
     )
     const edit = (id: string, path: string): void =>
@@ -379,14 +392,17 @@ describe('Codex app-server provider', () => {
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(66, expect.objectContaining({ success: false }))
     )
+  })
 
-    // completing a lane turn preserves its `build#lane` ownership so it never leaks into main Chat
-    // and can be resumed on subsequent variant turns
+  it('keeps a variant session with its lane after a turn, so a follow-up resumes it', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send(t.send)
     t.complete()
+    await expect(t.agent.send({ ...t.send, resume: { provider: 'codex', id: ID } })).resolves.toBe(
+      'turn-1'
+    )
     expect(await t.agent.sessions('tower')).toEqual([])
-    await expect(
-      t.agent.send({ ...t.send, text: 'follow up', resume: { provider: 'codex', id: ID } })
-    ).resolves.toBe('turn-1')
+    expect((await t.agent.sessions('tower#A')).map((s) => s.id)).toEqual([ID])
   })
 
   it('lets go of a fork when the forking agent has no session of its own', async () => {
@@ -457,6 +473,79 @@ describe('Codex app-server provider', () => {
         _meta: null
       })
     )
+  })
+
+  it('steers the running turn, except with a skill, and drops what Codex never read', async () => {
+    const t = setup()
+    const steer = (id: string, text = 'use $HYB_PYTHON'): Promise<void> =>
+      t.agent.steer({ ...t.send, text, steer: id })
+    await expect(steer('early')).rejects.toThrow('No turn is running.')
+    await t.agent.send(t.send)
+    await steer('one')
+    const steered = vi.mocked(t.conn.request).mock.calls.filter(([m]) => m === 'turn/steer')
+    expect(steered.map(([, params]) => params)).toEqual([
+      {
+        threadId: ID,
+        expectedTurnId: 'turn-1',
+        clientUserMessageId: 'one',
+        input: [{ type: 'text', text: 'use $HYB_PYTHON', text_elements: [] }]
+      }
+    ])
+    await expect(steer('skill', 'use $castle')).rejects.toThrow(/Skills start with a new turn/)
+    await steer('two')
+    const read = { type: 'userMessage', id: 'item', clientId: 'one', content: [] }
+    t.notify('item/started', { item: read })
+    t.notify('item/completed', { item: read })
+    t.complete()
+    expect(t.messages().filter((m) => m.type === 'steer')).toEqual([
+      { type: 'steer', id: 'one', state: 'read' },
+      { type: 'steer', id: 'two', state: 'dropped' }
+    ])
+
+    const said = { type: 'userMessage', id: 'first', content: [{ type: 'text', text: 'one' }] }
+    const stored = { id: 'one', status: 'completed', items: [said, { ...said, id: 'steer' }] }
+    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: [stored], nextCursor: null })
+    expect((await t.agent.history(ID)).filter((m) => m.type === 'user')).toEqual([
+      { type: 'user', id: 'first', text: 'one', point: 'one' },
+      { type: 'user', id: 'steer', text: 'one', steer: true }
+    ])
+  })
+
+  it('settles a steer that crosses the end of its turn by what Codex answers', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    const steer = async (
+      id: string
+    ): Promise<{ sent: Promise<void>; answer(error?: Error): void }> => {
+      let answer!: (error?: Error) => void
+      vi.mocked(t.conn.request).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = (e) => (e ? reject(e) : resolve({}))
+        })
+      )
+      const sent = t.agent.steer({ ...t.send, steer: id })
+      await vi.waitFor(() =>
+        expect(t.callsFor('turn/steer').at(-1)).toMatchObject({ clientUserMessageId: id })
+      )
+      return { sent, answer }
+    }
+    const steers = (): AgentMsg[] => t.messages().filter((m) => m.type === 'steer')
+
+    // refused: the caller sends it as the next turn, so it must not read as dropped
+    const refused = await steer('refused')
+    t.complete()
+    refused.answer(new Error('no active turn to steer'))
+    await expect(refused.sent).rejects.toThrow('no active turn')
+    expect(t.agent.state.status).toBe('idle')
+    expect(steers()).toEqual([])
+
+    await t.agent.send(t.send)
+    const taken = await steer('taken')
+    t.complete()
+    expect(steers()).toEqual([])
+    taken.answer()
+    await taken.sent
+    expect(steers()).toEqual([{ type: 'steer', id: 'taken', state: 'dropped' }])
   })
 
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
@@ -552,6 +641,57 @@ describe('Codex app-server provider', () => {
     ])
   })
 
+  it('changes only the speed of a running turn, and steers even when Codex refuses that', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await t.agent.configure('gpt', 'high', 'priority')
+    expect(t.callsFor('thread/settings/update')).toEqual([
+      { threadId: ID, serviceTier: 'priority' }
+    ])
+    expect(t.agent.state).toMatchObject({ effort: null, speed: 'priority' })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(t.conn.request).mockRejectedValueOnce(new Error('unknown method'))
+    await t.agent.steer({ ...t.send, steer: 'one' })
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    expect(t.callsFor('turn/steer')).toHaveLength(1)
+    t.complete()
+    await t.agent.send({ ...t.send, model: 'gpt', effort: 'high' })
+    expect(t.callsFor('turn/start').at(-1)).toMatchObject({
+      model: 'gpt',
+      effort: 'high',
+      serviceTier: 'default'
+    })
+  })
+
+  it('reads plan limits per window, and none for Ollama', async () => {
+    const plan = {
+      limitId: 'codex',
+      limitName: null,
+      primary: { usedPercent: 43, windowDurationMins: 300, resetsAt: 1_798_164_102 },
+      secondary: { usedPercent: 57, windowDurationMins: 10_080, resetsAt: null },
+      planType: 'plus'
+    }
+    const extra = { ...plan, limitName: 'Spark', secondary: null }
+    const weekly = { name: 'Weekly limit', used: 57, resetsAt: null }
+    const short = { name: '5-hour limit', used: 43, resetsAt: 1_798_164_102_000 }
+    const read = (reply: object): Promise<unknown> =>
+      setup('codex', null, { 'account/rateLimits/read': reply }).agent.limits()
+    await expect(read({ rateLimits: plan, rateLimitsByLimitId: null })).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly]
+    })
+    await expect(
+      read({ rateLimits: plan, rateLimitsByLimitId: { codex: plan, spark: extra } })
+    ).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly, { ...short, name: '5-hour limit, Spark' }]
+    })
+    const ollama = setup('ollama')
+    await expect(ollama.agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+    expect(ollama.conn.request).not.toHaveBeenCalled()
+  })
+
   it('lists skills and MCP servers, archives sessions and passes .mcp.json secrets in env', async () => {
     const t = setup()
     expect(await t.agent.mcp()).toEqual([])
@@ -600,8 +740,12 @@ describe('Codex app-server provider', () => {
     const t = setup()
     await t.agent.send(t.send)
     t.notify('item/tool/call', { tool: 'show_in_viewer', arguments: { path: VERSION } }, 41)
-    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: SHEET } }, 42)
-    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: '../secret.png' } }, 43)
+    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { paths: [SHEET] } }, 42)
+    t.notify(
+      'item/tool/call',
+      { tool: 'show_sheet', arguments: { paths: [SHEET, '../secret.png'] } },
+      43
+    )
     t.notify(
       'item/tool/call',
       { tool: 'show_in_viewer', arguments: { path: VERSION, bypass: true } },
@@ -612,7 +756,7 @@ describe('Codex app-server provider', () => {
       expect(t.conn.respond).toHaveBeenCalledWith(41, expect.objectContaining({ success: true }))
     )
     expect(t.deps.tools.show).toHaveBeenCalledWith(VERSION, 'tower')
-    expect(t.deps.tools.sheet).toHaveBeenCalledTimes(1)
+    expect(t.deps.tools.sheet).toHaveBeenCalledExactlyOnceWith([SHEET], 'tower')
     for (const id of [43, 44, 45])
       expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success: false }))
     t.notify(
@@ -649,6 +793,72 @@ describe('Codex app-server provider', () => {
     )
   })
 
+  it.each(['default', 'auto'] as const)('asks for studio tools by mode: %s', async (mode) => {
+    const t = setup()
+    const asks = mode === 'default'
+    const board = join(t.settings.workspace, 'builds', 'tower', 'refs')
+    mkdirSync(board, { recursive: true })
+    t.deps.tools.build = {
+      settings: () => t.settings,
+      ready: async () => undefined,
+      broadcast: vi.fn()
+    } as never
+    await t.agent.send({ ...t.send, mode })
+    const call = (tool: string, args: Record<string, unknown>, id: number): void =>
+      t.notify('item/tool/call', { tool, arguments: { build: 'tower', ...args } }, id)
+    const replied = (id: number, success: boolean): Promise<void> =>
+      vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success }))
+      )
+
+    // free in every mode
+    call('add_ref', { note: 'steep roof' }, 61)
+    await replied(61, true)
+    const id = listRefs(board)[0].id
+
+    // changes the user's own things: Auto does not ask
+    call('remove_ref', { id }, 62)
+    if (asks) {
+      await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+      t.agent.permit({ id: 'codex:62', decision: 'deny' })
+    }
+    await replied(62, !asks)
+    expect(listRefs(board)).toHaveLength(asks ? 1 : 0)
+
+    // a picture from outside the workspace asks in both
+    call('add_ref', { image: join(t.settings.workspace, '..', 'secret.png') }, 63)
+    await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+    expect(t.agent.pending()[0].guard).toBeTruthy()
+    t.agent.permit({ id: 'codex:63', decision: 'deny' })
+    await replied(63, false)
+  })
+
+  it('refuses every studio tool but status and the quiz in a variant lane, even in Auto', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send({ ...t.send, mode: 'auto' })
+    const others = STUDIO_TOOLS.filter((tool) => !LANE_TOOLS.has(tool.name))
+    others.forEach((tool, i) =>
+      t.notify('item/tool/call', { tool: tool.name, arguments: {} }, 100 + i)
+    )
+    await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledTimes(others.length))
+    for (const [, reply] of vi.mocked(t.conn.respond).mock.calls)
+      expect(reply).toMatchObject({
+        success: false,
+        contentItems: [{ text: expect.stringContaining('Variant A cannot use') }]
+      })
+    expect(t.agent.pending()).toEqual([])
+  })
+
+  it('takes the one path that show_sheet has in threads started by older versions', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    t.notify('item/tool/call', { tool: 'show_sheet', arguments: { path: SHEET } }, 48)
+    await vi.waitFor(() =>
+      expect(t.conn.respond).toHaveBeenCalledWith(48, expect.objectContaining({ success: true }))
+    )
+    expect(t.deps.tools.sheet).toHaveBeenCalledExactlyOnceWith([SHEET], 'tower')
+  })
+
   it('interrupts turns, clears approvals/reviews, and handles a process failure', async () => {
     const t = setup()
     await t.agent.send(t.send)
@@ -670,7 +880,13 @@ describe('Codex app-server provider', () => {
     expect(t.queue.list()).toEqual([])
     expect(t.agent.pending()).toEqual([])
     t.notify('turn/completed', { turn: { id: 'turn-1', status: 'interrupted' } })
-    expect(t.agent.state.status).toBe('idle')
+    expect(t.agent.state).toMatchObject({ status: 'idle', error: null })
+    expect(t.messages()).toContainEqual({
+      type: 'turn-end',
+      id: 'turn-1',
+      text: 'Stopped',
+      error: false
+    })
     t.failed(new Error('fixture crashed'))
     expect(t.agent.state).toMatchObject({ status: 'off', error: 'fixture crashed' })
   })
@@ -858,6 +1074,87 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/prediction/request', expect.anything())
   })
 
+  it.each(['codex', 'ollama'] as const)(
+    '%s offers the quiz tool, waits in Auto, and returns choices, skipped answers and custom text',
+    async (provider) => {
+      const t = setup(provider)
+      await t.agent.send({ ...t.send, mode: 'auto' })
+      expect(t.callsFor('thread/start')[0]).toMatchObject({
+        developerInstructions: expect.stringContaining('ask_questions'),
+        dynamicTools: expect.arrayContaining([expect.objectContaining({ name: 'ask_questions' })])
+      })
+      const questions = [
+        {
+          question: 'Which details?',
+          options: ['Wheels', 'Island'],
+          multiSelect: true,
+          recommended: 'Wheels',
+          context: 'Choose a mix.'
+        },
+        { question: 'Adventure?', options: ['Yes', 'No'] },
+        { question: 'Lava trick?' }
+      ]
+      t.notify('item/tool/call', { tool: 'ask_questions', arguments: { questions } }, 101)
+      const [quiz] = t.agent.pending()
+      expect(quiz).toMatchObject({
+        kind: 'question',
+        build: 'tower',
+        questions: [
+          { id: '0', multiSelect: true, recommended: 'Wheels', context: 'Choose a mix.' },
+          { id: '1', allowOther: true },
+          { id: '2', options: [] }
+        ]
+      })
+      expect(t.conn.respond).not.toHaveBeenCalled()
+      t.agent.permit({
+        id: quiz.id,
+        decision: 'allow',
+        answers: { 0: ['Wheels', 'Island'], 2: ['  https://example.org  '] }
+      })
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(101, {
+          success: true,
+          contentItems: [
+            {
+              type: 'inputText',
+              text: JSON.stringify(
+                {
+                  answers: [
+                    { question: 'Which details?', answer: ['Wheels', 'Island'] },
+                    { question: 'Adventure?', answer: [] },
+                    { question: 'Lava trick?', answer: ['https://example.org'] }
+                  ]
+                },
+                null,
+                2
+              )
+            }
+          ]
+        })
+      )
+      expect(t.agent.pending()).toEqual([])
+    }
+  )
+
+  it.each(['skipped', 'stopped', 'closed'] as const)(
+    'ends an open quiz that is %s',
+    async (how) => {
+      const t = setup()
+      await t.agent.send(t.send)
+      const args = { questions: [{ question: 'Roof?', options: ['Steep', 'Flat'] }] }
+      t.notify('item/tool/call', { tool: 'ask_questions', arguments: args }, 101)
+      const [quiz] = t.agent.pending()
+      if (how === 'skipped') t.agent.permit({ id: quiz.id, decision: 'deny' })
+      else if (how === 'stopped') await t.agent.interrupt()
+      else t.agent.close()
+      expect(t.agent.pending()).toEqual([])
+      await new Promise((r) => setTimeout(r))
+      const replies = vi.mocked(t.conn.respond).mock.calls.map(([, r]) => r)
+      if (how === 'closed') expect(replies).toEqual([])
+      else expect(replies).toEqual([expect.objectContaining({ success: how === 'skipped' })])
+    }
+  )
+
   it('answers item/tool/requestUserInput with mapped answers or empty answers when skipped', async () => {
     const t = setup()
     await t.agent.send(t.send)
@@ -888,8 +1185,9 @@ describe('Codex app-server provider', () => {
       },
       71
     )
-    expect(t.agent.pending()[0]).toMatchObject({
-      id: 'codex:71',
+    const [quiz] = t.agent.pending()
+    expect(quiz).toMatchObject({
+      id: expect.not.stringMatching(/^codex:/), // another thread's app-server can use the same number
       kind: 'question',
       tool: 'request_user_input',
       questions: [
@@ -898,7 +1196,7 @@ describe('Codex app-server provider', () => {
       ]
     })
     t.agent.permit({
-      id: 'codex:71',
+      id: quiz.id,
       decision: 'allow',
       answers: { stone: ['Basalt'], secret_note: ['abc'] }
     })
@@ -907,6 +1205,8 @@ describe('Codex app-server provider', () => {
         answers: { stone: { answers: ['Basalt'] }, secret_note: { answers: ['abc'] } }
       })
     )
+    expect(JSON.stringify(t.messages())).not.toContain('abc')
+    expect(JSON.stringify(t.messages())).toContain('••••')
 
     // Skipping responds with an empty answers object
     t.notify(
@@ -928,7 +1228,7 @@ describe('Codex app-server provider', () => {
       },
       72
     )
-    t.agent.permit({ id: 'codex:72', decision: 'deny' })
+    t.agent.permit({ id: t.agent.pending()[0].id, decision: 'deny' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(72, { answers: {} }))
   })
 

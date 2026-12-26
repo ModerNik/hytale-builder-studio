@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
     send: vi.fn(async () => 'turn-point-1' as string | undefined),
     history: vi.fn(async () => [] as AgentMsg[]),
     close: vi.fn(async () => {}),
+    interrupt: vi.fn(async () => {}),
     setMode: vi.fn(async () => {})
   }
 }))
@@ -362,6 +363,34 @@ it('guards openSession() with a request sequence so stale history responses are 
   expect(useAgent.getState().threads[useAgent.getState().active].session).toBe('sess-new')
 })
 
+it('marks a thread as compacting from /compact until its turn ends or the send fails', async () => {
+  const { useAgent, follow, send } = await import('./agent')
+  await Promise.resolve()
+  follow('tower')
+  const id = useAgent.getState().active
+  const compacting = (): boolean => !!useAgent.getState().threads[id].compacting
+  const status = (status: AgentState['status']): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', status } })
+
+  await send('/compact', { command: true })
+  // resuming a stored session reports off before it starts
+  for (const s of ['off', 'starting', 'running'] as const) {
+    status(s)
+    expect(compacting()).toBe(true)
+  }
+  status('idle')
+  expect(compacting()).toBe(false)
+
+  await send('build it')
+  status('running')
+  expect(compacting()).toBe(false)
+  status('idle')
+
+  state.api.send.mockRejectedValueOnce(new Error('no'))
+  await send('/compact', { command: true })
+  expect(compacting()).toBe(false)
+})
+
 // A module reload simulates a fresh renderer over the same profile.
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test helper
 async function boot(workspace = 'one') {
@@ -440,6 +469,7 @@ it('associates the first session once, including edits made before acceptance, a
   state.api.send.mockReturnValueOnce(pending.promise)
   d.changeDraft(t, { text: 'first' })
   const result = d.submitDraft(t, () => a.send('first'))
+  expect(d.getDraft(t.id)).toBeUndefined()
   await vi.waitFor(() => expect(state.api.send).toHaveBeenCalledOnce())
   d.changeDraft(t, { text: 'next' })
   d.updatePlan(t, 'one', {
@@ -491,6 +521,51 @@ it('keeps rejected prompts for explicit retry and only clears the submitted revi
   await d.submitDraft(t, () => a.send('retry'))
   expect(state.api.send).toHaveBeenCalledTimes(2)
   expect(d.getDraft(t.id)).toBeUndefined()
+})
+
+it('returns a message stopped before it was accepted to the composer without an error', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  d.changeDraft(t, { text: 'too early' })
+  const sent = Promise.withResolvers<string>()
+  state.api.send.mockReturnValueOnce(sent.promise)
+  const submitted = d.submitDraft(t, () => a.send('too early'))
+  await a.interrupt()
+  sent.reject(Error('Agent start canceled'))
+  await submitted
+  expect(active().items).toEqual([])
+  expect(d.getDraft(t.id)).toMatchObject({ text: 'too early' })
+})
+
+it('returns an unaccepted message to the composer after a failure or a restart, not after a close', async () => {
+  const { a, d, active } = await boot()
+  const t = active()
+  const session = crypto.randomUUID()
+  const rejected = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { text: 'first', files: ['builds/castle/attachments/a.png'], refIds: ['a'] })
+  const failed = d.submitDraft(t, () => rejected.promise)
+  expect(d.getDraft(t.id)).toBeUndefined()
+  d.associate(t, session)
+  d.changeDraft(t, { text: 'second', selection: [6, 6, 'none'], refIds: ['b'] })
+  d.flushDrafts()
+  const both = {
+    text: 'first\n\nsecond',
+    selection: [13, 13, 'none'],
+    files: ['builds/castle/attachments/a.png'],
+    refIds: ['a', 'b']
+  }
+  expect((await boot()).d.getDraft(t.id)).toMatchObject(both)
+  rejected.resolve(false)
+  await failed
+  expect(d.getDraft(t.id)).toMatchObject(both)
+
+  const closed = Promise.withResolvers<boolean>()
+  const dropped = d.submitDraft(t, () => closed.promise)
+  await a.closeThread(t.id)
+  closed.resolve(false)
+  await dropped
+  expect(d.getDraft(t.id)).toBeUndefined()
+  expect((await boot()).d.matchingDrafts('castle')).toEqual([])
 })
 
 it('reserves upload slots and ignores late completions after discard', async () => {
@@ -635,7 +710,13 @@ it('hydrates stored session history via indexed builder in both openSession and 
   expect(restored.active().restoreHistory).toBe(false)
   expect(restored.active().items).toEqual([
     ...expected,
-    { kind: 'note', id: 'live-note', text: 'arrived during load', error: undefined }
+    {
+      kind: 'note',
+      id: 'live-note',
+      text: 'arrived during load',
+      error: undefined,
+      timestamp: expect.any(Number)
+    }
   ])
 })
 
@@ -694,6 +775,113 @@ it('pages older history via historyPage, prepends without duplicates, and clears
   await a.closeThread(threadId)
   expect(v.getReadingPosition(threadId)).toBeUndefined()
   delete (studio.agent as { historyPage?: unknown }).historyPage
+})
+
+it('keeps a steer waiting until the agent reads it, drops it or answers it as a new turn', async () => {
+  const { a, d, active } = await boot()
+  await a.send('build a keep')
+  const thread = active().id
+  const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+  state.onState({ thread, data: running })
+  state.api.send.mockResolvedValue(undefined)
+  const steer = async (text: string): Promise<string> => {
+    await a.send(text)
+    const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+    return sent.steer
+  }
+  await a.send('/compact', { command: true })
+  const read = await steer('use spruce')
+  const dropped = await steer('add a window')
+  const turn = await steer('and a door')
+  expect(active().compacting).toBe(true)
+  expect(active().steers?.map((i) => i.text)).toEqual(['use spruce', 'add a window', 'and a door'])
+  expect(active().items).toHaveLength(1)
+
+  state.onMsg({ thread, data: { type: 'steer', id: read, state: 'read' } })
+  state.onMsg({ thread, data: { type: 'steer', id: dropped, state: 'dropped' } })
+  state.onMsg({ thread, data: { type: 'steer', id: turn, state: 'turn', point: turn } })
+  expect(active().steers).toEqual([])
+  expect(active().items.slice(1)).toMatchObject([
+    { text: 'use spruce', steer: 'read' },
+    { text: 'add a window', steer: 'dropped' },
+    { text: 'and a door', point: turn }
+  ])
+  expect(active().items.at(-1)).not.toHaveProperty('steer')
+  expect(active().compacting).toBe(false) // the turn it opened is an ordinary one
+
+  // a refused steer returns to the composer
+  d.changeDraft(active(), { text: 'use $castle' })
+  state.api.send.mockRejectedValueOnce(new Error('Skills start with a new turn.'))
+  await d.submitDraft(active(), () => a.send('use $castle'))
+  expect(active().steers).toEqual([])
+  expect(d.getDraft(thread)?.text).toBe('use $castle')
+})
+
+it('gives a turn opened by a steer its own clock and outcome', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  try {
+    const { a, active } = await boot()
+    const thread = active().id
+    const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+    const idle: AgentState = { ...running, status: 'idle' }
+    state.api.send.mockResolvedValue(undefined)
+    const steer = async (at: number): Promise<string> => {
+      now.mockReturnValue(at)
+      await a.send('and a door')
+      const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+      return sent.steer
+    }
+    const open = (id: string, at: number): void => {
+      now.mockReturnValue(at)
+      state.onMsg({ thread, data: { type: 'steer', id, state: 'turn', point: id } })
+    }
+
+    // Stop, then a message: the Stop belongs to the previous turn
+    state.onState({ thread, data: running })
+    now.mockReturnValue(2_000)
+    await a.interrupt()
+    open(await steer(3_000), 4_000)
+    expect(active().runStartedAt).toBe(4_000)
+    now.mockReturnValue(5_000)
+    state.onState({ thread, data: idle })
+    expect(active()).toMatchObject({ runStartedAt: 4_000, runEndedAt: 5_000, lastOutcome: 'done' })
+
+    // a message, then Stop before the turn it opens has answered: that turn was stopped
+    state.onState({ thread, data: running })
+    const stopped = await steer(6_000)
+    now.mockReturnValue(7_000)
+    await a.interrupt()
+    open(stopped, 8_000)
+    state.onState({ thread, data: idle })
+    expect(active().lastOutcome).toBe('canceled')
+  } finally {
+    now.mockRestore()
+  }
+})
+
+it('starts the clock of a steer that missed its turn when the next run begins', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  try {
+    const { a, active } = await boot()
+    const thread = active().id
+    const running: AgentState = { ...OFF, build: 'castle', sessionId: 's', status: 'running' }
+    state.onState({ thread, data: running })
+    state.api.send.mockResolvedValue(undefined)
+    await a.send('and a door')
+    const [, sent] = state.api.send.mock.lastCall as unknown as [string, { steer: string }]
+    now.mockReturnValue(2_000)
+    state.onState({ thread, data: { ...running, status: 'idle' } })
+    now.mockReturnValue(3_000)
+    state.onMsg({ thread, data: { type: 'steer', id: sent.steer, state: 'turn' } })
+    // still the finished run, not one that starts after its end
+    expect(active()).toMatchObject({ runStartedAt: 1_000, runEndedAt: 2_000, lastOutcome: 'done' })
+    now.mockReturnValue(4_000)
+    state.onState({ thread, data: running })
+    expect(active()).toMatchObject({ runStartedAt: 4_000, runEndedAt: undefined })
+    expect(active().lastOutcome).toBeUndefined()
+  } finally {
+    now.mockRestore()
+  }
 })
 
 it('captures build tool artifacts via indexed lookup on live tool-result and deduplicates older pages after live streaming', async () => {

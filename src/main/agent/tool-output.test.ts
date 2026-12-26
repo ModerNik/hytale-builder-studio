@@ -21,6 +21,19 @@ afterEach(() => {
 })
 
 describe('ToolOutputStore', () => {
+  it.each(['mcp__studio__ask_questions', 'ask_questions', 'request_user_input', 'AskUserQuestion'])(
+    'keeps the answers of %s inline: the chat reads them back from the result',
+    (name) => {
+      const store = new ToolOutputStore({ inlineBytes: 16 })
+      const msgs: AgentMsg[] = [
+        { type: 'tool', id: 'q', name, input: {}, parent: null },
+        { type: 'tool-result', id: 'q', text: 'a long answer '.repeat(20), error: false }
+      ]
+      expect(msgs.map((m) => store.compactMessage(m, { scope: 'live' }))).toEqual(msgs)
+      expect(store.compactMessages(msgs, { scope: 'history' })).toEqual(msgs)
+    }
+  )
+
   it('keeps small tool results inline and offloads large outputs while retaining @hyb build events', () => {
     const store = new ToolOutputStore({ inlineBytes: 256 })
     const bigBuildLog = [

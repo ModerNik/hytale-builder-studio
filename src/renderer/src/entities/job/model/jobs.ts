@@ -1,7 +1,7 @@
 // The job stream from the main process as a zustand store.
 import { create } from 'zustand'
 import { type Job, type JobUpdate, type McbEvent } from '@shared/api'
-import { MAX_JOB_LOG, MAX_JOBS } from '@shared/constants'
+import { MAX_JOB_LOG, recentJobs } from '@shared/constants'
 import { studio } from '@/shared/api/studio'
 
 interface JobStore {
@@ -17,7 +17,7 @@ export const useJobs = create<JobStore>((set) => ({
   apply: (u) =>
     set(({ jobs, logs }) => {
       if (u.kind === 'start')
-        return { jobs: [u.job, ...jobs.filter((j) => j.id !== u.id)].slice(0, MAX_JOBS) }
+        return { jobs: recentJobs([u.job, ...jobs.filter((j) => j.id !== u.id)]) }
       const existing = jobs.find((j) => j.id === u.id)
       // Ignore stale log, stage, or duplicate end events for a job that already finished.
       if (existing && existing.state !== 'running') return { jobs, logs }
@@ -58,7 +58,7 @@ export function mergeJobsSnapshot(current: Job[], snapshot: Job[]): Job[] {
       byId.set(j.id, liveFresher ? j : snap)
     }
   }
-  return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_JOBS)
+  return recentJobs([...byId.values()].sort((a, b) => b.id - a.id))
 }
 
 void studio.jobs

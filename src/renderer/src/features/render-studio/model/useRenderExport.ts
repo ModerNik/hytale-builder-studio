@@ -1,5 +1,6 @@
 // Model hooks for Render Studio: loads build/version/pack/edits and runs IPC image exports.
 import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { EditsFile, RenderImageFormat } from '@shared/api'
 import { EMPTY_BLOCK, parseCellState } from '@shared/hytale-edits'
@@ -26,8 +27,7 @@ import {
   useRenderStudio,
   useSheetViewer,
   useStudioSettings,
-  type RenderStudioLaunch,
-  type SheetViewerItem
+  type RenderStudioLaunch
 } from './store'
 
 function decodeEditsFile(
@@ -174,21 +174,17 @@ export function useRenderStudioControls(): {
   return { settings, applyPreset, patch, reset }
 }
 
-export function useSheetViewerState(): {
-  open: boolean
-  item: SheetViewerItem | null
-  src: string | null
-  close: () => void
-} {
-  const open = useSheetViewer((s) => s.open)
+/** The renders open in the viewer: the ones shown together, or a sheet.png as its single views. */
+export function useSheetViewerPaths(): readonly string[] {
   const item = useSheetViewer((s) => s.item)
-  const close = useSheetViewer((s) => s.closeSheet)
-  return {
-    open,
-    item,
-    src: item ? buildUrl(item.path, item.mtime ?? 0) : null,
-    close
-  }
+  const group = item?.group && item.group.length > 1 ? item.group : null
+  const views = useQuery({
+    queryKey: ['render-views', item?.path],
+    queryFn: () => studio.render.views(item!.path),
+    enabled: !!item && !group,
+    staleTime: 0
+  })
+  return group ?? views.data ?? (item && views.isError ? [item.path] : [])
 }
 
 export async function copyCanvasToClipboard(
@@ -370,5 +366,5 @@ export async function copyUrlImageToClipboard(src: string): Promise<void> {
   if (!response.ok) throw new Error(`Could not read image (${response.status})`)
   const bytes = new Uint8Array(await response.arrayBuffer())
   await studio.render.copyImage(bytes)
-  toast.success('Sheet copied to clipboard')
+  toast.success('Image copied to clipboard')
 }

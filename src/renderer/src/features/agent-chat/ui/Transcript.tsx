@@ -18,7 +18,7 @@ import {
 } from 'react'
 import type { Owner } from '../model/drafts'
 import type { PlanResult } from './PlanCard'
-import { ArrowDown, ArrowUp, LoaderCircle } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Circle, LoaderCircle } from 'lucide-react'
 import type {
   HytalePatchline,
   PermissionAsk,
@@ -26,11 +26,26 @@ import type {
   ToolOutputChunk,
   ToolOutputExportRequest
 } from '@shared/api'
-import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
+import { isJobTool, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
 import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
-import { endsTurn, turnFooterLabel } from '@/features/agent-chat/model/turns'
-import { isJobTool, type TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
+import {
+  activityRows,
+  groupSteps,
+  isCompaction,
+  isStop,
+  type ActivityRow
+} from '@/features/agent-chat/model/activity-rows'
+import {
+  questionAnswers,
+  toolKind,
+  toolStatus,
+  shownRenders,
+  viewedImages,
+  type Step,
+  type Tool
+} from '@/features/agent-chat/model/steps'
+import type { TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
 import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
 import type { BuildVersion } from '@/entities/build/model/workspace'
 import {
@@ -46,6 +61,7 @@ import {
   LOAD_OLDER_THRESHOLD_PX,
   NEAR_BOTTOM_PX,
   saveReadingPosition,
+  SUBAGENT,
   type ReadingPosition,
   type ScrollAnchor
 } from '@/features/agent-chat/model/virtual'
@@ -53,21 +69,26 @@ import { cn } from '@/shared/lib/utils'
 import { Prose } from '@/shared/ui/code/Prose'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { Button } from '@/shared/ui/primitives/button'
-import { CommandPreview, PermissionCard, PlanCard, QuestionCard, WorkingIndicator } from './Cards'
+import {
+  StepGroup,
+  ThinkingRow,
+  ThoughtRow,
+  TurnFold,
+  ShownRenders,
+  ViewedImages,
+  WorkingLine
+} from './ActivityRow'
+import { CommandPreview, PermissionCard, PlanCard, QuestionCard, QuestionSummary } from './Cards'
 import {
   AssistantMessage,
   MessageBubble,
   SystemNote,
-  TurnFooter,
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
-import { JobCard, SubagentCard, ToolCallRow, ToolResult, type ToolStatus } from './ToolCallRow'
+import type { ReplyPicturesProps } from './ReplyProse'
+import { JobCard, SubagentRow, ToolCallRow, ToolResult } from './ToolCallRow'
 
-type Tool = Extract<Item, { kind: 'tool' }>
-const SUBAGENT = new Set(['Agent', 'Task'])
-const status = (t: Tool): ToolStatus =>
-  t.result === undefined ? 'running' : t.error ? 'error' : 'done'
 const sum = (counts: Record<string, number>): number =>
   Object.values(counts).reduce((a, b) => a + b, 0)
 const name = (tool: string): string => tool.replace(/^mcp__([^_]+)__/, '$1 · ')
@@ -92,6 +113,10 @@ export interface TranscriptProps {
   asks: PermissionAsk[]
   /** On a turn: the working line shows what it is doing and for how long. */
   working?: boolean
+  /** The running turn is a /compact, so the working line says so. */
+  compacting?: boolean
+  /** When the running turn began; its first message's time by default. */
+  startedAt?: number
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   onLoadOlderHistory?: () => void
@@ -113,6 +138,8 @@ export interface TranscriptProps {
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
+  /** Opens the renders the assistant showed together, at `path`. */
+  onOpenRenders?: ReplyPicturesProps['onOpenRenders']
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
   /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
@@ -127,8 +154,8 @@ export interface TranscriptProps {
   otherLanes?: readonly string[]
   /** Lint problems in an @hyb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
-  /** A thumbnail URL for an attached image. */
-  fileUrl?: (path: string) => string
+  /** Serves an attached image or a render; `version` tells a rewritten file from the cached one. */
+  fileUrl?: (path: string, version?: number) => string
   /** Quick actions on user messages that have a persisted turn point. */
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -180,6 +207,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     items,
     asks,
     working = false,
+    compacting,
+    startedAt,
     hasOlderHistory = false,
     loadingOlderHistory = false,
     onLoadOlderHistory,
@@ -235,9 +264,22 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     otherLanes: props.otherLanes,
     canRewind: !!props.onRewindMessage
   })
+  // kept here, not in the rows: a row scrolled out of the virtual window unmounts
+  const [open, setOpen] = useState<ReadonlySet<string>>(initialPos?.open ?? new Set())
+  const toggle = (key: string): void =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  const asking = asks.length > 0
+  const view = useMemo(
+    () => activityRows(projected.rows, { working, compacting, asking, startedAt, open }),
+    [projected.rows, working, compacting, asking, startedAt, open]
+  )
   const metrics = useMemo(
-    () => computeMetrics(projected.rows, heights),
-    [computeMetrics, projected.rows, heights]
+    () => computeMetrics(view.rows, heights),
+    [computeMetrics, view.rows, heights]
   )
 
   const editingId = editingMessage?.id
@@ -252,7 +294,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   }, [focusedKey, editingId, activeCodexPlanId, selectedKeys])
 
   const effectiveViewport = viewportHeight > 0 ? viewportHeight : DEFAULT_VIEWPORT_HEIGHT
-  const firstRowKey = projected.rows[0]?.key ?? null
+  const firstRowKey = view.rows[0]?.key ?? null
   const prependedTarget =
     scrolledUp &&
     scrollSnapshot.anchor &&
@@ -262,7 +304,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
       ? computePrependScrollTop(
           scrollSnapshot.anchor,
           metrics,
-          projected.indexByKey,
+          view.indexByKey,
           scrollSnapshot.listOffsetTop
         )
       : null
@@ -274,33 +316,28 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   const virtualWindow = useMemo(
     () =>
       computeVirtualWindow({
-        rows: projected.rows,
+        rows: view.rows,
         metrics,
         scrollTop: effectiveScrollTop,
         viewportHeight: effectiveViewport,
         pinnedKeys,
-        indexByKey: projected.indexByKey
+        indexByKey: view.indexByKey
       }),
-    [
-      projected.rows,
-      projected.indexByKey,
-      metrics,
-      effectiveScrollTop,
-      effectiveViewport,
-      pinnedKeys
-    ]
+    [view.rows, view.indexByKey, metrics, effectiveScrollTop, effectiveViewport, pinnedKeys]
   )
 
-  // Keep latest projection/metrics mirrored in refs for ResizeObserver and unmount cleanup.
-  const projectedRef = useRef(projected)
+  // Keep latest rows/metrics mirrored in refs for ResizeObserver and unmount cleanup.
+  const viewRef = useRef(view)
   const metricsRef = useRef(metrics)
   const positionKeyRef = useRef(positionKey)
+  const openRef = useRef(open)
   useLayoutEffect(() => {
-    projectedRef.current = projected
+    viewRef.current = view
     metricsRef.current = metrics
     heightsRef.current = heights
     positionKeyRef.current = positionKey
-  }, [projected, metrics, heights, positionKey])
+    openRef.current = open
+  }, [view, metrics, heights, positionKey, open])
 
   // Restore saved reading position on mount, anchor scroll on history prepend, or follow bottom.
   useLayoutEffect(() => {
@@ -316,12 +353,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         lastScrollTopRef.current = box.scrollTop
       } else if (initialPos) {
         const restored =
-          computePrependScrollTop(
-            anchorRef.current,
-            metrics,
-            projected.indexByKey,
-            listOffsetTop
-          ) ?? initialPos.scrollTop
+          computePrependScrollTop(anchorRef.current, metrics, view.indexByKey, listOffsetTop) ??
+          initialPos.scrollTop
         box.scrollTop = restored
         lastScrollTopRef.current = box.scrollTop
       }
@@ -332,7 +365,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     prevTopKeyRef.current = firstRowKey
     const shiftedIndex =
       prevTopKey !== null && firstRowKey !== null && prevTopKey !== firstRowKey
-        ? projected.indexByKey.get(prevTopKey)
+        ? view.indexByKey.get(prevTopKey)
         : undefined
 
     if (stickRef.current) {
@@ -346,34 +379,28 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         key: prevTopKey!,
         offset: listOffsetTop - box.scrollTop
       }
-      const nextScrollTop = computePrependScrollTop(
-        anchor,
-        metrics,
-        projected.indexByKey,
-        listOffsetTop
-      )
+      const nextScrollTop = computePrependScrollTop(anchor, metrics, view.indexByKey, listOffsetTop)
       if (nextScrollTop !== null) {
         box.scrollTop = nextScrollTop
         lastScrollTopRef.current = box.scrollTop
       }
     }
-  }, [
-    firstRowKey,
-    projected.rows.length,
-    projected.indexByKey,
-    metrics,
-    asks,
-    working,
-    children,
-    initialPos
-  ])
+  }, [firstRowKey, view.rows.length, view.indexByKey, metrics, asks, working, children, initialPos])
 
   // Observe scroll viewport height, tail height (asks/working/alerts), and mounted virtual rows.
   useEffect(() => {
     const box = boxRef.current
     if (!box || typeof ResizeObserver === 'undefined') return
 
+    // nothing is left to scroll to, and a list that only got shorter sends no scroll event
+    // (a panel hidden behind another one measures 0)
+    const stickIfAllFits = (el: HTMLElement): void => {
+      if (!el.clientHeight || stickRef.current || el.scrollHeight > el.clientHeight) return
+      stickRef.current = true
+      setScrolledUp(false)
+    }
     const syncViewport = (): void => {
+      stickIfAllFits(box)
       const next = Math.round(box.clientHeight)
       if (next > 0) setViewportHeight((prev) => (prev === next ? prev : next))
       if (stickRef.current) {
@@ -392,7 +419,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     const rowObserver = new ResizeObserver((entries) => {
       const curBox = boxRef.current
       if (!curBox) return
-      const curProj = projectedRef.current
+      const curView = viewRef.current
       const curMetrics = metricsRef.current
       const curHeights = heightsRef.current
       const listOffsetTop = measureListOffsetTop(curBox, listRef.current)
@@ -406,8 +433,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         const measured = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
         if (measured <= 0) continue
         const prev = curHeights.get(key)
-        const idx = curProj.indexByKey.get(key)
-        const oldHeight = prev ?? (idx !== undefined ? curProj.rows[idx].estimate : measured)
+        const idx = curView.indexByKey.get(key)
+        const oldHeight = prev ?? (idx !== undefined ? curView.rows[idx].estimate : measured)
 
         if (prev === undefined || Math.abs(measured - prev) >= 0.5) {
           if (idx !== undefined) {
@@ -435,6 +462,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         lastScrollTopRef.current = adjusted
       }
 
+      stickIfAllFits(curBox)
       if (nextHeights) {
         heightsRef.current = nextHeights
         setHeights(nextHeights)
@@ -471,7 +499,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         scrollTop: lastScrollTopRef.current,
         anchorKey: stickRef.current ? null : (anchorRef.current?.key ?? null),
         anchorOffset: stickRef.current ? 0 : (anchorRef.current?.offset ?? 0),
-        heights: heightsRef.current
+        heights: heightsRef.current,
+        open: openRef.current
       })
     }
   }, [])
@@ -526,7 +555,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     setScrolledUp((prev) => (prev === !nearBottom ? prev : !nearBottom))
 
     const listOffsetTop = measureListOffsetTop(el, listRef.current)
-    const anchor = nearBottom ? null : captureAnchor(projected.rows, metrics, curTop, listOffsetTop)
+    const anchor = nearBottom ? null : captureAnchor(view.rows, metrics, curTop, listOffsetTop)
     anchorRef.current = anchor
 
     setScrollSnapshot({
@@ -542,7 +571,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         scrollTop: curTop,
         anchorKey: anchor?.key ?? null,
         anchorOffset: anchor?.offset ?? 0,
-        heights: heightsRef.current
+        heights: heightsRef.current,
+        open
       })
     }
 
@@ -589,15 +619,19 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     planById: plans.byId,
     activeCodexPlanId: plans.activeCodexPlanId,
     openAskIds,
-    artifacts
+    artifacts,
+    open,
+    toggle
   }
 
-  const hasPendingAsks = asks.length > 0
-  const jumpLabel = hasPendingAsks
-    ? asks.length === 1
-      ? 'Approval needed'
-      : `${asks.length} approvals needed`
-    : 'Latest messages'
+  const hasPendingAsks = asking
+  const jumpLabel = asks.some((a) => a.kind === 'question')
+    ? 'Questions for you'
+    : hasPendingAsks
+      ? asks.length === 1
+        ? 'Approval needed'
+        : `${asks.length} approvals needed`
+      : 'Latest messages'
 
   return (
     <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
@@ -648,14 +682,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
                   }}
                   className="min-w-0"
                 >
-                  <RowItem
-                    item={seg.row.item}
-                    ctx={renderCtx}
-                    around={{
-                      previous: projected.rows[seg.index - 1]?.item,
-                      next: projected.rows[seg.index + 1]?.item
-                    }}
-                  />
+                  <Row row={seg.row} active={seg.index >= view.activeFrom} ctx={renderCtx} />
                 </div>
               ))}
               {virtualWindow.spacerAfter > 0 && (
@@ -676,7 +703,6 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
                 {...props}
               />
             ))}
-            {working && <Working label={activity(items, asks.length)} />}
             {children}
           </div>
         </div>
@@ -685,7 +711,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label={hasPendingAsks ? 'Scroll to pending approval' : 'Scroll to latest messages'}
+          aria-label={`Scroll to ${jumpLabel.toLowerCase()}`}
           className={cn(
             'focus-ring absolute bottom-3 left-1/2 z-sticky inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-surface-overlay px-3 py-1 text-xs font-medium shadow-md transition-colors duration-fast ease-standard can-hover:bg-surface-hover',
             hasPendingAsks
@@ -702,36 +728,89 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   )
 }
 
-/** The working line, mounted for the length of one turn so its clock starts with it. */
-function Working({ label }: { label: string }): ReactElement {
-  const [start] = useState(Date.now)
-  return <WorkingIndicator label={label} startedAt={start} />
-}
-
 type RenderContext = TranscriptProps & {
   childrenByParent: ReadonlyMap<string, readonly Item[]>
   planById: Map<string, PlanRevisionInfo>
   activeCodexPlanId: string | null
   openAskIds: Set<string>
   artifacts: Map<string, TurnJobArtifact> | null
+  open: ReadonlySet<string>
+  toggle: (key: string) => void
 }
 
-function NestedItems({ parentId, ctx }: { parentId: string; ctx: RenderContext }): ReactNode {
-  const nested = ctx.childrenByParent.get(parentId)
-  if (!nested?.length) return null
-  return nested.map((item) => <RowItem key={item.id} item={item} ctx={ctx} />)
+/** `active`: the row belongs to the running turn, so a call without a result still runs. */
+type RowProps = { active: boolean; ctx: RenderContext }
+
+function Row({ row, active, ctx }: RowProps & { row: ActivityRow }): ReactElement | null {
+  switch (row.type) {
+    case 'working':
+      return <WorkingLine since={row.since} compacting={ctx.compacting} />
+    case 'thinking':
+      return <ThinkingRow label={row.label} />
+    case 'fold':
+      return <TurnFold label={row.label} open={row.open} onToggle={() => ctx.toggle(row.key)} />
+    case 'steps':
+      return <Steps steps={row.steps} id={row.key} live={row.live} active={active} ctx={ctx} />
+    case 'item':
+      return <RowItem item={row.item} footer={row.footer} active={active} ctx={ctx} />
+  }
+}
+
+function Images({ steps, ctx }: { steps: readonly Step[]; ctx: RenderContext }): ReactNode {
+  const { fileUrl } = ctx
+  if (!fileUrl) return null
+  return <ViewedImages images={viewedImages(steps).map((path) => ({ path, url: fileUrl(path) }))} />
+}
+
+function Steps({
+  steps,
+  id,
+  live = false,
+  active,
+  ctx
+}: RowProps & { steps: readonly Step[]; id: string; live?: boolean }): ReactElement {
+  return (
+    <StepGroup
+      steps={steps}
+      live={live}
+      open={ctx.open.has(id)}
+      onToggle={() => ctx.toggle(id)}
+      images={<Images steps={steps} ctx={ctx} />}
+    >
+      {steps.map((step) => (
+        <StepItem key={step.id} step={step} active={active} ctx={ctx} />
+      ))}
+    </StepGroup>
+  )
+}
+
+function StepItem({ step, active, ctx }: RowProps & { step: Step }): ReactElement {
+  if (step.kind === 'tool') return <ToolItem t={step} active={active} ctx={ctx} />
+  return (
+    <ThoughtRow text={step.text} live={step.live} timestamp={step.timestamp}>
+      <Prose variant="chat" streaming={step.live}>
+        {step.text}
+      </Prose>
+    </ThoughtRow>
+  )
+}
+
+function NestedItems({ parentId, active, ctx }: RowProps & { parentId: string }): ReactNode {
+  return groupSteps(ctx.childrenByParent.get(parentId) ?? []).map((g) =>
+    Array.isArray(g) ? (
+      <Steps key={g[0].id} id={`steps:${g[0].id}`} steps={g} active={active} ctx={ctx} />
+    ) : (
+      <RowItem key={g.id} item={g} active={active} ctx={ctx} />
+    )
+  )
 }
 
 function RowItem({
   item: i,
-  ctx,
-  around
-}: {
-  item: Item
-  ctx: RenderContext
-  /** A top-level row's neighbours; a subagent's own steps have none. */
-  around?: { previous?: Item; next?: Item }
-}): ReactElement | null {
+  footer = false,
+  active,
+  ctx
+}: RowProps & { item: Item; footer?: boolean }): ReactElement | null {
   const {
     fileUrl,
     onImplementPlan,
@@ -751,6 +830,7 @@ function RowItem({
     return (
       <MessageBubble
         timestamp={i.timestamp}
+        steer={i.steer}
         attachments={i.attachments?.map((path): Attachment => ({ path, url: fileUrl?.(path) }))}
         onEdit={i.point && onEditMessage ? () => onEditMessage(i) : undefined}
         onFork={i.point && onForkMessage ? () => onForkMessage(i) : undefined}
@@ -761,26 +841,12 @@ function RowItem({
         {i.text}
       </MessageBubble>
     )
-  const ended = turnFooterLabel(i)
-  if (ended !== undefined) {
-    const reply = around?.previous?.kind === 'text' ? around.previous : undefined
-    if (!ended && !reply) return null
-    return (
-      <div className="-mt-3">
-        <TurnFooter
-          copy={reply?.text}
-          label={ended}
-          detail={i.kind === 'note' ? i.text : undefined}
-          timestamp={reply?.timestamp}
-        />
-      </div>
-    )
-  }
-  if (i.kind === 'note')
-    return <SystemNote tone={i.error ? 'error' : 'neutral'}>{i.text}</SystemNote>
+  if (isStop(i)) return <SystemNote kind="stopped">You stopped this response</SystemNote>
+  if (isCompaction(i)) return <SystemNote kind="compacted">Context compacted</SystemNote>
+  if (i.kind === 'note') return <SystemNote kind={i.error ? 'error' : 'info'}>{i.text}</SystemNote>
   if (i.kind === 'text' && i.plan && !i.live) {
     const meta = planById.get(i.id)
-    const active = i.id === activeCodexPlanId && !working && !!onImplementPlan
+    const ready = i.id === activeCodexPlanId && !working && !!onImplementPlan
     return (
       <PlanCard
         owner={ctx.owner}
@@ -790,54 +856,39 @@ function RowItem({
         previousPlan={meta?.previousPlan}
         renderDiff={renderPlanDiff}
         approveLabel="Implement plan"
-        onApprove={active ? onImplementPlan : undefined}
-        onRevise={active ? onRevisePlan : undefined}
+        onApprove={ready ? onImplementPlan : undefined}
+        onRevise={ready ? onRevisePlan : undefined}
       />
     )
   }
-  if (i.kind === 'text')
+  if (i.kind === 'text' && !i.thought)
     return (
       <AssistantMessage
         streaming={i.live}
         timestamp={i.timestamp}
-        footer={!!around && endsTurn(around.next, !!working)}
+        footer={footer}
+        fileUrl={fileUrl && ((path) => fileUrl(path, i.timestamp))}
+        onOpenRenders={ctx.onOpenRenders}
       >
         {i.text}
       </AssistantMessage>
     )
-  if ((i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion') && openAskIds.has(i.id))
-    return null
-  if (SUBAGENT.has(i.name))
+  if (i.kind === 'tool' && (i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion'))
+    if (openAskIds.has(i.id)) return null
+  const renders = shownRenders(i)
+  if (renders.length && fileUrl)
     return (
-      <SubagentCard
-        type={String(i.input.subagent_type ?? 'Subagent')}
-        description={String(i.input.description ?? '')}
-        status={status(i)}
-        result={
-          i.result !== undefined && (
-            <ToolResult
-              text={i.result}
-              error={i.error}
-              output={i.output}
-              onLoadOutput={ctx.onLoadToolOutput}
-              onCopyOutput={ctx.onCopyToolOutput}
-              onExportOutput={ctx.onExportToolOutput}
-              exportName={toolExportName(i.name, i.input)}
-            />
-          )
-        }
-      >
-        <NestedItems parentId={i.id} ctx={ctx} />
-      </SubagentCard>
+      <ShownRenders
+        images={renders.map((path) => ({ path, url: fileUrl(path, i.timestamp) }))}
+        onOpen={(path) => ctx.onOpenRenders?.(renders, path)}
+      />
     )
-  // rows of one run of calls sit flush: the negative margin takes back the transcript's row gap
-  if (around && !isJobTool(i) && !isBuildRun(i.input))
-    return (
-      <div className="-my-1.5">
-        <ToolItem t={i} {...ctx} />
-      </div>
-    )
-  return <ToolItem t={i} {...ctx} />
+  return (
+    <>
+      <StepItem step={i} active={active} ctx={ctx} />
+      <Images steps={[i]} ctx={ctx} />
+    </>
+  )
 }
 
 /** An Edit's or Write's change as a diff; null for any other tool. */
@@ -861,6 +912,7 @@ function change(tool: string, input: Record<string, unknown>): ReactElement | nu
 
 function JobToolItem({
   t,
+  active,
   artifact,
   targetPatchline,
   engine = false,
@@ -874,6 +926,7 @@ function JobToolItem({
   result
 }: TranscriptProps & {
   t: Tool
+  active: boolean
   artifact?: TurnJobArtifact
   result: ReactNode
 }): ReactElement {
@@ -891,7 +944,7 @@ function JobToolItem({
     return (
       <JobCard
         command={String(t.input.command ?? '')}
-        status={status(t)}
+        status={toolStatus(t, active)}
         seconds={s.done?.seconds}
         stoppedAt={s.stage?.name}
         lintProblems={s.lint && lintProblems(s.lint.counts)}
@@ -927,7 +980,7 @@ function JobToolItem({
   return (
     <JobCard
       command={String(t.input.command ?? '')}
-      status={status(t)}
+      status={toolStatus(t, active)}
       seconds={s.done?.seconds}
       stoppedAt={s.stage?.name}
       lintProblems={s.lint && lintProblems(s.lint.counts)}
@@ -942,53 +995,103 @@ function JobToolItem({
   )
 }
 
-function ToolItem(props: RenderContext & { t: Tool }): ReactElement {
-  const { t, onLoadToolOutput, onCopyToolOutput, onExportToolOutput, artifacts } = props
+function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
+  const status = toolStatus(t, active)
+  const row = { name: t.name, input: t.input, status, timestamp: t.timestamp }
   const result = t.result !== undefined && (
     <ToolResult
       text={t.result}
       error={t.error}
       output={t.output}
-      onLoadOutput={onLoadToolOutput}
-      onCopyOutput={onCopyToolOutput}
-      onExportOutput={onExportToolOutput}
+      onLoadOutput={ctx.onLoadToolOutput}
+      onCopyOutput={ctx.onCopyToolOutput}
+      onExportOutput={ctx.onExportToolOutput}
       exportName={toolExportName(t.name, t.input)}
     />
   )
-  if (isJobTool(t) || isBuildRun(t.input)) {
-    return <JobToolItem {...props} artifact={artifacts?.get(t.id)} result={result} />
-  }
+  if (isJobTool(t))
+    return (
+      <JobToolItem
+        {...ctx}
+        t={t}
+        active={active}
+        artifact={ctx.artifacts?.get(t.id)}
+        result={result}
+      />
+    )
+  if (SUBAGENT.has(t.name))
+    return (
+      <SubagentRow
+        type={String(t.input.subagent_type ?? 'Subagent')}
+        description={String(t.input.description ?? '')}
+        status={status}
+        timestamp={t.timestamp}
+      >
+        <NestedItems parentId={t.id} active={active} ctx={ctx} />
+        {result}
+      </SubagentRow>
+    )
   if (t.name === 'ExitPlanMode' && typeof t.input.plan === 'string' && t.input.plan) {
+    const meta = ctx.planById.get(t.id)
     return (
-      <ToolCallRow name={t.name} input={t.input} status={status(t)}>
-        <Prose variant="chat">{t.input.plan}</Prose>
+      <div className="flex min-w-0 flex-col gap-2">
+        <PlanCard
+          owner={ctx.owner}
+          planId={t.id}
+          plan={t.input.plan}
+          revision={meta?.revision}
+          previousPlan={meta?.previousPlan}
+          renderDiff={renderPlanDiff}
+        />
+        {t.error && result}
+      </div>
+    )
+  }
+  if (toolKind(t.name) === 'question' && (!t.error || t.name === 'AskUserQuestion')) {
+    const answers = questionAnswers(t)
+    if (answers.length) return <QuestionSummary answers={answers} />
+  }
+  if (t.name === 'TodoWrite' && Array.isArray(t.input.todos))
+    return (
+      <ToolCallRow {...row}>
+        <TaskList todos={t.input.todos} />
+      </ToolCallRow>
+    )
+  if (toolKind(t.name) === 'command')
+    return (
+      <ToolCallRow {...row}>
+        <CommandPreview>{String(t.input.command ?? '')}</CommandPreview>
         {result}
       </ToolCallRow>
     )
-  }
-  if (t.name === 'AskUserQuestion' && Array.isArray(t.input.questions)) {
-    const qs = t.input.questions.filter(
-      (q): q is { header?: string; question?: string } => !!q && typeof q === 'object'
-    )
-    return (
-      <ToolCallRow name={t.name} input={t.input} status={status(t)}>
-        <ul className="flex flex-col gap-1 text-sm text-fg-secondary">
-          {qs.map((q, idx) => (
-            <li key={idx} className="wrap-anywhere">
-              {q.header ? <span className="font-medium text-fg">{q.header}: </span> : null}
-              {q.question}
-            </li>
-          ))}
-        </ul>
-        {result}
-      </ToolCallRow>
-    )
-  }
   return (
-    <ToolCallRow name={t.name} input={t.input} status={status(t)}>
+    <ToolCallRow {...row}>
       {change(t.name, t.input) ?? <ToolResult text={JSON.stringify(t.input, null, 2)} />}
       {result}
     </ToolCallRow>
+  )
+}
+
+const TASK_ICON: Record<string, typeof Check> = { completed: Check, in_progress: LoaderCircle }
+
+function TaskList({ todos }: { todos: readonly unknown[] }): ReactElement {
+  const tasks = todos.filter(
+    (t): t is { content: string; status?: string } =>
+      !!t && typeof t === 'object' && typeof (t as { content?: unknown }).content === 'string'
+  )
+  return (
+    <ul className="flex flex-col gap-1 text-sm text-fg-secondary">
+      {tasks.map(({ content, status = 'pending' }, n) => {
+        const Icon = TASK_ICON[status] ?? Circle
+        return (
+          <li key={n} className="flex items-start gap-1.5 wrap-anywhere">
+            <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-fg-muted" />
+            <span className={cn(status === 'completed' && 'text-fg-muted')}>{content}</span>
+            <span className="sr-only">{status.replace('_', ' ')}</span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -1007,6 +1110,7 @@ function Ask({
   if (ask.kind === 'question' || (ask.questions && ask.questions.length > 0))
     return (
       <QuestionCard
+        draftKey={ask.id}
         questions={ask.questions ?? []}
         onSubmit={(answers, annotations) => permit('allow', { answers, annotations })}
         onSkip={() => permit('deny')}

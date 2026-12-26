@@ -386,7 +386,7 @@ export const JobSpecSchema = z
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
 const Xyz = z.tuple([z.number().int(), z.number().int(), z.number().int()])
-const RepoPath = z
+export const RepoPath = z
   .string()
   .regex(/^builds\/[\w./-]+$/)
   .refine((p) => !p.split('/').includes('..'))
@@ -1133,7 +1133,8 @@ export const AgentSendSchema = z.object({
   speed: SpeedSchema,
   title: z.string().optional(), // a new session's title
   mode: z.enum(MODES).optional(), // the permission mode; 'plan': the agent plans and asks before it edits
-  attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
+  attachments: z.array(z.string().min(1)).max(10).optional(), // workspace-relative, from agent.attach
+  steer: z.uuid().optional() // the message's id: joins the running turn, or starts one if that turn just ended
 })
 export type AgentSend = z.infer<typeof AgentSendSchema>
 /** The Agent panel runs several threads at once; each send names its thread (a renderer-made uuid). */
@@ -1142,6 +1143,16 @@ export const ThreadSendSchema = z.object({ thread: z.uuid(), send: AgentSendSche
 export interface ThreadEvent<T> {
   thread: string | null
   data: T
+}
+/** One window of a provider's plan, such as its 5-hour or weekly limit. */
+export interface UsageLimit {
+  name: string
+  used: number // percent
+  resetsAt: number | null // ms since the epoch
+}
+export interface ProviderUsage {
+  plan: string | null
+  limits: UsageLimit[] // [] = the provider reports none
 }
 /** A skill or slash command the composer offers after / (Claude) or $ (Codex). */
 export interface AgentCommand {
@@ -1206,6 +1217,8 @@ export interface AgentQuestion {
   id: string // Claude: question text; Codex: question.id
   header: string
   question: string
+  context?: string
+  recommended?: string
   options: QuestionOption[] // empty => free-text question
   multiSelect: boolean
   allowOther: boolean
@@ -1240,11 +1253,12 @@ export const PermitSchema = z.object({
 })
 export type Permit = z.infer<typeof PermitSchema>
 
+export const LaneIdSchema = z.enum(['A', 'B', 'C', 'D', 'E', 'F'])
 /** Parallel variants (main/variants.ts): one prompt per lane, each lane a session of its own. */
 export const VariantStartSchema = z.object({
   build: z.string().min(1),
   lanes: z
-    .array(z.object({ lane: z.enum(['A', 'B', 'C', 'D', 'E', 'F']), text: z.string().min(1) }))
+    .array(z.object({ lane: LaneIdSchema, text: z.string().min(1) }))
     .min(1)
     .max(6),
   from: z.uuid().nullable(), // the Agent panel's session to fork per lane; null = fresh sessions
@@ -1254,11 +1268,28 @@ export const VariantStartSchema = z.object({
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
+/** Every build drafts its own variants, so a lane letter means something only with its build. */
+export const LaneRefSchema = z.object({ build: z.string().min(1), lane: LaneIdSchema })
 /** A lane's agent event, as variant:msg / variant:state / variant:ask carry it. */
 export interface LaneEvent<T> {
+  build: string
   lane: string
   data: T
 }
+/** What a round was started with, for its header and each lane's "Tries:" line. */
+export interface VariantRound {
+  part: string
+  brief: string
+  forked: boolean
+  tries: Record<string, string>
+}
+/** What an agent did to the variants, so the Variants screen shows it like the user's own actions. */
+export type VariantAct = { build: string } & (
+  | { act: 'start'; prompts: Record<string, string>; round: VariantRound }
+  | { act: 'send'; lane: string; text: string }
+  | { act: 'stop'; lane: string }
+  | { act: 'error'; lane: string; error: string } // the start or the message failed
+)
 
 export interface AgentSession {
   provider: Provider
@@ -1268,9 +1299,15 @@ export interface AgentSession {
   modified: number
 }
 
+/** The id a streamed text or thought keeps until its final version (`replaceLive`) takes its place. */
+export const liveId = (m: { parent: string | null; thought?: boolean }): string =>
+  `live:${m.parent ?? ''}${m.thought ? ':thought' : ''}`
+
 /** Provider-independent events. Native SDK/protocol payloads stay in main. */
 export type AgentMsg =
-  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number }
+  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number; steer?: boolean }
+  /** What became of a steer: read mid-turn, never read, or answered as a turn of its own (`point`). */
+  | { type: 'steer'; id: string; state: 'read' | 'dropped' | 'turn'; point?: string }
   | {
       type: 'text'
       id: string
@@ -1279,6 +1316,7 @@ export type AgentMsg =
       delta?: boolean
       replaceLive?: boolean
       plan?: boolean // a Codex plan-mode proposal
+      thought?: boolean // the model's reasoning, not a reply
       timestamp?: number
     }
   | {
@@ -1287,6 +1325,7 @@ export type AgentMsg =
       name: string
       input: Record<string, unknown>
       parent: string | null
+      timestamp?: number
     }
   | {
       type: 'tool-result'
@@ -1296,7 +1335,7 @@ export type AgentMsg =
       events?: McbEvent[]
       output?: ToolOutputRef
     }
-  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
+  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean; timestamp?: number }
   | { type: 'suggestion'; id: string; text: string | null }
 
 /** What each empty settings path field resolves to on this machine; null when nothing is found. */
@@ -1555,12 +1594,13 @@ export interface StudioApi {
       kind: 'thumbnail' | 'sheet',
       data: Uint8Array
     ): Promise<string>
+    views(path: string): Promise<string[]> // the single views of a sheet.png, then the sheet itself
     reveal(path: string): Promise<void> // reveals a saved render file or batch folder in the OS file manager
   }
   app: {
     report(s: AppState): void // what the user has open, for the MCP status() tool
     onShow(cb: (v: { path: string; build: string }) => void): () => void // MCP show(path)
-    onSheet(cb: (v: { path: string; build: string }) => void): () => void // the agent's show_sheet(path)
+    onSheet(cb: (v: { paths: string[]; build: string }) => void): () => void // the agent's show_sheet(paths)
   }
   updater: {
     get(): Promise<{ version: string; state: UpdateState }> // version: the running app's
@@ -1609,25 +1649,27 @@ export interface StudioApi {
     rename(ref: SessionRef, title: string): Promise<void>
     remove(ref: SessionRef): Promise<void> // Claude deletes the transcript, Codex archives the thread
     models(provider: Provider): Promise<AgentModel[]>
+    limits(provider: Provider): Promise<ProviderUsage>
     commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
-    attach(build: string, name: string, data: Uint8Array): Promise<string> // builds/<b>/attachments/…
+    attach(build: string, name: string, file: File): Promise<string> // builds/<b>/attachments/…
     onMsg(cb: (e: ThreadEvent<AgentMsg>) => void): () => void
     onState(cb: (e: ThreadEvent<AgentState>) => void): () => void
     onAsk(cb: (e: ThreadEvent<PermissionAsk | { done: string }>) => void): () => void
   }
   variants: {
     start(v: VariantStart): Promise<void>
-    send(lane: string, text: string): Promise<void> // a follow-up to one lane
-    interrupt(lane: string): Promise<void>
-    close(): Promise<void> // ends every lane's live query
-    state(): Promise<Record<string, AgentState>>
-    pending(): Promise<{ lane: string; ask: PermissionAsk }[]>
-    permit(lane: string, p: Permit): Promise<void>
+    send(build: string, lane: string, text: string): Promise<void> // a follow-up to one lane
+    interrupt(build: string, lane: string): Promise<void>
+    close(build: string): Promise<void> // ends the live queries of the build's lanes
+    state(): Promise<LaneEvent<AgentState>[]>
+    pending(): Promise<LaneEvent<PermissionAsk>[]>
+    permit(build: string, lane: string, p: Permit): Promise<void>
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void
+    onAct(cb: (e: VariantAct) => void): () => void
   }
   refs: {
     list(build: string): Promise<Ref[]>
@@ -1656,6 +1698,7 @@ export interface StudioApi {
       placement: SitePlacement,
       updateBuildOrigin?: boolean
     ): Promise<{ originUpdated: boolean }>
+    onSaved(cb: (v: { build: string; placement: SitePlacement }) => void): () => void // the agent's save_location
   }
   bridge: {
     call<M extends BridgeMethod>(
@@ -1773,6 +1816,7 @@ export const CHANNELS = [
   'render:saveImage',
   'render:saveBatch',
   'render:saveBuildPreview',
+  'render:views',
   'render:reveal',
   'app:report',
   'updater:get',
@@ -1818,6 +1862,7 @@ export const CHANNELS = [
   'agent:rewind',
   'agent:rename',
   'agent:models',
+  'agent:limits',
   'agent:setMode',
   'agent:remove',
   'agent:commands',

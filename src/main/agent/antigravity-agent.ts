@@ -26,7 +26,8 @@ import { toolPath, writeAtomic } from '../workspace/paths'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import type { AgentDeps } from './agent'
 import { agentResources } from './agent-resources'
-import { AskQueue, targetInstruction } from './ask-queue'
+import { AskQueue, questionInstruction, questionResult, targetInstruction } from './ask-queue'
+import { bindChat, unbindChat } from './mcp'
 import { StdioRpc, type RpcMessage } from './codex-rpc'
 import { accountEnv } from './provider-setup'
 import { sliceHistoryMessages } from './history-page'
@@ -83,13 +84,17 @@ const unsupported = (): never => {
 
 // ACP v1. The CLI owns Google sign-in, model execution, workspace permissions and native sessions.
 export class AntigravityAgent {
+  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities = CAPABILITIES.antigravity
   state = offState('antigravity')
   private rpc?: StdioRpc
   private asks: AskQueue
+  private chatKey?: string
+  private quizCalls = new Set<string>()
   private abort = new AbortController()
   private messages: AgentMsg[] = []
   private textId: string = randomUUID()
+  private prompts = 0 // unanswered ones: the turn's own and its steers
   private indexPath: string
   constructor(
     private d: AgentDeps,
@@ -186,8 +191,8 @@ export class AntigravityAgent {
   private async open(
     rpc: StdioRpc,
     s: Settings,
-    sessionId?: string,
-    probe = false
+    build: string | null, // null only lists the models
+    sessionId?: string
   ): Promise<{ sessionId?: string; models?: unknown }> {
     const result = await rpc.request<{ protocolVersion: number }>('initialize', {
       protocolVersion: 1,
@@ -195,27 +200,59 @@ export class AntigravityAgent {
       clientInfo: { name: 'hytale-builder-studio', version: '1' }
     })
     if (result.protocolVersion !== 1) throw new Error('Unsupported Antigravity ACP version.')
+    const headers: { name: string; value: string }[] = []
+    if (build !== null) {
+      if (this.rpc !== rpc) throw new Error('Antigravity session closed.')
+      this.chatKey = randomUUID()
+      headers.push(
+        bindChat(this.chatKey, async (questions, signal) => {
+          if (this.rpc !== rpc || this.state.status !== 'running')
+            throw new Error('No active turn.')
+          const turn = this.abort.signal
+          const replies = await this.asks.quiz(
+            build,
+            questions,
+            signal ? AbortSignal.any([signal, turn]) : turn
+          )
+          // ACP tool titles and raw output are optional. Keep the actual answers in our local history.
+          const id = randomUUID()
+          this.textId = randomUUID()
+          this.emit({ type: 'tool', id, name: 'ask_questions', input: { questions }, parent: null })
+          this.emit({
+            type: 'tool-result',
+            id,
+            error: false,
+            text: JSON.stringify(questionResult(questions, replies))
+          })
+          return replies
+        })
+      )
+    }
     return rpc.request(sessionId ? 'session/resume' : 'session/new', {
       sessionId,
-      cwd: probe ? this.home : s.workspace,
-      mcpServers: probe ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers: [] }],
-      _meta: probe
-        ? undefined
-        : {
-            antigravity: {
-              systemPrompt: {
-                append: agentResources(s).instructions + targetInstruction(s.patchline)
-              },
-              eagerMcpServers: ['studio']
+      cwd: build === null ? this.home : s.workspace,
+      mcpServers: build === null ? [] : [{ name: 'studio', type: 'http', url: MCP_URL, headers }],
+      _meta:
+        build === null
+          ? undefined
+          : {
+              antigravity: {
+                systemPrompt: {
+                  append:
+                    agentResources(s).instructions +
+                    targetInstruction(build, s.patchline) +
+                    questionInstruction('ask_questions on the studio MCP server')
+                },
+                eagerMcpServers: ['studio']
+              }
             }
-          }
     })
   }
   async models(): Promise<AgentModel[]> {
     const s = this.d.settings(),
       rpc = this.connect(s, false)
     try {
-      const models = Models.parse((await this.open(rpc, s, undefined, true)).models)
+      const models = Models.parse((await this.open(rpc, s, null)).models)
       return models.availableModels.map((m) => ({
         value: m.modelId,
         name: m.name,
@@ -270,13 +307,37 @@ export class AntigravityAgent {
     }
     if (m.method !== 'session/update' || m.params.sessionId !== this.state.sessionId) return
     const u = parseAcpUpdate(m.params.update)
+    // The session-bound MCP handler already records the quiz with the user's answers.
     if (
-      u.sessionUpdate === 'agent_message_chunk' &&
+      u.toolCallId &&
+      u.sessionUpdate === 'tool_call' &&
+      /^(?:mcp__studio__|studio[.: ]+)?ask_questions$/i.test(u.title ?? '')
+    ) {
+      this.quizCalls.add(u.toolCallId)
+    }
+    if (u.toolCallId && this.quizCalls.has(u.toolCallId)) {
+      if (u.status === 'completed' || u.status === 'failed') this.quizCalls.delete(u.toolCallId)
+      return
+    }
+    const thought = u.sessionUpdate === 'agent_thought_chunk'
+    if (
+      (thought || u.sessionUpdate === 'agent_message_chunk') &&
       isPlainRecord(u.content) &&
       u.content.type === 'text' &&
       typeof u.content.text === 'string'
-    )
-      this.emit({ type: 'text', id: this.textId, parent: null, delta: true, text: u.content.text })
+    ) {
+      // chunks carry no id: a switch between thinking and answering starts a new text
+      const last = this.messages.at(-1)
+      if (last?.type === 'text' && !!last.thought !== thought) this.textId = randomUUID()
+      this.emit({
+        type: 'text',
+        id: this.textId,
+        parent: null,
+        delta: true,
+        text: u.content.text,
+        ...(thought ? { thought } : {})
+      })
+    }
     if (u.sessionUpdate === 'tool_call' && u.toolCallId) {
       this.textId = randomUUID()
       this.emit({
@@ -299,6 +360,68 @@ export class AntigravityAgent {
       })
     }
   }
+  private content(a: AgentSend, workspace: string): Record<string, unknown>[] {
+    const { images, files } = splitAttachments(workspace, a.attachments ?? [])
+    for (const file of files) toolPath(workspace, file)
+    return [
+      { type: 'text', text: a.text + filesText(files) },
+      ...images.map((f) => ({
+        type: 'image',
+        mimeType: imageType(f),
+        data: readFileSync(toolPath(workspace, f)).toString('base64')
+      }))
+    ]
+  }
+  /** Antigravity moves its running turn on to a prompt sent meanwhile, so the last answer ends the turn. */
+  private prompt(rpc: StdioRpc, prompt: Record<string, unknown>[]): void {
+    this.prompts++
+    void rpc
+      .request<{ stopReason: string }>('session/prompt', {
+        sessionId: this.state.sessionId,
+        prompt
+      })
+      .then(({ stopReason }) => {
+        if (this.rpc !== rpc || --this.prompts > 0) return
+        this.quizCalls.clear()
+        this.abort.abort()
+        const error =
+          stopReason === 'end_turn' || stopReason === 'cancelled'
+            ? null
+            : 'Antigravity stopped: ' + stopReason
+        this.emit({
+          type: 'turn-end',
+          id: randomUUID(),
+          text: error ?? (stopReason === 'cancelled' ? 'Stopped' : stopReason),
+          error: !!error
+        })
+        this.save()
+        this.set({ status: 'idle', error })
+      })
+      .catch((e) => {
+        if (this.rpc === rpc) this.fail(e)
+      })
+  }
+  /** Adds a message to the running turn. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const rpc = this.rpc
+    if (!rpc || this.state.status !== 'running' || this.abort.signal.aborted)
+      throw new Error('No turn is running.')
+    if (this.asks.pending().length)
+      throw new Error('Answer the open request first, then send again.')
+    const content = this.content(a, this.d.settings().workspace)
+    this.messages.push({
+      type: 'user',
+      id: a.steer,
+      text: a.text,
+      timestamp: Date.now(),
+      steer: true
+    })
+    this.save()
+    this.textId = randomUUID()
+    this.prompt(rpc, content)
+    // ACP does not report when the agent reads it
+    this.d.emit('agent:msg', { type: 'steer', id: a.steer, state: 'read' })
+  }
   async send(a: AgentSend): Promise<undefined> {
     if (this.state.status === 'starting' || this.state.status === 'running')
       throw new Error('Wait for Antigravity to finish.')
@@ -310,16 +433,7 @@ export class AntigravityAgent {
     )
       throw new Error('Select the Antigravity workspace first.')
     if (a.resume) this.owned(a.resume.id, a.build)
-    const { images, files } = splitAttachments(a.attachments ?? [])
-    for (const file of files) toolPath(s.workspace, file)
-    const prompt = [
-      { type: 'text', text: a.text + filesText(files) },
-      ...images.map((f) => ({
-        type: 'image',
-        mimeType: imageType(f),
-        data: readFileSync(toolPath(s.workspace, f)).toString('base64')
-      }))
-    ]
+    const content = this.content(a, s.workspace)
     if (this.state.build !== a.build || this.state.sessionId !== a.resume?.id) this.close()
     const fresh = !this.rpc
     const rpc = (this.rpc ??= this.connect(s, true))
@@ -327,7 +441,7 @@ export class AntigravityAgent {
     this.set({ status: 'starting', build: a.build, error: null })
     try {
       if (fresh) {
-        const session = await this.open(rpc, s, a.resume?.id)
+        const session = await this.open(rpc, s, a.build, a.resume?.id)
         if (this.rpc !== rpc) return
         const id = z.uuid().parse(session.sessionId ?? a.resume?.id)
         if (a.resume && id !== a.resume.id)
@@ -354,30 +468,7 @@ export class AntigravityAgent {
       this.save()
       this.textId = randomUUID()
       this.set({ status: 'running' })
-      void rpc
-        .request<{ stopReason: string }>('session/prompt', {
-          sessionId: this.state.sessionId,
-          prompt
-        })
-        .then(({ stopReason }) => {
-          if (this.rpc !== rpc) return
-          this.abort.abort()
-          const error =
-            stopReason === 'end_turn' || stopReason === 'cancelled'
-              ? null
-              : 'Antigravity stopped: ' + stopReason
-          this.emit({
-            type: 'turn-end',
-            id: randomUUID(),
-            text: error ?? stopReason,
-            error: !!error
-          })
-          this.save()
-          this.set({ status: 'idle', error })
-        })
-        .catch((e) => {
-          if (this.rpc === rpc) this.fail(e)
-        })
+      this.prompt(rpc, content)
     } catch (e) {
       if (this.rpc === rpc) this.fail(e)
       throw e
@@ -391,6 +482,9 @@ export class AntigravityAgent {
     this.set({ error })
   }
   close(): void {
+    if (this.chatKey) unbindChat(this.chatKey)
+    this.chatKey = undefined
+    this.quizCalls.clear()
     if (this.state.status === 'running') {
       try {
         this.save()
@@ -401,6 +495,7 @@ export class AntigravityAgent {
     this.abort.abort()
     this.rpc?.close()
     this.rpc = undefined
+    this.prompts = 0
     this.set(offState('antigravity'))
   }
   async interrupt(): Promise<void> {
@@ -410,7 +505,9 @@ export class AntigravityAgent {
     const signal = this.abort.signal
     this.rpc?.notify('session/cancel', { sessionId: this.state.sessionId })
     setTimeout(() => {
-      if (this.abort.signal === signal && this.state.status === 'running') this.close()
+      if (this.abort.signal !== signal || this.state.status !== 'running') return
+      this.emit({ type: 'turn-end', id: randomUUID(), text: 'Stopped', error: false })
+      this.close()
     }, 5000).unref()
   }
   pending(): PermissionAsk[] {
@@ -421,8 +518,9 @@ export class AntigravityAgent {
   }
   async configure(model: string | null, effort: Effort | null): Promise<void> {
     if (effort) unsupported()
+    if (this.state.status === 'running') return // the next turn starts with its own pick
     const rpc = this.rpc
-    if (rpc && model && model !== this.state.model) {
+    if (rpc && this.state.sessionId && model && model !== this.state.model) {
       await rpc.request('session/set_model', { sessionId: this.state.sessionId, modelId: model })
       if (this.rpc === rpc) this.set({ model })
     }

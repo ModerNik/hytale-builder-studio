@@ -11,6 +11,7 @@ interface Text {
 }
 interface Payload {
   thread?: string | null
+  build?: string
   lane?: string
   data?: Text
 }
@@ -28,7 +29,7 @@ export function batchDeltas(send: Send, ms = 50): Send {
     const scope = channel.split(':')[0]
     if (scope !== 'agent' && scope !== 'variant') return send(channel, payload)
     const p = payload as Payload
-    const key = `${scope}:${p.thread ?? p.lane ?? ''}`
+    const key = `${scope}:${p.thread ?? `${p.build}#${p.lane}`}`
     const d = p.data
     if (channel.endsWith(':msg') && d?.type === 'text' && d.delta) {
       const prev = pending.get(key)

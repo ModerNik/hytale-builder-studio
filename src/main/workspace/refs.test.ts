@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  truncateSync,
+  unlinkSync,
+  writeFileSync
+} from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { expect, it } from 'vitest'
@@ -96,26 +105,44 @@ it('reads an index an agent wrote by hand and saves it in the full format', () =
   ])
 })
 
-it('stores any attachment under a stamped, safe name and caps it at 25 MB', () => {
+it('stores any attachment under a stamped, safe name, from bytes or a path of any size', async () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'studio-attach-')), 'attachments')
   const now = new Date('2026-11-01T12:34:56Z')
-  const file = addAttachment(dir, '../My plan (v2).txt', new Uint8Array([7]), now)
+  const file = await addAttachment(dir, '../My plan (v2).txt', new Uint8Array([7]), now)
   expect(file).toBe('20261101123456-_My_plan_v2_.txt')
-  const other = addAttachment(dir, '../My plan (v2).txt', new Uint8Array([8]), now)
+  const other = await addAttachment(dir, '../My plan (v2).txt', new Uint8Array([8]), now)
   expect(other).not.toBe(file)
   expect([...readFileSync(join(dir, other))]).toEqual([8])
   expect([...readFileSync(join(dir, file))]).toEqual([7])
-  expect(addAttachment(dir, '...', new Uint8Array(), now)).toBe('20261101123456-file')
-  expect(() => addAttachment(dir, 'big.png', new Uint8Array(25 * 1024 * 1024 + 1), now)).toThrow(
-    /over 25 MB/
+  expect(await addAttachment(dir, '...', new Uint8Array(), now)).toBe('20261101123456-file')
+  const big = join(dir, 'source.pdf')
+  writeFileSync(big, 'pdf')
+  truncateSync(big, 26 * 1024 * 1024)
+  const copy = await addAttachment(dir, 'big.pdf', big, now)
+  expect(copy).toBe('20261101123456-big.pdf')
+  expect(statSync(join(dir, copy)).size).toBe(26 * 1024 * 1024)
+  expect(existsSync(big)).toBe(true)
+})
+
+it('keeps files with one name attached at the same moment', async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'studio-attach-')), 'attachments')
+  const now = new Date('2026-11-01T12:34:56Z')
+  const files = await Promise.all(
+    [1, 2, 3].map((n) => addAttachment(dir, 'image.png', new Uint8Array([n]), now))
   )
+  expect(files.map((f) => [...readFileSync(join(dir, f))])).toEqual([[1], [2], [3]])
 })
 
 it('splits attachments into inline images and files to Read', () => {
-  expect(
-    splitAttachments(['builds/a/attachments/1-shot.PNG', 'builds/a/attachments/2-notes.txt', 'x'])
-  ).toEqual({
-    images: ['builds/a/attachments/1-shot.PNG'],
-    files: ['builds/a/attachments/2-notes.txt', 'x']
+  const root = mkdtempSync(join(tmpdir(), 'studio-split-'))
+  const [shot, huge, notes] = ['1-shot.PNG', '2-huge.png', '3-notes.txt'].map(
+    (name) => `builds/a/attachments/${name}`
+  )
+  mkdirSync(join(root, 'builds/a/attachments'), { recursive: true })
+  for (const p of [shot, huge, notes]) writeFileSync(join(root, p), '')
+  truncateSync(join(root, huge), 26 * 1024 * 1024)
+  expect(splitAttachments(root, [shot, huge, notes, 'x'])).toEqual({
+    images: [shot],
+    files: [huge, notes, 'x']
   })
 })

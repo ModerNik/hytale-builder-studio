@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Job } from '@shared/api'
+import { MAX_JOBS } from '@shared/constants'
 
 vi.mock('@/shared/api/studio', () => ({
   queryClient: { invalidateQueries: vi.fn() },
@@ -13,6 +14,18 @@ vi.mock('@/shared/api/studio', () => ({
 }))
 
 import { mergeJobsSnapshot, useJobs } from './jobs'
+
+it('keeps only the newest jobs, like main, and every running one', () => {
+  const { apply } = useJobs.getState()
+  const running = { id: 99, state: 'running', events: [], log: [] } as unknown as Job
+  apply({ id: 99, kind: 'start', job: running })
+  for (let id = 100; id < 100 + MAX_JOBS + 5; id++)
+    apply({ id, kind: 'start', job: { id, events: [], log: [] } as unknown as Job })
+  const ids = useJobs.getState().jobs.map((j) => j.id)
+  expect(ids).toHaveLength(MAX_JOBS + 1)
+  expect(ids.at(-1)).toBe(99)
+  expect(ids[0]).toBe(100 + MAX_JOBS + 4)
+})
 
 function makeJob(id: number, overrides: Partial<Job> = {}): Job {
   return {

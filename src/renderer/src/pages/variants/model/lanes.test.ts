@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { laneFiles, lanePrompt, laneState, laneSummary } from './lanes'
+import { laneFiles, lanePrompt } from '@shared/variants'
+import { laneState, laneSummary } from './lanes'
 
 describe('lanePrompt', () => {
   it('names the lane’s own files and run', () => {
@@ -40,6 +41,9 @@ describe('lane state', () => {
     expect(laneState({ asks: [], state: st('running') })).toBe('running')
     expect(laneState({ asks: [], state: st('idle', 'boom') })).toBe('failed')
     expect(laneState({ asks: [], state: st('idle') })).toBe('done')
+    // a lane whose start failed, before and after its session said anything
+    expect(laneState({ asks: [], state: null, lastOutcome: 'failed' })).toBe('failed')
+    expect(laneState({ asks: [], state: st('off'), lastOutcome: 'failed' })).toBe('failed')
     expect(laneSummary(['awaiting-approval', 'failed', 'done', 'running'])).toBe(
       '1 needs you · 1 failed · 1 done'
     )

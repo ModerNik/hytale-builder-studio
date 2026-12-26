@@ -16,8 +16,9 @@ vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
 const fake = vi.hoisted(() => ({
   made: [] as {
     state: { status: string; sessionId: string | null; build: string | null }
-    completeTurn?: (turn: string) => Promise<void>
+    completeTurn?: (turn: string, more?: boolean) => Promise<void>
   }[],
+  steer: vi.fn(async () => undefined),
   fork: vi.fn<(id: string, tag: string, point?: string) => Promise<string>>(
     async () => '00000000-0000-4000-8000-000000000099'
   ),
@@ -42,14 +43,14 @@ vi.mock('./agent', () => ({
     constructor(
       private d: {
         emit(ch: string, p: unknown): void
-        checkpoint?(session: string, turn: string): void | Promise<void>
+        checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
       }
     ) {
       fake.made.push(this)
     }
-    async completeTurn(turn: string): Promise<void> {
-      if (this.state.sessionId) await this.d.checkpoint?.(this.state.sessionId, turn)
-      this.state = { ...this.state, status: 'idle' }
+    async completeTurn(turn: string, more = false): Promise<void> {
+      if (this.state.sessionId) await this.d.checkpoint?.(this.state.sessionId, turn, more)
+      this.state = { ...this.state, status: more ? 'running' : 'idle' }
       this.d.emit('agent:state', this.state)
     }
     async send(a: { build: string; resume: { id: string } | null }): Promise<string> {
@@ -64,6 +65,8 @@ vi.mock('./agent', () => ({
       this.d.emit('agent:state', this.state)
       return 'turn-1'
     }
+    steer = fake.steer
+    interrupt = vi.fn(async () => undefined)
     fork(id: string, tag: string, point?: string): Promise<string> {
       return fake.fork(id, tag, point)
     }
@@ -141,23 +144,24 @@ const pool = async (
   return { agent, emitted, send }
 }
 
-it('keeps at most four live threads, closing the oldest idle one', async () => {
+it('never limits working threads and closes the oldest sessions beyond four idle ones', async () => {
   const { agent, emitted, send } = await pool()
-  for (const t of ['t1', 't2', 't3', 't4']) await send(t)
+  const all = Array.from({ length: 12 }, (_, i) => `t${i + 1}`)
+  for (const t of all) await send(t)
   expect(emitted.at(-1)).toMatchObject({
     channel: 'agent:state',
-    payload: { thread: 't4', data: { status: 'running' } }
+    payload: { thread: 't12', data: { status: 'running' } }
   })
   expect(agent.busy()).toBe(true)
-  await expect(send('t5')).rejects.toThrow(/4 agent threads are working/)
+  expect(agent.busyOn('tower')).toBe(true)
+  expect(agent.busyOn('castle')).toBe(false)
   const threads = agent.state().threads
   const service = (t: string): { state: { status: string } } =>
     fake.made.find((m) => m.state === threads[t])!
-  service('t3').state.status = 'idle'
-  service('t2').state.status = 'idle'
-  await send('t5')
-  // t2 was sent to before t3, so it goes; its session stays resumable in the store
-  expect(Object.keys(agent.state().threads)).toEqual(['t1', 't3', 't4', 't5'])
+  for (const t of ['t2', 't3', 't4', 't5', 't6']) service(t).state.status = 'idle'
+  await send('t13')
+  // t2 was sent to first, so it goes; its session stays resumable in the store
+  expect(Object.keys(agent.state().threads)).toEqual([...all.filter((t) => t !== 't2'), 't13'])
   expect(emitted).toContainEqual({
     channel: 'agent:state',
     payload: { thread: 't2', data: expect.objectContaining({ status: 'off' }) }
@@ -166,6 +170,23 @@ it('keeps at most four live threads, closing the oldest idle one', async () => {
   expect(agent.state().threads).toEqual({})
   expect(agent.busy()).toBe(false)
   expect(emitted.at(-1)?.payload.thread).toBeNull()
+})
+
+it('keeps an idle session open while its background work runs', async () => {
+  const { agent, send } = await pool()
+  const idle = ['t1', 't2', 't3', 't4', 't5']
+  for (const t of idle) await send(t)
+  const threads = agent.state().threads
+  const service = (t: string): object => fake.made.find((m) => m.state === threads[t])!
+  const t1 = service('t1')
+  for (const t of idle) threads[t].status = 'idle'
+  Object.assign(t1, { backgroundWork: true })
+  await send('t6')
+  expect(Object.keys(agent.state().threads)).toEqual([...idle, 't6'])
+  Object.assign(t1, { backgroundWork: false })
+  await send('t7')
+  expect(Object.keys(agent.state().threads)).toEqual(['t2', 't3', 't4', 't5', 't6', 't7'])
+  agent.closeAll()
 })
 
 it('opens a stored session in one thread only', async () => {
@@ -256,7 +277,7 @@ it('enforces capabilities consistently across providers, modes and unavailable a
   // Antigravity rejects unavailable operations consistently in main
   const agy = makeAgent('antigravity')
   const agyRef = { provider: 'antigravity' as const, id: S1 }
-  expect(() => agy.lane('A', 'antigravity', () => {})).toThrow(/isolate parallel variant/)
+  expect(() => agy.lane('tower', 'A', 'antigravity', () => {})).toThrow(/isolate parallel variant/)
   await expect(agy.fork(agyRef, 'tower')).rejects.toThrow(/Forking/)
   await expect(agy.rewindPoints(agyRef)).rejects.toThrow(/Rewinding/)
   await expect(agy.rewind(agyRef, 'tower', 'u1', null, () => {})).rejects.toThrow(/Rewinding/)
@@ -334,6 +355,63 @@ it('enforces capabilities consistently across providers, modes and unavailable a
       mode: 'acceptEdits'
     })
   ).resolves.toBe('turn-1')
+})
+
+it('steers a running turn, starts one when it just ended, and checkpoints a follow-on turn', async () => {
+  const { agent, emitted, send } = await pool()
+  mkdirSync(join(root, 'builds', 'tower'), { recursive: true })
+  const file = join(root, 'builds', 'tower', 'build.py')
+  writeFileSync(file, 'v0')
+  const steer = (text = 'use spruce'): Promise<string | undefined> =>
+    agent.send('t1', {
+      provider: 'claude',
+      build: 'tower',
+      text,
+      resume: null,
+      model: null,
+      effort: null,
+      steer: S1
+    })
+  await send('t1', S1)
+  const svc = fake.made.find((m) => m.state === agent.state().threads.t1)!
+  await expect(steer()).resolves.toBeUndefined()
+  expect(fake.steer).toHaveBeenCalledWith(expect.objectContaining({ steer: S1 }))
+  await expect(steer('/compact')).rejects.toThrow(/before compacting/)
+
+  // the turn goes on with a steer it had not read: both turns can be rewound
+  writeFileSync(file, 'v1')
+  await svc.completeTurn!('u1', true)
+  writeFileSync(file, 'v2')
+  await svc.completeTurn!('u2')
+  fake.rewindPoints.mockResolvedValueOnce([
+    { id: 'u1', text: 'go' },
+    { id: 'u2', text: 'use spruce' }
+  ])
+  expect(await agent.rewindPoints({ provider: 'claude', id: S1 }, 'tower')).toMatchObject([
+    { checkpoint: { status: 'available', changedFiles: 1 } },
+    { checkpoint: { status: 'available', changedFiles: 1 } }
+  ])
+
+  await send('t1', S1)
+  fake.steer.mockRejectedValueOnce(new Error('refused'))
+  await expect(steer()).rejects.toThrow('refused')
+  fake.steer.mockImplementationOnce(async () => {
+    svc.state = { ...svc.state, status: 'idle' }
+    throw new Error('No turn is running.')
+  })
+  await expect(steer()).resolves.toBe('turn-1')
+  expect(emitted).toContainEqual({
+    channel: 'agent:msg',
+    payload: { thread: 't1', data: { type: 'steer', id: S1, state: 'turn' } }
+  })
+
+  // Stop, then the turn's result, both while the steer still waits: nothing may start again
+  fake.steer.mockImplementationOnce(async () => {
+    await agent.interrupt('t1')
+    svc.state = { ...svc.state, status: 'idle' }
+    throw new Error('No turn is running.')
+  })
+  await expect(steer()).rejects.toThrow('No turn is running.')
 })
 
 it('persists turn checkpoints across ProviderAgent restarts and coordinates rewind aliasing', async () => {

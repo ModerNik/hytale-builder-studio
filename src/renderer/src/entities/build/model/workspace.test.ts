@@ -11,6 +11,7 @@ const {
   latestRenderOf,
   locatableChecks,
   partCenter,
+  renderLabel,
   selectedPartsCenter,
   shiftedChecks,
   versionName
@@ -101,6 +102,19 @@ describe('workspace helpers', () => {
         part('east_tower', [16, 4, 8], [20, 16, 12])
       ])
     ).toEqual([10, 8, 6])
+  })
+
+  it('names a render by the view the engine wrote it for', () => {
+    expect(
+      ['v1_3d/iso_se.png', 'v1_3d/eye_s.png', 'v1_3d/sheet.png', 'shots/roof_detail.png'].map(
+        renderLabel
+      )
+    ).toEqual(['Southeast', 'Eye (south)', 'All views', 'Roof detail'])
+    expect(['elev_s.png', 'front_s.png', 'elev_se.png'].map(renderLabel)).toEqual([
+      'Front (south)',
+      'Facade (south)',
+      'Elevation (southeast)'
+    ])
   })
 
   it('resolves the latest available render image in priority order', () => {

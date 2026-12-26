@@ -16,7 +16,6 @@ import type {
   AgentModel,
   AgentMode,
   AgentMsg,
-  AgentQuestion,
   AgentRewindPoint,
   AgentSend,
   AgentSession,
@@ -26,56 +25,37 @@ import type {
   McpStatus,
   PermissionAsk,
   Permit,
+  ProviderUsage,
   Settings
 } from '@shared/api'
 import { offState } from '@shared/constants'
-import { DESCRIPTIONS, handlers, SHAPES, type McpDeps } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS, type McpDeps } from './mcp'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
+import {
+  AskQueue,
+  parseQuestions,
+  questionInstruction,
+  targetInstruction,
+  trimAnswers
+} from './ask-queue'
 import { sliceHistoryMessages } from './history-page'
 import { CAPABILITIES } from '@shared/api'
-import { claudeEvents } from './claude-events'
+import { claudeEvents, isStopMarker, startsOwnTurn, stoppedEvent } from './claude-events'
+import { claudeLimits } from './limits'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
 const DISALLOWED = ['mcp__hytale-builder-studio']
-
-function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
-  if (!Array.isArray(input.questions)) return []
-  return input.questions
-    .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
-    .map((q) => {
-      const question = String(q.question ?? '')
-      const options = Array.isArray(q.options)
-        ? q.options
-            .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-            .map((o) => ({
-              label: String(o.label ?? ''),
-              description: String(o.description ?? ''),
-              ...(typeof o.preview === 'string' && o.preview ? { preview: o.preview } : {})
-            }))
-        : []
-      return {
-        id: question,
-        header: String(q.header ?? ''),
-        question,
-        options,
-        multiSelect: Boolean(q.multiSelect),
-        allowOther: true
-      }
-    })
-    .filter((q) => q.question.length > 0)
-}
-// the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
-const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
-  (t) => `mcp__studio__${t}`
-)
-const LANE_DISALLOWED = ['show_in_viewer', 'show_sheet', 'request_review', 'log_round'].map(
-  (t) => `mcp__studio__${t}`
+const STOP_TIMEOUT_MS = 10_000
+// allowed without canUseTool; the rest ask there (alwaysAsk still catches an add_ref from outside the workspace)
+const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
+const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => !LANE_TOOLS.has(t.name)).map(
+  (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
 const cli = (mode: AgentMode): PermissionMode => (mode === 'auto' ? 'default' : mode)
@@ -104,6 +84,7 @@ function claudeEnv(s: Settings): Record<string, string | undefined> {
   for (const k of Object.keys(env))
     if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k)) delete env[k]
   if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
+  env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = '1' // session_state_changed, see pump()
   return env
 }
 
@@ -174,7 +155,8 @@ export interface AgentDeps {
   projectSettings?(build: string): Settings
   addRule(build: string, rule: string): void
   tools: McpDeps
-  checkpoint?(session: string, turn: string): void | Promise<void>
+  /** more: the session goes straight on with another turn. */
+  checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -272,18 +254,28 @@ interface ActiveQuery {
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = offState('claude')
+  backgroundWork = false // a background task still runs; its end can wake an idle session
   private q: Query | null = null
   private active: ActiveQuery | null = null
   private starting: AbortController | null = null
   private startSeq = 0
   private box: ReturnType<typeof inbox> | null = null
-  private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
+  private asks: AskQueue
   private tagged = false
   private stderr: string[] = []
   private reviewAbort = new AbortController()
-  private checkpoint: ReturnType<typeof randomUUID> | undefined
   private exits: ClaudeExitTracker
   private exitWaitMs: number
+  // set from the user's Stop until the turn's result: closes a CLI that does not answer
+  private stopping: NodeJS.Timeout | undefined
+  private checkpoint: string | undefined
+  private settling: Promise<void> | undefined // the finished turn's checkpoint
+  private steers = new Set<string>() // sent into the running turn and not read yet
+  private held = false // the turn ended but the session goes on: unread steers, or background subagents
+  private reported: string | null = null // the CLI's own session state; null when it does not report one
+  private opening: string[] = [] // the steers that other turn starts with
+  private model: string | null = null // the one asked for; state.model is the id Claude Code reports
+  private applying: Promise<void> = Promise.resolve()
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
@@ -291,6 +283,7 @@ export class AgentService {
     readonly lane: string | null = null,
     options?: AgentServiceOptions
   ) {
+    this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
     this.exits = options?.exits ?? sharedClaudeExits
     this.exitWaitMs = options?.exitWaitMs ?? CLAUDE_EXIT_WAIT_MS
   }
@@ -340,13 +333,7 @@ export class AgentService {
         throw new Error(mismatch)
       }
     } else {
-      const speed = a.speed ?? null
-      if (
-        a.model !== this.state.model ||
-        a.effort !== this.state.effort ||
-        speed !== this.state.speed
-      )
-        await this.configure(a.model, a.effort, speed)
+      await this.apply(a)
       if ((a.mode ?? 'default') !== this.state.mode) await this.setMode(a.mode ?? 'default')
     }
     this.reviewAbort.abort()
@@ -363,10 +350,122 @@ export class AgentService {
     return uuid
   }
 
+  /** Adds a message to the running turn; Claude Code reads it between steps. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const { stopping } = this
+    if (this.state.status === 'running') await this.apply(a)
+    await this.settling
+    // only background subagents still run, so this message starts a turn of its own
+    if (this.held && this.checkpoint) await this.finishCheckpoint(true)
+    // the user can press Stop while the model changes
+    if (!this.box || this.state.status !== 'running' || this.stopping !== stopping)
+      throw new Error('No turn is running.')
+    const content = this.content(a)
+    this.steers.add(a.steer)
+    this.box.push({
+      type: 'user',
+      uuid: a.steer as ReturnType<typeof randomUUID>,
+      priority: 'next',
+      message: { role: 'user', content },
+      parent_tool_use_id: null
+    })
+  }
+
+  private readSteer(id: string): void {
+    if (!this.steers.delete(id)) return
+    if (this.held) this.opening.push(id)
+    else this.d.emit('agent:msg', { type: 'steer', id, state: 'read' })
+  }
+
+  private openTurn(): void {
+    // Claude Code stores steers it starts a turn with as one message, under the last one's id
+    const point = this.opening.at(-1)
+    if (!point) return
+    this.held = false
+    this.checkpoint = this.d.checkpoint ? point : undefined
+    this.renewReviews()
+    for (const id of this.opening.splice(0))
+      this.d.emit('agent:msg', {
+        type: 'steer',
+        id,
+        state: 'turn',
+        ...(id === point ? { point } : {})
+      })
+  }
+
+  private dropSteers(ids: Iterable<string> = [...this.steers]): void {
+    for (const id of ids)
+      if (this.steers.delete(id)) this.d.emit('agent:msg', { type: 'steer', id, state: 'dropped' })
+    if (!this.held || this.steers.size || this.opening.length) return
+    if (this.reported && this.reported !== 'idle') return
+    this.held = false
+    if (this.state.status === 'running') this.set({ status: 'idle' })
+  }
+
+  private renewReviews(): void {
+    if (this.reviewAbort.signal.aborted) this.reviewAbort = new AbortController()
+  }
+
+  private async finishCheckpoint(more: boolean): Promise<void> {
+    await this.settling
+    const turn = this.checkpoint
+    this.checkpoint = undefined
+    if (turn && this.state.sessionId)
+      await (this.settling = Promise.resolve(this.d.checkpoint?.(this.state.sessionId, turn, more)))
+  }
+
+  /** Nothing runs any more: no turn, no unread steer and no background subagent. */
+  private async settle(q: Query): Promise<void> {
+    await this.finishCheckpoint(false)
+    // closed, or a steer arrived meanwhile and starts another turn
+    if (q !== this.q || this.steers.size || this.opening.length) return
+    // Stop while only background subagents ran: no turn was left to end with a result
+    if (this.stopping) this.d.emit('agent:msg', stoppedEvent(randomUUID()))
+    this.clearStop()
+    this.reviewAbort.abort()
+    this.held = false
+    this.set({ status: 'idle' })
+  }
+
+  /**
+   * The CLI stays 'running' past a turn's result while background subagents work, then starts the turn
+   * that reads their report by itself. A background command does not hold it (it can be a dev server),
+   * but its end starts such a turn too.
+   */
+  private async trackSession(state: string, q: Query): Promise<void> {
+    this.reported = state
+    if (state === 'idle') {
+      if (this.state.status === 'running') await this.settle(q)
+    } else if (this.state.status === 'idle') {
+      this.renewReviews()
+      this.set({ status: 'running' })
+    }
+  }
+
+  /** The message ids a CLI message names; its lifecycle messages are missing from the SDK's types. */
+  private trackSteers(m: object): string[] {
+    const { type, command_uuid, state, user_message_uuid, user_message_uuids } = m as {
+      type: string
+      command_uuid?: string
+      state?: string
+      user_message_uuid?: string
+      user_message_uuids?: string[]
+    }
+    if (type === 'command_lifecycle' && command_uuid) {
+      if (state === 'started') this.readSteer(command_uuid)
+      if (state === 'cancelled' || state === 'discarded' || state === 'refused')
+        this.dropSteers([command_uuid])
+    }
+    const named = user_message_uuids ?? (user_message_uuid ? [user_message_uuid] : [])
+    named.forEach((id) => this.readSteer(id))
+    if (type === 'stream_event' || type === 'assistant' || type === 'result') this.openTurn()
+    return named
+  }
+
   /** The turn's text, with attached images inline and other attached files named for the agent to Read. */
   private content(a: AgentSend): SDKUserMessage['message']['content'] {
     const root = this.d.settings().workspace
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(root, a.attachments ?? [])
     for (const f of files) toolPath(root, f)
     const text = a.text + filesText(files)
     if (!images.length) return text
@@ -430,24 +529,23 @@ export class AgentService {
     try {
       ;({ s, env } = this.resolveStartConfig(a.build))
       const resources = agentResources(s)
-      const h = handlers(this.d.tools)
-      const opts = { alwaysLoad: true }
+      const deps: McpDeps = {
+        ...this.d.tools,
+        questions: (questions) => this.asks.quiz(a.build, questions, this.reviewAbort.signal)
+      }
       const studio = createSdkMcpServer({
         name: 'studio',
         version: '0.3.0',
-        tools: [
-          tool('show_in_viewer', DESCRIPTIONS.show, SHAPES.show, h.show, opts),
-          tool('show_sheet', DESCRIPTIONS.sheet, SHAPES.sheet, h.sheet, opts),
-          tool('status', DESCRIPTIONS.status, {}, h.status, opts),
+        tools: STUDIO_TOOLS.map((t) =>
           tool(
-            'request_review',
-            DESCRIPTIONS.request_review,
-            SHAPES.request_review,
-            (args) => h.request_review(args, this.reviewAbort.signal),
-            opts
-          ),
-          tool('log_round', DESCRIPTIONS.log_round, SHAPES.log_round, h.log_round, opts)
-        ]
+            t.name,
+            t.description,
+            t.shape,
+            (args) =>
+              t.run(deps, args as Record<string, unknown>, this.reviewAbort.signal, this.state),
+            { alwaysLoad: true }
+          )
+        )
       })
       this.stderr = []
       q = query({
@@ -459,9 +557,8 @@ export class AgentService {
             preset: 'claude_code',
             append:
               resources.instructions +
-              (s.patchline
-                ? `\nThis build targets Hytale (${s.patchline} patchline). Use its block catalog, rotations, and prefab formats.\n`
-                : '')
+              targetInstruction(a.build, s.patchline) +
+              questionInstruction('mcp__studio__ask_questions', 'AskUserQuestion')
           },
           agents: {
             'render-critic': {
@@ -488,7 +585,10 @@ export class AgentService {
           title: a.resume ? undefined : a.title,
           model: a.model ?? undefined,
           effort: a.effort ?? undefined,
-          settings: { fastMode: a.speed === 'fast' }, // over the user's own setting: the picker shows the speed
+          settings: {
+            fastMode: a.speed === 'fast', // over the user's own setting: the picker shows the speed
+            showThinkingSummaries: true // without it the thoughts arrive empty
+          },
           env,
           stderr: (t) => {
             this.stderr = [...this.stderr, ...t.split(/\r?\n/).filter(Boolean)].slice(-50)
@@ -509,6 +609,7 @@ export class AgentService {
     this.q = q
     this.active = run
     this.box = box
+    this.model = a.model
     this.tagged = !!a.resume
     this.set({
       ...offState('claude'),
@@ -537,7 +638,19 @@ export class AgentService {
           this.set({ error: mismatch })
           return
         }
-        for (const event of claudeEvents(m)) this.d.emit('agent:msg', event)
+        const named = this.trackSteers(m)
+        // the CLI reports a stopped turn as a failed one
+        const stopped =
+          m.type === 'result' && this.stopping && (m.subtype !== 'success' || m.is_error)
+        for (const event of stopped ? [stoppedEvent(m.uuid)] : claudeEvents(m))
+          this.d.emit('agent:msg', event)
+        if (m.type === 'system' && m.subtype === 'session_state_changed')
+          await this.trackSession(m.state, q)
+        if (m.type === 'system' && m.subtype === 'background_tasks_changed')
+          this.backgroundWork = m.tasks.some((t) => !t.ambient)
+        // a turn the CLI started by itself: steers sent from here on join it
+        if (m.type === 'system' && m.subtype === 'init' && this.reported && !this.opening.length)
+          this.held = false
         if (m.type === 'system' && m.subtype === 'init')
           this.set({ sessionId: m.session_id, auth: m.apiKeySource, model: m.model })
         if (
@@ -548,12 +661,12 @@ export class AgentService {
         )
           this.set({ mode: 'plan' })
         if (m.type === 'result') {
-          this.reviewAbort.abort()
-          if (this.checkpoint && this.state.sessionId)
-            await this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
-          this.checkpoint = undefined
+          this.clearStop()
+          // a CLI that names no messages does not say what it read either, so nothing would end the wait
+          if (!named.length && !this.reported) this.steers.forEach((id) => this.readSteer(id))
+          const unread = this.steers.size > 0
+          this.held = unread || (!!this.reported && this.reported !== 'idle')
           this.set({
-            status: 'idle',
             cost: (this.state.cost ?? 0) + m.total_cost_usd,
             usage: {
               input: m.usage.input_tokens,
@@ -563,17 +676,9 @@ export class AgentService {
               reasoning: null
             }
           })
-          const id = this.state.sessionId
-          if (!this.tagged && id) {
-            this.tagged = true
-            // lanes get their own tag, so the Agent panel's session list stays the build's main line
-            await (
-              await sdk()
-            )
-              .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
-              .catch((e) => console.error(`tagSession: ${e}`))
-          }
-          const u = await q.getContextUsage({ detail: 'summary' }).catch(() => null)
+          if (unread) await this.finishCheckpoint(true)
+          else if (!this.held) await this.settle(q)
+          const u = unread ? null : await q.getContextUsage({ detail: 'summary' }).catch(() => null)
           if (u && q === this.q)
             this.set({
               context: {
@@ -581,6 +686,20 @@ export class AgentService {
                 max: u.maxTokens,
                 categories: u.categories?.filter((c) => c.kind === 'used')
               }
+            })
+        }
+        const id = this.state.sessionId
+        if (q === this.q && !this.tagged && id && m.type !== 'stream_event') {
+          this.tagged = true
+          // at the start of the first turn: the session list needs the tag, and a crash mid-turn would hide the thread.
+          // lanes get their own tag, so the Agent panel's session list stays the build's main line
+          await (
+            await sdk()
+          )
+            .tagSession(id, this.lane ? `${build}#${this.lane}` : build, { dir: repo })
+            .catch((e) => {
+              console.error(`tagSession: ${e}`)
+              if (q === this.q) this.tagged = false // the next message tries again
             })
         }
       }
@@ -595,31 +714,50 @@ export class AgentService {
     }
   }
 
+  private clearStop(): void {
+    clearTimeout(this.stopping)
+    this.stopping = undefined
+  }
+
   private ended(error: string | null): void {
+    this.clearStop()
     this.reviewAbort.abort()
     this.q = null
     this.active = null
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
+    this.openTurn()
+    this.held = false
+    this.backgroundWork = false
+    this.dropSteers()
     this.set({ status: 'off', error })
-  }
-
-  private denyAll(): void {
-    for (const [id, { done }] of this.asks) done({ id, decision: 'deny' })
   }
 
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
-    this.denyAll()
-    if (!this.q && this.starting) {
-      this.close()
-      return
+    this.asks.denyAll()
+    this.dropSteers()
+    // missing from the SDK's types; without it an unread steer starts a turn of its own after Stop
+    const q = this.q as
+      (Query & { interrupt(o: { cancelQueued: boolean }): Promise<unknown> }) | null
+    if (this.state.status === 'starting') return this.close()
+    if (this.state.status === 'running') {
+      this.clearStop()
+      this.stopping = setTimeout(() => {
+        this.d.emit('agent:msg', stoppedEvent(randomUUID()))
+        this.close()
+      }, STOP_TIMEOUT_MS).unref()
     }
-    await this.q?.interrupt()
+    try {
+      await q?.interrupt({ cancelQueued: true })
+    } catch (e) {
+      if (q === this.q) throw e // otherwise the session closed meanwhile, which stopped the turn too
+    }
   }
 
   /** Ends the live session (it stays resumable); the next send starts a new one. */
   close(): void {
+    this.clearStop()
     this.startSeq++
     this.starting?.abort()
     this.starting = null
@@ -630,23 +768,53 @@ export class AgentService {
     this.active = null
     this.box?.end()
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
+    this.openTurn()
+    this.held = false
+    this.backgroundWork = false
+    this.reported = null
+    this.dropSteers()
     if (run && !run.settled && run.sessionId) this.exits.track(run.sessionId, run.exit)
     q?.close()
     this.set(offState('claude'))
   }
 
-  async configure(
+  /** Reasoning and speed reach the running turn; another model waits for the next message, which brings its pick. */
+  configure(
     model: string | null,
     effort: Effort | null,
     speed: string | null = null
   ): Promise<void> {
-    if (this.q) {
-      if (model !== this.state.model) await this.q.setModel(model ?? undefined)
-      if (effort !== this.state.effort) await this.q.applyFlagSettings({ effortLevel: effort })
-      if (speed !== this.state.speed) await this.q.applyFlagSettings({ fastMode: speed === 'fast' })
+    return this.apply({ model, effort, speed }, true)
+  }
+
+  /** One at a time, so quick picks end on the last one. */
+  private apply(
+    { model, effort, speed = null }: Pick<AgentSend, 'model' | 'effort' | 'speed'>,
+    keepModel = false
+  ): Promise<void> {
+    const run = async (): Promise<void> => {
+      const { q } = this
+      if (!q) return
+      const working = this.state.status === 'running' || this.state.status === 'starting'
+      if (model !== this.model) {
+        if (keepModel && working) return
+        await q.setModel(model ?? undefined)
+        if (q !== this.q) return
+        this.model = model
+        this.set({ model })
+      }
+      if (effort !== this.state.effort) {
+        await q.applyFlagSettings({ effortLevel: effort })
+        if (q !== this.q) return
+        this.set({ effort })
+      }
+      if (speed !== this.state.speed) {
+        await q.applyFlagSettings({ fastMode: speed === 'fast' })
+        if (q === this.q) this.set({ speed })
+      }
     }
-    this.set({ model, effort, speed })
+    return (this.applying = this.applying.catch(() => undefined).then(run))
   }
 
   async setMode(mode: AgentMode): Promise<void> {
@@ -655,11 +823,11 @@ export class AgentService {
   }
 
   pending(): PermissionAsk[] {
-    return [...this.asks.values()].map((a) => a.ask)
+    return this.asks.pending()
   }
 
   permit(p: Permit): void {
-    this.asks.get(p.id)?.done(p)
+    this.asks.permit(p)
   }
 
   /** Guarded calls (git push, deletes outside out/, paths outside the repo) always reach canUseTool, even
@@ -721,7 +889,7 @@ export class AgentService {
       tool,
       kind: plan ? 'plan' : question ? 'question' : 'permission',
       input,
-      ...(question ? { questions: parseClaudeQuestions(input) } : {}),
+      ...(question ? { questions: parseQuestions(input, 'claude') } : {}),
       title: opts.title ?? null,
       reason: opts.decisionReason ?? null,
       guard: g,
@@ -731,31 +899,19 @@ export class AgentService {
           : suggestRule(tool, input, s.workspace),
       agent: opts.agentID ?? null
     }
-    const { decision, mode, feedback, editedPlan, answers, annotations } =
-      await new Promise<Permit>((done) => {
-        this.asks.set(ask.id, { ask, done })
-        opts.signal.addEventListener('abort', () => done({ id: ask.id, decision: 'deny' }))
-        this.d.emit('agent:ask', ask)
-      })
-    this.asks.delete(ask.id)
-    this.d.emit('agent:ask', { done: ask.id })
+    const { decision, mode, feedback, editedPlan, answers, annotations } = await this.asks.ask(
+      ask,
+      opts.signal
+    )
     if (question) {
       if (decision === 'deny')
         return {
           behavior: 'deny',
           message:
-            'The user skipped these questions. Continue using your best judgment or ask in chat.'
+            'The user skipped these questions. Continue using your best judgment without repeating them.'
         }
       const flatAnswers = Object.fromEntries(
-        Object.entries(answers ?? {})
-          .map(([k, v]) => [
-            k,
-            v
-              .map((part) => part.trim())
-              .filter(Boolean)
-              .join(', ')
-          ])
-          .filter(([, v]) => v.length > 0)
+        trimAnswers(answers).map(([k, v]) => [k, v.join(', ')])
       )
       return {
         behavior: 'allow',
@@ -803,7 +959,14 @@ export class AgentService {
 
   async history(id: string): Promise<AgentMsg[]> {
     const msgs = await (await sdk()).getSessionMessages(id, { dir: this.d.settings().workspace })
-    return msgs.flatMap((m) => claudeEvents({ ...m }))
+    // stored sessions keep the stop marker but not the turn's result
+    return msgs.flatMap((m) => [
+      ...(startsOwnTurn({ ...m })
+        ? [{ type: 'turn-end' as const, id: `${m.uuid}:before`, text: 'completed' }]
+        : []),
+      ...claudeEvents({ ...m }),
+      ...(isStopMarker({ ...m }) ? [stoppedEvent(m.uuid)] : [])
+    ])
   }
 
   async historyPage(
@@ -820,7 +983,7 @@ export class AgentService {
     if (point) {
       const messages = await getSessionMessages(id, { dir })
       const isUserTurn = (m: (typeof messages)[number]): boolean =>
-        claudeEvents({ ...m }).some((e) => e.type === 'user')
+        claudeEvents({ ...m }).some((e) => e.type === 'user' && !e.steer)
       const at = messages.findIndex((m) => m.uuid === point && isUserTurn(m))
       if (at < 0) throw new Error('That turn is no longer in the conversation.')
       const nextUser = messages.findIndex((m, idx) => idx > at && isUserTurn(m))
@@ -839,7 +1002,7 @@ export class AgentService {
     })
     return messages.flatMap((m) =>
       claudeEvents({ ...m }).flatMap((e) =>
-        e.type === 'user' ? [{ id: m.uuid, text: e.text }] : []
+        e.type === 'user' && !e.steer ? [{ id: m.uuid, text: e.text }] : []
       )
     )
   }
@@ -849,7 +1012,7 @@ export class AgentService {
     const { forkSession, getSessionMessages, tagSession } = await sdk()
     const messages = await getSessionMessages(id, { dir })
     const at = messages.findIndex(
-      (m) => m.uuid === point && claudeEvents({ ...m }).some((e) => e.type === 'user')
+      (m) => m.uuid === point && claudeEvents({ ...m }).some((e) => e.type === 'user' && !e.steer)
     )
     if (at < 0) throw new Error('That turn is no longer in the conversation.')
     if (at === 0) return null
@@ -898,7 +1061,7 @@ export class AgentService {
   }
 
   async models(): Promise<AgentModel[]> {
-    const all = await (this.q ? this.q.supportedModels() : this.probeModels()).catch(() => null)
+    const all = await this.ask((q) => q.supportedModels()).catch(() => null)
     const list = all
       ?.filter((m) => m.value !== 'default')
       .map((m) => ({
@@ -916,8 +1079,17 @@ export class AgentService {
     return list?.length ? list : MODELS
   }
 
-  /** Starts Claude Code only to ask for its models: nothing is sent and no session is saved. */
-  private async probeModels(): ReturnType<Query['supportedModels']> {
+  async limits(): Promise<ProviderUsage> {
+    return claudeLimits(
+      await this.ask((q) =>
+        q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
+      )
+    )
+  }
+
+  /** Asks the live session, or starts Claude Code only to ask: nothing is sent and no session is saved. */
+  private async ask<T>(question: (q: Query) => Promise<T>): Promise<T> {
+    if (this.q) return question(this.q)
     const s = this.d.settings()
     const env = claudeEnv(s)
     const { query } = await sdk()
@@ -933,7 +1105,7 @@ export class AgentService {
     })
     const timer = setTimeout(() => q.close(), 15_000)
     try {
-      return await q.supportedModels()
+      return await question(q)
     } finally {
       clearTimeout(timer)
       q.close()

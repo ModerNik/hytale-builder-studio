@@ -13,6 +13,8 @@ const FILE_TOOLS = new Set([
   'Grep',
   'LS'
 ])
+// Claude's name for the tool, then Codex's
+const ADD_REF = new Set(['mcp__studio__add_ref', 'add_ref'])
 // ; & | < > ` $( and newlines: a prefix rule must not cover a second command
 const CHAINED = /[;&|<>`\n\r]|\$\(/
 const DELETE_VERB =
@@ -41,11 +43,15 @@ const filePath = (input: Record<string, unknown>): string | undefined => {
 export const fromPosixDrive = (p: string): string =>
   p.replace(/^\/([a-zA-Z])(?=\/|$)/, (_, d: string) => `${d.toUpperCase()}:`)
 
+export const repoPath = (repo: string, p: string): string => resolve(repo, fromPosixDrive(p))
+
 /** Whether `p` (absolute, or relative to the repo) lies inside the repo. */
 export function insideRepo(repo: string, p: string): boolean {
-  const r = relative(resolve(repo), resolve(repo, fromPosixDrive(p)))
+  const r = relative(resolve(repo), repoPath(repo, p))
   return !r.startsWith('..') && !isAbsolute(r)
 }
+
+export const isWebUrl = (s: string): boolean => /^https?:\/\//i.test(s)
 
 const unquote = (t: string): string => t.replace(/^["']|["']$/g, '')
 
@@ -103,6 +109,12 @@ export function guard(tool: string, input: Record<string, unknown>, repo: string
   if (FILE_TOOLS.has(tool)) {
     const p = filePath(input)
     return p && !insideRepo(repo, p) ? 'outside the workspace' : null
+  }
+  if (ADD_REF.has(tool)) {
+    const { image } = input
+    return typeof image === 'string' && image && !isWebUrl(image) && !insideRepo(repo, image)
+      ? 'outside the workspace'
+      : null
   }
   if (tool !== 'Bash') return null
   const cmd = String(input.command ?? '')

@@ -55,7 +55,7 @@ const makeAsk = (id: string, build: string, title: string): PermissionAsk => ({
 const emptyInput = (): ActivitySourcesInput => ({
   jobs: [],
   threads: {},
-  variants: { build: null, lanes: {} },
+  variants: {},
   renderExports: [],
   reviews: {},
   runtime: IDLE_RUNTIME,
@@ -125,24 +125,25 @@ describe('collectActivities', () => {
       }
     }
     input.variants = {
-      build: 'harbor',
-      round: {
-        part: 'roof',
-        brief: 'Try steeper gables',
-        tries: { A: 'Copper dome', B: 'Slate spire' }
-      },
-      lanes: {
-        A: {
-          items: [],
-          asks: [makeAsk('v-ask-1', 'harbor', 'Run roof_A.py')],
-          state: baseAgentState({ status: 'running', build: 'harbor' }),
-          startedAt: 1_050
+      harbor: {
+        round: {
+          part: 'roof',
+          brief: 'Try steeper gables',
+          tries: { A: 'Copper dome', B: 'Slate spire' }
         },
-        B: {
-          items: [],
-          asks: [],
-          state: baseAgentState({ status: 'running', build: 'harbor' }),
-          startedAt: 1_150
+        lanes: {
+          A: {
+            items: [],
+            asks: [makeAsk('v-ask-1', 'harbor', 'Run roof_A.py')],
+            state: baseAgentState({ status: 'running', build: 'harbor' }),
+            startedAt: 1_050
+          },
+          B: {
+            items: [],
+            asks: [],
+            state: baseAgentState({ status: 'running', build: 'harbor' }),
+            startedAt: 1_150
+          }
         }
       }
     }

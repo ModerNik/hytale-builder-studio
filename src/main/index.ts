@@ -12,10 +12,11 @@ import {
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
 import { createBuildDeltaEvent, draftPatchline, ProjectService } from './workspace/projects'
-import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
+import { disposeWorldPool, getWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, constants, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { access, stat } from 'fs/promises'
 import { ReviewQueue } from './workspace/review'
+import { listWorlds, savesDirs, type World } from './workspace/site'
 import { ReviewService } from './services/review-service'
 import {
   getSettings,
@@ -34,7 +35,7 @@ import { agentResources } from './agent/agent-resources'
 import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
-import { toolPath, under } from './workspace/paths'
+import { toolPath } from './workspace/paths'
 import {
   browserCheck,
   command,
@@ -79,6 +80,7 @@ const state = {
   win: null as BrowserWindow | null,
   appState: null as AppState | null,
   workspaceBusy: false,
+  buildOperations: 0,
   preparing: undefined as Promise<void> | undefined,
   preparation: undefined as AbortController | undefined
 }
@@ -116,7 +118,6 @@ function bridgeFor(method: string, patchline?: HytalePatchline): PythonBridge {
       versionBridges.delete(id)
     }
   }
-  if (versionBridges.size >= 4) throw new Error('Wait for a Hytale patchline worker to finish')
   const worker = new PythonBridge(parts, () => resolved(getSettings(), patchline))
   versionBridges.set(key, worker)
   return worker
@@ -144,10 +145,6 @@ const reviewService = new ReviewService({
   }
 })
 
-const front = (): void => {
-  if (state.win?.isMinimized()) state.win.restore()
-  state.win?.focus()
-}
 /** What the agent tools act on: the companion MCP server and the embedded agent share these. */
 const toolDeps: McpDeps = {
   show: async (path, build) => {
@@ -159,17 +156,15 @@ const toolDeps: McpDeps = {
     workspaceReady()
     toolPath(resolved().workspace, path)
     broadcast('app:show', { path, build })
-    front()
   },
-  sheet: async (path, build) => {
+  sheet: async (paths, build) => {
     workspaceReady()
     await availability.require('browse')
     workspaceReady()
-    toolPath(resolved().workspace, path)
-    if (!under(resolved().workspace, path) || !existsSync(under(resolved().workspace, path)!))
-      throw new Error(`no such file: ${path}`)
-    broadcast('app:sheet', { path, build })
-    front()
+    for (const path of paths)
+      if (!existsSync(toolPath(resolved().workspace, path)))
+        throw new Error(`no such file: ${path}`)
+    broadcast('app:sheet', { paths, build })
   },
   status: () => ({
     open: state.appState,
@@ -203,6 +198,31 @@ const toolDeps: McpDeps = {
     await availability.require('browse')
     workspaceReady()
     await reviewService.logRound({ build, markdown })
+  },
+  build: {
+    settings: () => resolved(),
+    ready: async (feature, settings) => {
+      workspaceReady()
+      await availability.requireFor(settings, feature)
+      workspaceReady()
+    },
+    runtimeIdle: () => {
+      if (runtime.state.busy || state.preparing)
+        throw new Error('Wait for runtime installation to finish')
+    },
+    trash: (path) => trash(path),
+    design: reviewService,
+    versions: (build) => reviewService.listVersions(build),
+    worlds: () => worlds(),
+    get terrain() {
+      return getWorldPool()
+    },
+    bridge: (build, method, params) =>
+      bridgeFor(method, projectSettings(build).patchline).call(method, params) as never,
+    get variants() {
+      return variants
+    },
+    broadcast
   }
 }
 const agentDeps = {
@@ -237,21 +257,24 @@ const agent = new ProviderAgent(
   (url) => shell.openExternal(url)
 )
 const variants = new VariantService(
-  (lane, provider, emit) => agent.lane(lane, provider, emit),
+  (build, lane, provider, emit) => agent.lane(build, lane, provider, emit),
   () => agent.selected,
   streamed,
   () => getSettings().variantCap
 )
 
-const servicesIdle = (action = 'changing locations'): void => {
+const servicesIdle = (): void => {
   workspaceReady()
+  if (state.buildOperations) throw new Error('Wait for the build change in progress to finish')
   if (
     jobs.list().some((j) => j.state === 'running') ||
     agent.busy() ||
-    Object.values(variants.state()).some((a) => a.status !== 'off') ||
+    variants.busy() ||
     reviews.list().length
   )
-    throw new Error(`Close agent and variant sessions and finish jobs/reviews before ${action}`)
+    throw new Error(
+      'Stop running agents, variants and jobs, and finish reviews/sign-in before continuing'
+    )
 }
 const workspaceReady = (): void => {
   if (state.workspaceBusy)
@@ -276,10 +299,12 @@ const schematicImports = new SchematicImports({
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
 })
-const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
-  servicesIdle(closeAgents ? undefined : 'importing a prefab')
+/** Moves or replaces the whole workspace, so nothing else may run. Work on one build uses buildOperation. */
+const workspaceOperation = async <T>(fn: () => Promise<T>): Promise<T> => {
+  servicesIdle()
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
-  if (closeAgents) agent.closeAll() // idle threads end; their sessions stay resumable
+  agent.closeAll() // idle threads end; their sessions stay resumable
+  variants.park(() => true)
   state.workspaceBusy = true
   try {
     await projects.dispose()
@@ -292,6 +317,25 @@ const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): 
       state.workspaceBusy = false
       broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
     }
+  }
+}
+let buildQueue: Promise<unknown> = Promise.resolve()
+/** Creates or changes one build while the others keep working. Queued: names, folders and Git setup are shared. */
+const buildOperation = async <T>(fn: () => Promise<T>): Promise<T> => {
+  workspaceReady()
+  if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
+  const { workspace } = resolved()
+  const watched = existsSync(join(workspace, 'builds'))
+  state.buildOperations++
+  const run = buildQueue.then(fn)
+  buildQueue = run.catch(() => {})
+  try {
+    return await run
+  } finally {
+    state.buildOperations--
+    // the watcher starts only once builds/ exists
+    if (!watched) await projects.watch(workspace)
+    broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
   }
 }
 const source = packagedSource(
@@ -312,6 +356,7 @@ const runtime = new RuntimeService({
     setSettings(next)
     disposeBridges()
     agent.reset()
+    variants.park(() => true)
     availability.invalidate(true, true)
   },
   idle: servicesIdle,
@@ -467,14 +512,9 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
     (key) => old[key] !== next[key]
   )
-  if (
-    programChanged &&
-    (agent.busy() ||
-      Object.values(variants.state()).some((a) => a.status !== 'off') ||
-      reviews.list().length)
-  )
+  if (programChanged && (agent.busy() || variants.busy() || reviews.list().length))
     throw new Error(
-      'Stop the agent, close variants and finish reviews/login before changing provider programs.'
+      'Stop running agents and variants, and finish reviews/sign-in before changing provider programs.'
     )
   // the Always rules change while the form is open: the form never owns them
   const saved = setSettings({
@@ -486,8 +526,10 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   if (changed) availability.invalidate(true, true)
   else if (providerChanged || programChanged) broadcast('availability:changed')
   const now = resolved()
-  if (programChanged || changed) agent.reset()
-  else if (providerChanged) agent.select()
+  if (programChanged || changed) {
+    agent.reset()
+    variants.park(() => true)
+  } else if (providerChanged) agent.select()
   if (changed) disposeBridges()
   if (old.workspace !== now.workspace) {
     agent.closeAll()
@@ -500,10 +542,26 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   return saved
 }
 
+/** The worlds the Location screen offers. */
+const worlds = (): Promise<World[]> => {
+  const s = resolved()
+  return listWorlds(savesDirs(s.hytaleHome, s.patchline, s.saves))
+}
+
 const trash = (p: string): Promise<void> => shell.trashItem(p)
 const idle = (build: string): void => {
   if (jobs.list().some((j) => j.state === 'running' && j.spec.build === build))
     throw new Error(`a job is running on ${build}`)
+}
+/** Nothing works on this build; other builds don't matter. */
+const buildIdle = (build: string): void => {
+  idle(build)
+  if (
+    agent.busyOn(build) ||
+    variants.busy(build) ||
+    reviews.list().some((review) => review.build === build)
+  )
+    throw new Error(`Wait for the agent, variants and reviews on ${build} to finish`)
 }
 
 /** Everything the IPC handlers in ./ipc share: the live state, the services and the helpers that tie them. */
@@ -525,6 +583,8 @@ const ctx = {
   imports,
   schematicImports,
   workspaceOperation,
+  buildOperation,
+  buildIdle,
   source,
   runtime,
   protectedPaths,
@@ -532,7 +592,8 @@ const ctx = {
   availability,
   saveSettings,
   idle,
-  trash
+  trash,
+  worlds
 }
 export type IpcContext = typeof ctx
 

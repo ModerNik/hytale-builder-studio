@@ -1,6 +1,6 @@
 // The Agent panel's transcript: normalized live or stored provider events reduced to a flat list
 // of items. Subagent items carry the Agent/Task tool call they belong to in `parent`.
-import type { AgentMsg, McbEvent, ToolOutputRef } from '@shared/api'
+import { liveId, type AgentMsg, type McbEvent, type ToolOutputRef } from '@shared/api'
 import { extractBuildEvents } from '@shared/events'
 
 export type Item =
@@ -11,6 +11,8 @@ export type Item =
       attachments?: string[]
       point?: string
       timestamp?: number
+      /** Sent while a turn ran, so it belongs to that turn. */
+      steer?: 'read' | 'dropped'
     } // workspace-relative paths
   | {
       kind: 'text'
@@ -19,6 +21,7 @@ export type Item =
       parent: string | null
       live?: boolean
       plan?: boolean // a plan-mode proposal
+      thought?: boolean // the model's reasoning, not a reply
       timestamp?: number
     }
   | {
@@ -31,8 +34,9 @@ export type Item =
       error?: boolean
       events?: McbEvent[] // a Bash run of build.py: its @hyb lines
       output?: ToolOutputRef
+      timestamp?: number
     }
-  | { kind: 'note'; id: string; text: string; error?: boolean }
+  | { kind: 'note'; id: string; text: string; error?: boolean; timestamp?: number }
 
 export const isBuildRun = (input: Record<string, unknown>): boolean => {
   const cmd = String(input.command ?? '')
@@ -41,6 +45,10 @@ export const isBuildRun = (input: Record<string, unknown>): boolean => {
     /(?:^|[\s"'/\\])[\w-]+\.py["']?\s+(?:proto|check|full|dump)\b/.test(cmd)
   )
 }
+
+/** A build.py run, which shows as a card of its own. */
+export const isJobTool = (t: Extract<Item, { kind: 'tool' }>): boolean =>
+  isBuildRun(t.input) || (t.events !== undefined && t.events.length > 0)
 
 function applyToolResult(
   t: Extract<Item, { kind: 'tool' }>,
@@ -58,7 +66,8 @@ function applyToolResult(
     result: m.text,
     error: m.error,
     events,
-    ...(m.output ? { output: m.output } : {})
+    ...(m.output ? { output: m.output } : {}),
+    ...(t.timestamp !== undefined ? { timestamp: t.timestamp } : {})
   }
 }
 
@@ -78,16 +87,26 @@ function makeTextItem(
     text: m.delta && previous?.kind === 'text' ? previous.text + m.text : m.text,
     ...(m.delta ? { live: true } : {}),
     ...(m.plan ? { plan: true } : {}),
+    ...(m.thought ? { thought: true } : {}),
     ...(timestamp !== undefined ? { timestamp } : {})
   }
 }
 
 function makeSimpleItem(
-  m: Exclude<AgentMsg, { type: 'suggestion' | 'tool-result' | 'text' }>,
+  m: Exclude<AgentMsg, { type: 'suggestion' | 'steer' | 'tool-result' | 'text' }>,
   previous: Item | undefined
 ): Item {
-  if (m.type === 'tool')
-    return { kind: 'tool', id: m.id, name: m.name, input: m.input, parent: m.parent }
+  if (m.type === 'tool') {
+    const timestamp = m.timestamp ?? (previous?.kind === 'tool' ? previous.timestamp : undefined)
+    return {
+      kind: 'tool',
+      id: m.id,
+      name: m.name,
+      input: m.input,
+      parent: m.parent,
+      ...(timestamp !== undefined ? { timestamp } : {})
+    }
+  }
   if (m.type === 'user') {
     const timestamp = m.timestamp ?? (previous?.kind === 'user' ? previous.timestamp : undefined)
     return {
@@ -95,11 +114,20 @@ function makeSimpleItem(
       id: m.id,
       text: m.text,
       ...(m.point ? { point: m.point } : {}),
+      ...(m.steer ? { steer: 'read' } : {}),
       ...(timestamp !== undefined ? { timestamp } : {})
     }
   }
-  return { kind: 'note', id: m.id, text: m.text, error: m.error }
+  return makeNoteItem(m)
 }
+
+const makeNoteItem = (m: Extract<AgentMsg, { type: 'note' | 'turn-end' }>): Item => ({
+  kind: 'note',
+  id: m.id,
+  text: m.text,
+  error: m.error,
+  ...(m.timestamp !== undefined ? { timestamp: m.timestamp } : {})
+})
 
 interface TranscriptIndex {
   length: number
@@ -153,6 +181,24 @@ function indexReplace(
     if (fallback !== undefined) idx.toolById.set(prev.id, fallback)
     else idx.toolById.delete(prev.id)
   }
+}
+
+/**
+ * Ends the streamed texts of a finished turn. One that never got its final version gives up its shared
+ * `live:` id, or the next turn's stream would continue it.
+ */
+function settleLive(idx: TranscriptIndex, items: (Item | null)[], turnEnd: string): void {
+  for (const i of idx.liveText) {
+    const cur = items[i]
+    if (cur?.kind !== 'text' || !cur.live) continue
+    const id = cur.id.startsWith('live:') ? `${cur.id}@${turnEnd}` : cur.id
+    items[i] = { ...cur, id, live: false }
+    if (id !== cur.id && idx.firstById.get(cur.id) === i) {
+      idx.firstById.delete(cur.id)
+      idx.firstById.set(id, i)
+    }
+  }
+  idx.liveText.clear()
 }
 
 function findTextInIndex(
@@ -229,7 +275,7 @@ export class TranscriptBuilder {
   }
 
   push(m: AgentMsg): this {
-    if (m.type === 'suggestion') return this
+    if (m.type === 'suggestion' || m.type === 'steer') return this
     if (m.type === 'tool-result') {
       const at = this.idx.toolById.get(m.id)
       if (at === undefined) return this
@@ -240,9 +286,9 @@ export class TranscriptBuilder {
     if (m.type === 'text') {
       let liveItem: Extract<Item, { kind: 'text' }> | undefined
       if (m.replaceLive) {
-        const liveId = `live:${m.parent ?? ''}`
-        liveItem = findTextInIndex(this.slots, this.idx, liveId)
-        this.removeAllById(liveId)
+        const live = liveId(m)
+        liveItem = findTextInIndex(this.slots, this.idx, live)
+        this.removeAllById(live)
       }
       const at = this.idx.firstById.get(m.id)
       const previous = at !== undefined ? (this.slots[at] ?? undefined) : undefined
@@ -253,13 +299,9 @@ export class TranscriptBuilder {
     }
     if (m.type === 'turn-end') {
       if (this.idx.liveText.size > 0) {
-        for (const i of this.idx.liveText) {
-          const cur = this.slots[i]
-          if (cur?.kind === 'text' && cur.live) this.slots[i] = { ...cur, live: false }
-        }
-        this.idx.liveText.clear()
+        settleLive(this.idx, this.slots, m.id)
       }
-      this.appendSlot({ kind: 'note', id: m.id, text: m.text, error: m.error })
+      this.appendSlot(makeNoteItem(m))
       return this
     }
     const at = this.idx.firstById.get(m.id)
@@ -276,16 +318,12 @@ export class TranscriptBuilder {
   }
 
   pushLive(m: AgentMsg, now = Date.now()): this {
-    if (m.type === 'user' && m.timestamp === undefined) {
-      return this.push({ ...m, timestamp: now })
-    }
-    if (m.type === 'text' && m.timestamp === undefined) {
-      const lookupId = m.replaceLive ? `live:${m.parent ?? ''}` : m.id
-      const existing = findTextInIndex(this.slots, this.idx, lookupId)
-      const timestamp = existing?.timestamp ?? now
-      return this.push({ ...m, timestamp })
-    }
-    return this.push(m)
+    return this.push(
+      stamp(m, now, (id) => {
+        const at = this.idx.firstById.get(id)
+        return at === undefined ? undefined : this.slots[at]
+      })
+    )
   }
 
   toItems(): Item[] {
@@ -364,8 +402,17 @@ export function buildTranscript(msgs: Iterable<AgentMsg>, initial?: readonly Ite
   return new TranscriptBuilder(initial).pushAll(msgs).finish()
 }
 
+/** A message as it arrives live: without its own time it keeps the one its item has, else gets `now`. */
+function stamp(m: AgentMsg, now: number, find: (id: string) => Item | null | undefined): AgentMsg {
+  if (m.type === 'suggestion' || m.type === 'steer' || m.type === 'tool-result') return m
+  if (m.timestamp !== undefined) return m
+  if (m.type === 'user') return { ...m, timestamp: now }
+  const existing = find(m.type === 'text' && m.replaceLive ? liveId(m) : m.id)
+  return { ...m, timestamp: existing?.timestamp ?? now }
+}
+
 function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
-  if (m.type === 'suggestion') return items
+  if (m.type === 'suggestion' || m.type === 'steer') return items
   if (m.type === 'tool-result') {
     const readIdx = getOrCreateIndex(items)
     const at = readIdx.toolById.get(m.id)
@@ -380,13 +427,9 @@ function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
     const idx = takeIndex(items)
     const next = items.slice()
     if (idx.liveText.size > 0) {
-      for (const i of idx.liveText) {
-        const cur = next[i]
-        if (cur?.kind === 'text' && cur.live) next[i] = { ...cur, live: false }
-      }
-      idx.liveText.clear()
+      settleLive(idx, next, m.id)
     }
-    const note: Item = { kind: 'note', id: m.id, text: m.text, error: m.error }
+    const note = makeNoteItem(m)
     next.push(note)
     indexAppend(idx, note, next.length - 1)
     indexCache.set(next, idx)
@@ -397,16 +440,16 @@ function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
     let liveItem: Extract<Item, { kind: 'text' }> | undefined
     let base: Item[] = items
     if (m.replaceLive) {
-      const liveId = `live:${m.parent ?? ''}`
-      liveItem = findTextInIndex(items, idx, liveId)
-      const firstLive = idx.firstById.get(liveId)
+      const live = liveId(m)
+      liveItem = findTextInIndex(items, idx, live)
+      const firstLive = idx.firstById.get(live)
       if (firstLive !== undefined) {
-        const dups = idx.dupsById?.get(liveId)
+        const dups = idx.dupsById?.get(live)
         if ((!dups || dups.length === 0) && firstLive === items.length - 1) {
           // Fast tail removal: no remaining indices shift.
           const removed = items[firstLive]
-          idx.firstById.delete(liveId)
-          idx.toolById.delete(liveId)
+          idx.firstById.delete(live)
+          idx.toolById.delete(live)
           if (removed.kind === 'text' && removed.live) idx.liveText.delete(firstLive)
           idx.length = firstLive
           const at = idx.firstById.get(m.id)
@@ -425,13 +468,13 @@ function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
           return next
         }
         // Non-tail removal: only re-index items from firstLive onward.
-        idx.firstById.delete(liveId)
-        idx.dupsById?.delete(liveId)
-        idx.toolById.delete(liveId)
+        idx.firstById.delete(live)
+        idx.dupsById?.delete(live)
+        idx.toolById.delete(live)
         const kept = items.slice(0, firstLive)
         for (let oldIdx = firstLive; oldIdx < items.length; oldIdx++) {
           const cur = items[oldIdx]
-          if (cur.id === liveId) {
+          if (cur.id === live) {
             idx.liveText.delete(oldIdx)
             continue
           }
@@ -497,16 +540,11 @@ export function reduce(items: Item[], m: AgentMsg): Item[] {
 
 /** Applies a live event, stamping `now` when the provider did not include a timestamp. */
 export function reduceLive(items: Item[], m: AgentMsg, now = Date.now()): Item[] {
-  if (m.type === 'user' && m.timestamp === undefined) {
-    return reduceIndexed(items, { ...m, timestamp: now })
-  }
-  if (m.type === 'text' && m.timestamp === undefined) {
-    const lookupId = m.replaceLive ? `live:${m.parent ?? ''}` : m.id
-    const existing = findTextInIndex(items, getOrCreateIndex(items), lookupId)
-    const timestamp = existing?.timestamp ?? now
-    return reduceIndexed(items, { ...m, timestamp })
-  }
-  return reduceIndexed(items, m)
+  const stamped = stamp(m, now, (id) => {
+    const at = getOrCreateIndex(items).firstById.get(id)
+    return at === undefined ? undefined : items[at]
+  })
+  return reduceIndexed(items, stamped)
 }
 
 /** O(1) lookup for the first tool item matching `id` when `items` is indexed, falling back to a scan. */
@@ -596,27 +634,4 @@ export function jobSummary(events: McbEvent[]): {
     sheet: last('sheet'),
     done: last('done')
   }
-}
-
-const VERBS: [RegExp, string][] = [
-  [/^(Edit|MultiEdit|Write|NotebookEdit)$/, 'Editing'],
-  [/^Read$/, 'Reading'],
-  [/^(Grep|Glob|LS|ToolSearch)$/, 'Searching'],
-  [/^Web(Fetch|Search)$/, 'Browsing'],
-  [/^(Agent|Task)$/, 'Delegating'],
-  [/^(TodoWrite|ExitPlanMode)$/, 'Planning'],
-  [/^(AskUserQuestion|request_user_input)$/, 'Asking'],
-  [/__request_review$/, 'Waiting for review']
-]
-
-/** What a working agent is doing now, for the status line: its newest unfinished tool, else writing or thinking. */
-export function activity(items: Item[], asks: number): string {
-  if (asks) return 'Waiting for you'
-  const tool = items.findLast((x) => x.kind === 'tool' && x.result === undefined)
-  if (tool?.kind === 'tool') {
-    if (tool.name === 'Bash') return isBuildRun(tool.input) ? 'Building' : 'Running'
-    return VERBS.find(([re]) => re.test(tool.name))?.[1] ?? 'Working'
-  }
-  const last = items.at(-1)
-  return last?.kind === 'text' && last.live ? 'Writing' : 'Thinking'
 }

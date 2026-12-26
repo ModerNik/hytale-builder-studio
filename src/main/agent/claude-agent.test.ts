@@ -81,6 +81,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     sdk.queries.push({ resume: options.resume, finish, fail, close })
     sdk.options = options
     sdk.prompt = prompt
+    sdk.wake = () => {} // an earlier, closed session must not take this one's messages
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
@@ -176,7 +177,8 @@ it.each(['interrupt', 'close', 'failure'] as const)(
 
 const planner = (
   emit: AgentDeps['emit'] = vi.fn(),
-  checkpoint?: AgentDeps['checkpoint']
+  checkpoint?: AgentDeps['checkpoint'],
+  tools: AgentDeps['tools'] = {} as never
 ): AgentService =>
   new AgentService({
     settings: () =>
@@ -190,7 +192,7 @@ const planner = (
       }),
     emit,
     addRule: vi.fn(),
-    tools: {} as never,
+    tools,
     checkpoint
   })
 const turn = {
@@ -332,20 +334,30 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
 const STEER = '00000000-0000-4000-8000-000000000001'
 const STEER2 = '00000000-0000-4000-8000-000000000002'
 /** A running turn, with what the agent emitted about steers and the checkpoints it finished. */
-const steering = async (): Promise<{
+const steering = async (
+  tools: AgentDeps['tools'] = {} as never
+): Promise<{
   agent: AgentService
   first: string
   seen: unknown[]
+  ended: string[]
   checkpoint: ReturnType<typeof vi.fn>
   steer: (id: string) => Promise<void>
   feed: (m: Record<string, unknown>) => Promise<void>
   result: (...named: string[]) => Promise<void>
 }> => {
   const seen: unknown[] = []
+  const ended: string[] = []
   const checkpoint = vi.fn(async () => {})
-  const agent = planner((_channel, m) => {
-    if ((m as { type?: string }).type === 'steer') seen.push(m)
-  }, checkpoint)
+  const agent = planner(
+    (_channel, data) => {
+      const m = data as { type?: string; text: string }
+      if (m.type === 'steer') seen.push(m)
+      if (m.type === 'turn-end') ended.push(m.text)
+    },
+    checkpoint,
+    tools
+  )
   sdk.tag.mockResolvedValue(undefined)
   sdk.messages.push({ type: 'system', subtype: 'init', session_id: 'session' })
   const first = await agent.send(turn)
@@ -359,6 +371,7 @@ const steering = async (): Promise<{
     agent,
     first,
     seen,
+    ended,
     checkpoint,
     feed,
     steer: (id) => agent.steer({ ...turn, text: 'use spruce', steer: id }),
@@ -469,6 +482,112 @@ it('applies reasoning and speed to the running turn, and another model with the 
     expect(sdk.setModel.mock.calls).toEqual([['opus'], ['opus']])
     expect(sdk.flags.mock.calls).toEqual([[{ effortLevel: 'max' }]])
     expect(t.agent.state).toMatchObject({ model: 'opus', effort: 'max', speed: 'fast' })
+  } finally {
+    t.agent.close()
+  }
+})
+
+const session = (state: string): Record<string, unknown> => ({
+  type: 'system',
+  subtype: 'session_state_changed',
+  state
+})
+const INIT = { type: 'system', subtype: 'init', session_id: 'session' }
+
+it('keeps running after a turn while its background subagent works, until the turn that reads its report ends', async () => {
+  const t = await steering()
+  try {
+    expect(sdk.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS).toBe('1')
+    await t.feed(session('running'))
+    await t.result(t.first)
+    // the subagent asks for a permission meanwhile
+    await t.feed(session('requires_action'))
+    await t.feed(session('running'))
+    expect(t.agent.state.status).toBe('running')
+    expect(t.checkpoint).not.toHaveBeenCalled()
+
+    await t.feed(INIT)
+    await t.steer(STEER)
+    await t.result() // names no messages, which does not mean the steer was read
+    expect(t.seen).toEqual([])
+    await t.feed(lifecycle(STEER, 'started'))
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    await t.result(STEER)
+    expect(t.agent.state.status).toBe('running')
+    await t.feed(session('idle'))
+    expect(t.agent.state.status).toBe('idle')
+    // the first one covers the edits of the turn that read the report too
+    expect(t.checkpoint.mock.calls).toEqual([
+      ['session', t.first, true],
+      ['session', STEER, false]
+    ])
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('is idle while only a background command runs and works again when its end wakes Claude', async () => {
+  const queue = new ReviewQueue(vi.fn())
+  const t = await steering({
+    versions: async () => ['builds/tower/out/a.prefab.json'],
+    ask: (req: Parameters<ReviewQueue['ask']>[0], signal: AbortSignal) => queue.ask(req, signal)
+  } as never)
+  try {
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.feed(session('idle'))
+    expect(t.agent.state.status).toBe('idle')
+
+    await t.feed(session('running'))
+    await t.feed(INIT)
+    expect(t.agent.state.status).toBe('running')
+    const review = sdk.tools.get('request_review')!({
+      build: 'tower',
+      question: '?',
+      variants: ['a']
+    })
+    await vi.waitFor(() => expect(queue.list()).toHaveLength(1))
+    queue.answer(queue.list()[0].id!, null)
+    await review
+    await t.result()
+    await t.feed(session('idle'))
+    expect(t.agent.state.status).toBe('idle')
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('stops background subagents, which end without a result', async () => {
+  const t = await steering()
+  try {
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.agent.interrupt()
+    expect(t.agent.state.status).toBe('running')
+    await t.feed(session('idle'))
+    expect(t.agent.state.status).toBe('idle')
+    expect(t.ended.at(-1)).toBe('Stopped')
+    expect(t.checkpoint.mock.calls).toEqual([['session', t.first, false]])
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('starts a turn of its own for a message sent while only background subagents run', async () => {
+  const t = await steering()
+  try {
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.steer(STEER)
+    expect(t.checkpoint.mock.calls).toEqual([['session', t.first, true]])
+    await t.feed(lifecycle(STEER, 'started'))
+    await t.feed(INIT)
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'turn', point: STEER }])
+    await t.result(STEER)
+    await t.feed(session('idle'))
+    expect(t.agent.state.status).toBe('idle')
+    expect(t.checkpoint.mock.calls.at(-1)).toEqual(['session', STEER, false])
   } finally {
     t.agent.close()
   }

@@ -108,6 +108,7 @@ function claudeEnv(s: Settings): Record<string, string | undefined> {
   for (const k of Object.keys(env))
     if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k)) delete env[k]
   if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
+  env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = '1' // session_state_changed, see pump()
   return env
 }
 
@@ -293,7 +294,8 @@ export class AgentService {
   private checkpoint: string | undefined
   private settling: Promise<void> | undefined // the finished turn's checkpoint
   private steers = new Set<string>() // sent into the running turn and not read yet
-  private held = false // that turn ended before reading them, so the CLI starts another by itself
+  private held = false // the turn ended but the session goes on: unread steers, or background subagents
+  private reported: string | null = null // the CLI's own session state; null when it does not report one
   private opening: string[] = [] // the steers that other turn starts with
   private model: string | null = null // the one asked for; state.model is the id Claude Code reports
   private applying: Promise<void> = Promise.resolve()
@@ -374,6 +376,8 @@ export class AgentService {
   async steer(a: AgentSend & { steer: string }): Promise<void> {
     if (this.state.status === 'running') await this.apply(a)
     await this.settling
+    // only background subagents still run, so this message starts a turn of its own
+    if (this.held && this.checkpoint) await this.finishCheckpoint(true)
     if (!this.box || this.state.status !== 'running') throw new Error('No turn is running.')
     const content = this.content(a)
     this.steers.add(a.steer)
@@ -398,7 +402,7 @@ export class AgentService {
     if (!point) return
     this.held = false
     this.checkpoint = this.d.checkpoint ? point : undefined
-    this.reviewAbort = new AbortController()
+    this.renewReviews()
     for (const id of this.opening.splice(0))
       this.d.emit('agent:msg', {
         type: 'steer',
@@ -412,8 +416,49 @@ export class AgentService {
     for (const id of ids)
       if (this.steers.delete(id)) this.d.emit('agent:msg', { type: 'steer', id, state: 'dropped' })
     if (!this.held || this.steers.size || this.opening.length) return
+    if (this.reported && this.reported !== 'idle') return
     this.held = false
     if (this.state.status === 'running') this.set({ status: 'idle' })
+  }
+
+  private renewReviews(): void {
+    if (this.reviewAbort.signal.aborted) this.reviewAbort = new AbortController()
+  }
+
+  private async finishCheckpoint(more: boolean): Promise<void> {
+    await this.settling
+    const turn = this.checkpoint
+    this.checkpoint = undefined
+    if (turn && this.state.sessionId)
+      await (this.settling = Promise.resolve(this.d.checkpoint?.(this.state.sessionId, turn, more)))
+  }
+
+  /** Nothing runs any more: no turn, no unread steer and no background subagent. */
+  private async settle(q: Query): Promise<void> {
+    await this.finishCheckpoint(false)
+    // closed, or a steer arrived meanwhile and starts another turn
+    if (q !== this.q || this.steers.size || this.opening.length) return
+    // Stop while only background subagents ran: no turn was left to end with a result
+    if (this.stopping) this.d.emit('agent:msg', stoppedEvent(randomUUID()))
+    this.clearStop()
+    this.reviewAbort.abort()
+    this.held = false
+    this.set({ status: 'idle' })
+  }
+
+  /**
+   * The CLI stays 'running' past a turn's result while background subagents work, then starts the turn
+   * that reads their report by itself. A background command does not hold it (it can be a dev server),
+   * but its end starts such a turn too.
+   */
+  private async trackSession(state: string, q: Query): Promise<void> {
+    this.reported = state
+    if (state === 'idle') {
+      if (this.state.status === 'running') await this.settle(q)
+    } else if (this.state.status === 'idle') {
+      this.renewReviews()
+      this.set({ status: 'running' })
+    }
   }
 
   /** The message ids a CLI message names; its lifecycle messages are missing from the SDK's types. */
@@ -613,6 +658,11 @@ export class AgentService {
           m.type === 'result' && this.stopping && (m.subtype !== 'success' || m.is_error)
         for (const event of stopped ? [stoppedEvent(m.uuid)] : claudeEvents(m))
           this.d.emit('agent:msg', event)
+        if (m.type === 'system' && m.subtype === 'session_state_changed')
+          await this.trackSession(m.state, q)
+        // a turn the CLI started by itself: steers sent from here on join it
+        if (m.type === 'system' && m.subtype === 'init' && this.reported && !this.opening.length)
+          this.held = false
         if (m.type === 'system' && m.subtype === 'init')
           this.set({ sessionId: m.session_id, auth: m.apiKeySource, model: m.model })
         if (
@@ -624,17 +674,11 @@ export class AgentService {
           this.set({ mode: 'plan' })
         if (m.type === 'result') {
           this.clearStop()
-          this.reviewAbort.abort()
           // a CLI that names no messages does not say what it read either, so nothing would end the wait
-          if (!named.length) this.steers.forEach((id) => this.readSteer(id))
-          this.held = this.steers.size > 0
-          if (this.checkpoint && this.state.sessionId)
-            await (this.settling = Promise.resolve(
-              this.d.checkpoint?.(this.state.sessionId, this.checkpoint, this.held)
-            ))
-          this.checkpoint = undefined
+          if (!named.length && !this.reported) this.steers.forEach((id) => this.readSteer(id))
+          const unread = this.steers.size > 0
+          this.held = unread || (!!this.reported && this.reported !== 'idle')
           this.set({
-            status: this.held ? 'running' : 'idle',
             cost: (this.state.cost ?? 0) + m.total_cost_usd,
             usage: {
               input: m.usage.input_tokens,
@@ -644,9 +688,9 @@ export class AgentService {
               reasoning: null
             }
           })
-          const u = this.held
-            ? null
-            : await q.getContextUsage({ detail: 'summary' }).catch(() => null)
+          if (unread) await this.finishCheckpoint(true)
+          else if (!this.held) await this.settle(q)
+          const u = unread ? null : await q.getContextUsage({ detail: 'summary' }).catch(() => null)
           if (u && q === this.q)
             this.set({
               context: {
@@ -742,6 +786,7 @@ export class AgentService {
     this.denyAll()
     this.openTurn()
     this.held = false
+    this.reported = null
     this.dropSteers()
     if (run && !run.settled && run.sessionId) this.exits.track(run.sessionId, run.exit)
     q?.close()

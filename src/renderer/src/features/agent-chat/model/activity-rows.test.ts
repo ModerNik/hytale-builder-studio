@@ -137,6 +137,25 @@ describe('activity rows', () => {
     ])
   })
 
+  it('keeps an answer that ended its turn when background work reports after it', () => {
+    const long = text('x'.repeat(130))
+    const report = text('y'.repeat(300))
+    const wake = [thought('h'), tool('b'), text('mid'), tool('c'), report]
+    const done = (id: string): Item => note(id, 'done in 5 s · 2 turns')
+    expect(show([user('u'), tool('a'), long, done('n1'), ...wake, done('n2')])).toEqual([
+      'u',
+      '[Worked for 10s]',
+      long.id,
+      `${report.id}*`
+    ])
+    // the same reply in the middle of one turn is narration
+    expect(show([user('u'), tool('a'), long, ...wake, done('n')])).toEqual([
+      'u',
+      '[Worked for 5s]',
+      `${report.id}*`
+    ])
+  })
+
   it('works on what the reducer builds', () => {
     const items = buildTranscript([
       { type: 'user', id: 'u', text: 'hi' },

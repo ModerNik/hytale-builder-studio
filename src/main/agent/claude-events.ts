@@ -17,6 +17,11 @@ export const isStopMarker = (m: Native): boolean =>
   m.type === 'user' &&
   !m.parent_tool_use_id &&
   blocks((m.message as { content: unknown }).content).some(isMarker)
+/** A stored notice of finished background work that made Claude start a turn; one read mid-turn is queued. */
+export const startsOwnTurn = (m: Native): boolean =>
+  m.type === 'user' &&
+  (m.origin as { kind?: string } | undefined)?.kind === 'task-notification' &&
+  !m.isQueuedCommand
 export const stoppedEvent = (id: string): AgentMsg => ({
   type: 'turn-end',
   id: `${id}:stopped`,

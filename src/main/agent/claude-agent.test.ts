@@ -278,6 +278,26 @@ it('shows a stop in stored history as a note, not as a user message', async () =
   await expect(planner().rewindPoints('source')).resolves.toHaveLength(1)
 })
 
+it('marks in stored history where background work started another turn', async () => {
+  const notice = {
+    type: 'user',
+    message: { content: '<task-notification>done</task-notification>' },
+    origin: { kind: 'task-notification' }
+  }
+  sdk.history.mockResolvedValue([
+    { uuid: 'u', type: 'user', message: { content: 'Build it' } },
+    { ...notice, uuid: 'read-mid-turn', isQueuedCommand: true },
+    { uuid: 'a', type: 'assistant', message: { content: 'Built' } },
+    { ...notice, uuid: 'wake' }
+  ])
+  await expect(planner().history('source')).resolves.toMatchObject([
+    { type: 'user', id: 'u:0' },
+    { type: 'text', id: 'a:0' },
+    { type: 'turn-end', id: 'wake:before', text: 'completed' }
+  ])
+  await expect(planner().rewindPoints('source')).resolves.toHaveLength(1)
+})
+
 it('rewinds to the message immediately before a Claude prompt', async () => {
   sdk.history.mockResolvedValue([
     { uuid: 'first', type: 'user', message: { content: 'First prompt' } },

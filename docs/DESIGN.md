@@ -212,7 +212,7 @@ A neutral surface family carries the interface; primary marks the actionable and
 - **Overlay** (`surface-overlay`): menus, popovers, tooltips, dialogs, toasts and, at 92% opacity, the glass over the 3D view.
 - **Hover / Active** (`surface-hover`, `surface-active`): state fills only, never resting backgrounds.
 - **Viewer Backdrop** (`surface-viewer`): the 3D view, preview and map backdrop. Pure gray (chroma 0) so blocks read true.
-- **Scrim and Inverse** (`surface-scrim`; `surface-inverse` with `fg-inverse`): modal scrim; inverse ink on colored markers (axis gizmo letters, ruler badges) and the selected pin.
+- **Scrim and Inverse** (`surface-scrim`, `fg-inverse`): modal scrim; inverse ink on colored markers (axis gizmo letters, ruler badges).
 - **Text tiers:** `fg` (primary text and icons), `fg-secondary` (labels, secondary values), `fg-muted` (hints, meta, placeholders), `fg-disabled` (disabled only; exempt from contrast).
 - **Borders:** `border-subtle` (dividers inside a panel), `border-default` (panel and card edges), `border-strong` (input and control outlines; meets 3:1). Separators inside menus, context menus, selects and the command list are `border-strong` at 40%: `border-subtle` is darker than `surface-overlay` in dark and disappears there.
 - **Neutral ramp** (`--neutral-0` to `--neutral-975`, Tailwind `neutral-*`): the absolute neutral ladder the roles pick from. UI code uses roles; the ramp is for illustration and charts.

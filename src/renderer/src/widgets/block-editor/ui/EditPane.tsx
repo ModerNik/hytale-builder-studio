@@ -15,14 +15,17 @@ const section = 'flex flex-col gap-2 border-t border-border-subtle pt-4 first:bo
 export function EditPane({
   editor: e,
   build,
-  pack
+  pack,
+  open
 }: {
   editor: BlockEditor
   build: string
   pack: string | null | undefined
+  /** False while another Editor tab covers the pane, which stays mounted. */
+  open: boolean
 }): ReactElement {
   const tool = toolOf(e.tool)
-  const icons = useBlockIcons(pack)
+  const icons = useBlockIcons(pack, open)
   const block = e.place
   return (
     <div className="flex flex-col gap-4">

@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Painter } from './icons'
 import type { IconBatch } from './icons.worker'
+import { acquireResources } from '@/entities/viewer/lib/render/resources'
+
+const atlas = { data: new Uint8Array(4), width: 1, height: 1 }
+const parsed = { texture: { image: atlas }, toWorkerResources: () => 'snapshot' }
+vi.mock('@/entities/viewer/lib/render/resources', async (original) => ({
+  ...(await original<object>()),
+  acquireResources: vi.fn(async () => parsed),
+  releaseResources: vi.fn()
+}))
 
 class FakeWorker {
   static all: FakeWorker[] = []
   onmessage: ((e: { data: IconBatch }) => void) | null = null
+  onerror: ((e: { message: string }) => void) | null = null
   sent: unknown[] = []
   terminate = vi.fn()
   constructor() {
@@ -21,7 +31,6 @@ beforeEach(() => {
   vi.useFakeTimers()
   FakeWorker.all = []
   vi.stubGlobal('Worker', FakeWorker)
-  vi.stubGlobal('fetch', async () => new Response('zip'))
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -95,5 +104,44 @@ describe('block icon painter', () => {
     expect(FakeWorker.all[0].terminate).toHaveBeenCalled()
     p.retain()
     expect(FakeWorker.all[1].sent).toEqual(['Rock_Stone'])
+  })
+
+  it('draws from the pack the 3D view has parsed', async () => {
+    const p = new Painter('hypack://pack/a.zip')
+    p.retain()
+    p.get('Rock_Stone@r=1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(acquireResources).toHaveBeenLastCalledWith(
+      'pack:hypack://pack/a.zip',
+      expect.any(Function)
+    )
+    expect(FakeWorker.all[0].sent).toEqual(['Rock_Stone@r=1', { resources: 'snapshot', atlas }])
+  })
+
+  it('retries after a failed load when the picker is opened again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const p = new Painter('hypack://pack/a.zip')
+    vi.mocked(acquireResources).mockRejectedValueOnce(new Error('unreadable pack'))
+    p.retain()
+    p.get('Rock_Stone')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(FakeWorker.all[0].terminate).toHaveBeenCalled()
+    p.release()
+    p.retain()
+    FakeWorker.all[1].onerror!({ message: 'no WebGL' })
+    expect(FakeWorker.all[1].terminate).toHaveBeenCalled()
+    p.release()
+    p.retain()
+    expect(FakeWorker.all[2].sent).toEqual(['Rock_Stone'])
+    warn.mockRestore()
+  })
+
+  it('reports a setup error in the worker to the page', async () => {
+    const self = { postMessage: vi.fn(), onmessage: (e: unknown): unknown => e }
+    vi.stubGlobal('self', self)
+    await import('./icons.worker')
+    // no OffscreenCanvas here; a rejected promise would never reach `worker.onerror`
+    const resources = { sprites: [], sideMaskKeys: [], parsedModels: {} }
+    expect(() => self.onmessage({ data: { resources, atlas } })).toThrow('OffscreenCanvas')
   })
 })

@@ -26,7 +26,7 @@ export default function TooltipSection(): ReactElement {
             </TooltipContent>
           </Tooltip>
         </Specimen>
-        <Specimen label="appearance (static copy)">
+        <Specimen label="appearance (static copy)" className="isolate">
           <div className={tooltipContentClassName}>
             Undo <Shortcut keys="Ctrl+Z" />
           </div>

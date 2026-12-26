@@ -9,10 +9,15 @@ type ProgressProps = Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, '
   label?: React.ReactNode
   /** Shows the percentage (determinate) beside the label. */
   showValue?: boolean
-  tone?: 'accent' | 'success' | 'danger'
+  tone?: 'accent' | 'success' | 'warning' | 'danger'
 }
 
-const tones = { accent: 'bg-primary-solid', success: 'bg-success-solid', danger: 'bg-danger-solid' }
+const tones = {
+  accent: 'bg-primary-solid',
+  success: 'bg-success-solid',
+  warning: 'bg-warning-solid',
+  danger: 'bg-danger-solid'
+}
 
 /** A determinate or indeterminate bar. Without a label, pass aria-label. */
 function Progress({

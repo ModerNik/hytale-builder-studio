@@ -31,7 +31,6 @@ type Props = {
   onSetUp: () => void
   /** The thread has begun, so another provider means a new one. */
   started?: boolean
-  disabled?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -41,7 +40,7 @@ const nameOf = ({ provider, current, providers }: Props): string =>
     ?.name ?? (current.model === 'sonnet' ? 'Sonnet' : (current.model ?? 'Choose a model'))
 
 export function ModelPicker(props: Props): ReactElement {
-  const { provider, current, disabled, open, onOpenChange } = props
+  const { provider, current, open, onOpenChange } = props
   const name = nameOf(props)
   const effort = current.effort && effortLabel(current.effort)
   const speed = current.speeds.find((s) => s.value === current.speed)?.name
@@ -54,7 +53,6 @@ export function ModelPicker(props: Props): ReactElement {
             type="button"
             size="sm"
             variant="ghost"
-            disabled={disabled}
             aria-label={`Model: ${label}`}
             className="max-w-64 min-w-0 shrink justify-start gap-1.5 px-2 text-sm font-normal text-fg"
           >

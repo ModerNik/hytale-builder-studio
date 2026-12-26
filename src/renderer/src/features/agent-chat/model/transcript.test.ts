@@ -3,7 +3,6 @@ import { claudeEvents } from '../../../../../main/agent/claude-events'
 import { codexEvents, type CodexItem } from '../../../../../main/agent/codex-events'
 import type { AgentMsg } from '@shared/api'
 import {
-  activity,
   appendTranscriptItem,
   buildTranscript,
   findToolById,
@@ -146,10 +145,57 @@ describe('transcript', () => {
     expect(done.filter((i) => i.kind === 'text')).toEqual([
       { kind: 'text', id: 'u3:0', text: 'Status says round 15.', parent: null }
     ])
-    expect(done[0]).toMatchObject({
-      kind: 'note',
-      text: expect.stringContaining('key from ANTHROPIC_API_KEY')
+    // the session's own start says nothing to the reader
+    expect(done).toHaveLength(1)
+  })
+
+  it('keeps a streamed thought apart from the reply that follows it', () => {
+    type Msg = (typeof MSGS)[number]
+    const delta = (delta: Record<string, string>): Msg => ({
+      type: 'stream_event',
+      parent_tool_use_id: null,
+      uuid: 't',
+      event: { type: 'content_block_delta', index: 0, delta }
     })
+    const thinking = (thinking: string): Msg => delta({ type: 'thinking_delta', thinking })
+    const reply = (text: string): Msg => delta({ type: 'text_delta', text })
+    const final = (uuid: string, block: Record<string, string>): Msg => ({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      uuid,
+      message: { id: 'm', content: [block] }
+    })
+    const live = run([thinking(''), thinking('Check '), thinking('the roof.'), reply('Done')])
+    expect(live).toMatchObject([
+      { kind: 'text', thought: true, live: true, text: 'Check the roof.' },
+      { kind: 'text', live: true, text: 'Done' }
+    ])
+    expect(live[1]).not.toHaveProperty('thought')
+    const done = run([
+      thinking('Check'),
+      final('a1', { type: 'thinking', thinking: 'Check the roof.' }),
+      final('a2', { type: 'thinking', thinking: '' }),
+      reply('Do'),
+      final('a3', { type: 'text', text: 'Done' })
+    ])
+    expect(done.map((i) => i.id)).toEqual(['a1:0', 'a3:0'])
+    expect(done[0]).toMatchObject({ thought: true, text: 'Check the roof.' })
+    // Codex names its thoughts itself, and leaves out the ones it keeps to itself
+    const reasoning = { type: 'reasoning', id: 'r1', summary: ['Plan', 'Build'] }
+    expect(codexEvents(reasoning, true)).toMatchObject([{ thought: true, text: 'Plan\n\nBuild' }])
+    expect(codexEvents({ ...reasoning, summary: [] }, true)).toEqual([])
+  })
+
+  it('does not continue a cut-off text in the next turn', () => {
+    const msgs: AgentMsg[] = [
+      { type: 'text', id: 'live:', parent: null, text: 'Half a', delta: true },
+      { type: 'turn-end', id: 'e1', text: 'Stopped' },
+      { type: 'user', id: 'u2', text: 'Go on' },
+      { type: 'text', id: 'live:', parent: null, text: 'Fresh', delta: true }
+    ]
+    const items = msgs.reduce(reduce, [] as Item[])
+    expect(items).toMatchObject(['Half a', 'Stopped', 'Go on', 'Fresh'].map((text) => ({ text })))
+    expect(buildTranscript(msgs)).toEqual(items)
   })
 
   it('turns a Bash run of build.py into a job card with its @hyb events', () => {
@@ -413,7 +459,6 @@ describe('buildTranscript & TranscriptBuilder', () => {
         paste: [0, 0, 0]
       })
     }
-    expect(activity(built, 0)).toBe('Thinking')
   })
 
   it('finds tools after a live reply in the middle of the list is replaced, also from an older snapshot', () => {
@@ -512,32 +557,5 @@ describe('buildTranscript & TranscriptBuilder', () => {
       text: 'second item with dup id',
       point: 'cp-dup'
     })
-  })
-})
-
-describe('activity', () => {
-  const tool = (name: string, input: Record<string, unknown> = {}, result?: string): Item => ({
-    kind: 'tool',
-    id: name,
-    name,
-    input,
-    parent: null,
-    result
-  })
-  it.each([
-    [[], 0, 'Thinking'],
-    [[tool('Edit')], 0, 'Editing'],
-    [[tool('Bash', { command: 'ls' })], 0, 'Running'],
-    [[tool('Bash', { command: CHECK })], 0, 'Building'],
-    [[tool('Grep')], 0, 'Searching'],
-    [[tool('AskUserQuestion')], 0, 'Asking'],
-    [[tool('ExitPlanMode')], 0, 'Planning'],
-    [[tool('mcp__studio__request_review')], 0, 'Waiting for review'],
-    [[tool('mcp__other__thing')], 0, 'Working'],
-    [[tool('Edit', {}, 'ok')], 0, 'Thinking'],
-    [[{ kind: 'text', id: 't', text: 'Hi', parent: null, live: true }], 0, 'Writing'],
-    [[tool('Edit')], 1, 'Waiting for you']
-  ] as [Item[], number, string][])('%j with %i asks reads %s', (items, asks, label) => {
-    expect(activity(items, asks)).toBe(label)
   })
 })

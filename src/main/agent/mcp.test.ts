@@ -23,7 +23,8 @@ describe('companion MCP server', () => {
         status: () => ({}),
         versions: async () => ['builds/tower/out/v1.prefab.json'],
         ask: (req, signal) => queue.ask(req, signal),
-        logRound: vi.fn()
+        logRound: vi.fn(),
+        build: {} as never
       },
       () => 'guide',
       0

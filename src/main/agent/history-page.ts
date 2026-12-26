@@ -26,7 +26,8 @@ export function sliceHistoryMessages(
   const limit = Math.max(1, Math.floor(opts?.limit ?? DEFAULT_HISTORY_PAGE_TURNS))
   const turnStarts: number[] = []
   for (let i = 0; i < end; i++) {
-    if (i === 0 || messages[i].type === 'user') turnStarts.push(i)
+    const m = messages[i]
+    if (i === 0 || (m.type === 'user' && !m.steer)) turnStarts.push(i)
   }
 
   const start = turnStarts.length > limit ? turnStarts[turnStarts.length - limit] : 0

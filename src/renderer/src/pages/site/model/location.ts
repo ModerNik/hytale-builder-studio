@@ -25,7 +25,7 @@ import {
   type WorldDataSource
 } from '@/entities/world-map/model/types'
 import type { FlyTarget } from '@/entities/world-map/ui/WorldMapViewport'
-import { readSiteState, writeSiteState } from './storage'
+import { readSiteState, siteResets, writeSiteState } from './storage'
 
 const DEFAULT_MARGIN = 48
 const DEFAULT_AREA_SIDE = 48
@@ -42,6 +42,7 @@ interface PlacementOverride {
 export function useSiteLocation(name: string, target: HytalePatchline, versions: BuildVersion[]) {
   const qc = useQueryClient()
   const [initialStored] = useState(() => readSiteState(name))
+  const [resets] = useState(() => siteResets(name))
 
   const worlds = useQuery({ queryKey: ['worlds'], queryFn: () => studio.site.worlds() })
   const savedMeta = useQuery({
@@ -183,7 +184,8 @@ export function useSiteLocation(name: string, target: HytalePatchline, versions:
 
   // Persist chosen world and all configured Location settings across tab switches and restarts
   useEffect(() => {
-    if (!world) return
+    // after a reset this screen is about to remount: its state is the old one
+    if (!world || resets !== siteResets(name)) return
     const hasResolvedOrigin = !!worldInfo.data || (overrideMatchesKey && !!placementOverride.origin)
     writeSiteState(name, {
       version: 1,
@@ -201,6 +203,7 @@ export function useSiteLocation(name: string, target: HytalePatchline, versions:
     })
   }, [
     name,
+    resets,
     world,
     worldInfo.data,
     dimension,

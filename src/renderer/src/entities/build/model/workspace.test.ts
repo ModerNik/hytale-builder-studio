@@ -5,8 +5,15 @@ vi.hoisted(() => {
   const api: object = new Proxy(() => Promise.resolve([]), { get: () => api })
   Object.assign(globalThis, { window: { studio: api, location: {} } })
 })
-const { groupMaterials, latestRenderOf, locatableChecks, partCenter, shiftedChecks, versionName } =
-  await import('./workspace')
+const {
+  groupMaterials,
+  latestRenderOf,
+  locatableChecks,
+  partCenter,
+  renderLabel,
+  shiftedChecks,
+  versionName
+} = await import('./workspace')
 
 describe('workspace helpers', () => {
   it('groups Hytale block states under their base id, biggest first', () => {
@@ -71,6 +78,19 @@ describe('workspace helpers', () => {
         sources: []
       })
     ).toEqual([2, 1, 4])
+  })
+
+  it('names a render by the view the engine wrote it for', () => {
+    expect(
+      ['v1_3d/iso_se.png', 'v1_3d/eye_s.png', 'v1_3d/sheet.png', 'shots/roof_detail.png'].map(
+        renderLabel
+      )
+    ).toEqual(['Southeast', 'Eye (south)', 'All views', 'Roof detail'])
+    expect(['elev_s.png', 'front_s.png', 'elev_se.png'].map(renderLabel)).toEqual([
+      'Front (south)',
+      'Facade (south)',
+      'Elevation (southeast)'
+    ])
   })
 
   it('resolves the latest available render image in priority order', () => {

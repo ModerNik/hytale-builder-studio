@@ -184,6 +184,25 @@ export const useDraft = (id?: string): Draft | undefined =>
 const hasWork = (d: Saved): boolean =>
   !!(d.text || d.files.length || d.refIds.length || d.ask || d.plans.length)
 
+/** Sent messages the provider has not accepted yet: out of the composer, back in it when the send fails. */
+const inFlight = new Map<string, Draft>()
+/** The thread's draft with its in-flight message put back, ahead of anything typed since. */
+const withUnsent = (sent: Draft): Draft => {
+  const now = getDraft(sent.id)
+  if (!now) return sent
+  const text = [sent.text, now.text].filter(Boolean).join('\n\n')
+  const shift = text.length - now.text.length
+  const [start, end, direction] = now.selection
+  return {
+    ...now,
+    text,
+    selection: [start + shift, end + shift, direction],
+    files: [...new Set([...sent.files, ...now.files])].slice(0, 10 - now.uploads.length),
+    refIds: [...new Set([...sent.refIds, ...now.refIds])],
+    ask: now.ask ?? sent.ask
+  }
+}
+
 let revision = 0
 let storageKey: string | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -232,7 +251,10 @@ export function flushDrafts(): void {
   clearTimeout(timer)
   timer = undefined
   try {
-    const rows = Object.values(useDrafts.getState().byId).filter(hasWork)
+    const byId = { ...useDrafts.getState().byId }
+    // quitting before the provider accepts a message must not lose it
+    for (const [id, sent] of inFlight) byId[id] = withUnsent(sent)
+    const rows = Object.values(byId).filter(hasWork)
     if (rows.length)
       localStorage.setItem(
         storageKey,
@@ -257,8 +279,10 @@ function put(id: string, next?: Draft): void {
   useDrafts.setState({ byId })
   if (storageKey) timer ??= setTimeout(flushDrafts, 250)
 }
-export function discardDraft(id: string): void {
-  if (getDraft(id)) put(id)
+/** `sentToo` also drops a message still on its way, so a failed send cannot bring it back. */
+export function discardDraft(id: string, sentToo = false): void {
+  if (sentToo) inFlight.delete(id)
+  put(id)
   flushDrafts()
 }
 export function matchingDrafts(build: string): Draft[] {
@@ -278,6 +302,8 @@ export function reassignDraft(from: string, to: Owner): void {
   flushDrafts()
 }
 export function associate(t: Owner, session: string): void {
+  const sent = inFlight.get(t.id)
+  if (sent) inFlight.set(t.id, { ...sent, session })
   const current = getDraft(t.id)
   if (current && current.session !== session) {
     put(t.id, { ...current, session })
@@ -353,13 +379,17 @@ export function updatePlan(t: Owner, key: string, value?: PlanDraft): void {
   changeDraft(t, { plans })
 }
 
+/** Empties the composer at once; a message that is not accepted comes back to it. */
 export async function submitDraft(t: Owner, submit: () => Promise<boolean>): Promise<void> {
   const snapshot = getDraft(t.id)
+  if (!snapshot || snapshot.uploads.length || inFlight.has(t.id)) return
+  inFlight.set(t.id, { ...snapshot, plans: [] })
+  changeDraft(t, { text: '', selection: [0, 0, 'none'], files: [], refIds: [], ask: null })
   flushDrafts()
-  if (!snapshot || snapshot.uploads.length || !(await submit())) return
-  const current = getDraft(t.id)
-  if (current?.revision === snapshot.revision) {
-    changeDraft(t, { text: '', selection: [0, 0, 'none'], files: [], refIds: [], ask: null })
-    flushDrafts()
-  }
+  const accepted = await submit()
+  const sent = inFlight.get(t.id)
+  if (!sent) return // the thread was closed
+  inFlight.delete(t.id)
+  put(t.id, accepted ? getDraft(t.id) : { ...withUnsent(sent), revision: ++revision })
+  flushDrafts()
 }

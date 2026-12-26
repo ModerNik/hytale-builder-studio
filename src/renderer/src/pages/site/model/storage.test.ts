@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   legacySiteWorldKey,
   readSiteState,
+  resetSiteState,
+  siteResets,
+  SiteStoredStateSchema,
   siteStateStorageKey,
   writeSiteState,
   type SiteStoredState
@@ -70,5 +73,18 @@ describe('Location site state persistence', () => {
       JSON.stringify({ version: 1, world: '', cameraMode: '3d' })
     )
     expect(readSiteState('keep')).toBeNull()
+  })
+
+  it('forgets one build after an agent saved its location and tells an open screen', () => {
+    const state = SiteStoredStateSchema.parse({ version: 1, world: 'C:\\saves\\Survival' })
+    writeSiteState('keep', state)
+    writeSiteState('tower', state)
+    localStorage.setItem(legacySiteWorldKey('keep'), 'C:\\saves\\Old')
+
+    resetSiteState('keep')
+    expect(readSiteState('keep')).toBeNull()
+    expect(localStorage.getItem(legacySiteWorldKey('keep'))).toBeNull()
+    expect(readSiteState('tower')).toEqual(state)
+    expect([siteResets('keep'), siteResets('tower')]).toEqual([1, 0])
   })
 })

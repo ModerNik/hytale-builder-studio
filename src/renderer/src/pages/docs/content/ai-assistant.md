@@ -42,6 +42,17 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
 - Pickers in the message box: **permission mode** and the model picker below.
 
+### Steer a running turn
+
+Send a message while the assistant works to change its course without stopping it. It reads the message
+between steps, after a running command finishes, and carries on with what it was doing.
+
+- The message shows **Waiting to be read** until then. A turn that ends first answers it right after.
+- **Stop** ends the turn and drops messages the assistant has not read yet. They stay in the
+  transcript, marked **Not read**.
+- Codex and Ollama load `$` skills only at the start of a turn, so a steer cannot use one.
+- A steer is part of its turn: rewind, fork and edit work from the message that started the turn.
+
 ### Provider, model, reasoning and speed
 
 The model button in the message box (or `/model`) opens one picker for all of them:
@@ -51,25 +62,37 @@ The model button in the message box (or `/model`) opens one picker for all of th
 - **Reasoning** sets how long the model thinks. The levels depend on the model.
 - **Speed** shows for models with a faster tier. **Fast** answers sooner and uses more of your plan.
 
-Changes apply to the open thread from its next message, and each provider remembers its last choice.
+You can change them while the assistant works. With Claude, **Reasoning** and **Speed** apply to the
+running turn right away, and another model takes over with your next message, even one that steers the turn. With the
+other providers changes apply from the next turn. Each provider remembers its last choice.
 A thread stays with the provider it started on: picking another one opens a new thread and takes your
 unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
 setting and uses the model chosen in Settings.
 
+### Questions in chat
+
+When the assistant needs your input, **Questions for you** appears above the message box.
+Choose an option or type an answer. Recommendations are never selected automatically.
+Use **Next**, **Back** or the progress bar to move between questions.
+**Send answers** on the last question sends the batch immediately.
+**Skip question** leaves one question unanswered. **Skip & send** on the last question sends only your earlier answers.
+The assistant waits for your response even in **Auto**.
+
 ### Permission modes
 
-| Mode             | Behavior                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Manual**       | Asks before each edit and command                                                                                           |
-| **Accept edits** | Runs edits and commands without asking                                                                                      |
-| **Auto**         | Claude: a classifier approves calls for you and risky calls still ask. Codex and Ollama: never asks, bounded by the sandbox |
-| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work                |
+| Mode             | Behavior                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Manual**       | Asks before each edit and command                                                                                      |
+| **Accept edits** | Runs edits and commands without asking                                                                                 |
+| **Auto**         | Claude may ask before risky calls. Codex and Ollama run commands and edits within the sandbox without approval prompts |
+| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work           |
 
 **Shift Tab** in the input cycles modes.
 
 ### Permission cards
 
-The assistant asks before every tool call except reads and the studio tools below. Each ask is a card:
+In **Manual** mode the assistant asks before every tool call except reads and the
+[studio tools](#studio-tools) not marked "asks first". Each ask is a card:
 
 - **Allow**: this call only.
 - **Always**: stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
@@ -83,24 +106,40 @@ the workspace clears all Always rules.
 
 ### Transcript
 
-Streamed text, a card per tool call (Edit and Write show a diff), a **job card** for every `build.py`
-run the assistant makes (version, seconds, lint, block changes, **3D view**, **Compare**, **Review** and
-**Sheet** buttons), and subagent calls as
-cards with their own steps nested inside.
+Replies stream in as text. The commands, edits, reads and thoughts between two replies share one row,
+such as **Ran 3 commands**. Click it to list the steps, and click a step for its details: Edit and Write
+show a diff. A subagent has its own row with its steps inside.
+
+- While the assistant works, the row shows the current step under a running clock.
+- A finished turn folds its steps under **Worked for 1m 12s** and keeps the answer. Click the line to
+  see the work again.
+- Renders appear inside the answer, next to the text about them. Click one to page through all of the
+  answer's pictures full size.
+- Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
+  **Compare**, **Review** and **Sheet** buttons.
 
 ### Threads and sessions
 
-- Several **threads** can work at once, on the same or different builds; up to 4 hold a live session,
-  and a new one closes the oldest idle thread. A warning appears when two threads work on the same
+- Any number of **threads** can work at once, on the same or different builds. Create, open and draft
+  other builds while they run; when a build you don't have open wants to show a version or needs a
+  review, a notification offers to open it. Your AI plan's limits still apply.
+- Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
+  write to it. A warning appears when two threads work on the same
   build, since their edits can collide.
 - The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
   list). **+** starts a new thread.
 
-### Meter
+### Context usage
 
-Status, context tokens (amber from 150k, red from 200k, with **Compact**), the
-sign-in kind as the CLI reports it, and the session cost as the CLI reports it. A badge shows variant sessions working in parallel.
+The ring beside **Send** shows how much of the model's context this conversation fills: amber from 75%,
+red from 90%, and “–” until the provider reports it. Click it for the details and **Compact**.
+
+### Usage limits
+
+The gauge button next to **Chat** shows how much of your plans you have left, for every connected
+provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
+when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 
@@ -143,22 +182,40 @@ and keep going in the same thread. Start another thread only when you want a fre
 
 **Brief** (the page icon in the panel header, or **Write a brief** in an empty thread) writes your text
 as `## 1. Brief (date)` in DESIGN.md (Status untouched), starts a new thread, and sends it as the first
-message. Attach references here too. [Export](review-and-export.md#export) commits the build's folder for you.
+message. Attach references here too. You can also ask the assistant to write the brief. It then replaces
+the section and goes on in the same thread. [Export](review-and-export.md#export) commits the build's folder for you.
 
 ## Studio tools
 
-The embedded assistant gets an in-process MCP server named `studio`:
+The embedded assistant gets an MCP server named `studio`. Ask in plain words, and it picks the tool:
 
-| Tool                         | Does                                                                 |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `show_in_viewer(path)`       | Opens a `.prefab.json` or `.lpf` version in the workspace view       |
-| `show_sheet(path)`           | Shows a render sheet                                                 |
-| `status()`                   | What's open: build, version, tab, picked block, review; running jobs |
-| `request_review(...)`        | Opens Review and waits; returns the saved round when you send it     |
-| `log_round(build, markdown)` | Appends a `### Round N` gist to DESIGN.md (asks first)               |
+| Tool                          | Does                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `show_in_viewer(path)`        | Shows a prefab version in the 3D view, or a notice to open it                                                           |
+| `show_sheet(paths)`           | Shows renders in the chat; click one to open it full size                                                               |
+| `status()`                    | What's open: build, version, tab, picked block, review; running jobs                                                    |
+| `ask_questions(questions)`    | Opens a quiz in the current chat and waits for your answers                                                             |
+| `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
+| `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
+| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
+| `list_refs(build)`            | Lists the References board                                                                                              |
+| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                     |
+| `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
+| `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
+| `list_worlds()`               | Lists your Hytale worlds                                                                                                |
+| `inspect_world(world, ...)`   | Reads the spawn, the player position and the ground heights of an area                                                  |
+| `save_location(build, ...)`   | Saves the build's place in a world, like **Save location** (asks first). It replaces existing terrain only when told to |
+| `start_variants(build, ...)`  | Drafts several directions at once on the Variants screen (asks first)                                                   |
+| `variant_status(build, ...)`  | Reads how the variants are doing, and can wait for them                                                                 |
+| `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
+| `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
-The localhost companion server for [external agents](external-agents.md) is a separate server and is
-not given to the embedded assistant.
+"Asks first" means a [permission card](#permission-cards) in **Manual** mode. **Auto** and **Accept edits** run
+the tool without a card.
+
+Antigravity gets its tools through the localhost companion server for
+[external agents](external-agents.md), and its own permissions decide when to ask. The other providers do not
+use that server. Only embedded chats can open a quiz.
 
 ## Using an assistant outside the app
 

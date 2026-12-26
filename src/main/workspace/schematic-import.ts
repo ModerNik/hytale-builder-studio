@@ -177,6 +177,11 @@ export class SchematicImports {
     }
   }
 
+  /** The existing build a chosen schematic goes into; undefined for a new build. */
+  buildOf(id: string): string | undefined {
+    return this.session?.info.id === id ? this.session.build : undefined
+  }
+
   private get(id: string): Staged {
     const stage = this.session
     if (!stage || stage.info.id !== id) throw new Error('Choose the prefab again')

@@ -128,6 +128,7 @@ export function AgentComposer({
   const checks = useDraftFiles(id, files)
   const mode = useThread((t) => t.mode)
   const running = useThread((t) => busy(t.state))
+  const steerable = useThread((t) => t.state.status === 'running')
   const live = useThread((t) => t.state.status !== 'off')
   const suggestion = useThread((t) => (t.asks.length ? null : t.suggestion))
   const capabilities = useThread((t) => t.state.capabilities)
@@ -171,7 +172,11 @@ export function AgentComposer({
   }
   const pick = (to: Provider, p: Partial<ModelPick>): void => {
     if (!switchProvider(to)) {
-      toast.info('Wait for the attachments to finish uploading.')
+      toast.info(
+        sending
+          ? 'Wait for the message to be sent.'
+          : 'Wait for the attachments to finish uploading.'
+      )
       return
     }
     setPick(to, p)
@@ -226,6 +231,7 @@ export function AgentComposer({
       onSend={go}
       onStop={() => void interrupt()}
       running={running}
+      steerable={steerable}
       disabledReason={disabledReason}
       waiting={waiting}
       disabledAction={
@@ -332,7 +338,6 @@ export function AgentComposer({
           onFavorite={toggleFavorite}
           onSetUp={openSettings}
           started={started}
-          disabled={running}
           open={modelOpen}
           onOpenChange={setModelOpen}
         />

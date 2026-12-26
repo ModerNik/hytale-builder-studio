@@ -1,4 +1,4 @@
-import type { AgentMsg } from '@shared/api'
+import { liveId, type AgentMsg } from '@shared/api'
 
 type Native = { type: string; [key: string]: unknown }
 type Block = { type: string; [key: string]: unknown }
@@ -9,6 +9,25 @@ const text = (v: unknown): string =>
     .map((b) => (b.type === 'text' ? String(b.text) : b.type === 'image' ? '[image]' : ''))
     .join('\n')
 let n = 0
+
+// what the CLI writes into the conversation, as the user, when a turn is stopped
+const STOP_MARKER = /^\[Request interrupted by user(?: for tool use)?\]$/
+const isMarker = (b: Block): boolean => b.type === 'text' && STOP_MARKER.test(String(b.text))
+export const isStopMarker = (m: Native): boolean =>
+  m.type === 'user' &&
+  !m.parent_tool_use_id &&
+  blocks((m.message as { content: unknown }).content).some(isMarker)
+/** A stored notice of finished background work that made Claude start a turn; one read mid-turn is queued. */
+export const startsOwnTurn = (m: Native): boolean =>
+  m.type === 'user' &&
+  (m.origin as { kind?: string } | undefined)?.kind === 'task-notification' &&
+  !m.isQueuedCommand
+export const stoppedEvent = (id: string): AgentMsg => ({
+  type: 'turn-end',
+  id: `${id}:stopped`,
+  text: 'Stopped',
+  error: false
+})
 
 function parseTimestamp(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value))
@@ -25,22 +44,28 @@ export function claudeEvents(m: Native): AgentMsg[] {
   const id = String(m.uuid ?? `claude:${++n}`)
   const parent = (m.parent_tool_use_id as string | null) ?? null
   const timestamp = parseTimestamp(m.timestamp)
-  if (m.type === 'system') {
-    if (m.subtype === 'init')
-      return [
-        {
-          type: 'note',
-          id,
-          text: `session ${String(m.session_id).slice(0, 8)} · ${String(m.model)} · key from ${String(m.apiKeySource)}`
-        }
-      ]
-    if (m.subtype === 'compact_boundary') return [{ type: 'note', id, text: 'context compacted' }]
-  }
+  if (m.type === 'system' && m.subtype === 'compact_boundary')
+    return [{ type: 'note', id, text: 'context compacted' }]
   if (m.type === 'stream_event') {
-    const e = m.event as { type: string; delta?: { type: string; text?: string } }
+    const e = m.event as {
+      type: string
+      delta?: { type: string; text?: string; thinking?: string }
+    }
     if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
       return [
-        { type: 'text', id: `live:${parent ?? ''}`, parent, text: e.delta.text ?? '', delta: true }
+        { type: 'text', id: liveId({ parent }), parent, text: e.delta.text ?? '', delta: true }
+      ]
+    // empty when the model hides its reasoning
+    if (e.type === 'content_block_delta' && e.delta?.type === 'thinking_delta' && e.delta.thinking)
+      return [
+        {
+          type: 'text',
+          id: liveId({ parent, thought: true }),
+          parent,
+          text: e.delta.thinking,
+          delta: true,
+          thought: true
+        }
       ]
   }
   if (m.type === 'assistant') {
@@ -55,13 +80,24 @@ export function claudeEvents(m: Native): AgentMsg[] {
           replaceLive: true,
           ...(timestamp !== undefined ? { timestamp } : {})
         })
+      if (b.type === 'thinking' && String(b.thinking ?? '').trim())
+        result.push({
+          type: 'text',
+          id: `${id}:${i}`,
+          parent,
+          text: String(b.thinking),
+          replaceLive: true,
+          thought: true,
+          ...(timestamp !== undefined ? { timestamp } : {})
+        })
       if (b.type === 'tool_use')
         result.push({
           type: 'tool',
           id: String(b.id),
           name: String(b.name),
           input: (b.input ?? {}) as Record<string, unknown>,
-          parent
+          parent,
+          ...(timestamp !== undefined ? { timestamp } : {})
         })
     })
     if (m.error)
@@ -85,7 +121,7 @@ export function claudeEvents(m: Native): AgentMsg[] {
           error: b.is_error === true
         })
     const said = content
-      .filter((b) => b.type === 'text')
+      .filter((b) => b.type === 'text' && !isMarker(b))
       .map((b) => String(b.text))
       .join('\n')
       .trim()
@@ -94,7 +130,12 @@ export function claudeEvents(m: Native): AgentMsg[] {
         type: 'user',
         id: `${id}:0`,
         text: said,
-        ...(typeof m.uuid === 'string' ? { point: m.uuid } : {}),
+        // read mid-turn: part of that turn, so not a point to rewind to
+        ...(m.isQueuedCommand
+          ? { steer: true }
+          : typeof m.uuid === 'string'
+            ? { point: m.uuid }
+            : {}),
         ...(timestamp !== undefined ? { timestamp } : {})
       })
     return result

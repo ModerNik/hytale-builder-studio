@@ -27,7 +27,7 @@ import { agentResources } from './agent/agent-resources'
 import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
-import { toolPath, under } from './workspace/paths'
+import { toolPath } from './workspace/paths'
 import {
   browserCheck,
   command,
@@ -134,10 +134,6 @@ const reviewService = new ReviewService({
   }
 })
 
-const front = (): void => {
-  if (state.win?.isMinimized()) state.win.restore()
-  state.win?.focus()
-}
 /** What the agent tools act on: the companion MCP server and the embedded agent share these. */
 const toolDeps: McpDeps = {
   show: async (path, build) => {
@@ -149,17 +145,15 @@ const toolDeps: McpDeps = {
     workspaceReady()
     toolPath(resolved().workspace, path)
     broadcast('app:show', { path, build })
-    front()
   },
-  sheet: async (path, build) => {
+  sheet: async (paths, build) => {
     workspaceReady()
     await availability.require('browse')
     workspaceReady()
-    toolPath(resolved().workspace, path)
-    if (!under(resolved().workspace, path) || !existsSync(under(resolved().workspace, path)!))
-      throw new Error(`no such file: ${path}`)
-    broadcast('app:sheet', { path, build })
-    front()
+    for (const path of paths)
+      if (!existsSync(toolPath(resolved().workspace, path)))
+        throw new Error(`no such file: ${path}`)
+    broadcast('app:sheet', { paths, build })
   },
   status: () => ({
     open: state.appState,

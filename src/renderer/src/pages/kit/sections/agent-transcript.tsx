@@ -7,6 +7,7 @@ import {
   type PermitDecision
 } from '@/features/agent-chat/ui/Cards'
 import {
+  ShownRenders,
   StepGroup,
   ThinkingRow,
   ThoughtRow,
@@ -562,6 +563,30 @@ export default function AgentTranscript(): ReactElement {
                 status="running"
               />
             </SubagentRow>
+          </Cell>
+        </Grid>
+      </Sub>
+      <Sub
+        title="ShownRenders"
+        note="The renders the assistant shows, each named by its view. A click opens them full size in the Lightbox; nothing opens by itself."
+      >
+        <Grid min="24rem">
+          {[1, 2, 3].map((n) => (
+            <Cell key={n} label={n === 1 ? 'One render' : `${n} renders`}>
+              <ShownRenders
+                images={['iso_se', 'eye_s', 'roof_detail'].slice(0, n).map((view) => ({
+                  path: `builds/stone_watchtower/out/v4_3d/${view}.png`,
+                  url: `${hero}#${view}`
+                }))}
+                onOpen={() => undefined}
+              />
+            </Cell>
+          ))}
+          <Cell label="Files deleted">
+            <ShownRenders
+              images={[{ path: 'builds/stone_watchtower/out/gone.png', url: 'data:image/png,' }]}
+              onOpen={() => undefined}
+            />
           </Cell>
         </Grid>
       </Sub>

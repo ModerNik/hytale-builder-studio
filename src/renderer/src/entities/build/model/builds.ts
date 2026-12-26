@@ -115,14 +115,13 @@ export type ShowCompareRequest = {
 
 export type ShowRequest = {
   path: string | null
-  sheet: string | null
   compare?: ShowCompareRequest | null
   t: number
 }
 
-const EMPTY_SHOW: ShowRequest = { path: null, sheet: null, compare: null, t: 0 }
+const EMPTY_SHOW: ShowRequest = { path: null, compare: null, t: 0 }
 
-/** A one-shot request to open a version (MCP show), preview sheet (show_sheet), or comparison in the workspace. */
+/** A one-shot request to open a version (MCP show) or a comparison in the workspace. */
 export const useShow = create<ShowRequest>(() => EMPTY_SHOW)
 
 /** Returns what a pending show request asks `build` to open, or null if empty or for another build. */
@@ -131,7 +130,6 @@ export function matchShow(
   build: string
 ):
   | { path: string }
-  | { sheet: string }
   | { compare: { base: string; target: string; mode: 'changes' | 'side-by-side' } }
   | null {
   const prefix = `builds/${build}/out/`
@@ -145,7 +143,6 @@ export function matchShow(
     }
   }
   if (shown.path?.startsWith(prefix)) return { path: shown.path }
-  if (shown.sheet?.startsWith(prefix)) return { sheet: shown.sheet }
   return null
 }
 
@@ -160,5 +157,5 @@ export function requestShowCompare(
   target: string,
   mode: 'changes' | 'side-by-side'
 ): void {
-  useShow.setState({ path: null, sheet: null, compare: { base, target, mode }, t: Date.now() })
+  useShow.setState({ path: null, compare: { base, target, mode }, t: Date.now() })
 }

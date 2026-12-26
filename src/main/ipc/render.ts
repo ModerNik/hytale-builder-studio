@@ -1,18 +1,19 @@
 import { clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron'
 import { existsSync } from 'fs'
-import { mkdir, writeFile } from 'fs/promises'
-import { isAbsolute, join, posix, resolve } from 'path'
+import { mkdir, readdir, stat, writeFile } from 'fs/promises'
+import { dirname, isAbsolute, join, posix, resolve } from 'path'
 import { z } from 'zod'
 import {
   RenderCopyImageSchema,
   RenderSaveBatchSchema,
   RenderSaveBuildPreviewSchema,
   RenderSaveImageSchema,
+  RepoPath,
   type RenderImageFormat
 } from '@shared/api'
 import { resolved } from '../app/settings'
 import { buildDir, createBuildDeltaEvent, parseBuildVersionPath } from '../workspace/projects'
-import { under, writeAtomic } from '../workspace/paths'
+import { toolPath, under, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
 import type { IpcContext } from '../index'
 import type { Handle } from './guard'
@@ -21,6 +22,28 @@ const FORMAT_FILTER: Record<RenderImageFormat, { name: string; extensions: strin
   png: { name: 'PNG Image', extensions: ['png'] },
   webp: { name: 'WebP Image', extensions: ['webp'] },
   jpeg: { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] }
+}
+
+// shortcut: a run writes its views and sheet.png within this time of each other; a file list from the run would be exact
+const RENDER_RUN_MS = 2 * 60_000
+
+/** The single views tiled in a sheet.png, in the order they were rendered, then the sheet; any other image alone. */
+async function sheetViews(repo: string, path: string): Promise<string[]> {
+  if (posix.basename(path) !== 'sheet.png') return [path]
+  const dir = dirname(toolPath(repo, path))
+  const made = async (name: string): Promise<number> => (await stat(join(dir, name))).mtimeMs
+  const sheet = await made('sheet.png')
+  const names = (await readdir(dir)).filter(
+    (n) => n.endsWith('.png') && n !== 'sheet.png' && n !== 'preview.png'
+  )
+  const views = await Promise.all(names.map(async (name) => ({ name, at: await made(name) })))
+  return [
+    ...views
+      .filter((v) => Math.abs(sheet - v.at) < RENDER_RUN_MS)
+      .sort((a, b) => a.at - b.at)
+      .map((v) => posix.join(posix.dirname(path), v.name)),
+    path
+  ]
 }
 
 function ensureExtension(name: string, format: RenderImageFormat): string {
@@ -83,6 +106,8 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
     trackRecent(savedDirs, resolve(dir))
     return { dir, count: files.length }
   })
+
+  handle('render:views', RepoPath, (path) => sheetViews(resolved().workspace, path))
 
   handle('render:reveal', z.string().min(1), async (path) => {
     if (!isAbsolute(path)) throw new Error('Reveal path must be absolute')

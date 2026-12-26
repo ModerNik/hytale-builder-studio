@@ -24,8 +24,8 @@ The server's MCP instructions tell a connecting agent to call `guide` first.
 | Tool                                                  | Does                                                                                                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `guide()`                                             | Returns the workspace and runtime paths, the Python command, and the bundled build workflow (the embedded assistant's instructions) |
-| `show(path)`                                          | Opens `builds/<name>/out/<file>.prefab.json` (or `.lpf`) in the app                                                                 |
-| `sheet(path)`                                         | Shows a render sheet `builds/<name>/out/…/<file>.png` in the app                                                                    |
+| `show(path)`                                          | Shows `builds/<name>/out/<file>.prefab.json` (or `.lpf`) in the 3D view if that build is open there, else a notice to open it       |
+| `sheet(paths)`                                        | Shows a notice in the app that opens the renders `builds/<name>/out/…/<view>.png` of one build                                      |
 | `status()`                                            | What's open (build, version, tab, picked block, review), running jobs, reviews waiting                                              |
 | `request_review(build, question, variants[], parts?)` | Opens the Review screen and waits; returns the saved `round_N.json`, or `declined`                                                  |
 

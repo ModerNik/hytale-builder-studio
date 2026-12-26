@@ -1,4 +1,5 @@
 import { isBuildRun, type Item } from './transcript'
+import { shownRenders } from './steps'
 
 export const VIRTUALIZE_THRESHOLD = 24
 export const DEFAULT_VIEWPORT_HEIGHT = 640
@@ -82,6 +83,7 @@ export function estimateRowHeight(item: Item): number {
   if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
     return item.events?.some((e) => e.event === 'wrote') ? 86 : 76
   }
+  if (shownRenders(item).length) return 280
   return 24
 }
 

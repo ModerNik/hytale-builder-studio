@@ -40,6 +40,7 @@ import {
   questionAnswers,
   toolKind,
   toolStatus,
+  shownRenders,
   viewedImages,
   type Step,
   type Tool
@@ -73,6 +74,7 @@ import {
   ThinkingRow,
   ThoughtRow,
   TurnFold,
+  ShownRenders,
   ViewedImages,
   WorkingLine
 } from './ActivityRow'
@@ -135,6 +137,8 @@ export interface TranscriptProps {
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
+  /** Opens the renders the assistant showed together, at `path`. */
+  onOpenRenders?: (group: readonly string[], path: string) => void
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
   /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
@@ -849,6 +853,14 @@ function RowItem({
     )
   if (i.kind === 'tool' && (i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion'))
     if (openAskIds.has(i.id)) return null
+  const renders = shownRenders(i)
+  if (renders.length && fileUrl)
+    return (
+      <ShownRenders
+        images={renders.map((path) => ({ path, url: fileUrl(path) }))}
+        onOpen={(path) => ctx.onOpenRenders?.(renders, path)}
+      />
+    )
   return (
     <>
       <StepItem step={i} active={active} ctx={ctx} />

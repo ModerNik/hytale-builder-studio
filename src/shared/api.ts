@@ -386,7 +386,7 @@ export const JobSpecSchema = z
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
 const Xyz = z.tuple([z.number().int(), z.number().int(), z.number().int()])
-const RepoPath = z
+export const RepoPath = z
   .string()
   .regex(/^builds\/[\w./-]+$/)
   .refine((p) => !p.split('/').includes('..'))
@@ -1578,12 +1578,13 @@ export interface StudioApi {
       kind: 'thumbnail' | 'sheet',
       data: Uint8Array
     ): Promise<string>
+    views(path: string): Promise<string[]> // the single views of a sheet.png, then the sheet itself
     reveal(path: string): Promise<void> // reveals a saved render file or batch folder in the OS file manager
   }
   app: {
     report(s: AppState): void // what the user has open, for the MCP status() tool
     onShow(cb: (v: { path: string; build: string }) => void): () => void // MCP show(path)
-    onSheet(cb: (v: { path: string; build: string }) => void): () => void // the agent's show_sheet(path)
+    onSheet(cb: (v: { paths: string[]; build: string }) => void): () => void // the agent's show_sheet(paths)
   }
   updater: {
     get(): Promise<{ version: string; state: UpdateState }> // version: the running app's
@@ -1797,6 +1798,7 @@ export const CHANNELS = [
   'render:saveImage',
   'render:saveBatch',
   'render:saveBuildPreview',
+  'render:views',
   'render:reveal',
   'app:report',
   'updater:get',

@@ -496,7 +496,7 @@ function LaneColumn({
             openSheetViewer({ build, path, mtime: Date.now() })
             return
           }
-          useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
+          useShow.setState({ path, compare: null, t: Date.now() })
           void navigate({ to: '/build/$name', params: { name: build } })
         }}
         onCompareFile={(base, target) => {
@@ -504,7 +504,6 @@ function LaneColumn({
           if (!build) return
           useShow.setState({
             path: null,
-            sheet: null,
             compare: { base, target, mode: 'changes' },
             t: Date.now()
           })

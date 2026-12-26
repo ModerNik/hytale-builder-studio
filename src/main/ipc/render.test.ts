@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Channel } from '@shared/api'
@@ -203,5 +211,30 @@ describe('render IPC handlers', () => {
         data: new Uint8Array([1])
       })
     ).rejects.toThrow('Version does not belong to castle')
+  })
+
+  it('opens a sheet as the views of its own run, in render order, then the sheet', async () => {
+    const views = handlers.get('render:views')!
+    const rel = 'builds/castle/out/v1_3d'
+    const dir = join(root, rel)
+    mkdirSync(dir, { recursive: true })
+    const at = (name: string, seconds: number): void => {
+      writeFileSync(join(dir, name), 'png')
+      utimesSync(join(dir, name), seconds, seconds)
+    }
+    at('iso_se.png', 10_000)
+    at('eye_s.png', 10_002)
+    at('sheet.png', 10_001) // a copied folder keeps no order between them
+    at('front_s.png', 5_000) // left from an earlier run
+    at('preview.png', 10_001)
+    expect(await views(`${rel}/sheet.png`)).toEqual([
+      `${rel}/iso_se.png`,
+      `${rel}/eye_s.png`,
+      `${rel}/sheet.png`
+    ])
+    expect(await views(`${rel}/iso_se.png`)).toEqual([`${rel}/iso_se.png`])
+    // a sheet saved later from Render Studio has no single views
+    at('sheet.png', 20_000)
+    expect(await views(`${rel}/sheet.png`)).toEqual([`${rel}/sheet.png`])
   })
 })

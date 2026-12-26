@@ -178,8 +178,8 @@ The embedded assistant gets an in-process MCP server named `studio`:
 
 | Tool                         | Does                                                                 |
 | ---------------------------- | -------------------------------------------------------------------- |
-| `show_in_viewer(path)`       | Opens a `.prefab.json` or `.lpf` version in the workspace view       |
-| `show_sheet(path)`           | Shows a render sheet                                                 |
+| `show_in_viewer(path)`       | Shows a prefab version in the 3D view, or a notice to open it        |
+| `show_sheet(paths)`          | Shows renders in the chat; click one to open it full size            |
 | `status()`                   | What's open: build, version, tab, picked block, review; running jobs |
 | `request_review(...)`        | Opens Review and waits; returns the saved round when you send it     |
 | `log_round(build, markdown)` | Appends a `### Round N` gist to DESIGN.md (asks first)               |

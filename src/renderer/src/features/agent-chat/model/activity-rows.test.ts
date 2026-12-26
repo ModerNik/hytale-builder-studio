@@ -64,6 +64,16 @@ describe('activity rows', () => {
     expect(show([user('u'), text('end'), note('n', 'completed')])).toEqual(['u', 'end*'])
   })
 
+  it('keeps shown renders on their own when the turn folds', () => {
+    const renders = tool('r', { name: 'show_sheet', input: { paths: ['builds/a/out/iso_se.png'] } })
+    expect(show([user('u'), tool('a'), renders, tool('b'), text('end')])).toEqual([
+      'u',
+      '[Worked]',
+      'r',
+      'end*'
+    ])
+  })
+
   it('takes the time from the messages when the provider reports none', () => {
     const end = text('end', { timestamp: T + 5000 })
     expect(show([user('u'), tool('a'), end])).toContain('[Worked for 5s]')

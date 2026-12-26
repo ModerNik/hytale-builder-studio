@@ -96,6 +96,19 @@ export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   bottom: 'Bottom'
 }
 
+const SIDES: Record<string, string> = { n: 'north', e: 'east', s: 'south', w: 'west' }
+
+/** What a render file shows, from the view the engine named it after: eye_s.png is "Eye (south)". */
+export function renderLabel(path: string): string {
+  const stem = path
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/\.\w+$/, '')
+  if (stem === 'sheet') return 'All views'
+  const words = stem.replace(/_([nesw])$/, (_, side) => ` (${SIDES[side]})`).replaceAll('_', ' ')
+  return CAMERA_LABELS[stem as ViewName] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export const CHECK_LABELS: Record<string, string> = {
   invalid: 'Invalid blocks or rotations',
   filler_broken: 'Broken multi-blocks',

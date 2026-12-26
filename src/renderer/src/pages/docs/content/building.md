@@ -38,6 +38,11 @@ and hides the **Activity** panel.
 | **Export** (rocket icon)       | Opens the **Export** screen to build and save the prefab                                                                                                       |
 | **⋯** menu                     | **Generate draft** (Ctrl Enter), **Open latest render** (Ctrl Shift L), **Draft settings**, **Import prefab**, **Change version**, **Delete selected version** |
 
+### Render looks
+
+In the Render Studio, the **Look** tab has preset cards in two groups: **Daylight** and **Styled**.
+Changing a setting below them turns the look into a custom one.
+
 ### Importing a prefab as a part
 
 In a build’s **⋯** menu, choose **Import prefab** and select a Hytale prefab (`.prefab.json` v8 or

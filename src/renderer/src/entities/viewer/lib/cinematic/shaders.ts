@@ -40,7 +40,7 @@ export function skyPalette(elevationDeg: number): SkyPalette {
     .lerp(linearHex(0x101830), night * 0.85)
 
   const ground = mixColor(0x111520, 0x6f839c, day)
-    .lerp(linearHex(0x52393a), golden * 0.65)
+    .lerp(linearHex(0x8a4a34), golden * 0.65)
     .lerp(linearHex(0x080b14), night * 0.9)
 
   const sunColor = mixColor(0x9ec5ff, 0xfff8eb, day)
@@ -49,15 +49,15 @@ export function skyPalette(elevationDeg: number): SkyPalette {
 
   const hemiSky = mixColor(0x2d4375, 0xd8ecff, day)
     .lerp(linearHex(0xffc99e), golden * 0.55)
-    .lerp(linearHex(0x1c2b4f), night * 0.85)
+    .lerp(linearHex(0x46619c), night * 0.85)
 
   const hemiGround = mixColor(0x181c26, 0x8b8378, day)
     .lerp(linearHex(0x5b443d), golden * 0.5)
-    .lerp(linearHex(0x0e111a), night * 0.85)
+    .lerp(linearHex(0x232c48), night * 0.85)
 
   const fogColor = horizon.clone().lerp(zenith, 0.12)
   const stars = smoothstep(4, -8, elevationDeg)
-  const sunStrength = night > 0.5 ? 0.35 : 0.72 + day * 0.35
+  const sunStrength = night > 0.5 ? 0.6 : 0.72 + day * 0.35
 
   return {
     zenith,

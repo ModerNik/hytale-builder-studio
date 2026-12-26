@@ -9,6 +9,7 @@ import {
 import { createStudioBackdrop, skyPalette } from './shaders'
 import {
   defaultStudioSettings,
+  PRESET_GROUPS,
   RENDER_PRESETS,
   resolveExportSize,
   STUDIO_CAMERA_PRESETS
@@ -245,6 +246,12 @@ describe('cinematic render helpers', () => {
     } finally {
       layer.dispose()
     }
+  })
+
+  it('shows every preset under exactly one group', () => {
+    const groups = PRESET_GROUPS.map(([id]) => id)
+    expect(RENDER_PRESETS.every((p) => groups.includes(p.group))).toBe(true)
+    expect(new Set(RENDER_PRESETS.map((p) => p.id)).size).toBe(RENDER_PRESETS.length)
   })
 
   it('resolves export pixel dimensions for fixed and free aspect ratios', () => {

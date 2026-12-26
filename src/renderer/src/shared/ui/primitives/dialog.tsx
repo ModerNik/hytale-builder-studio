@@ -2,7 +2,7 @@ import * as React from 'react'
 import { XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
-import { useModalFocus } from '@/shared/lib/focus'
+import { keepOpenForToast, useModalFocus } from '@/shared/lib/focus'
 import { Button } from '@/shared/ui/primitives/button'
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>): React.ReactElement {
@@ -70,6 +70,7 @@ function DialogContent({
   showCloseButton = true,
   size = 'default',
   phone = 'centered',
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -93,6 +94,10 @@ function DialogContent({
             'max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:translate-none max-sm:rounded-none max-sm:border-0 max-sm:rtl:translate-none max-sm:[&>[data-slot=dialog-footer]]:mt-auto',
           className
         )}
+        onInteractOutside={(e) => {
+          keepOpenForToast(e)
+          onInteractOutside?.(e)
+        }}
         {...props}
         {...focus}
       >

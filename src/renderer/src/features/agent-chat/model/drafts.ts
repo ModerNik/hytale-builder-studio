@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
-import type { PartInfo, Settings } from '@shared/api'
+import type { PartInfo, SessionRef, Settings } from '@shared/api'
 import { PROVIDERS, type Provider } from '@shared/constants'
 import { queryClient } from '@/shared/api/studio'
 
@@ -176,6 +176,7 @@ export type Owner = {
   build: string
   session: string | null
   state: { provider: Provider }
+  from?: SessionRef // until the next message, a chat that moved to another provider is still this session
 }
 type Drafts = Record<string, Draft>
 export const useDrafts = create<{ byId: Drafts; warning?: string }>(() => ({ byId: {} }))
@@ -187,8 +188,6 @@ const hasWork = (d: Saved): boolean =>
 
 /** Sent messages the provider has not accepted yet: out of the composer, back in it when the send fails. */
 const inFlight = new Map<string, Draft>()
-/** A draft, or a message on its way that a failed send would bring back: closing the thread loses it. */
-export const hasUnsent = (id: string): boolean => !!getDraft(id) || inFlight.has(id)
 /** The thread's draft with its in-flight message put back, ahead of anything typed since. */
 const withUnsent = (sent: Draft): Draft => {
   const now = getDraft(sent.id)
@@ -320,8 +319,8 @@ export function changeDraft(
   const base: Draft = current ?? {
     id: t.id,
     build: t.build,
-    provider: t.state.provider,
-    session: t.session,
+    provider: (t.from ?? t.state).provider,
+    session: t.from?.id ?? t.session,
     text: '',
     selection: [0, 0, 'none'],
     files: [],

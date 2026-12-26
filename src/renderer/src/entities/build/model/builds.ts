@@ -107,6 +107,11 @@ export const useBuild = (
   return { ...q, data: q.data?.find((b) => b.name === name) }
 }
 
+export const buildDisplayName = (
+  builds: readonly Pick<BuildSummary, 'name' | 'displayName'>[] | undefined,
+  id: string
+): string => builds?.find((b) => b.name === id)?.displayName || id
+
 export type ShowCompareRequest = {
   base: string
   target: string

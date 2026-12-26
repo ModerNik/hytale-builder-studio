@@ -11,8 +11,10 @@ import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { UsageLimitsList } from '@/features/agent-chat/ui/UsageLimitsDialog'
 import type { ProviderLimits } from '@/features/agent-chat/model/limits'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
+import { THREAD_STATUSES, type ThreadStatus } from '@/features/agent-chat/model/thread-list'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
 import { Button } from '@/shared/ui/primitives/button'
+import { DropdownMenuItem } from '@/shared/ui/primitives/dropdown-menu'
 import type { Provider } from '@shared/api'
 import { PROVIDERS } from '@shared/constants'
 import hero from '../../../../../../.github/assets/hero.png?url'
@@ -501,64 +503,67 @@ export default function AgentComposer(): ReactElement {
       </Sub>
       <Sub
         title="ThreadListItem"
-        note="A thread in the picker: working, live or closed; awaiting approval; unread replies. Close shows on hover and focus."
+        note="A thread in the list: a status, or the time of its last activity. The check settles an idle thread and shows with More on hover and focus; a busy one keeps its status in view."
       >
         <Grid min="24rem">
           <Cell label="Threads">
-            <div className="flex flex-col">
-              <ThreadListItem
-                title="Taller keep, darker roof"
-                provider="claude"
-                build="stone_watchtower"
-                state="busy"
-                active
-                onSelect={() => undefined}
-                onClose={() => undefined}
-              />
-              <ThreadListItem
-                title="Fix the falling blocks"
-                build="stone_watchtower"
-                state="live"
-                awaiting
-                onSelect={() => undefined}
-                onClose={() => undefined}
-              />
-              <ThreadListItem
-                title="Bridge railings"
-                provider="codex"
-                build="river_bridge"
-                state="live"
-                unread
-                updated="14:02"
-                onSelect={() => undefined}
-                onClose={() => undefined}
-              />
-              <ThreadListItem
-                title="First draft of the windmill with a very long title that has to truncate"
-                provider="antigravity"
-                build="windmill_on_the_hill"
-                state="off"
-                updated="Oct 30"
-                onSelect={() => undefined}
-                onClose={() => undefined}
-              />
-            </div>
+            <ThreadRowsDemo />
           </Cell>
           <Cell label="Touch density">
             <Touch>
-              <ThreadListItem
-                title="Fix the falling blocks"
-                build="stone_watchtower"
-                state="live"
-                awaiting
-                unread
-                onSelect={() => undefined}
-                onClose={() => undefined}
-              />
+              <ThreadRowsDemo />
             </Touch>
           </Cell>
         </Grid>
       </Sub>
+    </div>
+  )
+}
+
+const THREAD_TITLES: Record<ThreadStatus, string> = {
+  approval: 'Fix the floating blocks',
+  input: 'Which gate style fits the wall?',
+  working: 'Taller keep, darker roof',
+  waiting: 'Render all four sides',
+  failed: 'Loading crane',
+  done: 'Interior stairs and floors with a very long title that has to truncate'
+}
+
+function ThreadRowsDemo(): ReactElement {
+  const [now] = useState(() => Date.now())
+  const noop = (): void => undefined
+  const menu = <DropdownMenuItem>Rename</DropdownMenuItem>
+  return (
+    <div className="flex flex-col">
+      {THREAD_STATUSES.map((status) => (
+        <ThreadListItem
+          key={status}
+          title={THREAD_TITLES[status]}
+          provider="claude"
+          status={status}
+          active={status === 'working'}
+          menu={menu}
+          onSelect={noop}
+          onSettle={status === 'failed' || status === 'done' ? noop : undefined}
+        />
+      ))}
+      <ThreadListItem
+        title="Palette with more sandstone"
+        provider="codex"
+        at={now - 2 * 3_600_000}
+        menu={menu}
+        onSelect={noop}
+        onSettle={noop}
+      />
+      <ThreadListItem
+        title="First draft of the tower"
+        provider="antigravity"
+        at={now - 20 * 86_400_000}
+        settled
+        menu={menu}
+        onSelect={noop}
+        onUnsettle={noop}
+      />
     </div>
   )
 }

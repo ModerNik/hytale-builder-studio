@@ -1191,6 +1191,7 @@ export interface AgentState {
   build: string | null
   sessionId: string | null
   status: 'off' | 'starting' | 'idle' | 'running'
+  background: boolean // a background task still runs; its end can wake an idle session. Only Claude reports it
   mode: AgentMode
   model: string | null
   effort: Effort | null

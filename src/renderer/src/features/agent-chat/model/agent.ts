@@ -47,6 +47,7 @@ import {
   threadArtifactScope
 } from './turn-artifacts'
 import { clearReadingPosition } from './reading-position'
+import { sessionKey, setSettled, setUnread, useThreadMarks } from './thread-marks'
 
 type UserItem = Extract<Item, { kind: 'user' }>
 export type Thread = {
@@ -192,6 +193,11 @@ const blank = (id: string, build: string, provider: Provider): Thread => ({
 /** The stored session that holds the thread's conversation so far. */
 export const sessionRef = (t: Thread): SessionRef | null =>
   t.from ?? (t.session ? { provider: t.state.provider, id: t.session } : null)
+/** What its marks are filed under. A stored session's key outlives the thread that shows it; a thread without one has only its own id. */
+export const threadKey = (t: Thread): string => {
+  const ref = sessionRef(t)
+  return ref ? sessionKey(ref) : t.id
+}
 /** No message sent yet, so the thread has nothing to take to another provider. */
 export const unstarted = (t: Thread): boolean =>
   !t.sending &&
@@ -199,7 +205,7 @@ export const unstarted = (t: Thread): boolean =>
   t.state.status === 'off' &&
   !t.items.some((i) => i.kind === 'user')
 /** A thread nothing has happened in yet; switching away drops it. */
-const pristine = (t: Thread | undefined): boolean =>
+export const pristine = (t: Thread | undefined): boolean =>
   !!t &&
   !getDraft(t.id) &&
   !t.sending &&
@@ -390,6 +396,15 @@ function receiveState(id: string, state: AgentState): void {
         : {})
     }
   })
+  const now = useAgent.getState().threads[id]
+  if (busy(state)) setUnread(threadKey(t), null)
+  else if (now.runEndedAt && now.runEndedAt !== t.runEndedAt) {
+    const outcome = now.lastOutcome
+    setUnread(
+      threadKey(now),
+      outcome === 'done' || outcome === 'failed' ? { build: now.build, outcome } : null
+    )
+  }
 }
 
 /** Moves a waiting steer to where the agent read it, or to where the turn ended without that. */
@@ -517,8 +532,11 @@ export function follow(build: string): void {
     }))
   const last = Object.values(s.threads).findLast((t) => t.build === build)
   const id = recent.get(build)
+  const { settled } = useThreadMarks.getState()
   const target =
-    (id && s.threads[id]?.build === build ? id : undefined) ?? drafts.at(-1)?.id ?? last?.id
+    (id && s.threads[id]?.build === build ? id : undefined) ??
+    drafts.findLast((d) => !(`${d.provider}:${d.session}` in settled))?.id ??
+    last?.id
   if (target) activate(target, restored)
   else newThread(build)
 }
@@ -609,6 +627,7 @@ export async function send(
   const t = threads[active]
   if (!t || t.sending || (opts.thread && opts.thread !== active)) return false
   stoppedSends.delete(active)
+  setSettled(threadKey(t), false)
   patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
   const uuid = crypto.randomUUID()
@@ -751,6 +770,7 @@ export async function closeThread(id: string, keepDraft = false): Promise<void> 
   if (!t) return
   await studio.agent.close(id)
   if (!keepDraft) discardDraft(id, true)
+  if (!t.session) setUnread(id, null)
   clearReadingPosition(id)
   clearTurnArtifacts(threadArtifactScope(id))
   useAgent.setState((s) => {

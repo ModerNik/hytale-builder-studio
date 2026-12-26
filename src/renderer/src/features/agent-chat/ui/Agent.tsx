@@ -72,6 +72,7 @@ import {
   useRewind,
   useRewindPreview
 } from '@/features/agent-chat/model/panel'
+import { useSeen } from '@/features/agent-chat/model/threads'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import {
   type AgentMode,
@@ -112,6 +113,8 @@ export function AgentPanel(): ReactElement {
 }
 
 function BuildAgent({ build }: { build: string }): ReactElement {
+  const root = useRef<HTMLDivElement>(null)
+  useSeen(root)
   const brief = useBriefDialog(build)
   const running = useThread((t) => busy(t.state))
   const [panel, setPanel] = useState<
@@ -202,7 +205,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     }
   }
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden">
+    <div ref={root} className="flex h-full min-w-0 flex-col overflow-hidden">
       <div className="flex h-[calc(var(--density-control)+0.75rem+1px)] shrink-0 items-center gap-0.5 border-b border-border-subtle px-2">
         <AgentThreads
           open={panel === 'threads'}

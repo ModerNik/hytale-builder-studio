@@ -1,98 +1,150 @@
-import type { ReactElement } from 'react'
-import { X } from 'lucide-react'
+import { useState, type ReactElement, type ReactNode } from 'react'
+import { Check, Ellipsis, Undo2 } from 'lucide-react'
 import type { Provider } from '@shared/api'
 import { cn } from '@/shared/lib/utils'
-import { StatusBadge } from '@/shared/ui/status/StatusBadge'
-import { StatusDot } from '@/shared/ui/status/StatusDot'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/shared/ui/primitives/dropdown-menu'
+import { IconButton } from '@/shared/ui/primitives/icon-button'
+import { Spinner } from '@/shared/ui/primitives/spinner'
+import { formatFullDateTime, useRelativeTime } from '@/shared/ui/common/time'
 import { IconAction } from '@/shared/ui/common/Tip'
+import type { ThreadStatus } from '../model/thread-list'
 import { PROVIDER_TEXT } from '../model/providers'
 import { ProviderIcon } from './ProviderIcon'
+import { ThreadStatusLabel } from './ThreadStatus'
 
-/**
- * A thread in the thread picker: its state (working, live, closed), title, build, and whether it waits
- * for approval or has replies the user has not read. Close ends its agent; the session stays listed.
- */
 export function ThreadListItem({
   title,
-  build,
   provider,
-  state,
-  awaiting = false,
-  unread = false,
+  status = null,
+  at,
   active = false,
-  updated,
+  settled = false,
+  opening = false,
+  menu,
   onSelect,
-  onClose
+  onSettle,
+  onUnsettle
 }: {
   title: string
-  build: string
-  provider?: Provider
-  /** busy: on a turn; live: holds a session; off: closed. */
-  state: 'busy' | 'live' | 'off'
-  awaiting?: boolean
-  unread?: boolean
+  provider: Provider
+  status?: ThreadStatus | null
+  /** Last activity; shown when there is no status. */
+  at?: number
   active?: boolean
-  updated?: string
+  settled?: boolean
+  opening?: boolean
+  /** Items of the row's More menu. */
+  menu?: ReactNode
   onSelect: () => void
-  onClose?: () => void
+  /** Omit while the thread is busy. */
+  onSettle?: () => void
+  onUnsettle?: () => void
 }): ReactElement {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const ago = useRelativeTime(at)
+  const news = !settled && !!status && status !== 'working' && status !== 'waiting'
+  // the check takes the status' place; a busy row has no check and keeps its status in view
+  const swaps = !!(onSettle || onUnsettle)
   return (
     <div
       className={cn(
-        'group relative flex min-h-(--density-row) min-w-0 items-center gap-2 rounded-md pr-1 pl-2 transition-colors duration-(--dur-fast) hover:bg-surface-hover',
+        'group relative flex min-h-(--density-row) min-w-0 items-center gap-1 rounded-md pr-1 pl-2 transition-colors duration-(--dur-fast) hover:bg-surface-hover',
         active && 'bg-surface-active hover:bg-surface-active'
       )}
     >
       <button
         type="button"
         aria-current={active ? 'true' : undefined}
+        aria-busy={opening || undefined}
         onClick={onSelect}
         className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md text-left outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-focus"
       >
-        {state === 'busy' ? (
-          <StatusDot state="running" label="Working" />
-        ) : state === 'live' ? (
-          <StatusDot state="done" label="Live session" />
+        {opening ? (
+          <Spinner label="Opening" className="size-3.5" />
         ) : (
-          <StatusDot state="idle" label="Closed" />
+          <ProviderIcon provider={provider} className={cn('size-3.5', settled && 'opacity-60')} />
         )}
-        {provider && <ProviderIcon provider={provider} className="size-3.5" />}
         <span
           className={cn(
-            'min-w-0 flex-1 truncate',
-            unread ? 'font-semibold text-fg' : 'text-fg-secondary',
-            active && 'text-fg'
+            'relative min-w-0 flex-1 truncate', // relative: clips the sr-only text too
+            settled ? 'text-fg-muted' : 'text-fg-secondary',
+            news && 'font-semibold',
+            (news || active) && 'text-fg'
           )}
         >
           {title}
-          {provider && <span className="sr-only">, {PROVIDER_TEXT[provider].name}</span>}
+          <span className="sr-only">, {PROVIDER_TEXT[provider].name}, </span>
         </span>
-        {unread && (
-          <span className="size-1.5 shrink-0 rounded-full bg-primary-solid">
-            <span className="sr-only">Unread replies</span>
-          </span>
-        )}
+        <span
+          className={cn(
+            'mr-1 flex shrink-0 items-center',
+            swaps &&
+              'group-hover:sr-only group-has-focus-visible:sr-only pointer-coarse:not-sr-only pointer-coarse:mr-1',
+            swaps && menuOpen && 'sr-only'
+          )}
+        >
+          {status ? (
+            <ThreadStatusLabel status={status} />
+          ) : (
+            at !== undefined && (
+              <time
+                dateTime={new Date(at).toISOString()}
+                title={formatFullDateTime(at)}
+                className="text-xs text-fg-muted tabular-nums"
+              >
+                {ago}
+              </time>
+            )
+          )}
+        </span>
       </button>
-      {awaiting && (
-        <StatusBadge state="awaiting-approval" className="relative">
-          Awaiting approval
-        </StatusBadge>
-      )}
-      <span className="max-w-24 shrink-0 truncate font-mono text-2xs text-fg-muted">{build}</span>
-      {updated && (
-        <span className="shrink-0 font-mono text-2xs text-fg-muted tabular-nums max-sm:hidden">
-          {updated}
+      {(menu || swaps) && (
+        <span
+          className={cn(
+            'relative hidden shrink-0 items-center group-hover:flex group-has-focus-visible:flex pointer-coarse:flex',
+            menuOpen && 'flex'
+          )}
+        >
+          {menu && (
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  label={`More for ${title}`}
+                  size="icon-xs"
+                  className="text-fg-secondary hover:text-fg"
+                >
+                  <Ellipsis aria-hidden />
+                </IconButton>
+              </DropdownMenuTrigger>
+              {/* the list is a popover, and popovers sit above menus */}
+              <DropdownMenuContent align="end" className="z-popover">
+                {menu}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {onSettle && (
+            <IconAction
+              size="xs"
+              label={`Settle ${title}`}
+              tip="Settle: done with this thread, nothing is deleted"
+              icon={Check}
+              onClick={onSettle}
+            />
+          )}
+          {onUnsettle && (
+            <IconAction
+              size="xs"
+              label={`Move ${title} back to open threads`}
+              tip="Move back to open threads"
+              icon={Undo2}
+              onClick={onUnsettle}
+            />
+          )}
         </span>
-      )}
-      {onClose && (
-        <IconAction
-          label={`Close ${title}`}
-          tip="Close: ends its agent, the session stays in the list"
-          icon={X}
-          size="xs"
-          className="relative opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-          onClick={onClose}
-        />
       )}
     </div>
   )

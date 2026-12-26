@@ -9,7 +9,7 @@ import type { CommandScope } from '@/shared/lib/commands'
 import { useWorkbench } from '../model/context'
 import { IconButton, type TabBadgeTone } from '@/shared/ui/common/parts'
 import { focusRing } from '@/shared/ui/common/styles'
-import { useReturnFocus } from '@/shared/lib/focus'
+import { keepOpenForToast, useReturnFocus } from '@/shared/lib/focus'
 
 export interface WorkbenchPanel extends DockPanelSpec {
   title: string
@@ -84,6 +84,7 @@ export function PanelSheet({
         <Dialog.Overlay className="workbench-scrim absolute inset-0 z-overlay bg-surface-scrim" />
         <Dialog.Content
           aria-describedby={undefined}
+          onInteractOutside={keepOpenForToast}
           {...returnFocus}
           // start on the sheet, not its first button: a focused button opens its tooltip over the panel
           onOpenAutoFocus={(e) => {

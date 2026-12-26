@@ -249,7 +249,7 @@ export class VariantService {
 
   /** Frees the other builds' idle processes, except where background work still runs: closing ends it. */
   private parkOthers(build: string): void {
-    this.park((other, service) => other !== build && !service.backgroundWork)
+    this.park((other, service) => other !== build && !service.state.background)
   }
 
   async interrupt(build: string, lane: string): Promise<void> {

@@ -26,7 +26,6 @@ import type {
   ViewerPick
 } from '@/entities/viewer/ui/BuildViewer'
 import { useBlockCatalog } from '@/entities/block/model/blocks'
-import { useBlockIcons } from '@/entities/block/model/icons'
 import { useBlockPicks } from '@/entities/block/model/recent'
 import {
   formatHytaleSelection,
@@ -117,7 +116,6 @@ export interface BlockEditor {
   jumpTo: (cursor: number) => void
   discard: () => void
   save: SaveState
-  icon: (state: string) => string | undefined
   color: (id: string) => string | null
   /** Block ids placed lately, newest first. */
   recent: string[]
@@ -160,7 +158,6 @@ export function useBlockEditor({
   hasVersion,
   newest,
   patchline,
-  pack,
   onSelect,
   selectParts = false
 }: {
@@ -175,7 +172,6 @@ export function useBlockEditor({
   /** The shown version is the newest: hand edits draw over it and can be made. */
   newest: boolean
   patchline: string
-  pack: string | null | undefined
   /** A click the Select tool passes on (inspecting a block, picking parts). */
   onSelect?: (p: ViewerPick) => void
   /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
@@ -188,7 +184,6 @@ export function useBlockEditor({
   const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks])
   const lookup = useMemo<HitboxLookup>(() => ({ byId, hitboxes }), [byId, hitboxes])
 
-  const icon = useBlockIcons(pack, byId)
   const color = useBlockColor(patchline)
   const colors = useBlockColors(patchline).data
   const picks = useBlockPicks()
@@ -866,7 +861,6 @@ export function useBlockEditor({
         [...useEdits.getState().history.layer.keys()].map((k) => [k, undefined])
       ),
     save,
-    icon,
     color,
     recent: picks.recent,
     favorites: picks.favorites,

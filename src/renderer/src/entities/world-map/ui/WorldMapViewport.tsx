@@ -390,7 +390,7 @@ export function WorldMapViewport({
       let res: HytaleResources | null = null
       if (pack) {
         try {
-          // same key as the build viewer, Render Studio and block icons: one parsed pack for all of them
+          // same key as the build viewer and Render Studio: one parsed pack for all of them
           const loaded = await acquireResources(`pack:${pack}`, async () => {
             const r = await fetch(pack)
             if (!r.ok) throw new Error('pack fetch failed')

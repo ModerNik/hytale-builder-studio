@@ -44,9 +44,10 @@ import {
   type Shape,
   type Sort
 } from '@/entities/block/model/registry'
+import type { Painter } from '../model/icons'
 import { BlockTile } from './BlockTile'
 
-// tiles take only plain props, so a picker update (an icon batch, a selection) re-renders just the tiles it
+// tiles take only plain props, so a picker update (a selection) re-renders just the tiles it
 // changes; clicks and focus are handled once on the grid (Recent's tiles also carry their own remove)
 const Tile = memo(BlockTile)
 
@@ -61,7 +62,7 @@ export function BlockPicker({
   onChange,
   onForget,
   onClearRecent,
-  icon,
+  icons,
   color,
   className
 }: {
@@ -76,7 +77,7 @@ export function BlockPicker({
   /** Removes a block from Recent. */
   onForget: (id: string) => void
   onClearRecent: () => void
-  icon: (state: string) => string | undefined
+  icons?: Painter
   color: (id: string) => string | null
   className?: string
 }): ReactElement {
@@ -304,7 +305,9 @@ export function BlockPicker({
               key={b.id}
               data-index={i}
               label={b.label}
-              icon={icon(b.id)}
+              icons={icons}
+              state={b.id}
+              iconFile={b.icon}
               color={color(b.id)}
               selected={b.id === value}
               tabIndex={i === at ? 0 : -1}

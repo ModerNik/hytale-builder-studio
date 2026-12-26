@@ -13,7 +13,13 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/shared/ui/primitives/select'
-import type { BlockInfo, FluidInfo, HitboxBox } from '@/entities/block/model/registry'
+import type { Painter } from '@/entities/block/model/icons'
+import {
+  formatHytaleSelection,
+  type BlockInfo,
+  type FluidInfo,
+  type HitboxBox
+} from '@/entities/block/model/registry'
 import type { EditFluid } from '@shared/hytale-edits'
 import {
   footprintBounds,
@@ -311,7 +317,7 @@ export function BlockStateEditor({
   onChange,
   fluids = [],
   hitboxes,
-  icon,
+  icons,
   color,
   favorite,
   onFavorite,
@@ -322,7 +328,7 @@ export function BlockStateEditor({
   onChange: (next: BlockInspectorValue) => void
   fluids?: readonly FluidInfo[]
   hitboxes?: Readonly<Record<string, readonly HitboxBox[]>>
-  icon?: string
+  icons?: Painter
   color?: string | null
   favorite: boolean
   onFavorite: () => void
@@ -350,7 +356,12 @@ export function BlockStateEditor({
     <div className={cn('@container/state flex min-w-0 flex-col gap-3', className)}>
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-8 shrink-0 items-center justify-center">
-          <BlockIcon icon={icon} color={color} />
+          <BlockIcon
+            icons={icons}
+            state={formatHytaleSelection(block, value)}
+            iconFile={block.icon}
+            color={color}
+          />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">

@@ -237,9 +237,24 @@ describe('build file operations', () => {
     const r = repo()
     expect(await outSize(r.root, 'ring')).toBe(8)
     await archiveBuild(r.root, 'ring', r.trash)
-    expect(r.trashed).toEqual([join(r.root, 'builds/ring/out')])
+    expect(r.trashed).toEqual([join(r.root, 'builds/_archive/ring/out')])
     expect(existsSync(join(r.root, 'builds/_archive/ring/build.py'))).toBe(true)
     expect((await listBuilds(r.root)).map((b) => b.name)).toEqual(['other'])
+  })
+
+  it('leaves the whole build in place when it cannot be moved or out/ cannot be trashed', async () => {
+    const r = repo()
+    const whole = (): boolean =>
+      ['build.py', 'out/v1.prefab.json'].every((f) => existsSync(join(r.root, 'builds/ring', f)))
+    const denied = async (): Promise<void> => Promise.reject(new Error('trash denied'))
+    await expect(archiveBuild(r.root, 'ring', denied)).rejects.toThrow('trash denied')
+    expect(whole()).toBe(true)
+
+    rmSync(join(r.root, 'builds/_archive'), { recursive: true })
+    writeFileSync(join(r.root, 'builds/_archive'), '') // no folder to move into
+    await expect(archiveBuild(r.root, 'ring', r.trash)).rejects.toThrow()
+    expect(r.trashed).toEqual([])
+    expect(whole()).toBe(true)
   })
 
   it('rejects ".", "..", and "_archive" build names while allowing "_archive_2025/x" groups', () => {

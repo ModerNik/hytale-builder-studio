@@ -88,7 +88,7 @@ export function Editor({
       <EditorTabs />
       <TabsContent value="edit" forceMount className={pane}>
         {edit.blocked === null ? (
-          <EditPane editor={edit} build={build} pack={a.pack} />
+          <EditPane editor={edit} build={build} pack={a.pack} open={tab === 'edit'} />
         ) : (
           <EditNotice blocked={edit.blocked} onShowNewest={onShowNewest} />
         )}

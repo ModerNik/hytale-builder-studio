@@ -376,15 +376,22 @@ export async function renameBuild(repo: string, name: string, to: string): Promi
   return name
 }
 
-/** Keeps the sources: out/ (drafts and renders) to the Recycle Bin, the rest to builds/_archive/<name>. */
+/** Keeps the sources: the build to builds/_archive/<name>, its out/ (drafts and renders) to the Recycle Bin.
+ *  When either step fails, the build stays where it was. */
 export async function archiveBuild(repo: string, name: string, trash: Trash): Promise<string> {
   const dir = buildDir(repo, name)
-  const out = join(dir, 'out')
   let target = join(repo, 'builds', ARCHIVE, posix.basename(name))
   if (existsSync(target)) target += '_' + new Date().toISOString().slice(0, 19).replace(/\D/g, '')
-  if (existsSync(out)) await trash(out)
   await mkdir(dirname(target), { recursive: true })
+  // first the move: Windows refuses it while a file in the build is open, such as an attachment being copied
   await rename(dir, target)
+  const out = join(target, 'out')
+  try {
+    if (existsSync(out)) await trash(out)
+  } catch (e) {
+    await rename(target, dir)
+    throw e
+  }
   return target
 }
 

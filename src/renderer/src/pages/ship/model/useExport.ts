@@ -1,24 +1,19 @@
-// The Export screen's state and 1-button automatic pipeline:
-// Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to destination ->
-// Automatic DESIGN.md update & Git commit. ui/Ship.tsx renders what this returns.
+// The Export screen's state and its one-button export: full build into staging -> read the file back ->
+// copy to the destination -> DESIGN.md row and local Git commit. ui/Ship.tsx renders what this returns.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { type HytaleExportMode, type Job, type JobSpec } from '@shared/api'
+import type { HytaleExportMode, Job, JobSpec } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import {
   DEFAULT_HYTALE_PATCHLINE,
   defaultExportFormat,
-  EXPORT_FORMAT_INFO,
-  HYTALE_PATCHLINE_LABELS,
   supportedExportFormats,
   type ExportFormat
 } from '@shared/hytale'
-import type { CheckStatus } from '@/shared/ui/data/progress'
 import type { ExportDestinationValue } from '@/entities/settings/ui/ExportDestinationPicker'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { queryClient, studio } from '@/shared/api/studio'
 import { lastOf, useJobs } from '@/entities/job/model/jobs'
-import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild } from '@/entities/build/model/builds'
 import { useHytalePack, useSettings } from '@/entities/settings/model/settings'
 import { useDetected, useHytaleMods, useHytaleWorlds } from '@/entities/settings/model/detected'
@@ -29,17 +24,8 @@ import {
   exportResultsRows,
   lintText,
   resolvePickerDestination,
-  verifyExportResult,
   waitForJob
 } from './ship'
-
-export type ExportStepId = 'setup' | 'lint' | 'build' | 'verify' | 'save' | 'record'
-
-export interface StepState {
-  status: CheckStatus
-  summary: string
-  detail?: string
-}
 
 export interface ExportOutcome {
   fileName: string
@@ -53,14 +39,12 @@ export interface ExportOutcome {
   recordWarning?: string
 }
 
-const IDLE: StepState = { status: 'idle', summary: '' }
-
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads most of this state
 export function useExport(name: string) {
-  const availability = useAvailability().data
   const { data: build } = useBuild(name)
   const settings = useSettings().data
-  const detected = useDetected().data
+  const detectedQuery = useDetected()
+  const detected = detectedQuery.data
   const worlds = useHytaleWorlds().data ?? []
   const modPacks = useHytaleMods().data ?? []
 
@@ -96,33 +80,17 @@ export function useExport(name: string) {
   const destinationText = destinationSummary(resolvedDestination)
 
   const [running, setRunning] = useState(false)
-  const [hasRun, setHasRun] = useState(false)
-  const [expandedStep, setExpandedStep] = useState<ExportStepId | null>(null)
-  const [setup, setSetup] = useState<StepState>(IDLE)
-  const [lintStep, setLintStep] = useState<StepState & { counts?: Record<string, number> }>(IDLE)
-  const [buildStep, setBuildStep] = useState<StepState>(IDLE)
-  const [verify, setVerify] = useState<StepState>(IDLE)
-  const [save, setSave] = useState<StepState>(IDLE)
-  const [record, setRecord] = useState<
-    StepState & {
-      designTitle?: string
-      designRows?: [string, string][]
-      gitOutput?: string
-    }
-  >(IDLE)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<ExportOutcome | null>(null)
-  const [checkJobId, setCheckJobId] = useState<number | null>(null)
-  const [fullJobId, setFullJobId] = useState<number | null>(null)
+  const [jobId, setJobId] = useState<number | null>(null)
 
   const activeJobId = useRef<number | null>(null)
   const canceled = useRef(false)
-  const mounted = useRef(true)
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    mounted.current = true
     return () => {
-      mounted.current = false
       canceled.current = true
       abortRef.current?.abort()
       abortRef.current = null
@@ -138,9 +106,8 @@ export function useExport(name: string) {
   const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
   const busy = running || jobs.some((j) => j.spec.build === name && j.state === 'running')
 
-  const checkJob = checkJobId !== null ? jobs.find((j) => j.id === checkJobId) : undefined
-  const fullJob = fullJobId !== null ? jobs.find((j) => j.id === fullJobId) : undefined
-  const logOf = (j: Job | undefined): string[] => (j ? (logs[j.id] ?? j.log) : [])
+  const job = jobId !== null ? jobs.find((j) => j.id === jobId) : undefined
+  const log = job ? (logs[job.id] ?? job.log) : []
 
   function updateDestination(patch: Partial<ExportDestinationValue>): void {
     setDestOverride((cur) => ({ ...(cur ?? {}), ...patch }))
@@ -201,327 +168,125 @@ export function useExport(name: string) {
     }
   }
 
-  async function runJob(spec: JobSpec, onStart?: (id: number) => void): Promise<Job | null> {
-    try {
-      const id = await studio.jobs.run(spec)
-      if (canceled.current) {
-        await studio.jobs.cancel(id).catch(() => undefined)
-        return null
-      }
-      activeJobId.current = id
-      if (mounted.current) onStart?.(id)
-      const finished = await waitForJob(id, abortRef.current?.signal)
-      if (activeJobId.current === id) activeJobId.current = null
-      return finished
-    } catch (e) {
-      activeJobId.current = null
-      if (mounted.current) toast.error(errorText(e))
+  async function runJob(spec: JobSpec): Promise<Job | null> {
+    const id = await studio.jobs.run(spec)
+    if (canceled.current) {
+      await studio.jobs.cancel(id).catch(() => undefined)
       return null
     }
+    activeJobId.current = id
+    setJobId(id)
+    const finished = await waitForJob(id, abortRef.current?.signal)
+    activeJobId.current = null
+    return finished
   }
 
   async function exportBuild(): Promise<void> {
-    if (busy) return
+    if (busy || !resolvedDestination) return
     canceled.current = false
-    abortRef.current?.abort()
     abortRef.current = new AbortController()
     setRunning(true)
-    setHasRun(true)
     setOutcome(null)
-    setCheckJobId(null)
-    setFullJobId(null)
-    setSetup(IDLE)
-    setLintStep(IDLE)
-    setBuildStep(IDLE)
-    setVerify(IDLE)
-    setSave(IDLE)
-    setRecord(IDLE)
-
-    const chosenFmt = format
-    const chosenDest = resolvedDestination
-    const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
+    setError(null)
+    setJobId(null)
 
     try {
-      // 1. Setup & destination check
-      setSetup({
-        status: 'running',
-        summary: `Checking Hytale (${patchlineLabel}), build tools, and destination…`
-      })
-      setExpandedStep('setup')
       await queryClient.cancelQueries({ queryKey: ['availability'] })
       const checked = await studio.availability.get(true)
       queryClient.setQueryData(['availability'], checked)
-      if (canceled.current) {
-        setSetup({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
+      if (canceled.current) return
       const missing = isCustomDestination
         ? checked.features.engine.missing
         : [...new Set([...checked.features.engine.missing, ...checked.features.export.missing])]
       if (missing.length) {
-        setSetup({
-          status: 'failed',
-          summary: missing.map((n) => checked.requirements[n].detail).join('; ')
-        })
+        setError(missing.map((n) => checked.requirements[n].detail).join('; '))
         return
       }
-      if (!chosenDest) {
-        setSetup({
-          status: 'failed',
-          summary: 'Configure a World Save, Asset Pack, or export folder before exporting.'
-        })
-        return
-      }
-      setSetup({
-        status: 'done',
-        summary: `Hytale ${patchlineLabel} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
+
+      const built = await runJob({
+        part: 'full',
+        build: name,
+        ship: true,
+        format,
+        noRender: !targetPack.data || !checked.requirements.browser.ok
       })
-
-      // 2. Advisory lint (never blocks export)
-      let lintCount = 0
-      let lintSummary = !linter.enabled
-        ? 'skipped (linter off)'
-        : !lintActive
-          ? 'skipped (all rules off)'
-          : 'clean'
-
-      if (!lintActive) {
-        setLintStep({
-          status: 'skipped',
-          summary: !linter.enabled
-            ? 'Linter is off in Settings'
-            : 'All lint rules are off in Settings'
-        })
-      } else {
-        setLintStep({ status: 'running', summary: 'Running advisory lint check…' })
-        setExpandedStep('lint')
-        const c = await runJob({ part: 'check', build: name }, setCheckJobId)
-        if (canceled.current || c?.state === 'canceled') {
-          setLintStep({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const counts = lastOf(c ?? undefined).lint?.counts
-        if (c?.state === 'done' && counts) {
-          lintCount = lintProblems(counts, linter.rules)
-          lintSummary = lintText(counts, linter.rules)
-          setLintStep({
-            status: lintCount > 0 ? 'warning' : 'done',
-            counts,
-            summary:
-              lintCount > 0
-                ? `${lintCount} ${lintCount === 1 ? 'suggestion' : 'suggestions'}: ${lintSummary} (continuing)`
-                : 'No suggestions'
-          })
-        } else {
-          lintSummary = c ? `check exited ${c.code ?? 'with error'}` : 'check failed'
-          setLintStep({
-            status: 'warning',
-            counts,
-            summary: `${lintSummary} — continuing to build`
-          })
-        }
-      }
-
-      if (canceled.current) {
-        setBuildStep({ status: 'skipped', summary: 'Canceled' })
+      if (canceled.current || built?.state === 'canceled') return
+      const { wrote, bill, lint } = lastOf(built ?? undefined)
+      const staged = built?.events.find((e) => e.event === 'copied')
+      if (built?.state !== 'done' || !wrote || staged?.event !== 'copied') {
+        const lastLine = built && (useJobs.getState().logs[built.id] ?? built.log).at(-1)
+        setError(
+          built
+            ? `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
+            : 'The build ended unexpectedly. Try again.'
+        )
         return
       }
 
-      // 3. Full build & format packaging (into staging)
-      const fmtInfo = EXPORT_FORMAT_INFO[chosenFmt]
-      setBuildStep({
-        status: 'running',
-        summary: `Building full prefab (${fmtInfo.extension})…`
-      })
-      setExpandedStep('build')
-      const b = await runJob(
-        {
-          part: 'full',
-          build: name,
-          ship: true,
-          format: chosenFmt,
-          noRender: !targetPack.data || !checked.requirements.browser.ok
-        },
-        setFullJobId
+      // The engine writes a prefab over its own read limits, or with a wrong block count, without failing
+      const reloaded = await studio.bridge.call(
+        'bill',
+        { path: staged.path, top: 1 },
+        undefined,
+        built.patchline ?? patchline
       )
-      if (canceled.current || b?.state === 'canceled') {
-        setBuildStep({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
-      const ev = lastOf(b ?? undefined)
-      const wrote = ev.wrote
-      const staged = b?.events.find((e) => e.event === 'copied')
-      if (b?.state !== 'done' || !wrote || staged?.event !== 'copied') {
-        const freshLog = b ? (useJobs.getState().logs[b.id] ?? b.log) : []
-        const lastLine = freshLog.at(-1)
-        setBuildStep({
-          status: 'failed',
-          summary: b
-            ? `Build failed (exit ${b.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
-            : 'Build could not start'
-        })
-        return
-      }
-      const stagedName = staged.path.split(/[\\/]/).pop() ?? `${name}${fmtInfo.extension}`
-      setBuildStep({
-        status: 'done',
-        summary: `${stagedName} · ${wrote.shape.join('×')} · paste at ${wrote.paste.join(', ')}${ev.done ? ` · ${ev.done.seconds}s` : ''}`
-      })
-
-      if (canceled.current) {
-        setVerify({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
-
-      // 4. Verify export (bridge reads staged file back)
-      setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
-      setExpandedStep('verify')
-      const artifactPatchline = b.patchline ?? patchline
-      let verifyDesignSummary = 'bill and shape match'
-      try {
-        const got = await studio.bridge.call(
-          'bill',
-          { path: staged.path, top: 1000 },
-          undefined,
-          artifactPatchline
+      if (canceled.current) return
+      if (bill && reloaded.total !== bill.total) {
+        setError(
+          `The prefab has ${reloaded.total.toLocaleString()} blocks, but the build made ${bill.total.toLocaleString()}. Nothing was saved.`
         )
-        if (canceled.current) {
-          if (mounted.current) setVerify({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const layer = await studio.bridge.call(
-          'layer',
-          { path: staged.path, y: 0 },
-          undefined,
-          artifactPatchline
-        )
-        if (canceled.current) {
-          if (mounted.current) setVerify({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const result = verifyExportResult({
-          reloadedBlocks: got.total,
-          builtBlocks: ev.bill?.total,
-          reloadedShape: layer.shape,
-          builtShape: wrote.shape
-        })
-        verifyDesignSummary = result.designSummary
-        if (mounted.current) {
-          setVerify({
-            status: result.ok ? 'done' : 'failed',
-            summary: result.summary,
-            detail: result.detail
-          })
-        }
-        if (!result.ok) return
-      } catch (e) {
-        if (mounted.current) {
-          const msg = errorText(e)
-          setVerify({ status: 'failed', summary: 'Verification error', detail: msg })
-        }
         return
       }
 
-      if (canceled.current) {
-        setSave({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
+      setSaving(true)
+      const exportedPath = await studio.ship.finalize(built.id, undefined, resolvedDestination)
 
-      // 5. Copy verified file to destination
-      setSave({ status: 'running', summary: `Saving to ${destinationSummary(chosenDest)}…` })
-      setExpandedStep('save')
-      let exportedPath: string
-      try {
-        exportedPath = await studio.ship.finalize(b.id, undefined, chosenDest)
-        setSave({ status: 'done', summary: exportedPath })
-      } catch (e) {
-        setSave({ status: 'failed', summary: errorText(e) })
-        return
-      }
-
-      if (canceled.current) {
-        setRecord({ status: 'skipped', summary: 'Canceled after saving file' })
-        return
-      }
-
-      // 6. Automatic DESIGN.md update + Git commit
-      setRecord({ status: 'running', summary: 'Updating DESIGN.md and committing…' })
-      setExpandedStep('record')
       const builtStem = stem(wrote.path)
-      const designTitle = `Shipped ${builtStem} (${new Date().toLocaleDateString('sv')})`
-      const designRows = exportResultsRows({
-        file: wrote.path,
-        format: chosenFmt,
-        shape: wrote.shape,
-        paste: wrote.paste,
-        lintSummary,
-        verifySummary: verifyDesignSummary,
-        exportedTo: exportedPath
-      })
-      const commitMessage = `${name}: ship ${builtStem}`.trim()
-      const gitOk = checked.features.commit.ok
+      const lintSummary = lintActive ? lintText(lint?.counts, linter.rules) : 'off in Settings'
       let recordWarning: string | undefined
-      let gitOutput: string | undefined
-
       try {
-        await studio.ship.results(name, designTitle, designRows)
+        await studio.ship.results(
+          name,
+          `Shipped ${builtStem} (${new Date().toLocaleDateString('sv')})`,
+          exportResultsRows({
+            file: wrote.path,
+            format,
+            shape: wrote.shape,
+            paste: wrote.paste,
+            lintSummary,
+            exportedTo: exportedPath
+          })
+        )
         void queryClient.invalidateQueries({ queryKey: ['design', name] })
-        if (gitOk) {
-          const gitResult = await studio.ship.commit(name, commitMessage)
-          gitOutput = gitResult.output
-          setRecord({
-            status: 'done',
-            summary: gitResult.committed
-              ? `DESIGN.md updated · committed "${commitMessage}"`
-              : 'DESIGN.md updated · already up to date in Git',
-            designTitle,
-            designRows,
-            gitOutput
-          })
-        } else {
-          setRecord({
-            status: 'done',
-            summary: 'DESIGN.md updated · Git commit skipped (Git not configured)',
-            designTitle,
-            designRows
-          })
-        }
+        if (checked.features.commit.ok) await studio.ship.commit(name, `${name}: ship ${builtStem}`)
       } catch (e) {
         recordWarning = errorText(e)
-        setRecord({
-          status: 'warning',
-          summary: `Exported file saved, but log/commit hit an issue: ${recordWarning}`,
-          designTitle,
-          designRows,
-          gitOutput
-        })
       }
 
-      const exportedFileName = exportedPath.split(/[\\/]/).pop() ?? stagedName
       setOutcome({
-        fileName: exportedFileName,
+        fileName: exportedPath.split(/[\\/]/).pop() ?? exportedPath,
         path: exportedPath,
-        format: chosenFmt,
-        exportMode: chosenDest.mode,
+        format,
+        exportMode: resolvedDestination.mode,
         shape: wrote.shape,
         paste: wrote.paste,
-        lintCount,
+        lintCount: lintActive && lint ? lintProblems(lint.counts, linter.rules) : 0,
         lintSummary,
         recordWarning
       })
-      setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
-      if (mounted.current) toast.error(errorText(e))
+      if (!canceled.current) setError(errorText(e))
     } finally {
       activeJobId.current = null
       abortRef.current = null
-      if (mounted.current) setRunning(false)
+      setRunning(false)
+      setSaving(false)
     }
   }
 
   return {
-    availability,
     build,
+    loading: !build || !settings || detectedQuery.isPending,
     patchline,
     supportedFormats,
     format,
@@ -539,23 +304,13 @@ export function useExport(name: string) {
     pickWorldDir,
     pickModsDir,
     pickFolderDir,
-    linter,
-    lintActive,
     busy,
     running,
-    hasRun,
-    expandedStep,
-    setExpandedStep,
-    setup,
-    lintStep,
-    buildStep,
-    verify,
-    save,
-    record,
+    stage: saving ? 'save' : job?.state === 'done' ? 'verify' : job?.stage,
+    saving,
+    log,
+    error,
     outcome,
-    checkJob,
-    fullJob,
-    logOf,
     exportBuild,
     cancelExport,
     revealExported

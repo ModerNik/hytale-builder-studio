@@ -48,8 +48,8 @@ Leave a field empty to use what Hytale Builder Studio detects automatically, sho
 ## Linter
 
 Toggle the linter on or off and enable or disable each lint rule individually. Turning the linter off
-skips automatic checks in the workspace and the lint step in **Export**. Lint results never block an
-export. Turning off
+skips automatic checks in the workspace and hides the lint suggestions in **Export**. Suggestions
+never block an export; invalid blocks always do, because the engine can't build them. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
 ## Providers

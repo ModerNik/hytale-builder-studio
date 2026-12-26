@@ -393,8 +393,9 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     if (!box || typeof ResizeObserver === 'undefined') return
 
     // nothing is left to scroll to, and a list that only got shorter sends no scroll event
+    // (a panel hidden behind another one measures 0)
     const stickIfAllFits = (el: HTMLElement): void => {
-      if (stickRef.current || el.scrollHeight > el.clientHeight) return
+      if (!el.clientHeight || stickRef.current || el.scrollHeight > el.clientHeight) return
       stickRef.current = true
       setScrolledUp(false)
     }

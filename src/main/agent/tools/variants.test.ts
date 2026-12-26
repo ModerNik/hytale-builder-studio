@@ -180,6 +180,17 @@ it('shows a failed start in the lanes that did not start and fails itself', asyn
   ])
 })
 
+it('leaves a lane that finished before a later one failed to start alone', async () => {
+  refuse = 'B'
+  const round = variants.round.bind(variants)
+  vi.spyOn(variants, 'round').mockImplementationOnce((build) => {
+    finish('A')
+    return round(build)
+  })
+  await expect(start()).rejects.toThrow('not signed in')
+  expect(acts().slice(1)).toMatchObject([{ act: 'error', lane: 'B' }])
+})
+
 it('waits until no lane runs, or until the call is aborted', async () => {
   expect(await call('variant_status', { build: 'tower', wait: true })).toContain('no variants')
   await start()

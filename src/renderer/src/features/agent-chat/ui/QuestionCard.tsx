@@ -77,7 +77,12 @@ export function QuestionCard({
   useEffect(() => {
     if (!draftKey) return
     const open = Object.entries(drafts).filter(([i]) => !questions[Number(i)]?.secret)
-    unsent.set(draftKey, { step, drafts: Object.fromEntries(open) })
+    // a dropped secret has to be typed again, so the card reopens there
+    const secret = questions.findIndex((q, i) => q.secret && values(drafts[i]).length)
+    unsent.set(draftKey, {
+      step: secret < 0 ? step : Math.min(step, secret),
+      drafts: Object.fromEntries(open)
+    })
   }, [draftKey, step, drafts, questions])
   const current = questions[step]
   if (!current) return null

@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
@@ -636,7 +637,7 @@ export class CodexAgent {
     if (!questions.length) return { answers: {} }
     const p = await this.asks.ask(
       {
-        id: `codex:${id}`,
+        id: randomUUID(), // request ids start over in every app-server; unsent answers are kept by this one
         build: this.state.build ?? '',
         tool: 'request_user_input',
         kind: 'question',

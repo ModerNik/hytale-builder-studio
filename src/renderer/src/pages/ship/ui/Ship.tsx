@@ -1,27 +1,10 @@
-// Export (Variant A — Focused Card): a single primary button runs the full export pipeline
-// automatically (setup -> advisory lint -> build -> verify -> save -> DESIGN.md & Git commit).
-// Format (.prefab.json / .lpf) and destination (World Save / Asset Pack / Custom folder) are configurable in the card.
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+// Export: one button builds the prefab and saves it to the destination (model/useExport.ts). Format and
+// destination (World Save / Asset Pack / Custom folder) sit under Options.
+import { useState, type KeyboardEvent, type ReactElement } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
-import {
-  Camera,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  CircleMinus,
-  FolderOpen,
-  LoaderCircle,
-  Rocket,
-  RotateCcw,
-  TriangleAlert,
-  X,
-  type LucideIcon
-} from 'lucide-react'
+import { Camera, ChevronDown, FolderOpen, Rocket, RotateCcw } from 'lucide-react'
 import { EXPORT_FORMAT_INFO, HYTALE_PATCHLINE_LABELS, type ExportFormat } from '@shared/hytale'
 import { cn } from '@/shared/lib/utils'
-import { INFO, isLintRuleEnabled } from '@/shared/lib/format'
-import { checkLabel } from '@/entities/build/model/workspace'
 import { ExportDestinationPicker } from '@/entities/settings/ui/ExportDestinationPicker'
 import { Button } from '@/shared/ui/primitives/button'
 import { Badge } from '@/shared/ui/primitives/badge'
@@ -34,41 +17,15 @@ import {
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
-import { KeyValueList } from '@/shared/ui/data/values'
 import { LogViewer } from '@/shared/ui/code/LogViewer'
-import { CodeBlock } from '@/shared/ui/code/CodeBlock'
-import type { CheckStatus } from '@/shared/ui/data/progress'
-import { endedText } from '../model/ship'
-import { useExport, type ExportStepId } from '../model/useExport'
+import { JobStageIndicator } from '@/shared/ui/status/JobStageIndicator'
+import { EXPORT_STAGES } from '../model/ship'
+import { useExport } from '../model/useExport'
 import { openRenderStudio } from '@/features/render-studio/model/store'
-
-const STATUS_ICON: Record<CheckStatus, { icon: LucideIcon; cls: string; spoken: string }> = {
-  idle: { icon: Circle, cls: 'text-fg-muted', spoken: 'Not run' },
-  running: {
-    icon: LoaderCircle,
-    cls: 'text-state-running motion-safe:animate-spin',
-    spoken: 'Running'
-  },
-  done: { icon: Check, cls: 'text-success-text', spoken: 'Passed' },
-  failed: { icon: X, cls: 'text-danger-text', spoken: 'Failed' },
-  skipped: { icon: CircleMinus, cls: 'text-fg-muted', spoken: 'Skipped' },
-  warning: { icon: TriangleAlert, cls: 'text-warning-text', spoken: 'Suggestion' }
-}
 
 export function Ship(): ReactElement {
   const { name } = useParams({ from: '/build/$name/ship' })
   return <Export key={name} name={name} />
-}
-
-function StepIcon({ status }: { status: CheckStatus }): ReactElement {
-  const look = STATUS_ICON[status]
-  const Icon = look.icon
-  return (
-    <>
-      <Icon aria-hidden className={cn('size-4 shrink-0', look.cls)} strokeWidth={2.25} />
-      <span className="sr-only">{look.spoken}</span>
-    </>
-  )
 }
 
 function FormatSelector({
@@ -136,6 +93,7 @@ function FormatSelector({
 function Export({ name }: { name: string }): ReactElement {
   const {
     build,
+    loading,
     patchline,
     supportedFormats,
     format,
@@ -153,29 +111,20 @@ function Export({ name }: { name: string }): ReactElement {
     pickWorldDir,
     pickModsDir,
     pickFolderDir,
-    linter,
-    lintActive,
     busy,
     running,
-    hasRun,
-    expandedStep,
-    setExpandedStep,
-    setup,
-    lintStep,
-    buildStep,
-    verify,
-    save,
-    record,
+    stage,
+    saving,
+    log,
+    error,
     outcome,
-    checkJob,
-    fullJob,
-    logOf,
     exportBuild,
     cancelExport,
     revealExported
   } = useExport(name)
+  const [optionsOpen, setOptionsOpen] = useState(false)
 
-  if (!build) {
+  if (!build || loading) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6" aria-busy="true">
         <Skeleton className="h-7 w-32" />
@@ -187,250 +136,129 @@ function Export({ name }: { name: string }): ReactElement {
   const displayName = build.displayName || name
   const patchlineLabel = HYTALE_PATCHLINE_LABELS[patchline]
 
-  const steps: {
-    id: ExportStepId
-    title: string
-    status: CheckStatus
-    summary: string
-    badge?: ReactNode
-    content: ReactNode
-  }[] = [
-    {
-      id: 'setup',
-      title: 'Check setup',
-      status: setup.status,
-      summary: setup.summary || `Hytale ${patchlineLabel}, engine, and destination`,
-      content: (
-        <p className="font-mono text-sm break-words text-fg-secondary">
-          {setup.summary || 'Verifies the engine runtime and export destination.'}
-        </p>
-      )
-    },
-    {
-      id: 'lint',
-      title: 'Lint check (advisory)',
-      status: lintStep.status,
-      summary:
-        lintStep.summary ||
-        (lintActive ? 'Suggestions only — never blocks export' : 'Linter is off in Settings'),
-      badge:
-        lintStep.status === 'warning' ? <Badge variant="warning">Suggestion</Badge> : undefined,
-      content: !lintActive ? (
-        <p className="text-sm text-fg-muted">
-          {!linter.enabled
-            ? 'Linter is turned off in Settings, so build suggestions are skipped.'
-            : 'All lint rules are turned off in Settings.'}{' '}
-          <Link
-            to="/settings"
-            search={{ section: 'linter' }}
-            className="text-primary-text underline-offset-4 can-hover:hover:underline"
-          >
-            Open Settings › Linter
-          </Link>
-        </p>
-      ) : checkJob ? (
-        <div className="flex flex-col gap-3">
-          {lintStep.counts && (
-            <KeyValueList
-              items={Object.entries(lintStep.counts).map(([k, c]) => ({
-                label: checkLabel(k),
-                value:
-                  !INFO.has(k) && !isLintRuleEnabled(k, linter.rules) ? `${c} (off)` : String(c),
-                mono: true
-              }))}
-            />
-          )}
-          <LogViewer
-            lines={logOf(checkJob)}
-            streaming={checkJob.state === 'running'}
-            label="Advisory lint log"
-            height="h-48"
-          />
-        </div>
-      ) : (
-        <p className="text-sm text-fg-muted">
-          Runs enabled lint rules as suggestions without blocking export.
-        </p>
-      )
-    },
-    {
-      id: 'build',
-      title: 'Build prefab',
-      status: buildStep.status,
-      summary:
-        fullJob?.state === 'running'
-          ? `${fullJob.stage ?? 'starting'}…`
-          : buildStep.summary || `Builds full prefab (${EXPORT_FORMAT_INFO[format].extension})`,
-      content: fullJob ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-fg-secondary">
-            {fullJob.state === 'running'
-              ? `${fullJob.stage ?? 'Starting'}. Streaming: scroll up to pause.`
-              : fullJob.state === 'failed'
-                ? `Failed at ${endedText(fullJob)}.`
-                : `Finished at ${endedText(fullJob)}.`}
-          </p>
-          <LogViewer
-            lines={logOf(fullJob)}
-            streaming={fullJob.state === 'running'}
-            label="Full build log"
-            height="h-72"
-          />
-        </div>
-      ) : (
-        <p className="text-sm text-fg-muted">
-          Generates the full build and packages the Hytale prefab.
-        </p>
-      )
-    },
-    {
-      id: 'verify',
-      title: 'Verify export',
-      status: verify.status,
-      summary: verify.summary || 'Reads the packaged prefab back to confirm shape and blocks',
-      content: (
-        <p className="font-mono text-sm break-words text-fg-secondary">
-          {verify.detail || verify.summary || 'Waiting for the build step to finish.'}
-        </p>
-      )
-    },
-    {
-      id: 'save',
-      title: 'Save to destination',
-      status: save.status,
-      summary: save.summary || destinationText,
-      content: (
-        <div className="flex flex-col gap-2">
-          <p className="font-mono text-sm break-all text-fg-secondary">
-            {save.summary || destinationText}
-          </p>
-          {outcome?.path && (
-            <div>
-              <Button size="sm" variant="outline" onClick={() => revealExported()}>
-                <FolderOpen aria-hidden="true" /> Show in folder
-              </Button>
-            </div>
-          )}
-        </div>
-      )
-    },
-    {
-      id: 'record',
-      title: 'Update DESIGN.md & commit',
-      status: record.status,
-      summary: record.summary || `Logs export in DESIGN.md and commits builds/${name}`,
-      content: (
-        <div className="flex flex-col gap-3">
-          {record.designRows ? (
-            <>
-              <p className="text-sm text-fg-secondary">
-                Added to DESIGN.md as “{record.designTitle}”.{' '}
-                <Link
-                  to="/build/$name/log"
-                  params={{ name }}
-                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
-                >
-                  Open Design log
-                </Link>
-              </p>
-              <KeyValueList items={record.designRows.map(([label, value]) => ({ label, value }))} />
-            </>
-          ) : (
-            <p className="text-sm text-fg-muted">
-              {record.summary || 'Updates DESIGN.md and commits locally after saving the file.'}
-            </p>
-          )}
-          {record.gitOutput && (
-            <CodeBlock code={record.gitOutput.trim()} title="git" lineNumbers={false} />
-          )}
-        </div>
-      )
-    }
-  ]
-
   return (
     <div className="flex h-full min-w-0 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
         <PageHeader
           title="Export"
-          description={`Builds ${displayName}, saves the Hytale prefab to your chosen destination, logs the export in DESIGN.md, and commits automatically.`}
+          description={`Builds ${displayName} and saves the Hytale prefab to your destination. The export is also logged in DESIGN.md and committed to Git.`}
         />
 
         <Card className="gap-4 p-5">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg-secondary">Export format</span>
-              <Badge variant="outline" className="font-mono">
-                Target: Hytale {patchlineLabel}
-              </Badge>
-            </div>
-            <FormatSelector
-              formats={supportedFormats}
-              value={format}
-              disabled={busy}
-              onChange={setFormat}
+          {running ? (
+            <JobStageIndicator
+              title="Export"
+              stages={EXPORT_STAGES}
+              current={stage}
+              state="running"
+              onStop={saving ? undefined : () => void cancelExport()}
             />
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg-secondary">Export destination</span>
-              {isCustomDestination && (
-                <Button size="xs" variant="ghost" disabled={busy} onClick={resetDestination}>
-                  <RotateCcw aria-hidden="true" /> Reset to default
-                </Button>
-              )}
-            </div>
-            <ExportDestinationPicker
-              value={destinationValue}
-              onChange={updateDestination}
-              worlds={worlds}
-              modPacks={modPacks}
-              detectedModsDir={detectedModsDir}
-              defaultFolderDir={defaultFolderDir}
-              buildSubfolder={displayName}
-              disabled={busy}
-              onPickWorld={() => pickWorldDir()}
-              onPickModsDir={() => pickModsDir()}
-              onPickFolder={() => pickFolderDir()}
-            />
-            {!resolvedDestination && (
-              <p className="text-sm text-warning-text">
-                Choose a destination above, or set a default in{' '}
-                <Link
-                  to="/settings"
-                  search={{ section: 'hytale' }}
-                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
+          ) : (
+            <Collapsible open={optionsOpen || !resolvedDestination} onOpenChange={setOptionsOpen}>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-[1_1_16rem]">
+                  <p className="font-medium">
+                    {EXPORT_FORMAT_INFO[format].label}{' '}
+                    <span className="font-mono text-sm text-fg-secondary">
+                      {EXPORT_FORMAT_INFO[format].extension}
+                    </span>
+                  </p>
+                  <p className="font-mono text-sm wrap-anywhere text-fg-muted">{destinationText}</p>
+                </div>
+                {resolvedDestination && (
+                  <CollapsibleTrigger asChild>
+                    <Button variant="ghost">
+                      Options
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          'transition-transform duration-fast',
+                          optionsOpen && 'rotate-180'
+                        )}
+                      />
+                    </Button>
+                  </CollapsibleTrigger>
+                )}
+                <Button
+                  variant="primary"
+                  disabled={busy || !resolvedDestination}
+                  onClick={() => void exportBuild()}
                 >
-                  Settings › Hytale
-                </Link>
-                .
-              </p>
-            )}
-          </div>
+                  <Rocket aria-hidden="true" />
+                  {outcome ? 'Export again' : 'Export build'}
+                </Button>
+              </div>
+              <CollapsibleContent className="mt-4 flex flex-col gap-4 border-t border-border-subtle pt-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-fg-secondary">Export format</span>
+                    <Badge variant="outline" className="font-mono">
+                      Target: Hytale {patchlineLabel}
+                    </Badge>
+                  </div>
+                  <FormatSelector
+                    formats={supportedFormats}
+                    value={format}
+                    disabled={busy}
+                    onChange={setFormat}
+                  />
+                </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-            <p className="text-sm text-fg-muted">
-              {lintActive
-                ? 'Linter runs as a non-blocking suggestion · DESIGN.md & Git commit automatic.'
-                : 'Linter is off · DESIGN.md & Git commit automatic.'}
-            </p>
-            {running ? (
-              <Button variant="outline" onClick={() => cancelExport()}>
-                Cancel export
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                disabled={busy || !resolvedDestination}
-                onClick={() => void exportBuild()}
-              >
-                <Rocket aria-hidden="true" />
-                {outcome ? 'Export again' : 'Export build'}
-              </Button>
-            )}
-          </div>
+                <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-fg-secondary">
+                      Export destination
+                    </span>
+                    {isCustomDestination && (
+                      <Button size="xs" variant="ghost" disabled={busy} onClick={resetDestination}>
+                        <RotateCcw aria-hidden="true" /> Reset to default
+                      </Button>
+                    )}
+                  </div>
+                  <ExportDestinationPicker
+                    value={destinationValue}
+                    onChange={(patch) => {
+                      // a first valid path would otherwise close the panel mid-typing
+                      setOptionsOpen(true)
+                      updateDestination(patch)
+                    }}
+                    worlds={worlds}
+                    modPacks={modPacks}
+                    detectedModsDir={detectedModsDir}
+                    defaultFolderDir={defaultFolderDir}
+                    buildSubfolder={displayName}
+                    disabled={busy}
+                    onPickWorld={() => pickWorldDir()}
+                    onPickModsDir={() => pickModsDir()}
+                    onPickFolder={() => pickFolderDir()}
+                  />
+                  {!resolvedDestination && (
+                    <p className="text-sm text-warning-text">
+                      Choose a destination above, or set a default in{' '}
+                      <Link
+                        to="/settings"
+                        search={{ section: 'hytale' }}
+                        className="text-primary-text underline-offset-4 can-hover:hover:underline"
+                      >
+                        Settings › Hytale
+                      </Link>
+                      .
+                    </p>
+                  )}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </Card>
+
+        {error && (
+          <>
+            <Alert tone="danger" title="Export failed">
+              {error}
+            </Alert>
+            {log.length > 0 && <LogViewer lines={log} label="Export log" height="h-72" />}
+          </>
+        )}
 
         {outcome && (
           <Alert
@@ -451,14 +279,12 @@ function Export({ name }: { name: string }): ReactElement {
           >
             <p className="font-mono text-sm tabular-nums">
               {outcome.shape.join(' × ')} · paste at {outcome.paste.join(', ')}
-              {outcome.lintCount > 0 && (
-                <span className="text-warning-text">
-                  {' '}
-                  · {outcome.lintCount} lint{' '}
-                  {outcome.lintCount === 1 ? 'suggestion' : 'suggestions'}
-                </span>
-              )}
             </p>
+            {outcome.lintCount > 0 && (
+              <p className="mt-1 text-sm text-warning-text">
+                Lint suggestions: {outcome.lintSummary}. See the Checks tab in the workspace.
+              </p>
+            )}
             {outcome.exportMode === 'world' && (
               <p className="mt-1 text-sm text-fg-secondary">
                 Ready in Hytale: open this world and paste with the Creative Paste Tool (E).
@@ -475,66 +301,6 @@ function Export({ name }: { name: string }): ReactElement {
               </p>
             )}
           </Alert>
-        )}
-
-        {hasRun ? (
-          <Card className="gap-0 divide-y divide-border-subtle overflow-hidden p-0">
-            {steps.map((step) => {
-              const open = expandedStep === step.id
-              return (
-                <Collapsible
-                  key={step.id}
-                  open={open}
-                  onOpenChange={(next) => setExpandedStep(next ? step.id : null)}
-                >
-                  <CollapsibleTrigger asChild>
-                    <button
-                      type="button"
-                      aria-busy={step.status === 'running' || undefined}
-                      className="focus-ring flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors duration-fast ease-standard can-hover:bg-surface-hover"
-                    >
-                      <StepIcon status={step.status} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              'text-base font-medium',
-                              step.status === 'skipped' && 'text-fg-muted'
-                            )}
-                          >
-                            {step.title}
-                          </span>
-                          {step.badge}
-                        </div>
-                        <p
-                          className={cn(
-                            'truncate font-mono text-sm text-fg-secondary',
-                            step.status === 'failed' && 'text-danger-text',
-                            step.status === 'warning' && 'text-warning-text'
-                          )}
-                        >
-                          {step.summary}
-                        </p>
-                      </div>
-                      {open ? (
-                        <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                      ) : (
-                        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                      )}
-                    </button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="border-t border-border-subtle bg-surface-panel px-4 py-3 pl-11">
-                    {step.content}
-                  </CollapsibleContent>
-                </Collapsible>
-              )
-            })}
-          </Card>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-border-default px-4 py-3 text-sm text-fg-muted">
-            Automatic flow: Check setup → Lint (advisory) → Build prefab → Verify export → Save to
-            destination → DESIGN.md &amp; Git commit
-          </div>
         )}
 
         <Card className="flex-row flex-wrap items-center justify-between gap-3 px-5 py-4">

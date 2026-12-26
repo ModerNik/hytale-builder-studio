@@ -57,10 +57,16 @@ The schema is `ReviewRoundSchema` in `src/shared/api.ts`.
 
 ## Export
 
-**Export** (`Ctrl 7`, `/build/<name>/ship`, internally _ship_) sits at the end of the build tabs and
-runs the full export automatically from a single **Export build** button.
+**Export** (`Ctrl 7`, `/build/<name>/ship`, internally _ship_) sits at the end of the build tabs.
+Click **Export build**: the app builds the prefab, checks that the file opens with the right block
+count, saves it to your destination, adds the export to `DESIGN.md` and, when Git is set up, commits
+`builds/<name>` locally. **Stop** cancels before anything is saved. If the build or the check fails,
+the error and the build log appear on the screen and nothing is saved to your destination.
 
-Before exporting, you can choose:
+When the linter is on, the finished export also lists its suggestions, such as missing support or
+broken multi-blocks. They never stop an export; invalid blocks do.
+
+The defaults suit most builds. Open **Options** to change:
 
 - **Export format:** `.prefab.json` (Hytale v8 JSON, selected by default) or `.lpf` (Hytale v22
   binary prefab). Choose `.lpf` for large builds, from about 300,000 blocks. Drafts that large are
@@ -72,17 +78,5 @@ Before exporting, you can choose:
 
 In a world or Asset Pack, an export replaces the same build's older file in the other format, because
 Hytale loads the `.lpf` first when both exist. A custom folder keeps both.
-
-Clicking **Export build** runs six automatic stages in order; click any stage to inspect its logs or
-details:
-
-| Stage                     | What happens                                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Check setup               | Verifies the engine runtime and destination folder                                                                                               |
-| Lint check (advisory)     | Runs enabled lint rules as non-blocking suggestions; warnings never stop export                                                                  |
-| Build prefab              | Runs the full build and packages the chosen format into a temporary staging folder                                                               |
-| Verify export             | Reads the packaged prefab back through the engine bridge to confirm block count and dimensions                                                   |
-| Save to destination       | Copies the verified prefab into the chosen world, Asset Pack, or custom folder                                                                   |
-| Update DESIGN.md & commit | Appends the export summary table to `DESIGN.md` and commits `builds/<name>` locally if anything changed. Skips the commit when Git is not set up |
 
 Once finished, **Show in folder** opens the exported file in your file manager.

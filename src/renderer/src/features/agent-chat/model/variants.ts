@@ -1,6 +1,6 @@
 // The Variants screen's store: one transcript, ask list and state per lane, fed by main's variant:* events.
 import { create } from 'zustand'
-import type { AgentState, PermissionAsk } from '@shared/api'
+import type { AgentState, PermissionAsk, VariantRound } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 import {
   appendTranscriptItem,
@@ -29,17 +29,9 @@ const empty = (): Lane => ({ items: [], asks: [], state: null })
 const laneBusy = (s: AgentState | null): boolean =>
   !!s && (s.status === 'running' || s.status === 'starting')
 
-/** What the round was started with, for its header and each lane's "Tries:" line (this window only). */
-export interface Round {
-  part: string
-  brief: string
-  forked: boolean
-  tries: Record<string, string>
-}
-
 export interface BuildVariants {
   lanes: Record<string, Lane>
-  round?: Round
+  round?: VariantRound // this window only
 }
 
 /** Each build's own variants: several builds can draft theirs at the same time. */
@@ -117,6 +109,13 @@ studio.variants.onAsk(({ build, lane, data: a }) =>
         : [...l.asks.filter((x) => x.id !== a.id), a]
   }))
 )
+// an agent did what the user can do on the Variants screen; main has done or is doing the work itself
+studio.variants.onAct((a) => {
+  if (a.act === 'start') begin(a.build, a.prompts, a.round)
+  else if (a.act === 'send') addUser(a.build, a.lane, a.text)
+  else if (a.act === 'stop') interruptedLanes.add(laneKey(a.build, a.lane))
+  else addError(a.build, a.lane, a.error)
+})
 void studio.variants.state().then(async (st) => {
   for (const { build, lane, data } of st) applyLaneState(build, lane, data)
   const pending = await studio.variants.pending()
@@ -128,7 +127,7 @@ void studio.variants.state().then(async (st) => {
 })
 
 /** Starts fresh transcripts for these lanes; main forks or starts their sessions. */
-export function begin(build: string, prompts: Record<string, string>, round?: Round): void {
+export function begin(build: string, prompts: Record<string, string>, round?: VariantRound): void {
   for (const lane of Object.keys(prompts)) interruptedLanes.delete(laneKey(build, lane))
   const now = Date.now()
   beginVariantRoundArtifacts(build, Object.keys(prompts))

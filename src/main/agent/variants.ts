@@ -4,6 +4,7 @@
 // whatever the prompt said.
 import {
   CAPABILITIES,
+  type AgentMsg,
   type AgentSend,
   type AgentState,
   type LaneEvent,
@@ -20,8 +21,19 @@ interface LaneEntry {
   lane: string
   service: Service
   parked?: AgentState // its last state, while its idle session is closed to free the process
-  sent?: AgentSend // the last message
+  sent?: AgentSend // the last message of this round; closeAll ends the round
+  sending?: boolean // its session may not report a status yet
+  said?: string // its last whole reply
+  failed?: string // why the last message or turn failed, where the session's state does not say it
   stopped?: AgentState // what the user's stop interrupted: it can close the session, which clears its state
+}
+
+export interface LaneReport {
+  lane: string
+  provider: Provider
+  state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
+  error?: string
+  said?: string
 }
 
 export class VariantService {
@@ -35,7 +47,7 @@ export class VariantService {
       provider: Provider,
       emit: AgentDeps['emit']
     ) => Service,
-    private provider: () => Provider,
+    readonly provider: () => Provider, // the one new rounds run on
     private broadcast: (channel: string, payload: unknown) => void,
     private cap: () => number
   ) {}
@@ -56,6 +68,11 @@ export class VariantService {
           if ((data as AgentState).status === 'off') return
           entry.parked = undefined // working again
         }
+        if (ch === 'agent:msg' && entry) {
+          const m = data as AgentMsg
+          if (m.type === 'text' && !m.delta && !m.thought && !m.parent) entry.said = m.text
+          if (m.type === 'turn-end') entry.failed = m.error ? m.text : undefined
+        }
         this.broadcast(ch.replace('agent:', 'variant:'), { build, lane, data })
       }
       a = this.make(build, lane, provider, emit)
@@ -67,8 +84,9 @@ export class VariantService {
   private running(build?: string): string[] {
     return [...this.lanes.values()]
       .filter(
-        ({ build: b, service: { state } }) =>
-          (!build || b === build) && (state.status === 'running' || state.status === 'starting')
+        ({ build: b, sending, service: { state } }) =>
+          (!build || b === build) &&
+          (sending || state.status === 'running' || state.status === 'starting')
       )
       .map(({ lane }) => lane)
   }
@@ -77,21 +95,42 @@ export class VariantService {
     return this.running(build).length > 0
   }
 
+  /** The lanes of the build's current round. */
+  round(build: string): LaneReport[] {
+    const running = this.running(build)
+    return [...this.lanes.values()]
+      .filter((l) => l.build === build && l.sent)
+      .map(({ lane, service, parked, stopped, said, failed }) => {
+        const { provider } = service.state
+        if (running.includes(lane))
+          return { lane, provider, said, state: service.pending().length ? 'waiting' : 'running' }
+        const { status, error } = parked ?? service.state
+        if (error ?? failed)
+          return { lane, provider, said, state: 'failed', error: error ?? failed }
+        return { lane, provider, said, state: stopped || status === 'off' ? 'stopped' : 'done' }
+      })
+  }
+
   private async submit(entry: LaneEntry, m: AgentSend): Promise<void> {
     const before = entry.stopped
     entry.sent = m
     entry.stopped = undefined
+    entry.failed = undefined
+    entry.sending = true
     try {
       await entry.service.send(m)
     } catch (e) {
       if (entry.stopped) return // the user stopped it while it started
       entry.stopped = before
+      entry.failed = e instanceof Error ? e.message : String(e)
       throw e
+    } finally {
+      entry.sending = false
     }
   }
 
-  /** Forks `from` (the main panel's session) per lane, or starts fresh, and sends each lane its prompt. */
-  async start(v: VariantStart): Promise<void> {
+  /** Throws if the round cannot start; returns the provider it runs on. */
+  check(v: VariantStart): Provider {
     const provider = this.provider()
     const capabilities = CAPABILITIES[provider]
     if (!capabilities.variants)
@@ -112,12 +151,19 @@ export class VariantService {
       throw new Error(
         `at most ${this.cap()} variants of a build at once (Settings); ${busy.join(', ')} still running`
       )
+    return provider
+  }
+
+  /** Forks `from` (the main panel's session) per lane, or starts fresh, and sends each lane its prompt. */
+  async start(v: VariantStart): Promise<void> {
+    const provider = this.check(v)
     this.parkOthers(v.build)
     for (const { lane, text } of v.lanes) {
       const s = this.lane(v.build, lane, provider)
       const entry = this.lanes.get(`${v.build}#${lane}`)!
       entry.parked = undefined
       entry.stopped = undefined
+      entry.said = undefined
       s.close()
       // the lane forks for itself: a Codex fork stays write-locked in the app-server that made it
       const resume = v.from ? await s.fork(v.from, `${v.build}#${lane}`) : null
@@ -190,6 +236,8 @@ export class VariantService {
       if (build && l.build !== build) continue
       l.parked = undefined
       l.stopped = undefined
+      l.sent = undefined
+      l.sending = false
       l.service.close()
     }
   }

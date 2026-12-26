@@ -14,7 +14,7 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReviewRequest, ReviewRound, SavedRound } from '@shared/api'
 import type { IpcContext } from '../index'
-import { handlers, startMcp, type McpDeps } from '../agent/mcp'
+import { startMcp, STUDIO_TOOLS, type McpDeps } from '../agent/mcp'
 import { createBuildDeltaEvent } from '../workspace/projects'
 import { ReviewQueue, statusBlock } from '../workspace/review'
 import { ReviewService, assertRoundHeading, resolveReviewVariants } from './review-service'
@@ -241,7 +241,8 @@ describe('ReviewService shared application service', () => {
         await requireFeature('browse')
         workspaceReady()
         await service.logRound({ build, markdown })
-      }
+      },
+      build: {} as never
     }
   })
 
@@ -276,9 +277,9 @@ describe('ReviewService shared application service', () => {
     expect(directSaved.round.round).toBe(1)
     expect(directSaved.path).toBe('builds/tower/review/round_1.json')
 
-    // 2. Internal agent tool (`handlers(toolDeps)`: Claude embedded MCP / Codex dynamic tools) -> answered via IPC `review:save`
-    const h = handlers(toolDeps)
-    const agentReviewPromise = h.request_review({
+    // 2. Internal agent tool (`STUDIO_TOOLS`: Claude embedded MCP / Codex dynamic tools) -> answered via IPC `review:save`
+    const requestTool = STUDIO_TOOLS.find((t) => t.name === 'request_review')!
+    const agentReviewPromise = requestTool.run(toolDeps, {
       build: 'tower',
       question: 'Agent review?',
       variants: ['v1_base', 'builds/tower/out/v2_roof.lpf'],
@@ -354,10 +355,10 @@ describe('ReviewService shared application service', () => {
   })
 
   it('produces equivalent DESIGN.md updates and builds:changed deltas for internal agent log_round, IPC design:write, and IPC ship:results', async () => {
-    const h = handlers(toolDeps)
+    const logTool = STUDIO_TOOLS.find((t) => t.name === 'log_round')!
     broadcast.mockClear()
 
-    const logRes = await h.log_round({
+    const logRes = await logTool.run(toolDeps, {
       build: 'tower',
       markdown: '### Round 1: Proportions pass (2026-12-22)\n- Raised eaves by 2 blocks.'
     })
@@ -448,19 +449,28 @@ describe('ReviewService shared application service', () => {
       { Origin: 'https://evil.example' }
     )
     expect(forbidden.status).toBe(403)
+    // a tool without arguments answers a client that is not a browser
+    const allowed = await postMcp(port, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'status', arguments: {} }
+    })
+    expect(allowed.status).toBe(200)
+    expect(JSON.stringify(allowed)).not.toContain('isError')
 
     // 3. Agent/MCP transport availability check: viewer blocked before enqueueing review
     viewerBlocked = true
-    const h = handlers(toolDeps)
+    const requestTool = STUDIO_TOOLS.find((t) => t.name === 'request_review')!
     await expect(
-      h.request_review({ build: 'tower', question: 'Blocked?', variants: ['v1_base'] })
+      requestTool.run(toolDeps, { build: 'tower', question: 'Blocked?', variants: ['v1_base'] })
     ).rejects.toThrow('render pack')
     expect(service.pendingReviews()).toEqual([])
     viewerBlocked = false
 
     // 4. Shared domain validation: missing variant, bad heading, Status block mutation, symlink escape
     await expect(
-      h.request_review({ build: 'tower', question: 'Missing?', variants: ['nope'] })
+      requestTool.run(toolDeps, { build: 'tower', question: 'Missing?', variants: ['nope'] })
     ).rejects.toThrow('not in builds/tower/out')
     await expect(
       service.requestReview({ build: 'tower', question: 'Missing?', variants: ['nope'] })

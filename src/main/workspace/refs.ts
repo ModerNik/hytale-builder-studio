@@ -106,9 +106,10 @@ export async function removeRef(
   const r = refs.find((r) => r.id === id)
   if (!r) throw new Error(`no ref ${id}`)
   if (r.file && existsSync(join(dir, r.file))) await trash(join(dir, r.file))
+  // read again: another change can land while the file goes to the Recycle Bin
   save(
     dir,
-    refs.filter((x) => x.id !== id)
+    readStoredRefs(dir).filter((x) => x.id !== id)
   )
 }
 

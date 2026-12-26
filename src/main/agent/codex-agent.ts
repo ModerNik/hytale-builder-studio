@@ -34,12 +34,13 @@ import {
 } from './provider-config'
 import { CodexRpc, type CodexConnection, type RpcMessage } from './codex-rpc'
 import { codexEvents, type CodexItem } from './codex-events'
-import { DESCRIPTIONS, handlers, SHAPES } from './mcp'
+import { STUDIO_TOOLS } from './mcp'
 import { pythonEnv } from '../app/settings'
 import { writeAtomic } from '../workspace/review'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 import { laneGuard } from './lanes'
+import { guard } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
@@ -62,16 +63,9 @@ const policy = (mode: AgentMode | undefined, lane: string | null): string =>
   lane ? 'untrusted' : !mode || mode === 'default' ? 'on-request' : 'never'
 type Skill = { name: string; description: string; path: string; enabled: boolean }
 const Item = z.looseObject({ type: z.string(), id: z.string() })
-const tools = {
-  show_in_viewer: { shape: SHAPES.show, description: DESCRIPTIONS.show },
-  show_sheet: { shape: SHAPES.sheet, description: DESCRIPTIONS.sheet },
-  status: { shape: {}, description: DESCRIPTIONS.status },
-  request_review: { shape: SHAPES.request_review, description: DESCRIPTIONS.request_review },
-  log_round: { shape: SHAPES.log_round, description: DESCRIPTIONS.log_round }
-}
-const codexTools = Object.entries(tools).map(([name, t]) => ({
+const codexTools = STUDIO_TOOLS.map((t) => ({
   type: 'function',
-  name,
+  name: t.name,
   description: t.description,
   inputSchema: z.toJSONSchema(z.object(t.shape))
 }))
@@ -705,28 +699,20 @@ export class CodexAgent {
     id: string | number,
     signal: AbortSignal
   ): Promise<unknown> {
-    const h = handlers(this.d.tools)
     if (this.lane && name !== 'status') throw new Error(`Variant ${this.lane} cannot use ${name}.`)
-    switch (name) {
-      case 'show_in_viewer':
-        return h.show(z.object(SHAPES.show).strict().parse(args))
-      case 'show_sheet':
-        return h.sheet(z.object(SHAPES.sheet).strict().parse(args))
-      case 'status':
-        z.object({}).strict().parse(args)
-        return h.status()
-      case 'request_review':
-        return h.request_review(z.object(SHAPES.request_review).strict().parse(args), signal)
-      case 'log_round': {
-        const input = z.object(SHAPES.log_round).strict().parse(args)
-        if (!(await this.approval(id, 'log_round', input, signal)))
-          throw new Error('The user denied log_round.')
-        signal.throwIfAborted()
-        return h.log_round(input)
-      }
-      default:
-        throw new Error(`Unknown application tool: ${name}`)
+    const t = STUDIO_TOOLS.find((tool) => tool.name === name)
+    if (!t) throw new Error(`Unknown application tool: ${name}`)
+    const input = z.object(t.shape).strict().parse(args)
+    // Auto does not ask, but a path outside the workspace always does
+    if (
+      guard(name, input, this.d.settings().workspace) ||
+      (t.requiresApproval && this.state.mode !== 'auto')
+    ) {
+      if (!(await this.approval(id, name, input, signal)))
+        throw new Error(`The user denied ${name}.`)
+      signal.throwIfAborted()
     }
+    return t.run(this.d.tools, input, signal, this.state)
   }
 
   private async receive(m: RpcMessage): Promise<void> {

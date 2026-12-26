@@ -1274,6 +1274,20 @@ export interface LaneEvent<T> {
   lane: string
   data: T
 }
+/** What a round was started with, for its header and each lane's "Tries:" line. */
+export interface VariantRound {
+  part: string
+  brief: string
+  forked: boolean
+  tries: Record<string, string>
+}
+/** What an agent did to the variants, so the Variants screen shows it like the user's own actions. */
+export type VariantAct = { build: string } & (
+  | { act: 'start'; prompts: Record<string, string>; round: VariantRound }
+  | { act: 'send'; lane: string; text: string }
+  | { act: 'stop'; lane: string }
+  | { act: 'error'; lane: string; error: string } // the start or the message failed
+)
 
 export interface AgentSession {
   provider: Provider
@@ -1653,6 +1667,7 @@ export interface StudioApi {
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void
+    onAct(cb: (e: VariantAct) => void): () => void
   }
   refs: {
     list(build: string): Promise<Ref[]>
@@ -1681,6 +1696,7 @@ export interface StudioApi {
       placement: SitePlacement,
       updateBuildOrigin?: boolean
     ): Promise<{ originUpdated: boolean }>
+    onSaved(cb: (v: { build: string; placement: SitePlacement }) => void): () => void // the agent's save_location
   }
   bridge: {
     call<M extends BridgeMethod>(

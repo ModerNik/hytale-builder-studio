@@ -167,11 +167,10 @@ it('refuses what cannot start before anything changes', async () => {
   expect(variants.busy('tower')).toBe(true)
 })
 
-it('shows a failed start in the lanes and fails itself', async () => {
+it('shows a failed start in the lanes that did not start and fails itself', async () => {
   refuse = 'B'
   await expect(start()).rejects.toThrow('not signed in')
   expect(acts().slice(1)).toEqual([
-    { build: 'tower', act: 'error', lane: 'A', error: 'not signed in' },
     { build: 'tower', act: 'error', lane: 'B', error: 'not signed in' }
   ])
   const status = JSON.parse(await call('variant_status', { build: 'tower' }))

@@ -96,7 +96,10 @@ export const variantTools: StudioTool[] = [
       try {
         await b.variants.start(round)
       } catch (e) {
-        for (const { lane } of lanes) act(b, { build, act: 'error', lane, error: message(e) })
+        const started = b.variants.round(build).filter(working)
+        for (const { lane } of lanes)
+          if (!started.some((l) => l.lane === lane))
+            act(b, { build, act: 'error', lane, error: message(e) })
         throw new Error(
           `${message(e)} (variants that had already started go on: see variant_status)`,
           { cause: e }

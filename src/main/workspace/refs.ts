@@ -129,11 +129,15 @@ export async function addAttachment(
   const file = `${now.toISOString().replace(/\D/g, '').slice(0, 14)}-${safe}`
   mkdirSync(dir, { recursive: true })
   // Two threads can attach different files with the same name within one second.
-  const available = existsSync(join(dir, file)) ? randomBytes(6).toString('hex') + '-' + file : file
-  const target = join(dir, available)
-  if (typeof source === 'string') await copyFile(source, target, constants.COPYFILE_EXCL)
-  else await writeFile(target, source, { flag: 'wx' })
-  return available
+  const store = async (as: string): Promise<string> => {
+    if (typeof source === 'string') await copyFile(source, join(dir, as), constants.COPYFILE_EXCL)
+    else await writeFile(join(dir, as), source, { flag: 'wx' })
+    return as
+  }
+  return store(file).catch((e) => {
+    if (e.code !== 'EEXIST') throw e
+    return store(`${randomBytes(6).toString('hex')}-${file}`)
+  })
 }
 
 /** Attachment paths split into images the model sees inline and other files it is told to Read. */
